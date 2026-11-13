@@ -166,6 +166,7 @@
   "nsis": {
     "oneClick": false,
     "perMachine": true,
+    "packElevateHelper": true,
     "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": false,
     "createStartMenuShortcut": false,

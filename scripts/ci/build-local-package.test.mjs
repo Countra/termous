@@ -78,6 +78,8 @@ test('electron-builder 固定更新源、平台资产名称与 macOS 双格式',
   const actualSources = new Map(
     config.extraFiles.map(({ from, to }) => [to, from]),
   )
+  assert.equal(config.nsis.perMachine, true)
+  assert.equal(config.nsis.packElevateHelper, true)
   const noticeText = await readFile('THIRD_PARTY_NOTICES.txt', 'utf8')
   for (const [destination, source] of expectedSources) {
     assert.equal(actualSources.get(destination), source, destination)
@@ -220,6 +222,18 @@ test('三平台产物门禁接受完整 manifest、载荷与 blockmap', async ()
         outputDirectory, version: '1.2.3', ...target,
       }), /包内 Core .*不存在/u)
     }
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('Windows 产物缺少提权助手时拒绝通过门禁', async () => {
+  const root = await createCanonicalTempDirectory('termous-package-elevation-')
+  const target = { outputDirectory: root, platform: 'win32', arch: 'x64', version: '1.2.3' }
+  try {
+    await writeCompleteFixture(target)
+    await rm(path.join(root, 'win-unpacked', 'resources', 'elevate.exe'))
+    await assert.rejects(validatePackageArtifacts(target), /包内更新提权助手 elevate.exe不存在/)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -545,6 +559,7 @@ async function writeCompleteFixture({
     recursive: true,
   })
   await writeFile(path.join(resourcesDirectory, 'icon.png'), await readFile(new URL('../../public/termous-icon.png', import.meta.url)))
+  if (platform === 'win32') await writeFile(path.join(resourcesDirectory, 'elevate.exe'), 'fixture-elevation-helper')
   for (const fileName of files) {
     await writeFile(path.join(outputDirectory, fileName), `fixture:${fileName}`)
   }
@@ -564,6 +579,7 @@ async function writeCompleteFixture({
         sha512: payloadDigests.get(url).sha512,
         size: payloadDigests.get(url).size,
         ...(platform === 'linux' ? { blockMapSize: 1 } : {}),
+        ...(platform === 'win32' ? { isAdminRightsRequired: true } : {}),
       })),
       path: payloads[0],
       sha512: payloadDigests.get(payloads[0]).sha512,

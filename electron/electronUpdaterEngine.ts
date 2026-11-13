@@ -154,6 +154,7 @@ export interface ElectronUpdaterEngineOptions {
   installLaunchTimeoutMs?: number
   launchInstall?: (updater: ElectronUpdaterAdapter) => void
   onDownloadedFiles?: (paths: readonly string[]) => void
+  onInstallError?: (code: string) => void
 }
 
 interface ActiveDownload {
@@ -353,6 +354,12 @@ export function createElectronUpdaterEngine(
         ])
       } catch (error) {
         failure = classifyUpdaterError(error, 'install')
+        try {
+          const code = readErrorCode(error)
+          options.onInstallError?.(/^[A-Z0-9_]{1,64}$/.test(code) ? code : 'UNKNOWN')
+        } catch {
+          // 诊断失败不能覆盖原始安装错误或阻止应用恢复。
+        }
       }
 
       try {
@@ -407,6 +414,7 @@ function observeInstallLaunch(
     resolveSettled()
   }
   const installQuitListener = () => {
+    // electron-updater 在 Windows 上主动发出此事件；它不是安装器就绪回执。
     finish()
   }
 

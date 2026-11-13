@@ -486,6 +486,20 @@ test('真实 app 未开始退出时安装启动观察会有界失败', async () 
   assert.equal(updater.listenerCount('error'), 0)
 })
 
+test('安装诊断仅记录有界错误码，诊断异常不影响原始失败', async () => {
+  const updater = new FakeUpdater()
+  const codes: string[] = []
+  const engine = createElectronUpdaterEngine({
+    updater, app: packagedApp, platform: 'win32', isWindowsStore: false,
+    onInstallError: code => { codes.push(code); throw new Error('diagnostic failed') },
+  })
+  for (const code of ['EACCES', 'C:\\用户\\installer.exe', 'X'.repeat(65)]) {
+    updater.installHandler = () => { throw Object.assign(new Error('private details'), { code }) }
+    await assert.rejects(engine.installUpdate(), error => isUpdateError(error, 'UPDATE_INSTALL_START_FAILED', true))
+  }
+  assert.deepEqual(codes, ['EACCES', 'UNKNOWN', 'UNKNOWN'])
+})
+
 test('macOS 安装交接超时视为已提交且迟到原生退出事件不会反转结果', async () => {
   const updater = new FakeUpdater()
   updater.checkResult = {
@@ -538,7 +552,7 @@ test('macOS 安装交接超时视为已提交且迟到原生退出事件不会�
   assert.equal(updater.listenerCount('error'), 0)
 })
 
-test('只有更新专用退出事件才能完成安装事务并清理观察器', async () => {
+test('更新专用退出事件只确认安装交接并清理观察器', async () => {
   const updater = new FakeUpdater()
   const app = new FakeApp()
   const installEventSource = new FakeInstallEventSource()

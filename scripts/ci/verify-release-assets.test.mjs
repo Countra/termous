@@ -88,11 +88,12 @@ async function createReleaseFixture(t) {
     ({ platform }) => platform === "macos",
   );
   const entries = (payloads, { linux = false } = {}) =>
-    payloads.map(({ name }) => ({
+    payloads.map(({ name, platform }) => ({
       url: name,
       sha512: payloadDigests.get(name).sha512,
       size: payloadDigests.get(name).size,
       ...(linux ? { blockMapSize: 1 } : {}),
+      ...(platform === "windows" ? { isAdminRightsRequired: true } : {}),
     }));
   await writeManifest(
     assetsDirectory,

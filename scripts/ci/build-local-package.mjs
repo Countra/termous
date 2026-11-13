@@ -207,6 +207,7 @@ export async function validatePackageArtifacts({
     }
   }
   if (normalizedPlatform === 'win32') {
+    await assertFile(path.join(packagedResources, 'elevate.exe'), '包内更新提权助手 elevate.exe')
     const payload = servicePayloadDirectory ?? path.join(root, 'service-payload')
     for (const name of ['termous-desktopd.exe', 'termous-desktop.exe', 'desktop-bundle.json']) {
       await assertFile(path.join(payload, name), '安装器服务载荷')

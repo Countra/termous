@@ -32,7 +32,7 @@ function createManifest(platform) {
     const url = "Termous-1.2.3-windows-x64-setup.exe";
     return {
       version: "1.2.3",
-      files: [{ url, sha512, size: 1024, blockMapSize: 128 }],
+      files: [{ url, sha512, size: 1024, blockMapSize: 128, isAdminRightsRequired: true }],
       path: url,
       sha512,
     };
@@ -129,4 +129,24 @@ test("发布版本拒绝 build metadata、歧义架构名和非规范数字", ()
     assert.throws(() => requireReleaseVersion(version), /发布版本|arm64/u);
   }
   assert.equal(requireReleaseVersion("1.2.3-rc.1"), "1.2.3-rc.1");
+});
+
+test("Windows 发布必须明确提权，其他平台不得携带提权字段", async () => {
+  const manifest = createManifest("windows");
+  delete manifest.files[0].blockMapSize;
+  const options = { platform: "windows", version: "1.2.3" };
+  const result = validateUpdateManifest(manifest, options);
+  assert.equal(result.entries[0].isAdminRightsRequired, true);
+  for (const value of [undefined, false, "true", 1, null]) {
+    const invalid = structuredClone(manifest);
+    if (value === undefined) delete invalid.files[0].isAdminRightsRequired;
+    else invalid.files[0].isAdminRightsRequired = value;
+    assert.throws(() => validateUpdateManifest(invalid, options), /isAdminRightsRequired 必须为 true/u);
+  }
+  for (const platform of ["linux", "macos"]) {
+    const other = platform === "linux" ? await readLinuxFixture() : createManifest(platform);
+    if (platform === "macos") delete other.files[0].blockMapSize;
+    other.files[0].isAdminRightsRequired = false;
+    assert.throws(() => validateUpdateManifest(other, { platform, version: "1.2.3" }), /只允许用于 Windows/u);
+  }
 });

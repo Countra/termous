@@ -393,7 +393,8 @@ export class UpdateManager {
       })
       installStarted = true
       await this.options.engine.installUpdate()
-      this.options.logger?.info('update_install_started', {
+      // 更新器的退出事件只确认交接，安装器是否显示及安装结果由其自身记录。
+      this.options.logger?.info('update_install_handoff', {
         generation,
         version: this.snapshot.available_version,
       })

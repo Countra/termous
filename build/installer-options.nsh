@@ -1,4 +1,5 @@
 !include "LogicLib.nsh"
+!include "MUI2.nsh"
 !include "nsDialogs.nsh"
 !include "WinMessages.nsh"
 !include /CHARSET=UTF8 "${BUILD_RESOURCES_DIR}\install-discovery.nsh"
@@ -10,6 +11,29 @@
   Var TermousPathEntry
   Var TermousDesktopShortcutCheckbox
   Var TermousPathEntryCheckbox
+
+  !define MUI_CUSTOMFUNCTION_GUIINIT TermousInstallerGUIInit
+
+  !macro preInit
+    Push $0
+    System::Call 'kernel32::GetCurrentProcessId() i.r0'
+    ; 此时尚未检查安装器互斥锁，早退实例也应留下启动记录。
+    !insertmacro termousInstallerLog "[启动] stage=init pid=$0"
+    Pop $0
+  !macroend
+
+  Function TermousInstallerGUIInit
+    ${IfNot} ${Silent}
+      ; 首次 ShowWindow 会遵循启动方的 SW_HIDE，随后显式显示交互安装主窗口。
+      ShowWindow $HWNDPARENT ${SW_SHOWDEFAULT}
+      ShowWindow $HWNDPARENT ${SW_SHOWNORMAL}
+      BringToFront
+      Push $0
+      System::Call 'user32::IsWindowVisible(p $HWNDPARENT) i.r0'
+      !insertmacro termousInstallerLog "[启动] stage=gui_ready visible=$0"
+      Pop $0
+    ${EndIf}
+  FunctionEnd
 !endif
 
 !macro termousBroadcastEnvironmentChange
@@ -86,6 +110,7 @@
   !macroend
 
   Function TermousOptionsPageCreate
+    !insertmacro MUI_HEADER_TEXT "安装选项" "请选择快捷方式和命令行入口。"
     nsDialogs::Create 1018
     Pop $TermousOptionsDialog
     ${If} $TermousOptionsDialog == error
@@ -103,6 +128,7 @@
     Pop $TermousPathEntryCheckbox
     ${NSD_SetState} $TermousPathEntryCheckbox $TermousPathEntry
 
+    !insertmacro termousInstallerLog "[界面] stage=options_ready"
     nsDialogs::Show
   FunctionEnd
 
@@ -186,6 +212,9 @@
 !macro customHeader
   ShowInstDetails hide
   ShowUninstDetails hide
+  !ifmacrodef termousRuntimeGate
+    !include /CHARSET=UTF8 "${BUILD_RESOURCES_DIR}\installer-processes.nsh"
+  !endif
   !ifmacrodef termousRuntimeHeader
     !insertmacro termousRuntimeHeader
   !endif

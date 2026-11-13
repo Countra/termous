@@ -204,11 +204,13 @@ test('取消后旧 generation 的迟到进度和完成不会覆盖新下载', as
 
 test('安装严格按准备、进入安装态、启动安装器顺序执行并复用事务', async () => {
   const events: string[] = []
+  const logs: string[] = []
   const fixture = createEngineFixture(events)
   const lifecycle = createInstallLifecycle(events)
   const manager = new UpdateManager({
     engine: fixture.engine,
     installLifecycle: lifecycle.lifecycle,
+    logger: { info: event => { logs.push(event) }, error: () => undefined },
   })
   manager.subscribe((snapshot) => {
     if (snapshot.phase === 'preparing_install' || snapshot.phase === 'installing') {
@@ -239,6 +241,8 @@ test('安装严格按准备、进入安装态、启动安装器顺序执行并�
     'engine:install',
   ])
   assert.equal(fixture.installCalls, 1)
+  assert.ok(logs.includes('update_install_handoff'))
+  assert.ok(!logs.includes('update_install_started'))
 })
 
 test('核心退出失败时不启动安装器并返回稳定错误码', async () => {

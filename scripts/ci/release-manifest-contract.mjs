@@ -10,7 +10,7 @@ const RELEASE_VERSION_PATTERN =
 const SHA256_PATTERN = /^[a-f0-9]{64}$/;
 const RELEASE_DATE_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/;
-const FILE_ENTRY_KEYS = new Set(["url", "sha512", "size", "blockMapSize"]);
+const FILE_ENTRY_KEYS = new Set(["url", "sha512", "size", "blockMapSize", "isAdminRightsRequired"]);
 
 export const RELEASE_PLATFORMS = Object.freeze([
   "windows",
@@ -249,6 +249,13 @@ export function validateUpdateManifest(
           `${source} files[${index}].blockMapSize 只允许用于 Linux AppImage`,
         );
       }
+      if (key === "isAdminRightsRequired" && platform !== "windows") {
+        throw new Error(`${source} files[${index}].isAdminRightsRequired 只允许用于 Windows`);
+      }
+    }
+    // 正式 Windows 包安装机器级服务，必须让旧客户端直接选择提权启动。
+    if (platform === "windows" && entry.isAdminRightsRequired !== true) {
+      throw new Error(`${source} files[${index}].isAdminRightsRequired 必须为 true`);
     }
     const url = requireSafeAssetName(
       entry.url,
@@ -278,6 +285,7 @@ export function validateUpdateManifest(
       );
     }
     return {
+      ...(platform === "windows" ? { isAdminRightsRequired: true } : {}),
       ...(blockMapSize === undefined ? {} : { blockMapSize }),
       sha512: requireSha512(
         entry.sha512,

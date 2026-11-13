@@ -1410,7 +1410,9 @@ async function readUpdateWindowApplicationInfo() {
 
 function createApplicationUpdateEngine(): UpdateEngine {
   try {
-    if (desktopChannel === 'production') return createElectronUpdaterEngine()
+    if (desktopChannel === 'production') return createElectronUpdaterEngine({
+      onInstallError: code => reportElectronProcessEvent('update_install_launch_failed', { code }, 'error'),
+    })
   } catch (error) {
     reportElectronProcessEvent('update-engine-initialize-failed', {
       message: error instanceof Error ? error.name : 'UnknownError',
