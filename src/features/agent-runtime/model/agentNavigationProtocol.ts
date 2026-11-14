@@ -45,8 +45,12 @@ export function decodeAgentNavigationPreview(value: unknown, sessionId: string, 
   const preview = object(value)
   if (id(preview.session_id) !== sessionId || id(preview.message_id) !== messageId || !agentRunStatuses.includes(preview.status as never)) throw new Error('AGENT_NAVIGATION_INVALID')
   const answer = text(preview.answer, 4096)
+  const responseID = preview.response_id === undefined ? undefined : id(preview.response_id)
+  const stopReason = preview.response_stop_reason
+  if ((responseID === undefined) !== (stopReason === undefined) || stopReason !== undefined && stopReason !== 'stop' && stopReason !== 'length') throw new Error('AGENT_NAVIGATION_INVALID')
   if (new TextEncoder().encode(answer).length > 4096) throw new Error('AGENT_NAVIGATION_INVALID')
   return { session_id: sessionId, message_id: messageId, assistant_message_id: preview.assistant_message_id === undefined ? undefined : id(preview.assistant_message_id),
     run_id: preview.run_id === undefined ? undefined : id(preview.run_id), revision: integer(preview.revision),
-    status: preview.status as AgentNavigationPreview['status'], applied: bool(preview.applied), answer, truncated: bool(preview.truncated) }
+    status: preview.status as AgentNavigationPreview['status'], applied: bool(preview.applied), answer, truncated: bool(preview.truncated),
+    ...(responseID ? { response_id: responseID, response_stop_reason: stopReason as 'stop' | 'length' } : {}) }
 }

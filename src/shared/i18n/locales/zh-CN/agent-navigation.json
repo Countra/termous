@@ -7,5 +7,6 @@
   "indexLoading": "正在读取会话导航…",
   "attachment": "附件提问",
   "notApplied": "尚未处理此提问",
-  "noAnswer": "没有最终文字回复"
+  "noAnswer": "没有最终文字回复",
+  "incomplete": "回复未完成"
 }

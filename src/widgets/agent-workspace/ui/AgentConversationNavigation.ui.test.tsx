@@ -17,6 +17,14 @@ function Harness(props: AgentNavigationProps) {
 }
 
 describe('会话缩略导航', () => {
+  it('输出长度受限时显示正文和未完成标记，预览裁剪不冒充模型截断', async () => {
+    render(<Harness onLoadNavigation={async () => page()} onLoadNavigationPreview={async () => ({ ...response('部分回答'), response_id: 'response', response_stop_reason: 'length' })} />)
+    const second = await screen.findByRole('button', { name: '提问2' })
+    act(() => second.focus())
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('部分回答'))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('agentNavigation.incomplete')
+  })
+
   it('短暂掠过不读取预览，稳定悬停后显示三行骨架与相邻刻度', async () => {
     const preview = vi.fn(() => new Promise<AgentNavigationPreview>(() => undefined))
     render(<Harness onLoadNavigation={async () => page(1, 8)} onLoadNavigationPreview={preview} />)

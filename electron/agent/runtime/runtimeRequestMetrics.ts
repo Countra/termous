@@ -10,6 +10,7 @@ import { estimateRuntimeMessageTokens } from '../context/runtimeContextTokens.ts
 import { runtimeImageDimensions } from '../context/runtimeImageDimensions.ts'
 import { isResourceImage, isRuntimeImage } from '../contracts/runtimeResourceImages.ts'
 import { runtimeProviderFailure, sanitizeRuntimeProviderError } from '../provider/runtimeProviderFailure.ts'
+import { syntheticAssistantResponse } from '../provider/assistantResponseMetadata.ts'
 
 export function measuredRuntimeStream(base: StreamFn, budget: RuntimeExecutionBudget, events: Pick<RuntimeEventWriter, 'push'>, supported: boolean, purpose: 'response' | 'compaction', secrets: readonly string[] = [], diagnostics?: () => { context_fingerprint: string; execution_summary_tokens: number; desktop_task_receipts?: Array<{ execution_id: string; revision: number }> }): StreamFn {
   return (model, context, options) => {
@@ -24,7 +25,7 @@ export function measuredRuntimeStream(base: StreamFn, budget: RuntimeExecutionBu
       const stream = new AssistantMessageEventStream()
       const stopReason = options?.signal?.aborted ? 'aborted' : 'error'
       const message: AssistantMessage = { role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason, errorMessage: blocked?.code, timestamp: Date.now() }
-      stream.push({ type: 'error', reason: stopReason, error: message })
+      stream.push({ type: 'error', reason: stopReason, error: syntheticAssistantResponse(message) })
       return stream
     }
     const requestIndex = budget.usage.beginRequest()

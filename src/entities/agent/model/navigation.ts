@@ -16,6 +16,8 @@ export interface AgentNavigationPage {
 }
 
 export interface AgentNavigationPreview {
+  response_id?: string
+  response_stop_reason?: 'stop' | 'length'
   session_id: string
   message_id: string
   assistant_message_id?: string

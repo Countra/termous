@@ -158,6 +158,7 @@ test('多次流式失败保留历史，原工具不重放，新工具续轮上�
     if (event.type === 'message_update') await setImmediate()
     if (event.type === 'message_start' && event.message.role === 'assistant') logicalStarts += 1
     bridge.handle(event)
+    if (event.type === 'message_end' && event.message.role === 'assistant') bridge.completeAssistantResponse()
   })
   const task = agent.continue()
   for (const [index, delay] of [3000, 6000].entries()) {

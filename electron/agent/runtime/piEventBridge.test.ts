@@ -186,6 +186,7 @@ test('单次用量只能绑定本次回复尾片段，空回复不会复用上�
   const first = { ...assistantMessage(), content: [{ type: 'text' as const, text: '已完成' }] }
   bridge.handle({ type: 'message_start', message: first })
   bridge.handle({ type: 'message_end', message: first })
+  bridge.completeAssistantResponse()
   assert.equal(bridge.lastAssistantPartID(), 'agp_reply')
   const empty = { ...first, content: [] }
   bridge.handle({ type: 'message_start', message: empty })
@@ -296,13 +297,13 @@ test('失败尝试保留正文和思考、标记有效工具，未形成工具�
   bridge.finalizeFailedAttempt(failed)
   assert.equal(bridge.outcome(), 'completed')
   assert.equal(bridge.lastAssistantPartID(), undefined)
-  assert.deepEqual(sink.values.map((event) => event.kind), ['message_part', 'message_part', 'message_part'])
-  const failures = sink.values.map((event) => nested(nested(event.payload, 'message_part').content, 'response_failure'))
+  assert.deepEqual(sink.values.map((event) => event.kind), ['message_part', 'message_part', 'message_part', 'assistant_response'])
+  const failures = sink.values.filter(event => event.kind === 'message_part').map((event) => nested(nested(event.payload, 'message_part').content, 'response_failure'))
   assert.equal(new Set(failures.map((value) => value.attempt_id)).size, 1)
   assert.ok(failures.every((value) => value.error_message === 'terminated [已隐藏]'))
   const completed = { ...assistantMessage(), content: [{ type: 'text' as const, text: '完整回答' }], stopReason: 'stop' as const }
   bridge.handle({ type: 'message_end', message: completed })
-  const lastPart = nested(sink.values[3]!.payload, 'message_part')
+  const lastPart = nested(sink.values[4]!.payload, 'message_part')
   assert.equal(lastPart.id, 'agp_failure_4')
   assert.equal((lastPart.content as Record<string, unknown>).response_failure, undefined)
   assert.equal(sink.values.filter((event) => event.kind === 'usage').length, 1)

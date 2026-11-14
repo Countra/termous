@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { AssistantResponseRecorder } from './assistantResponseRecorder.ts'
+import { assistantResponsePartMetadata } from '../provider/assistantResponseMetadata.ts'
+import type { AssistantResponsePart } from '../contracts/assistantResponse.ts'
 import type { AgentEvent, AgentMessage } from '@earendil-works/pi-agent-core'
 import { persistedImage } from '../contracts/runtimeResourceImages.ts'
 import type {
@@ -16,7 +19,7 @@ import {
 import { isSkillResourceToolDetails } from '../tools/skillResourceTool.ts'
 import { projectToolTimelineValue } from './toolTimelineProjection.ts'
 import { runtimeProviderFailure, sanitizeRuntimeProviderError } from '../provider/runtimeProviderFailure.ts'
-import type { RuntimeEventKind } from '../contracts/runtimeEvents.ts'
+import type { RuntimeEventSink } from '../contracts/runtimeEvents.ts'
 import type { DesktopTaskReceipt } from '../contracts/desktopTasks.ts'
 
 const maximumDeltaBytes = 240 * 1024
@@ -32,10 +35,6 @@ export interface PiEventBridgeOptions {
   onToolResult?: (partID: string, message: ToolResultMessage) => void
   requestFailure?: () => { code: string; message: string } | undefined
   providerErrorSecrets?: readonly string[]
-}
-
-export interface RuntimeEventSink {
-  push(kind: RuntimeEventKind, payload: Record<string, unknown>): unknown
 }
 
 interface StreamPartRef {
@@ -64,6 +63,7 @@ export class PiEventBridge {
   private readonly onToolResult?: PiEventBridgeOptions['onToolResult']
   private readonly requestFailure?: PiEventBridgeOptions['requestFailure']
   private readonly providerErrorSecrets: readonly string[]
+  private readonly responses: AssistantResponseRecorder
 
   constructor(options: PiEventBridgeOptions) {
     this.writer = options.writer
@@ -75,6 +75,7 @@ export class PiEventBridge {
     this.onToolResult = options.onToolResult
     this.requestFailure = options.requestFailure
     this.providerErrorSecrets = options.providerErrorSecrets ?? []
+    this.responses = new AssistantResponseRecorder(this.writer, this.assistantMessageID, this.providerErrorSecrets)
   }
 
   handle(event: AgentEvent) {
@@ -136,8 +137,15 @@ export class PiEventBridge {
   }
 
   finalizeFailedAttempt(message: AssistantMessage) {
-    this.persistAssistantContent(message, this.responseFailure(message))
+    if (this.responses.has(message)) return
+    const parts = this.persistAssistantContent(message, this.responseFailure(message))
+    this.responses.capture(message, parts)
+    this.responses.publish()
     this.beginAssistantRequest()
+  }
+
+  completeAssistantResponse() {
+    this.responses.publish()
   }
 
   private handleMessageUpdate(event: AssistantMessageEvent) {
@@ -173,13 +181,15 @@ export class PiEventBridge {
   }
 
   private persistAssistantMessage(message: AssistantMessage) {
+    if (this.responses.has(message)) return
     this.persistedAssistantPartID = undefined
-    this.persistAssistantContent(message,
+    const parts = this.persistAssistantContent(message,
       message.stopReason === 'error' || message.stopReason === 'aborted' ? this.responseFailure(message) : undefined)
     const requestFailure = message.stopReason === 'error' || message.stopReason === 'aborted'
       ? this.requestFailure?.() : undefined
     // 门禁阻止触网后 pi 会合成零用量终态，不能据此把已确认的摘要用量降为部分统计。
     if (!requestFailure) this.addUsage(projectPiUsage(message.usage))
+    this.responses.capture(message, parts, Boolean(requestFailure))
     if (message.stopReason === 'error') {
       this.runOutcome = 'failed'
       this.writer.push('error', {
@@ -202,6 +212,7 @@ export class PiEventBridge {
   }
 
   private persistAssistantContent(message: AssistantMessage, failure?: ReturnType<PiEventBridge['responseFailure']>) {
+    const refs: AssistantResponsePart[] = []
     const metadata = failure ? { response_failure: failure } : {}
     const indices = new Set(message.content.map((_, index) => index))
     if (failure) for (const index of this.streamParts.keys()) indices.add(index)
@@ -213,14 +224,15 @@ export class PiEventBridge {
         || (content.type === 'text' && content.text.length < streamed.text.length)
         || (content.type === 'thinking' && content.thinking.length < streamed.text.length))) {
         content = streamed.kind === 'reasoning'
-          ? { type: 'thinking', thinking: streamed.text }
-          : { type: 'text', text: streamed.text }
+          ? { ...(content?.type === 'thinking' ? content : {}), type: 'thinking', thinking: streamed.text }
+          : { ...(content?.type === 'text' ? content : {}), type: 'text', text: streamed.text }
       }
       if (!content) continue
       if (content.type === 'text') {
         if (failure && content.text.length === 0) continue
         const part = this.streamPart(contentIndex, 'text')
         this.pushMessagePart(part.id, 'text', { text: { text: content.text }, ...metadata })
+        refs.push(assistantResponsePartMetadata(part.id, content, message.api))
         this.persistedAssistantPartID = part.id
         continue
       }
@@ -234,6 +246,7 @@ export class PiEventBridge {
           },
           ...metadata,
         })
+        refs.push(assistantResponsePartMetadata(part.id, content, message.api))
         this.persistedAssistantPartID = part.id
         continue
       }
@@ -249,8 +262,10 @@ export class PiEventBridge {
         },
         ...metadata,
       })
+      refs.push(assistantResponsePartMetadata(part.id, content, message.api))
       this.persistedAssistantPartID = part.id
     }
+    return refs
   }
 
   private persistToolResult(message: ToolResultMessage) {

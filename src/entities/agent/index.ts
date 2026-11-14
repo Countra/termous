@@ -1,3 +1,4 @@
+export type { AgentAssistantResponse } from './model/assistantResponse.ts'
 export {
   agentApiModes,
   agentModelAvailabilities,

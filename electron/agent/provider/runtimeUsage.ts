@@ -1,14 +1,6 @@
 import type { Usage } from '@earendil-works/pi-ai'
-
-export interface RuntimeUsage {
-  input_tokens: number
-  cache_read_tokens: number
-  cache_write_tokens: number
-  output_tokens: number
-  reasoning_tokens: number
-  total_tokens: number
-  estimated: boolean
-}
+import type { RuntimeUsage } from '../contracts/runtimeUsage.ts'
+export type { RuntimeUsage } from '../contracts/runtimeUsage.ts'
 
 interface SafeTokenCount {
   value: number

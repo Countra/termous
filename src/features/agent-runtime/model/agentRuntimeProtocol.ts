@@ -1,4 +1,5 @@
 import { isDesktopTaskReceipt } from '#common/desktop-batch'
+import { decodeAssistantResponse } from './assistantResponseProtocol.ts'
 import { isAgentProgressData, isHostDesktopTarget } from '#common/contracts'
 import { isAgentDisplayImageMIMEType, isAgentToolImageReference, isAgentTerminalReferenceOrigin, maxAgentMessageRequestUsage } from '#common/contracts'
 import {
@@ -569,12 +570,18 @@ export function decodeAgentRunEvent(value: unknown): AgentRunEvent {
   }
   const payload = record(source.payload, 'Agent Run Event payload 无效')
   const branch = eventPayloadBranch(kind)
-  const present = ['status', 'message_delta', 'message_part', 'tool', 'approval', 'steer', 'steer_applied', 'usage', 'error', 'compaction', 'retry', 'context_usage', 'request_usage', 'progress']
+  const present = ['assistant_response', 'status', 'message_delta', 'message_part', 'tool', 'approval', 'steer', 'steer_applied', 'usage', 'error', 'compaction', 'retry', 'context_usage', 'request_usage', 'progress']
     .filter((key) => payload[key] !== undefined)
   if (present.length !== 1 || present[0] !== branch) {
     throw new AgentRuntimeProtocolError('Agent Run Event 判别分支无效')
   }
   switch (kind) {
+    case 'assistant_response':
+      try {
+        return { ...base, kind, payload: { assistant_response: decodeAssistantResponse(payload.assistant_response) } }
+      } catch {
+        throw new AgentRuntimeProtocolError('Agent 模型回复记录无效')
+      }
     case 'request_usage':
       return { ...base, kind, payload: { request_usage: decodeRequestUsage(payload.request_usage) } }
     case 'progress':

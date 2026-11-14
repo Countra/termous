@@ -468,7 +468,12 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
           const contextMessages = value.message.stopReason === 'error' || value.message.stopReason === 'aborted'
             ? agent.state.messages.slice(0, -1)
             : agent.state.messages
-          await compaction.observeContext(standardMessages(contextMessages), providerUsage)
+          try {
+            await compaction.observeContext(standardMessages(contextMessages), providerUsage)
+          } finally {
+            // 保持尾片段、usage、context_usage 的既有邻接关系，再发布独立回复记录。
+            bridge.completeAssistantResponse()
+          }
         }
         await options.events.waitForCapacity()
       },
