@@ -155,6 +155,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           onStop={() => void props.onStop()}
         />
         <AgentConversation
+          navigationVersion={props.navigationVersion} navigationTarget={props.navigationTarget}
+          onLoadNavigation={props.onLoadNavigation} onLoadNavigationPreview={props.onLoadNavigationPreview}
+          onNavigateMessage={props.onNavigateMessage} onCancelNavigation={props.onCancelNavigation}
           onLoadOlder={props.onLoadOlder ? onLoadOlder : undefined}
           onLoadMessageText={props.onLoadMessageText ? onLoadMessageText : undefined}
           onLoadNewer={props.onLoadNewer ? onLoadNewer : undefined}

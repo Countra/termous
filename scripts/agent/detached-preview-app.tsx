@@ -8,7 +8,10 @@ export function DetachedPreview() {
   const fixture = useMemo(() => {
     const params = new URLSearchParams(location.search)
     const run = params.get('run')
-    return createDetachedFixture(params.get('readiness') ?? 'ready', run === 'queued' || run === 'running' ? run : undefined, params.get('history') === 'long')
+    const delay = Number(params.get('previewDelay') ?? 0)
+    return createDetachedFixture(params.get('readiness') ?? 'ready', run === 'queued' || run === 'running' ? run : undefined,
+      params.get('history') === 'long', params.has('navigation'), Number.isFinite(delay) ? Math.max(0, Math.min(5000, delay)) : 0,
+      params.get('navigation') === 'short' ? 3 : 160)
   }, [])
   const [theme, setTheme] = useState<'light' | 'dark'>('dark')
   const [language, setLanguage] = useState<'zh-CN' | 'en-US'>('zh-CN')

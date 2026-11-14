@@ -1,0 +1,11 @@
+{
+  "label": "Conversation navigation",
+  "retry": "Retry navigation",
+  "failed": "Navigation could not load. Please retry.",
+  "previewFailed": "Preview could not load. Click to retry.",
+  "loading": "Loading response…",
+  "indexLoading": "Loading conversation navigation…",
+  "attachment": "Attachment question",
+  "notApplied": "This question has not been processed",
+  "noAnswer": "No final text response"
+}

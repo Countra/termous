@@ -1,4 +1,5 @@
 import { useAgentHostDesktopSources } from '../model/host/useAgentHostDesktopSources.ts'
+import { useAgentNavigation } from '../model/host/useAgentNavigation.ts'
 import { useAgentIntegrationActions } from '../model/host/useAgentIntegrationActions.ts'
 import { useAgentLocalDirectory } from '../model/host/useAgentLocalDirectory.ts'
 import { useAgentDesktopTasks } from '../model/host/useAgentDesktopTasks.ts'
@@ -307,6 +308,16 @@ export function AgentWorkspaceHost({
   }, [selected, state.active_run_ids, state.runs])
   const selectedMessageEntities = selected ? state.messages[selected.id] : undefined
   const selectedRunEvents = selectedRun ? state.run_events[selectedRun.id] : undefined
+  const navigateMessage = useCallback((messageId: string, requestId: string) => {
+    if (!selected?.id) return Promise.reject(new Error('AGENT_NAVIGATION_UNAVAILABLE'))
+    return controller.navigateMessage(selected.id, messageId, requestId)
+  }, [controller, selected?.id])
+  const cancelNavigation = useCallback(() => controller.cancelNavigation(), [controller])
+  const navigationVersion = `${selectedRun?.id ?? ''}:${selectedRun?.status ?? ''}:${selectedMessageEntities?.filter(message => message.role === 'user').map(message => message.id).join(',') ?? ''}`
+  const navigation = useAgentNavigation(gateway, active ? selected?.id : undefined, navigationVersion, navigateMessage, cancelNavigation,
+    state.navigation_target?.session_id === selected?.id ? state.navigation_target : undefined)
+  const archiveNavigation = useAgentNavigation(gateway, archivesOpen && active ? archives.selectedSessionId : undefined,
+    archives.selectedSession?.revision.toString() ?? '', archives.navigateMessage, archives.cancelNavigation, archives.navigationTarget)
   const projectMessages = useMemo(() => createAgentMessageProjector(), [])
   const projectedMessages = useMemo(
     () => active ? projectMessages(selectedMessageEntities ?? [], selectedRun, selectedRunEvents ?? []) : [],
@@ -419,6 +430,7 @@ export function AgentWorkspaceHost({
   const resourceActions = createAgentResourceActions({ selected, controller, readiness, connectSSHProfileBinding, performResourceMutation, recovery })
 
   const workspace: AgentSurfaceModel['workspace'] = {
+    ...navigation,
     ...integrationActions,
     ...localDirectoryActions,
     composerFocusKey: composerFocusKey,
@@ -580,6 +592,7 @@ export function AgentWorkspaceHost({
     },
   }
   const archive: AgentSurfaceModel['archive'] = {
+    ...archiveNavigation,
     open: archivesOpen && enabled && active,
     groups: state.session_groups,
     pendingIds: management.pendingIds,

@@ -23,6 +23,31 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   const contentWindow = useRef(new AgentContentWindow())
   const [hasOlder, setHasOlder] = useState(false)
   const [hasNewer, setHasNewer] = useState(false)
+  const [navigationTarget, setNavigationTarget] = useState<import('#entities/agent').AgentNavigationTarget>()
+  const navigationController = useRef<AbortController | undefined>(undefined)
+
+  const cancelNavigation = useCallback(() => { navigationController.current?.abort() }, [])
+  const navigateMessage = useCallback(async (messageId: string, requestId: string) => {
+    if (!open || !selectedSessionId || !gateway.timelineSupported) throw new Error('AGENT_NAVIGATION_UNAVAILABLE')
+    previewController.current?.abort()
+    const controller = new AbortController()
+    previewController.current = controller
+    navigationController.current = controller
+    setPreviewLoading(false)
+    setPreviewError(undefined)
+    try {
+      const page = await gateway.messages(selectedSessionId, { view: 'timeline', anchorMessageId: messageId, limit: 100, signal: controller.signal })
+      controller.signal.throwIfAborted()
+      if (previewController.current !== controller || page.items.some(message => message.session_id !== selectedSessionId)
+        || !page.items.some(message => message.id === messageId && message.role === 'user')) throw new Error('AGENT_NAVIGATION_INVALID')
+      setMessages(contentWindow.current.boundMessages(page.items, true))
+      setHasOlder(Boolean(page.has_older)); setHasNewer(Boolean(page.has_newer))
+      setNavigationTarget({ message_id: messageId, request_id: requestId })
+    } finally {
+      if (navigationController.current === controller) navigationController.current = undefined
+      if (previewController.current === controller) previewController.current = undefined
+    }
+  }, [gateway, open, selectedSessionId])
 
   const loadHistory = async (direction: 'before' | 'after') => {
     if (!selectedSessionId || !gateway.timelineSupported || !messages.length) return
@@ -57,6 +82,7 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
     setMessages([])
     setPreviewError(undefined)
     setHasOlder(false); setHasNewer(false)
+    setNavigationTarget(undefined)
     setPreviewLoading(Boolean(id))
   }, [selectedSessionId])
 
@@ -122,6 +148,8 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
 
   useEffect(() => {
     if (!open || !selectedSessionId) {
+      navigationController.current?.abort()
+      setNavigationTarget(undefined)
       setMessages([])
       setPreviewLoading(false)
       setPreviewError(undefined)
@@ -156,6 +184,7 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   }, [gateway, open, selectedSessionId, previewRevision])
 
   return {
+    navigateMessage, navigationTarget, cancelNavigation,
     query, setQuery, sessions, listLoading, listError,
     selectedSessionId,
     selectedSession: sessions.find(({ id }) => id === selectedSessionId),

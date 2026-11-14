@@ -4,9 +4,10 @@ import type { IntegrationPolicy } from '#entities/agent-integrations'
 import { createIntegrationFixture } from '../integrations/fixture.ts'
 import { agentMessageFixture, agentRunFixture, agentSessionFixture, agentTextPartFixture } from '../../src/features/agent-runtime/model/agentRuntimeTestFixtures.ts'
 import { modelFixture, providerFixture, readinessFixture } from './detachedFixtureData.ts'
+import { navigationFixture } from './navigationFixture.ts'
 
 // 验收夹具只在内存中运行，不连接模型、SSH、Core 或开发数据目录。
-export function createDetachedFixture(scenario = 'ready', runStatus?: 'queued' | 'running', longHistory = false) {
+export function createDetachedFixture(scenario = 'ready', runStatus?: 'queued' | 'running', longHistory = false, navigation = false, previewDelay = 0, navigationSize = 160) {
   let readiness = scenario === 'ready' ? readinessFixture() : {
     ...readinessFixture('needs_setup', scenario === 'bound' ? 'ready' : 'missing'),
     mcp_runtime: { status: 'missing' as const, message: '' },
@@ -45,6 +46,7 @@ export function createDetachedFixture(scenario = 'ready', runStatus?: 'queued' |
     }))
   }
   const methods: Partial<AgentWorkspaceGateway> = {
+    navigationSupported: false, timelineSupported: false,
     localDirectory: async id => structuredClone(directories.get(id) ?? { path: `D:/Termous/workspaces/${id}`, managed: true, revision: 1 }),
     setLocalDirectory: async (id, path, revision) => {
       if (revision !== (directories.get(id)?.revision ?? 1)) throw new Error('合成目录版本已变化')
@@ -87,6 +89,7 @@ export function createDetachedFixture(scenario = 'ready', runStatus?: 'queued' |
     deleteAttachment: async id => { files.delete(id) },
     deleteSession: async id => { const index = sessions.findIndex(session => session.id === id); if (index >= 0) sessions.splice(index, 1) },
   }
+  if (navigation) Object.assign(methods, navigationFixture(previewDelay, navigationSize))
   const gateway = new Proxy(methods, { get(target, property) {
     if (property in target) return target[property as keyof typeof target]
     return () => Promise.reject(new Error(`未实现的验收操作：${String(property)}`))

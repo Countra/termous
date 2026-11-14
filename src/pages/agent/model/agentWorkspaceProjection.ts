@@ -148,6 +148,7 @@ export function projectAgentMessages(
       : undefined
     return {
       id: message.id,
+      sequence: message.sequence,
       role: message.role,
       status,
       created_at: message.created_at,

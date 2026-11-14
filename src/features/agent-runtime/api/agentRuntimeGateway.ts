@@ -39,6 +39,7 @@ export interface AgentSessionListOptions {
 }
 
 export interface AgentMessageListOptions {
+  anchorMessageId?: string
   view?: 'timeline'
   cursor?: string
   direction?: 'before' | 'after'
@@ -62,6 +63,9 @@ export interface AgentCreateRunInput {
 }
 
 export interface AgentWorkspaceGateway {
+  readonly navigationSupported?: boolean
+  navigation?(sessionId: string, options?: import('#entities/agent').AgentNavigationOptions): Promise<import('#entities/agent').AgentNavigationPage>
+  navigationPreview?(sessionId: string, messageId: string, signal?: AbortSignal): Promise<import('#entities/agent').AgentNavigationPreview>
   fileReview?(sessionId: string, reviewId: string, digest: string, cursor?: string, signal?: AbortSignal): Promise<import('#shared/file-review').FileReviewPage>
   localDirectory?(sessionId: string, signal?: AbortSignal): Promise<import('#entities/agent').AgentLocalDirectory>
   setLocalDirectory?(sessionId: string, path: string, expectedRevision: number, signal?: AbortSignal): Promise<import('#entities/agent').AgentLocalDirectory>

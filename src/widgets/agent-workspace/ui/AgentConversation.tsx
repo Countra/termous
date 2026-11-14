@@ -23,9 +23,11 @@ import { AgentMessageResources } from './AgentMessageResources.tsx'
 import { AgentVirtualPart, AgentVirtualViewport } from './AgentVirtualPart.tsx'
 import { agentMessageImageCatalogs } from '../model/agentImageResources.ts'
 import { useAgentConversationScroll } from '../model/useAgentConversationScroll.ts'
+import { useAgentConversationNavigation, type AgentNavigationProps } from '../model/useAgentConversationNavigation.ts'
+import { AgentConversationNavigation } from './AgentConversationNavigation.tsx'
 import styles from './AgentConversation.module.scss'
 
-interface AgentConversationProps {
+interface AgentConversationProps extends AgentNavigationProps {
   onLoadMessageText?: (id: string) => Promise<string>
   onLoadOlder?: () => Promise<void>
   onLoadNewer?: () => Promise<void>
@@ -67,9 +69,11 @@ function AgentConversationSession({
   onLoadAttachmentContent,
   onLoadFileReview,
   onLoadToolImage,
+  ...navigationProps
 }: AgentConversationProps) {
   const { t } = useTranslation()
-  const { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume, scrollEvents } = useAgentConversationScroll({ active, sessionKey, presentation, content: messages })
+  const { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume, scrollEvents, pause, navigateToMessage } = useAgentConversationScroll({ active, sessionKey, presentation, content: messages })
+  const navigation = useAgentConversationNavigation(navigationProps, messages, active, pause, navigateToMessage)
   const [historyLoading, setHistoryLoading] = useState(false)
   const loadHistory = async (load?: () => Promise<void>) => {
     if (!load || historyLoading) return
@@ -81,7 +85,7 @@ function AgentConversationSession({
   const empty = !loading && messages.length === 0
 
   return (
-    <div className={styles['conversation-shell']}>
+    <div ref={navigation.shellRef} className={`${styles['conversation-shell']} ${navigation.enabled ? styles['has-navigation'] : ''}`}>
       <div
         ref={viewportRef}
         className={styles.conversation}
@@ -90,6 +94,10 @@ function AgentConversationSession({
         aria-relevant="additions text"
         aria-busy={runStatus === 'queued' || runStatus === 'starting' || runStatus === 'running'}
         {...scrollEvents}
+        onWheel={event => { navigation.cancel(); scrollEvents.onWheel(event) }}
+        onPointerDown={event => { navigation.cancel(); scrollEvents.onPointerDown(event) }}
+        onKeyDown={event => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) navigation.cancel(); scrollEvents.onKeyDown(event) }}
+        onTouchStart={event => { navigation.cancel(); scrollEvents.onTouchStart(event) }}
       >
         <div ref={contentRef} className={empty ? styles['empty-content'] : undefined}>
         {onLoadOlder && <Button type="text" loading={historyLoading} onClick={() => { void loadHistory(onLoadOlder) }}>{t('agent.conversation.loadOlder')}</Button>}
@@ -118,6 +126,9 @@ function AgentConversationSession({
         {onLoadNewer && <Button type="text" loading={historyLoading} onClick={() => { void loadHistory(onLoadNewer) }}>{t('agent.conversation.loadNewer')}</Button>}
         </div>
       </div>
+      {navigation.enabled && <AgentConversationNavigation {...navigationProps} viewport={viewportRef}
+        messageWindowKey={`${messages[0]?.id ?? ''}:${messages[messages.length - 1]?.id ?? ''}`}
+        onNavigate={entry => { void navigation.navigate(entry) }} busy={navigation.pending} error={navigation.failed} onRetry={navigation.retry} />}
       {showJumpToLatest && !empty ? (
         <Tooltip title={t('agent.conversation.jumpToLatest')}>
           <Button
@@ -163,7 +174,7 @@ const AgentMessageStack = memo(function AgentMessageStack({
   return (
     <div className={styles['message-stack']}>
       {messagesWithImages.map(({ message, images }) => (
-        <article key={message.id} data-agent-message={message.id} className={`${styles.message} ${styles[`is-${message.role}`]}`}>
+        <article key={message.id} data-agent-message={message.id} data-agent-sequence={message.sequence} data-agent-role={message.role} className={`${styles.message} ${styles[`is-${message.role}`]}`}>
           <header>
             <Tooltip title={t(message.role === 'user' ? 'agent.message.you' : 'agent.message.agent')}>
               <span className={styles['message-avatar']} role="img" aria-label={t(message.role === 'user' ? 'agent.message.you' : 'agent.message.agent')}>

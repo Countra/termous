@@ -177,6 +177,7 @@ export type AgentWorkspaceMessagePart =
   | { id: string; kind: 'response_failure'; failure: AgentResponseFailure; after_part_sequence: number }
 
 export interface AgentWorkspaceMessage {
+  sequence?: number
   image_sources?: AgentWorkspaceImage[]
   request_usage?: import('#entities/agent').AgentRequestUsage[]
   id: string
@@ -283,6 +284,12 @@ export interface AgentWorkspaceSessionManagement {
 }
 
 export interface AgentWorkspaceProps {
+  navigationVersion?: string
+  navigationTarget?: import('#entities/agent').AgentNavigationTarget
+  onLoadNavigation?: (options?: Omit<import('#entities/agent').AgentNavigationOptions, 'signal'>) => Promise<import('#entities/agent').AgentNavigationPage>
+  onLoadNavigationPreview?: (messageId: string) => Promise<import('#entities/agent').AgentNavigationPreview>
+  onNavigateMessage?: (messageId: string, requestId: string) => Promise<void>
+  onCancelNavigation?: () => void
   onReadIntegrations?: () => Promise<import('#entities/agent-integrations').IntegrationSelection>
   onReadLocalDirectory?: () => Promise<import('#entities/agent').AgentLocalDirectory>
   onChangeLocalDirectory?: (path: string, revision: number) => Promise<import('#entities/agent').AgentLocalDirectory>

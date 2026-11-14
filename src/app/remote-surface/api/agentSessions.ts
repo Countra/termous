@@ -1,4 +1,4 @@
-import { AgentQuery_Kind as Q, AgentSessionCommand_Action as S, AgentGroupCommand_Action as G, AgentResourceCommand_Action as R } from '@termous/remote-protocol/agent'
+import { AgentQuery_Kind as Q, AgentQuery_MessageView as View, AgentQuery_Direction as Direction, AgentSessionCommand_Action as S, AgentGroupCommand_Action as G, AgentResourceCommand_Action as R } from '@termous/remote-protocol/agent'
 import type { AgentResourceReference, AgentSessionMoveInput } from '#entities/agent'
 import {
   decodeAgentSession, decodeAgentSessionPage, decodeAgentSessionGroup, decodeAgentSessionGroups,
@@ -33,7 +33,9 @@ export function agentSessions(t: RemoteAgentTransport) {
     updateSessionGroup: (id, input, signal) => t.write('group', { case: 'group', value: { action: G.UPDATE, id, name: input.name, expectedRevision: revision(input.expected_revision) } }, signal).then(decodeAgentSessionGroup),
     deleteSessionGroup: async (id, expectedRevision, signal) => { await t.write('empty', { case: 'group', value: { action: G.DELETE, id, expectedRevision: revision(expectedRevision) } }, signal) },
     moveSessionGroup: (id, input, signal) => t.write('groups', { case: 'group', value: { action: G.MOVE, id, ...move(input) } }, signal).then(items => decodeAgentSessionGroups({ items })),
-    messages: (id, options = {}) => t.query('messages', Q.MESSAGES, { id, afterSequence: revision(options.afterSequence ?? 0), limit: options.limit ?? 100 }, options.signal).then(decodeAgentMessagePage),
+    messages: (id, options = {}) => t.query('messages', Q.MESSAGES, { id, afterSequence: revision(options.afterSequence ?? 0), limit: options.limit ?? 100,
+      cursor: options.cursor, anchorMessageId: options.anchorMessageId, messageView: options.view === 'timeline' ? View.TIMELINE : View.DEFAULT,
+      direction: options.direction === 'after' ? Direction.AFTER : options.direction === 'before' ? Direction.BEFORE : Direction.DEFAULT }, options.signal).then(decodeAgentMessagePage),
     context: (id, signal) => t.query('context', Q.CONTEXT, { id }, signal).then(decodeAgentSessionContext),
     usage: (id, signal) => t.query('usage', Q.USAGE, { id }, signal).then(decodeAgentSessionUsage),
     replaceResourceBinding: (sessionId, input, signal) => t.write('session', { case: 'resource', value: { action: R.BIND, sessionId, expectedRevision: revision(input.expected_revision), reference: reference(input) } }, signal).then(decodeAgentSession),

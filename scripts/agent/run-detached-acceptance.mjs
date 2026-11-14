@@ -11,12 +11,14 @@ const output = path.resolve(root, '../TEMP/detached-windows')
 const production = process.argv.includes('--production')
 const workflow = process.argv.includes('--workflow')
 const input = process.argv.includes('--input')
+const navigation = process.argv.includes('--navigation')
+if (navigation && (input || workflow || production)) throw new Error('导航验收独立使用 --navigation')
 if (input && (workflow || production)) throw new Error('输入验收独立使用 --input；通过 TERMOUS_INPUT_URL 选择待测 renderer 服务')
-const acceptance = workflow ? 'workflow-acceptance.mjs' : input ? 'input-acceptance.mjs' : 'acceptance.mjs'
+const acceptance = navigation ? 'navigation-acceptance.mjs' : workflow ? 'workflow-acceptance.mjs' : input ? 'input-acceptance.mjs' : 'acceptance.mjs'
 const preview = workflow ? 'scripts/desktop/workflow-window-preview.html' : 'scripts/agent/detached-preview.html'
 await mkdir(output, { recursive: true })
 for (const [entry, filename, format] of [
-  [workflow ? 'scripts/desktop/workflow-window-acceptance.ts' : input ? 'scripts/agent/detached-input-acceptance.ts' : 'scripts/agent/detached-acceptance.ts', acceptance, 'es'],
+  [navigation ? 'scripts/agent/detached-navigation-acceptance.ts' : workflow ? 'scripts/desktop/workflow-window-acceptance.ts' : input ? 'scripts/agent/detached-input-acceptance.ts' : 'scripts/agent/detached-acceptance.ts', acceptance, 'es'],
   ['electron/detached-preload.ts', 'detached-preload.cjs', 'cjs'],
   ['scripts/agent/detached-host-preload.ts', 'host-preload.cjs', 'cjs'],
 ]) {

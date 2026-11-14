@@ -17,6 +17,7 @@ export interface AgentQueuedTurnEditDraft {
 }
 
 export interface AgentWorkspaceState {
+  navigation_target?: import('#entities/agent').AgentNavigationTarget & { session_id: string }
   phase: AgentWorkspacePhase
   snapshot_complete: boolean
   revision: number

@@ -38,6 +38,48 @@ import {
 import { decodeAgentRunEventPage } from '../model/agentRuntimeProtocol.ts'
 import type { AgentWorkspaceObserver } from '../api/agentSubscription.ts'
 
+test('导航正文绑定当前会话，并在取消、切换和关闭后拒绝迟到结果', async (context) => {
+  for (const action of ['navigate', 'cancel', 'switch', 'close']) await context.test(action, async () => {
+    const gateway = new FakeGateway()
+    gateway.timelineSupported = true
+    gateway.navigationSupported = true
+    const controller = new AgentWorkspaceController({ gateway, socketFactory: () => new FakeSocket() as unknown as WebSocket })
+    try {
+      controller.start()
+      await settle()
+      controller.updateDraft('ags-session', '保留草稿')
+      const pending = deferred<AgentMessagePage>()
+      let signal: AbortSignal | undefined
+      gateway.messagesImpl = async (sessionId, options) => {
+        assert.equal(sessionId, 'ags-session')
+        assert.equal(options.anchorMessageId, 'question')
+        assert.equal(options.view, 'timeline')
+        signal = options.signal
+        return pending.promise
+      }
+      const before = controller.getSnapshot().messages['ags-session']
+      const operation = controller.navigateMessage('ags-session', 'question', 'navigation-request')
+      const result = action === 'navigate' ? operation : assert.rejects(operation, { name: 'AbortError' })
+      if (action === 'cancel') controller.cancelNavigation()
+      if (action === 'switch') controller.selectSession(undefined)
+      if (action === 'close') controller.close()
+      pending.resolve({ items: [agentMessageFixture({ id: 'question', role: 'user', sequence: 1 })], has_older: false, has_newer: true })
+      await result
+      const state = controller.getSnapshot()
+      if (action === 'navigate') {
+        assert.equal(state.messages['ags-session']?.[0]?.id, 'question')
+        assert.equal(state.navigation_target?.request_id, 'navigation-request')
+        assert.equal(controller.viewingHistory('ags-session'), true)
+      } else {
+        assert.equal(signal?.aborted, true)
+        assert.equal(state.messages['ags-session'], before)
+        assert.equal(state.navigation_target, undefined)
+      }
+      assert.equal(state.drafts['ags-session']?.text, '保留草稿')
+    } finally { controller.close() }
+  })
+})
+
 test('时间线首屏和历史空页保留准确边界，不重复请求已到头的内容', async () => {
   const gateway = new FakeGateway()
   gateway.timelineSupported = true
@@ -2642,6 +2684,7 @@ test('会话管理写入失败仍拒绝操作，不启动写后补读', async (c
 class FakeGateway implements AgentWorkspaceGateway {
   subscribeWorkspace?: AgentWorkspaceGateway['subscribeWorkspace']
   timelineSupported = false
+  navigationSupported = false
   groups: AgentSessionGroup[] = []
   sessionGroups: AgentWorkspaceGateway['sessionGroups'] = async () => ({ items: this.groups })
   createSessionGroup: AgentWorkspaceGateway['createSessionGroup'] = async (name) => {

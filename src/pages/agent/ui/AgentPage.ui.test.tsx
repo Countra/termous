@@ -113,6 +113,8 @@ vi.mock('#features/agent-runtime', async () => ({
       moveSession: harness.moveSession,
       deleteSession: harness.deleteSession,
       selectSession: harness.selectSession,
+      navigateMessage: vi.fn(),
+      cancelNavigation: vi.fn(),
       reloadContext: harness.reloadContext,
       reloadUsage: harness.reloadUsage,
       reloadSession: harness.reloadSession,

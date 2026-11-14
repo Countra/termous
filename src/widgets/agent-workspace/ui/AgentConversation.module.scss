@@ -2,6 +2,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+  overflow: clip;
   container-name: agent-conversation;
   container-type: inline-size;
 }
@@ -15,6 +16,8 @@
   overscroll-behavior: contain;
   scroll-padding-bottom: 36px;
 }
+
+.has-navigation { padding-left: 36px; }
 
 .message-stack {
   width: min(820px, calc(100% - 40px));

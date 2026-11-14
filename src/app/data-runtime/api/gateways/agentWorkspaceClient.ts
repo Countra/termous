@@ -12,6 +12,7 @@ import type {
   AgentWorkspaceGateway,
 } from '#features/agent-runtime'
 import {
+  decodeAgentNavigationPage, decodeAgentNavigationPreview,
   decodeAgentMessagePage,
   decodeAgentQueueState,
   decodeAgentQueuedTurn,
@@ -93,6 +94,21 @@ export class AgentWorkspaceClient extends AgentSetupClient implements AgentWorks
     })
   }
   readonly timelineSupported = true
+  readonly navigationSupported = true
+
+  navigation(sessionId: string, options: import('#entities/agent').AgentNavigationOptions = {}) {
+    const query = new URLSearchParams({ limit: String(options.limit ?? 100) })
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.direction) query.set('direction', options.direction)
+    if (options.anchorMessageId) query.set('anchor_message_id', options.anchorMessageId)
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/navigation?${query}`, { signal: options.signal })
+      .then(value => decodeAgentNavigationPage(value, sessionId))
+  }
+
+  navigationPreview(sessionId: string, messageId: string, signal?: AbortSignal) {
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/navigation/${encodeURIComponent(messageId)}/preview`, { signal })
+      .then(value => decodeAgentNavigationPreview(value, sessionId, messageId))
+  }
   private readonly runtimeBridge?: AgentRuntimeBridge
 
   constructor(config: Partial<AppConfig> = {}, runtimeBridge = getTermousBridge()?.agentRuntime) {
@@ -253,6 +269,7 @@ export class AgentWorkspaceClient extends AgentSetupClient implements AgentWorks
     if (options.view) query.set('view', options.view)
     if (options.cursor) query.set('cursor', options.cursor)
     if (options.direction) query.set('direction', options.direction)
+    if (options.anchorMessageId) query.set('anchor_message_id', options.anchorMessageId)
     return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/messages?${query.toString()}`, {
       signal: options.signal,
     }).then(decodeAgentMessagePage)

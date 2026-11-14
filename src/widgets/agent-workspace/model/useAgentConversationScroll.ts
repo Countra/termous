@@ -11,7 +11,7 @@ export function useAgentConversationScroll({ active, sessionKey, presentation, c
   const lastTop = useRef(0)
   const touchY = useRef<number | undefined>(undefined)
   const pendingAnchor = useRef<{ id: string; offset: number } | undefined>(undefined)
-  const pendingRestore = useRef<{ top: number; anchor?: string; offset?: number } | undefined>(undefined)
+  const pendingRestore = useRef<{ top: number; anchor?: string; offset?: number; pin?: boolean } | undefined>(undefined)
   const [showJumpToLatest, setShowJumpToLatest] = useState(!following.current)
 
   const cancelFrame = useCallback(() => {
@@ -43,7 +43,7 @@ export function useAgentConversationScroll({ active, sessionKey, presentation, c
     viewport.scrollTop = Math.max(0, target)
     lastTop.current = viewport.scrollTop
     // 虚拟片段尚未挂载时高度不足；保留目标，在真实正文变高后完成恢复。
-    if (Math.abs(viewport.scrollTop - Math.max(0, target)) < 2) pendingRestore.current = undefined
+    if (!saved.pin && Math.abs(viewport.scrollTop - Math.max(0, target)) < 2) pendingRestore.current = undefined
   }, [])
   const scheduleFollow = useCallback(() => {
     if (!following.current && !pendingRestore.current || frame.current !== undefined) return
@@ -110,19 +110,19 @@ export function useAgentConversationScroll({ active, sessionKey, presentation, c
         anchor: anchor?.dataset.agentMessage, offset: anchor ? anchor.getBoundingClientRect().top - top : undefined }
     }
   }
-  const onWheel = (event: WheelEvent<HTMLDivElement>) => { if (active && event.deltaY < 0) pause() }
+  const onWheel = (event: WheelEvent<HTMLDivElement>) => { if (active && (event.deltaY < 0 || pendingRestore.current?.pin)) pause() }
   const onTouchStart = (event: TouchEvent<HTMLDivElement>) => { touchY.current = event.touches[0]?.clientY }
   const onTouchMove = (event: TouchEvent<HTMLDivElement>) => {
     const y = event.touches[0]?.clientY
-    if (active && y !== undefined && touchY.current !== undefined && y > touchY.current) pause()
+    if (active && y !== undefined && touchY.current !== undefined && (y > touchY.current || pendingRestore.current?.pin)) pause()
     touchY.current = y
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (active && !event.defaultPrevented && !(event.target instanceof HTMLElement && event.target.closest('input,textarea,[contenteditable="true"]'))
-      && (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || event.key === ' ' && event.shiftKey)) pause()
+      && (['ArrowUp', 'PageUp', 'Home'].includes(event.key) || event.key === ' ' && event.shiftKey || pendingRestore.current?.pin && ['ArrowDown', 'PageDown', 'End', ' '].includes(event.key))) pause()
   }
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (active && event.target === event.currentTarget) pause()
+    if (active && (event.target === event.currentTarget || pendingRestore.current?.pin)) pause()
   }
   const preserveAnchor = () => {
     const viewport = viewportRef.current
@@ -138,6 +138,12 @@ export function useAgentConversationScroll({ active, sessionKey, presentation, c
     scrollToEnd()
     if (presentation && viewportRef.current) (presentation.conversations ??= {})[sessionKey] = { top: viewportRef.current.scrollTop, follow: true }
   }
-  return { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume,
+  const navigateToMessage = useCallback((id: string) => {
+    pause()
+    pendingAnchor.current = undefined
+    pendingRestore.current = { top: viewportRef.current?.scrollTop ?? 0, anchor: id, offset: 20, pin: true }
+    restorePosition()
+  }, [pause, restorePosition])
+  return { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume, pause, navigateToMessage,
     scrollEvents: { onScroll, onWheel, onTouchStart, onTouchMove, onKeyDown, onPointerDown } }
 }

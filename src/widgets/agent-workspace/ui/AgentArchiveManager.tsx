@@ -9,8 +9,9 @@ import { AgentAttachmentPreview } from './AgentAttachmentPreview.tsx'
 import { AgentConversation } from './AgentConversation.tsx'
 import { AgentArchiveSessionList } from './AgentArchiveSessionList.tsx'
 import styles from './AgentArchiveManager.module.scss'
+import type { AgentNavigationProps } from '../model/useAgentConversationNavigation.ts'
 
-export interface AgentArchiveManagerProps {
+export interface AgentArchiveManagerProps extends AgentNavigationProps {
   onLoadMessageText?: (id: string) => Promise<string>
   onLoadOlder?: () => Promise<void>
   onLoadNewer?: () => Promise<void>
@@ -63,6 +64,7 @@ function ArchiveContents({
   onReload, onReloadPreview, onRestore, onDelete, onLoadAttachmentContent, onLoadToolImage, onLoadFileReview,
   onLoadOlder, onLoadNewer,
   onLoadMessageText,
+  navigationVersion, navigationTarget, onLoadNavigation, onLoadNavigationPreview, onNavigateMessage, onCancelNavigation,
 }: AgentArchiveManagerProps) {
   const { t } = useTranslation()
   const [previewAttachment, setPreviewAttachment] = useState<AgentAttachment>()
@@ -158,6 +160,12 @@ function ArchiveContents({
                   <div className={styles.placeholder}><MessageSquare size={24} aria-hidden="true" /><p>{t('agent.archives.emptyHistory')}</p></div>
                 ) : (
                   <AgentConversation
+                    navigationVersion={navigationVersion}
+                    navigationTarget={navigationTarget}
+                    onLoadNavigation={onLoadNavigation}
+                    onLoadNavigationPreview={onLoadNavigationPreview}
+                    onNavigateMessage={onNavigateMessage}
+                    onCancelNavigation={onCancelNavigation}
                     onLoadOlder={onLoadOlder}
                     onLoadMessageText={onLoadMessageText}
                     onLoadNewer={onLoadNewer}

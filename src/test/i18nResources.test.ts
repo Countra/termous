@@ -363,7 +363,7 @@ function readTranslations(locale: string) {
   const readModule = (name: string) => JSON.parse(readFileSync(join(sourceRoot, 'shared', 'i18n', 'locales', locale, `${name}.json`), 'utf8'))
   return { ...JSON.parse(readFileSync(path, 'utf8')),
     extensions: readModule('extensions'), localTools: readModule('local-tools'), webSearch: readModule('web-search'),
-    mcpPreparation: readModule('mcp-preparation'), fileReview: readModule('file-review'), desktopWorkflow: {
+    mcpPreparation: readModule('mcp-preparation'), fileReview: readModule('file-review'), agentNavigation: readModule('agent-navigation'), desktopWorkflow: {
     ...JSON.parse(readFileSync(workflow, 'utf8')), analysisWorkspace: JSON.parse(readFileSync(analysis, 'utf8')),
   } } as TranslationTree
 }

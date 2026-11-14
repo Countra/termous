@@ -44,6 +44,20 @@ test('二进制接收有独立数量和大小边界', () => {
   assert(!isAgentDetachedBinary({ kind: 'attach', owner: 'new:draft', files: [{ ...file, bytes: new ArrayBuffer(10 * 1024 * 1024 + 1) }] }))
 })
 
+test('缩略导航跨窗口参数有界，拒绝未知字段与非法定位标识', () => {
+  for (const prefix of ['workspace', 'archive']) {
+    const name = `${prefix}.onLoadNavigation`
+    assert(isAgentDetachedCommand({ name, args: [] }))
+    assert(isAgentDetachedCommand({ name, args: [{ anchorMessageId: 'message', limit: 100 }] }))
+    for (const options of [{ limit: 201 }, { limit: 0 }, { cursor: 'x'.repeat(513) }, { direction: 'sideways' }, { signal: {} }]) {
+      assert(!isAgentDetachedCommand({ name, args: [options] }))
+    }
+    assert(isAgentDetachedCommand({ name: `${prefix}.onNavigateMessage`, args: ['message', 'request'] }))
+    assert(!isAgentDetachedCommand({ name: `${prefix}.onNavigateMessage`, args: ['message', ''] }))
+    assert(!isAgentDetachedCommand({ name: `${prefix}.onLoadNavigationPreview`, args: ['message', 'extra'] }))
+  }
+})
+
 test('发送前文件校验与二进制接收边界一致，包括空文件和非法元数据', () => {
   const base = { name: 'fixture.txt', type: 'text/plain', lastModified: 1, size: 4 }
   for (const file of [base, { ...base, size: 0 }, { ...base, name: '' }, { ...base, name: 'a'.repeat(257) },

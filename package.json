@@ -45,6 +45,7 @@
     "test:integrations:electron": "node scripts/integrations/run-electron-acceptance.mjs",
     "test:detached": "tsc --noEmit -p scripts/agent/tsconfig.detached.json && node scripts/agent/run-detached-acceptance.mjs",
     "test:detached:input": "tsc --noEmit -p scripts/agent/tsconfig.detached.json && node scripts/agent/run-detached-acceptance.mjs --input",
+    "test:detached:navigation": "tsc --noEmit -p scripts/agent/tsconfig.detached.json && node scripts/agent/run-detached-acceptance.mjs --navigation",
     "test:detached:production": "tsc --noEmit -p scripts/agent/tsconfig.detached.json && node scripts/agent/run-detached-acceptance.mjs --production",
     "test:workflow-window": "tsc --noEmit -p scripts/desktop/tsconfig.workflow-window.json && node scripts/agent/run-detached-acceptance.mjs --workflow",
     "test:workflow-window:production": "tsc --noEmit -p scripts/desktop/tsconfig.workflow-window.json && node scripts/agent/run-detached-acceptance.mjs --workflow --production",

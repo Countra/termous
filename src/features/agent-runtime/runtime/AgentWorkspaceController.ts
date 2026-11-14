@@ -110,6 +110,7 @@ export class AgentWorkspaceController {
     promise: Promise<void>
   }>()
   private readonly messageHydrations = new Map<string, AbortController>()
+  private navigationHydration?: AbortController
   private readonly contextHydrations = new Map<string, {
     controller: AbortController
     dirty: boolean
@@ -189,6 +190,7 @@ export class AgentWorkspaceController {
 
   selectSession(sessionId?: string) {
     const previousSessionId = this.state.selected_session_id
+    if (previousSessionId !== sessionId) this.cancelNavigation()
     const next = selectAgentSession(this.state, sessionId)
     if (next === this.state && previousSessionId !== sessionId) return
     this.commit(next)
@@ -252,6 +254,31 @@ export class AgentWorkspaceController {
     this.contentWindow.retainOldest.delete(sessionId)
     await this.hydrateMessages(sessionId, true)
   }
+
+  async navigateMessage(sessionId: string, messageId: string, requestId: string) {
+    if (!this.gateway.navigationSupported || this.disposed || this.state.selected_session_id !== sessionId) throw new AgentWorkspaceControllerError('AGENT_NAVIGATION_UNAVAILABLE')
+    this.messageHydrations.get(sessionId)?.abort()
+    const controller = new AbortController()
+    this.navigationHydration = controller
+    this.messageHydrations.set(sessionId, controller)
+    const authority = this.authorityVersion
+    try {
+      const page = await this.gateway.messages(sessionId, { view: 'timeline', anchorMessageId: messageId, limit: 100, signal: controller.signal })
+      if (controller.signal.aborted || this.disposed || this.state.selected_session_id !== sessionId
+        || authority !== this.authorityVersion || this.messageHydrations.get(sessionId) !== controller) throw new DOMException('已取消导航', 'AbortError')
+      if (page.items.some(message => message.session_id !== sessionId) || !page.items.some(message => message.id === messageId && message.role === 'user')) throw new AgentWorkspaceControllerError('AGENT_NAVIGATION_INVALID')
+      this.contentWindow.historical.add(sessionId)
+      this.contentWindow.retainOldest.add(sessionId)
+      this.contentWindow.hasOlder.set(sessionId, Boolean(page.has_older))
+      this.commit({ ...this.state, messages: { ...this.state.messages, [sessionId]: page.items },
+        navigation_target: { session_id: sessionId, message_id: messageId, request_id: requestId } })
+    } finally {
+      if (this.navigationHydration === controller) this.navigationHydration = undefined
+      if (this.messageHydrations.get(sessionId) === controller) this.messageHydrations.delete(sessionId)
+    }
+  }
+
+  cancelNavigation() { this.navigationHydration?.abort() }
 
   viewingHistory(sessionId: string) { return this.contentWindow.historical.has(sessionId) }
   canLoadOlder(sessionId: string) { return this.contentWindow.hasOlder.get(sessionId) === true }

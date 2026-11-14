@@ -15,15 +15,17 @@ import zhCNPreparation from './locales/zh-CN/mcp-preparation.json'
 import enUSPreparation from './locales/en-US/mcp-preparation.json'
 import zhCNFileReview from './locales/zh-CN/file-review.json'
 import enUSFileReview from './locales/en-US/file-review.json'
+import zhCNAgentNavigation from './locales/zh-CN/agent-navigation.json'
+import enUSAgentNavigation from './locales/en-US/agent-navigation.json'
 
 export const defaultNamespace = 'translation'
 
 export const resources = {
   'zh-CN': {
-    [defaultNamespace]: { ...zhCNTranslation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
+    [defaultNamespace]: { ...zhCNTranslation, agentNavigation: zhCNAgentNavigation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
   },
   'en-US': {
-    [defaultNamespace]: { ...enUSTranslation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
+    [defaultNamespace]: { ...enUSTranslation, agentNavigation: enUSAgentNavigation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
   },
 } as const satisfies Record<AppLanguage, Record<typeof defaultNamespace, object>>
 

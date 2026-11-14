@@ -46,14 +46,16 @@ export class AgentRemoteAdapter {
       const target = groups[group as keyof typeof groups] as Record<string, unknown> | undefined
       if (!target) continue
       target[key] = (...suppliedArgs: unknown[]) => {
+        const navigation = /\.on(?:LoadNavigation|LoadNavigationPreview|NavigateMessage|CancelNavigation)$/u.test(name)
         // 无参数业务回调可能直接绑定按钮；React 点击事件不能进入跨窗口命令。
         const args = isAgentDetachedNoArgumentCommand(name) ? [] : suppliedArgs
         const input = name === 'workspace.onDraftChange' || name === 'workspace.onQueuedTurnEditChange'
         const sequence = input ? ++this.sequence : undefined
-        const payload = { name, args, owner, inputSequence: sequence }
+        const commandOwner = navigation && name.startsWith('archive.') ? model.archive?.selectedSession?.id ?? 'none' : owner
+        const payload = { name, args, owner: commandOwner, inputSequence: sequence }
         if (!isAgentDetachedCommand(payload)) {
           const operation = Promise.reject(new Error('agent_command_invalid'))
-          void operation.catch(this.report)
+          void operation.catch(navigation ? () => undefined : this.report)
           return operation
         }
         if (input) { this.echoes.set(`${owner}:${name}`, { value: args[0] as string, sequence: sequence! }); this.changed() }
@@ -62,7 +64,7 @@ export class AgentRemoteAdapter {
           : (requiresInputReceipt.has(name) ? this.receipts.flush(false) : Promise.resolve())
             .then(() => this.client.peer.request('command', payload, 120000))
         // Widget 中无返回值的事件同样需要收敛拒绝；需要结果的操作仍向调用者返回失败。
-        void operation.catch(this.report)
+        void operation.catch(navigation ? () => undefined : this.report)
         return operation
       }
     }

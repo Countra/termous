@@ -46,6 +46,25 @@ function fixture() {
 }
 
 describe('助手独立窗口业务命令', () => {
+  it('导航传回有界结果，过期归档命令局部失败且不影响当前会话', async () => {
+    const f = fixture()
+    const archive = f.host.model.archive!
+    archive.selectedSession = { id: 'archive-one' } as NonNullable<typeof archive.selectedSession>
+    const load = vi.fn(async () => ({ items: [], has_older: false, has_newer: false }))
+    archive.onLoadNavigation = load
+    try {
+      const detached = f.connect().archive!
+      await expect(detached.onLoadNavigation!({ limit: 100 })).resolves.toEqual({ items: [], has_older: false, has_newer: false })
+      expect(load).toHaveBeenCalledExactlyOnceWith({ limit: 100 })
+      archive.selectedSession = { ...archive.selectedSession, id: 'archive-two' }
+      await expect(detached.onLoadNavigationPreview!('message')).rejects.toThrow('detached_operation_failed')
+      expect(archive.onLoadNavigationPreview).not.toHaveBeenCalled()
+      expect(f.report).not.toHaveBeenCalled()
+      expect(f.host.model.workspace!.selected_session_id).toBe('one')
+      expect(f.host.retainResponse({ operation: 'command', payload: { name: 'archive.onLoadNavigation', args: [] } } as unknown as DetachedPacket)).toBe(false)
+    } finally { f.dispose() }
+  })
+
   it('重复回显和确认不改写宿主快照，撤回的能力不会留在复用模型里', async () => {
     const f = fixture()
     const source = restoreAgentSurface(projectAgentSurface(f.host.model))

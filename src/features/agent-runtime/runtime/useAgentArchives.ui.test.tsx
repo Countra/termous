@@ -28,6 +28,52 @@ function deferred<T>() {
 }
 
 describe('useAgentArchives', () => {
+  it('导航接替在途历史读取后保留正文，加载状态正常收口且旧页不回写', async () => {
+    const gateway = { ...gatewayFixture(), timelineSupported: true as const }
+    gateway.messages.mockResolvedValue({ items: [message('one', 3)], has_older: true })
+    const view = renderHook(() => useAgentArchives(gateway, true))
+    await waitFor(() => expect(view.result.current.sessions).toHaveLength(2))
+    act(() => view.result.current.selectSession('one'))
+    await waitFor(() => expect(view.result.current.loadOlder).toBeDefined())
+    const history = deferred<AgentMessagePage>(), target = deferred<AgentMessagePage>()
+    gateway.messages.mockReturnValueOnce(history.promise).mockReturnValueOnce(target.promise)
+    let loading!: Promise<void>, navigating!: Promise<void>
+    act(() => { loading = view.result.current.loadOlder!() })
+    const oldSignal = gateway.messages.mock.calls[gateway.messages.mock.calls.length - 1]![1]!.signal
+    expect(view.result.current.previewLoading).toBe(true)
+    act(() => { navigating = view.result.current.navigateMessage('question', 'request') })
+    expect(oldSignal?.aborted).toBe(true)
+    expect(view.result.current.previewLoading).toBe(false)
+    expect(view.result.current.messages[0]?.sequence).toBe(3)
+    await act(async () => { history.resolve({ items: [message('one', 2)] }); await loading })
+    const question = agentMessageFixture({ id: 'question', session_id: 'one', role: 'user', sequence: 1 })
+    await act(async () => { target.resolve({ items: [question], has_newer: true }); await navigating })
+    expect(view.result.current.messages).toEqual([question])
+    expect(view.result.current.navigationTarget).toEqual({ message_id: 'question', request_id: 'request' })
+    expect(view.result.current.previewLoading).toBe(false)
+  })
+
+  it.each(['cancel', 'switch', 'close'])('归档导航在 %s 后拒绝迟到结果', async action => {
+    const gateway = { ...gatewayFixture(), timelineSupported: true as const }
+    const view = renderHook(({ open }) => useAgentArchives(gateway, open), { initialProps: { open: true } })
+    await waitFor(() => expect(view.result.current.sessions).toHaveLength(2))
+    act(() => view.result.current.selectSession('one'))
+    await waitFor(() => expect(view.result.current.previewLoading).toBe(false))
+    const target = deferred<AgentMessagePage>()
+    gateway.messages.mockReturnValueOnce(target.promise)
+    let navigating!: Promise<void>
+    act(() => { navigating = view.result.current.navigateMessage('question', 'request') })
+    const rejected = expect(navigating).rejects.toMatchObject({ name: 'AbortError' })
+    if (action === 'cancel') act(() => view.result.current.cancelNavigation())
+    if (action === 'switch') act(() => view.result.current.selectSession('two'))
+    if (action === 'close') view.rerender({ open: false })
+    const signal = gateway.messages.mock.calls.find(([, options]) => options?.anchorMessageId === 'question')![1]!.signal
+    expect(signal?.aborted).toBe(true)
+    await act(async () => { target.resolve({ items: [agentMessageFixture({ id: 'question', session_id: 'one', role: 'user' })] }); await rejected })
+    expect(view.result.current.navigationTarget).toBeUndefined()
+    expect(view.result.current.messages.some(value => value.id === 'question')).toBe(false)
+  })
+
   it('时间线翻页在切换和关闭后取消，迟到页不能覆盖当前归档', async () => {
     const gateway = { ...gatewayFixture(), timelineSupported: true as const }
     gateway.messages.mockImplementation(async id => ({ items: [message(id, 2)], has_older: true }))
