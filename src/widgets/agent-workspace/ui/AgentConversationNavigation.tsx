@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { LoaderCircle, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { AgentNavigationEntry } from '#entities/agent'
 import type { AgentNavigationProps } from '../model/useAgentConversationNavigation.ts'
@@ -97,7 +97,11 @@ export function AgentConversationNavigation({ onLoadNavigation, onLoadNavigation
     if (hovered?.immediate && focused instanceof HTMLElement && focused.dataset.navigationId === hovered.entry.id) show(hovered.entry, focused, true)
     else setHovered(undefined)
   }
-  const hidden = Boolean(index.page && !items.length && !index.failed && !index.loading)
+  const hidden = !items.length && !index.failed && !error
+  const focusHoveredTick = () => {
+    const tick = [...rail.current?.querySelectorAll<HTMLElement>('[data-navigation-id]') ?? []].find(node => node.dataset.navigationId === hovered?.entry.id)
+    tick?.focus({ preventScroll: true })
+  }
   const scrollWithWheel = useEffectEvent((event: WheelEvent) => {
     const element = rail.current
     if (!element || event.ctrlKey || !event.deltaY || !Number.isFinite(event.deltaY)) return
@@ -123,16 +127,12 @@ export function AgentConversationNavigation({ onLoadNavigation, onLoadNavigation
     onKeyDown={event => {
       if (event.key !== 'Escape') return
       if (hovered && event.target instanceof HTMLElement && !event.target.dataset.navigationId) {
-        const tick = [...rail.current?.querySelectorAll<HTMLElement>('[data-navigation-id]') ?? []].find(node => node.dataset.navigationId === hovered.entry.id)
-        tick?.focus({ preventScroll: true })
+        focusHoveredTick()
       }
       setHovered(undefined)
     }}>
     <div className={styles.track}>
       <div ref={rail} className={styles.rail} onScroll={remember}>
-        {!items.length && index.loading && <div className={styles['index-loading']} role="status" aria-label={t('agentNavigation.indexLoading')}>
-          {Array.from({ length: 48 }, (_, position) => <span key={position} aria-hidden="true" />)}
-        </div>}
         {items.map((entry, position) => <button key={entry.id} type="button" data-navigation-id={entry.id}
           data-distance={hoveredPosition >= 0 ? Math.min(Math.abs(position - hoveredPosition), 4) : undefined}
           tabIndex={entry.id === (items.some(item => item.id === focusId) ? focusId : activeId ?? items[items.length - 1]?.id) ? 0 : -1}
@@ -159,10 +159,9 @@ export function AgentConversationNavigation({ onLoadNavigation, onLoadNavigation
             else if (offset && !index.loading && (offset < 0 ? index.page?.has_older : index.page?.has_newer)) void index.more(offset < 0 ? 'before' : 'after')
           }}><span /></button>)}
       </div>
-      {index.failed || error ? <button type="button" className={styles.feedback} data-state="error" aria-label={t('agentNavigation.retry')} title={t('agentNavigation.failed')} onClick={() => { if (error && !index.failed) onRetry?.(); else void index.retry() }}><RotateCcw size={12} /></button>
-        : items.length > 0 && index.loading && <span className={styles.feedback} role="status" aria-label={t('agentNavigation.indexLoading')}><LoaderCircle className={styles.loading} size={12} /></span>}
+      {(index.failed || error) && <button type="button" className={styles.feedback} data-state="error" aria-label={t('agentNavigation.retry')} title={t('agentNavigation.failed')} onClick={() => { if (error && !index.failed) onRetry?.(); else void index.retry() }}><RotateCcw size={12} /></button>}
     </div>
     {hovered && <AgentNavigationPreview id={previewId} entry={hovered.entry} top={hovered.top} immediate={hovered.immediate}
-      version={navigationVersion} load={onLoadNavigationPreview} />}
+      version={navigationVersion} load={onLoadNavigationPreview} onReturnFocus={focusHoveredTick} />}
   </nav>
 }

@@ -64,11 +64,13 @@ export function AgentPage({ onReturnToPage, onDetachedChange, appearance, ...pro
       restoring={window.restoring} onReturn={() => void window.returnWindow(true)} onFocus={() => void window.focus()} />}
   </SurfacePublication>, [adapter, detached, feedback, notices, publisher, window])
   const openSettings = () => { void window.reveal(); props.onOpenSettings?.() }
+  const openModelSettings = () => { void window.reveal(); props.onOpenModelSettings?.() }
   return <div className={styles.surface} ref={root} data-tour="agent-workspace">
     {window.error && <Alert className={styles.error} type="warning" showIcon closable title={t('agent.window.failed')} />}
     <AgentWorkspaceHost {...props} active={props.active || detached || window.phase === 'opening'}
       backgroundActive={detached}
-      feedback={feedback} onOpenSettings={props.onOpenSettings ? openSettings : undefined} renderSurface={renderSurface} />
+      feedback={feedback} onOpenSettings={props.onOpenSettings ? openSettings : undefined}
+      onOpenModelSettings={props.onOpenModelSettings ? openModelSettings : undefined} renderSurface={renderSurface} />
   </div>
 }
 

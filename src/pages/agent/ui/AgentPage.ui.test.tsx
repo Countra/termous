@@ -11,6 +11,7 @@ import type { AgentWorkspaceProps, AgentWorkspaceSlashExecution } from '#widgets
 const harness = vi.hoisted(() => ({
   state: {} as Record<string, unknown>,
   listeners: new Set<() => void>(),
+  setupListeners: new Set<() => void>(),
   workspaceProps: null as Record<string, unknown> | null,
   archiveProps: null as Record<string, unknown> | null,
   workspaceRenderCount: 0,
@@ -152,6 +153,7 @@ vi.mock('#widgets/agent-workspace', () => ({
 
 import { AgentPage } from './AgentPage.tsx'
 import * as surfaceProjection from '../model/surface/agentSurfaceProjection.ts'
+import * as surfaceView from './AgentSurfaceView.tsx'
 
 describe('AgentPage', () => {
   it.each([false, true])('未分离的助手不生成跨窗口历史投影（远控：%s）', async remote => {
@@ -391,6 +393,7 @@ describe('AgentPage', () => {
     harness.modelProviders.mockReset().mockResolvedValue({ items: [providerFixture()] })
     harness.models.mockReset().mockResolvedValue({ items: [modelFixture()] })
     harness.readiness.mockReset()
+    harness.setupListeners.clear()
     harness.setup.mockReset().mockResolvedValue(readinessFixture())
     harness.updateMcpPolicy.mockReset().mockResolvedValue({
       ...readinessFixture().mcp_policy,
@@ -2393,6 +2396,101 @@ describe('AgentPage', () => {
     expect(harness.startRun).not.toHaveBeenCalled()
   })
 
+  it('设置变更同步模型目录和新会话默认值，显式选择保留且恢复默认后继续跟随设置', async () => {
+    harness.state = { ...workspaceState(), selected_session_id: undefined, new_session_selected: true }
+    renderPage()
+    await waitFor(() => expect(harness.workspaceProps?.selected_model_id).toBe('model-one'))
+    expect(harness.workspaceProps?.response_options_overridden).toBe(false)
+    const latest = readinessFixture()
+    latest.settings = { ...latest.settings, default_model_id: 'model-two', show_turn_token_usage: false, revision: 2 }
+    harness.readiness.mockResolvedValue(latest)
+    harness.models.mockResolvedValue({ items: [modelFixture(), modelFixture('model-two')] })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.selected_model_id).toBe('model-two'))
+    expect(harness.workspaceProps?.show_turn_token_usage).toBe(false)
+
+    act(() => (harness.workspaceProps?.onModelChange as (id: string) => void)('model-one'))
+    await waitFor(() => expect(harness.workspaceProps?.selected_model_id).toBe('model-one'))
+    expect(harness.workspaceProps?.response_options_overridden).toBe(true)
+    const next = { ...latest, settings: { ...latest.settings, default_model_id: 'model-three', revision: 3 } }
+    harness.readiness.mockResolvedValue(next)
+    harness.models.mockResolvedValue({ items: [modelFixture(), modelFixture('model-two'), modelFixture('model-three')] })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.default_model_id).toBe('model-three'))
+    expect(harness.workspaceProps?.selected_model_id).toBe('model-one')
+
+    const matching = { ...next, settings: { ...next.settings, default_model_id: 'model-one', revision: 4 } }
+    harness.readiness.mockResolvedValue(matching)
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.default_model_id).toBe('model-one'))
+    expect(harness.workspaceProps?.response_options_overridden).toBe(true)
+    act(() => (harness.workspaceProps?.onResetResponseOptions as () => void)())
+    await waitFor(() => expect(harness.workspaceProps?.response_options_overridden).toBe(false))
+
+    harness.readiness.mockResolvedValue({ ...next, settings: { ...next.settings, revision: 5 } })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.selected_model_id).toBe('model-three'))
+    expect(harness.updateSession).not.toHaveBeenCalled()
+    expect(harness.createSession).not.toHaveBeenCalled()
+    expect(harness.startRun).not.toHaveBeenCalled()
+  })
+
+  it('当前会话模型移除和恢复后同步可用状态，始终保留会话选择', async () => {
+    const current = modelFixture()
+    const nextDefault = modelFixture('model-two')
+    const readiness = readinessFixture()
+    readiness.settings = { ...readiness.settings, default_model_id: nextDefault.id }
+    harness.models.mockResolvedValue({ items: [current, nextDefault] })
+    renderPage({ readiness })
+    await waitFor(() => expect(harness.workspaceProps?.model_runnable).toBe(true))
+
+    harness.models.mockResolvedValue({ items: [{ ...current, removed_at: '2026-11-14T00:00:00Z', revision: 2 }, nextDefault] })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.model_runnable).toBe(false))
+    expect(harness.workspaceProps?.selected_model_id).toBe(current.id)
+    expect((harness.workspaceProps?.models as { id: string; unavailable_reason?: string }[]).find(model => model.id === current.id))
+      .toMatchObject({ unavailable_reason: 'removed', runnable: false })
+
+    harness.models.mockResolvedValue({ items: [{ ...current, revision: 3 }, nextDefault] })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.model_runnable).toBe(true))
+    expect(harness.workspaceProps?.selected_model_id).toBe(current.id)
+    expect(harness.updateSession).not.toHaveBeenCalled()
+    expect(harness.createSession).not.toHaveBeenCalled()
+    expect(harness.startRun).not.toHaveBeenCalled()
+  })
+
+  it('问答区模型管理使用专门入口，不跳到通用助手设置', async () => {
+    const onOpenSettings = vi.fn()
+    const onOpenModelSettings = vi.fn()
+    renderPage({ onOpenSettings, onOpenModelSettings })
+    await waitFor(() => expect(harness.workspaceProps).not.toBeNull())
+    act(() => (harness.workspaceProps?.onOpenSettings as () => void)())
+    expect(onOpenModelSettings).toHaveBeenCalledOnce()
+    expect(onOpenSettings).not.toHaveBeenCalled()
+  })
+
+  it('配置同步保留已有会话模型和活动 Run，不重建或修改会话', async () => {
+    const run = runFixture()
+    harness.state = {
+      ...workspaceState(), active_run_ids: { [run.session_id]: run.id }, runs: { [run.id]: run },
+    }
+    renderPage()
+    await waitFor(() => expect(harness.workspaceProps?.active_run).toBeDefined())
+    const latest = readinessFixture()
+    latest.settings = { ...latest.settings, default_model_id: 'model-two', revision: 2 }
+    harness.readiness.mockResolvedValue(latest)
+    harness.models.mockResolvedValue({ items: [modelFixture(), modelFixture('model-two')] })
+    act(() => harness.setupListeners.forEach(listener => listener()))
+    await waitFor(() => expect(harness.workspaceProps?.default_model_id).toBe('model-two'))
+    expect(harness.workspaceProps?.selected_model_id).toBe('model-one')
+    expect(harness.workspaceProps?.active_run).toEqual({ session_id: run.session_id, status: run.status })
+    expect(harness.state.active_run_ids).toEqual({ [run.session_id]: run.id })
+    expect(harness.updateSession).not.toHaveBeenCalled()
+    expect(harness.createSession).not.toHaveBeenCalled()
+    expect(harness.startRun).not.toHaveBeenCalled()
+  })
+
   it('切换模型时在同一次会话更新中回退不受支持的推理档位', async () => {
     const reasoningModel = {
       ...modelFixture(),
@@ -2611,6 +2709,68 @@ describe('AgentPage', () => {
     expect(harness.readiness).toHaveBeenCalledTimes(2)
     expect(harness.updateMcpPolicy).toHaveBeenCalledTimes(1)
     expect(page.queryByText('agent.error.operation')).not.toBeInTheDocument()
+  })
+
+  it.each(['configuration', 'manual'] as const)('%s 刷新完成后旧审批策略回执不能覆盖新快照', async (source) => {
+    const surface = vi.spyOn(surfaceView, 'AgentSurfaceView')
+    try {
+      const pending = deferred<NonNullable<AgentReadiness['mcp_policy']>>()
+      harness.updateMcpPolicy.mockReturnValueOnce(pending.promise)
+      renderPage()
+      await waitFor(() => expect(harness.workspaceProps?.approval_policy).toEqual({ status: 'ready', mode: 'review' }))
+      let operation!: Promise<void>
+      act(() => {
+        operation = (harness.workspaceProps?.onApprovalModeChange as (mode: 'bypass') => Promise<void>)('bypass')
+      })
+      const latest = readinessFixture()
+      latest.mcp_policy = { ...latest.mcp_policy!, revision: 3, approval_bypass: false }
+      harness.readiness.mockResolvedValue(latest)
+      act(() => {
+        if (source === 'configuration') harness.setupListeners.forEach(listener => listener())
+        else surface.mock.calls[surface.mock.calls.length - 1]![0].model.onRefreshSetup!()
+      })
+      await waitFor(() => expect(harness.readiness).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(harness.workspaceProps?.approval_policy).toEqual({ status: 'ready', mode: 'review' }))
+      await act(async () => {
+        pending.resolve({ ...latest.mcp_policy!, revision: 2, approval_bypass: true })
+        await operation
+      })
+      expect(harness.workspaceProps?.approval_policy).toEqual({ status: 'ready', mode: 'review' })
+    } finally { surface.mockRestore() }
+  })
+
+  it('准备成功后的配置通知仍可完成水合，不重复准备或误报错误', async () => {
+    const missing = readinessFixture('needs_setup')
+    missing.mcp_client = { status: 'missing', message: '' }
+    harness.setup.mockImplementationOnce(async () => {
+      harness.readiness.mockResolvedValue(readinessFixture())
+      queueMicrotask(() => harness.setupListeners.forEach(listener => listener()))
+      return readinessFixture()
+    })
+    const page = renderPage({ readiness: missing })
+    const prepare = await page.findByRole('button', { name: 'agent.readiness.prepare' })
+    await waitFor(() => expect(prepare).toBeEnabled())
+    fireEvent.click(prepare)
+    await waitFor(() => expect(harness.workspaceProps).not.toBeNull())
+    expect(harness.setup).toHaveBeenCalledOnce()
+    expect(page.queryByText('agent.error.operation')).not.toBeInTheDocument()
+  })
+
+  it('准备失败后的配置对账通知不吞掉原始操作错误', async () => {
+    const missing = readinessFixture('needs_setup')
+    missing.mcp_client = { status: 'missing', message: '' }
+    harness.setup.mockImplementationOnce(async () => {
+      queueMicrotask(() => harness.setupListeners.forEach(listener => listener()))
+      throw new Error('准备失败')
+    })
+    const page = renderPage({ readiness: missing })
+    const prepare = await page.findByRole('button', { name: 'agent.readiness.prepare' })
+    await waitFor(() => expect(prepare).toBeEnabled())
+    fireEvent.click(prepare)
+    await page.findByText('agent.error.operation')
+    await waitFor(() => expect(harness.readiness).toHaveBeenCalledTimes(2))
+    expect(harness.setup).toHaveBeenCalledOnce()
+    expect(harness.workspaceProps).toBeNull()
   })
 
   it('服务端仍报告未就绪时保留准备入口，不自行补权限或标为就绪', async () => {
@@ -3058,6 +3218,8 @@ function resourceConnectionView(
 
 function renderPage({
   remote = false,
+  onOpenSettings,
+  onOpenModelSettings,
   launchIntent,
   onLaunchIntentHandled,
   onRuntimeSummaryChange,
@@ -3073,6 +3235,8 @@ function renderPage({
   slashCandidates = emptySlashCandidates(),
 }: {
   remote?: boolean
+  onOpenSettings?: () => void
+  onOpenModelSettings?: () => void
   launchIntent?: AgentLaunchIntent
   onLaunchIntentHandled?: (key: number) => void
   onRuntimeSummaryChange?: (snapshot: {
@@ -3092,6 +3256,10 @@ function renderPage({
 } = {}) {
   harness.readiness.mockResolvedValue(readiness)
   const setupGateway = {
+    subscribeChanges: (listener: () => void) => {
+      harness.setupListeners.add(listener)
+      return () => { harness.setupListeners.delete(listener) }
+    },
     readiness: harness.readiness,
     setup: harness.setup,
     updateMcpPolicy: harness.updateMcpPolicy,
@@ -3120,6 +3288,8 @@ function renderPage({
     <AntdApp>
       <AgentPage
         remote={remote}
+        onOpenSettings={onOpenSettings}
+        onOpenModelSettings={onOpenModelSettings}
         gateway={gateway}
         setupGateway={setupGateway}
         enabled

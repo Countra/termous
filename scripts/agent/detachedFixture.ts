@@ -1,5 +1,5 @@
 import type { AgentWorkspaceGateway } from '#features/agent-runtime'
-import type { AgentAttachment, AgentLocalDirectory, AgentSession } from '#entities/agent'
+import type { AgentAttachment, AgentLocalDirectory, AgentModelPage, AgentModelProviderPage, AgentSession } from '#entities/agent'
 import type { IntegrationPolicy } from '#entities/agent-integrations'
 import { createIntegrationFixture } from '../integrations/fixture.ts'
 import { agentMessageFixture, agentRunFixture, agentSessionFixture, agentTextPartFixture } from '../../src/features/agent-runtime/model/agentRuntimeTestFixtures.ts'
@@ -105,6 +105,7 @@ export function createDetachedFixture(scenario = 'ready', runStatus?: 'queued' |
       readiness = scenario === 'bound' ? readinessFixture() : readinessFixture('needs_setup', 'missing')
       return readiness
     },
-    modelProviders: async () => ({ items: [providerFixture()] }), models: async () => ({ items: [modelFixture()] }),
+    modelProviders: async (): Promise<AgentModelProviderPage> => ({ items: [providerFixture()] }),
+    models: async (): Promise<AgentModelPage> => ({ items: [modelFixture()] }),
   } }
 }

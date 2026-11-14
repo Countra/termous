@@ -25,8 +25,9 @@ describe('会话缩略导航', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('agentNavigation.incomplete')
   })
 
-  it('短暂掠过不读取预览，稳定悬停后显示三行骨架与相邻刻度', async () => {
-    const preview = vi.fn(() => new Promise<AgentNavigationPreview>(() => undefined))
+  it('短暂掠过不读取预览，稳定悬停时仅显示相邻刻度，读完后才展示内容', async () => {
+    let finish!: (value: AgentNavigationPreview) => void
+    const preview = vi.fn(() => new Promise<AgentNavigationPreview>(resolve => { finish = resolve }))
     render(<Harness onLoadNavigation={async () => page(1, 8)} onLoadNavigationPreview={preview} />)
     const first = await screen.findByRole('button', { name: '提问1' })
     vi.useFakeTimers()
@@ -44,20 +45,21 @@ describe('会话缩略导航', () => {
     expect(screen.getByRole('button', { name: '提问3' })).toHaveAttribute('data-distance', '1')
     expect(first).toHaveAttribute('data-distance', '3')
     await act(async () => vi.advanceTimersByTime(120))
-    const tooltip = screen.getByRole('tooltip')
-    expect(tooltip).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('status', { name: 'agentNavigation.loading' }).children).toHaveLength(3)
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     expect(preview).toHaveBeenCalledExactlyOnceWith('m4')
     act(() => middle.focus())
     await act(async () => vi.advanceTimersByTime(120))
     expect(preview).toHaveBeenCalledTimes(1)
+    await act(async () => finish(response('已读取的回复')))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('已读取的回复')
   })
 
-  it('索引首次读取显示骨架，失败后提供可见重试状态', async () => {
+  it('索引首次读取不展示导航或占位，失败后提供可见重试状态', async () => {
     let fail!: (reason: Error) => void
     render(<Harness onLoadNavigation={() => new Promise((_resolve, reject) => { fail = reject })} />)
-    expect(screen.getByRole('navigation')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('status', { name: 'agentNavigation.indexLoading' })).toBeInTheDocument()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
     await act(async () => fail(new Error('offline')))
     expect(screen.getByRole('navigation')).toHaveAttribute('aria-busy', 'false')
     expect(screen.getByRole('button', { name: 'agentNavigation.retry' })).toHaveAttribute('data-state', 'error')
@@ -72,7 +74,8 @@ describe('会话缩略导航', () => {
     act(() => retry.focus())
     expect(screen.getByRole('tooltip')).toBeInTheDocument()
     fireEvent.click(retry)
-    expect(screen.getByRole('tooltip')).toHaveAttribute('aria-busy', 'true')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+    expect(second).toHaveFocus()
     await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('重试后的回复'))
     expect(preview).toHaveBeenCalledTimes(2)
     fireEvent.keyDown(screen.getByRole('tooltip'), { key: 'Escape' })
@@ -150,7 +153,8 @@ describe('会话缩略导航', () => {
     expect(wheel.defaultPrevented).toBe(true)
     expect(parentWheel).not.toHaveBeenCalled()
     expect(load).toHaveBeenLastCalledWith({ cursor: direction, direction, limit: 100 })
-    expect(screen.getByRole('status', { name: 'agentNavigation.indexLoading' })).toBeInTheDocument()
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(screen.getAllByRole('button', { name: /提问\d/u })).toHaveLength(3)
     fireEvent.wheel(rail, { deltaY })
     expect(load).toHaveBeenCalledTimes(2)
     await act(async () => reject(new Error('offline')))

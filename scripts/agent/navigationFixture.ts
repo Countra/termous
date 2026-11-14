@@ -23,7 +23,7 @@ export function navigationFixture(previewDelay = 0, count = 160): Partial<AgentW
       return { items: entries.slice(start, end), has_older: start > 0, has_newer: end < entries.length, before_cursor: String(start), after_cursor: String(end) }
     },
     navigationPreview: async (sessionId, messageId) => {
-      // 延迟只用于合成界面的骨架屏验收，不改变真实导航的读取行为。
+      // 延迟只用于合成界面的异步预览验收，不改变真实导航的读取行为。
       if (previewDelay > 0) await new Promise(resolve => setTimeout(resolve, previewDelay))
       return { session_id: sessionId, message_id: messageId, status: 'completed', applied: true, revision: 1,
         answer: '已整理相关检查项目。**资源与服务状态正常**，建议核对最近的配置变更，再完成网络和发布验证。较长的最终回复在预览中限制为两行，完整内容保留在正文。', truncated: false }

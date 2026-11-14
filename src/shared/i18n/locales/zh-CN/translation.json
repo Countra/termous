@@ -1139,19 +1139,23 @@
       "model": "模型",
       "selectModel": "选择模型",
       "configureProvider": "配置 Provider",
+      "manageModels": "管理模型",
       "modelUnavailable": "当前模型不可用",
       "modelUnavailableReason": {
         "removed": "模型已移除",
         "provider_disabled": "Provider 已停用",
         "catalog_stale": "模型目录待同步",
-        "missing": "远程目录缺失"
+        "missing": "远程目录缺失",
+        "configuration_missing": "模型配置不存在",
+        "unknown": "模型不可用"
       },
       "modelUnavailableHint": {
-        "removed": "该模型已从 Termous 模型目录移除，请为会话选择其他可用模型。",
-        "provider_disabled": "请在 AI 助手设置中启用该 Provider，或为会话选择其他可用模型。",
-        "catalog_stale": "请在 AI 助手设置中同步该 Provider 的模型目录，或为会话选择其他可用模型。",
+        "removed": "该模型已从本机配置移除。请选择其他模型，或到模型服务中恢复。",
+        "provider_disabled": "请到模型服务中启用该服务，或选择其他可用模型。",
+        "catalog_stale": "请到模型服务中同步该服务的模型目录，或选择其他可用模型。",
         "missing": "远程 Provider 当前未返回该模型，请同步模型目录或选择其他可用模型。",
-        "unknown": "请在 AI 助手设置中检查 Provider 和模型目录，或选择其他可用模型。"
+        "configuration_missing": "当前目录中没有这条模型配置，历史名称仅供识别。请选择其他模型，或到模型服务中检查配置。",
+        "unknown": "请到模型服务中检查服务和模型目录，或选择其他可用模型。"
       },
       "returnToActiveRun": "返回运行会话",
       "returnToQueuedSession": "返回排队会话"
@@ -1361,6 +1365,9 @@
       "resetResponseOptions": "恢复默认配置",
       "modelSearch": "搜索模型",
       "noMatchingModels": "没有匹配的模型",
+      "noConfiguredModels": "暂无可选择的模型，请先配置或恢复模型。",
+      "noAvailableModels": "当前没有可用模型，请到模型服务中检查服务状态和模型目录。",
+      "currentModelSelection": "当前选择",
       "modelDetails": "模型详情",
       "modelAlias": "显示名称",
       "contextBudget": "上下文窗口",

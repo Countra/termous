@@ -27,15 +27,13 @@ interface Context {
   draftGroupId: string | undefined
   newSessionReasoningLevel: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
   setDraftModelId: React.Dispatch<React.SetStateAction<string | undefined>>
-  readiness: import('#entities/agent').AgentReadiness
-  firstRunnableModelId: string | undefined
   setDraftReasoningLevel: React.Dispatch<React.SetStateAction<"off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | undefined>>
   setDraftGroupId: React.Dispatch<React.SetStateAction<string | undefined>>
   draftAttachments: ReturnType<typeof import('#features/agent-runtime').useAgentDraftAttachments>
   resourceContexts: import('#widgets/agent-workspace').AgentWorkspaceResourceContext[]
 }
 
-export function createAgentSubmissionActions({ activeSetupReady, workspaceInfrastructureReady, perform, controller, slashExecutionSessionIdsRef, resourceRunBlocked, selected, recovery, profileConnection, draftSessionCoordinator, newSessionModelId, modelById, providerById, t, draftGroupId, newSessionReasoningLevel, setDraftModelId, readiness, firstRunnableModelId, setDraftReasoningLevel, setDraftGroupId, draftAttachments, resourceContexts }: Context) {
+export function createAgentSubmissionActions({ activeSetupReady, workspaceInfrastructureReady, perform, controller, slashExecutionSessionIdsRef, resourceRunBlocked, selected, recovery, profileConnection, draftSessionCoordinator, newSessionModelId, modelById, providerById, t, draftGroupId, newSessionReasoningLevel, setDraftModelId, setDraftReasoningLevel, setDraftGroupId, draftAttachments, resourceContexts }: Context) {
   const actions: Pick<NonNullable<AgentSurfaceModel['workspace']>, 'onSend'> = {
     onSend: async (message, attachmentIds) => {
       if (!activeSetupReady || !workspaceInfrastructureReady) return
@@ -78,15 +76,13 @@ export function createAgentSubmissionActions({ activeSetupReady, workspaceInfras
           if (current.selected_session_id === targetSession.id
             && current.selection_intent_revision === selectionRevision + 1) {
             controller.updateDraft('new', '')
-            setDraftModelId(readiness.settings.default_model_id
-              || firstRunnableModelId)
+            setDraftModelId(undefined)
             setDraftReasoningLevel(undefined)
             setDraftGroupId(undefined)
           } else if (!current.selected_session_id && current.selection_intent_revision === selectionRevision) {
             controller.updateDraft('new', '')
             controller.selectSession(targetSession.id)
-            setDraftModelId(readiness.settings.default_model_id
-              || firstRunnableModelId)
+            setDraftModelId(undefined)
             setDraftReasoningLevel(undefined)
             setDraftGroupId(undefined)
           }

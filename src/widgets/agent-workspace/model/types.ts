@@ -311,6 +311,8 @@ export interface AgentWorkspaceProps {
   selected_model_id?: string
   default_model_id?: string
   selected_reasoning_level: AgentReasoningLevel
+  // 显式草稿选择即使与默认值相同，也需要允许恢复为跟随默认设置。
+  response_options_overridden?: boolean
   approval_policy: AgentApprovalPolicyState
   inspector: AgentWorkspaceInspectorState
   draft: string

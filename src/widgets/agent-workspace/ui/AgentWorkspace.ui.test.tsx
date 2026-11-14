@@ -734,6 +734,23 @@ describe('AgentWorkspace', () => {
     expect(trigger).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it.each([false, true])('选择与默认值相同时按显式覆盖状态 %s 决定是否允许恢复默认', async overridden => {
+    const user = userEvent.setup()
+    const onResetResponseOptions = vi.fn()
+    renderWorkspace(fixtureProps({
+      selected_session_id: undefined,
+      response_options_overridden: overridden,
+      onResetResponseOptions,
+    }))
+
+    await openResponseOptions(user)
+    const reset = screen.getByRole('menuitem', { name: 'agent.composer.resetResponseOptions' })
+    if (overridden) expect(reset).toBeEnabled()
+    else expect(reset).toBeDisabled()
+    await user.click(reset)
+    expect(onResetResponseOptions).toHaveBeenCalledTimes(overridden ? 1 : 0)
+  })
+
   it('同名 Provider 仍按稳定 ID 分成独立模型分组', async () => {
     const user = userEvent.setup()
     renderWorkspace(fixtureProps({

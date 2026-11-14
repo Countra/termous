@@ -69,27 +69,6 @@
   font-weight: 600;
 }
 
-.skeleton {
-  display: grid;
-  height: 100%;
-  align-content: start;
-  gap: 10px;
-  padding-top: 4px;
-  animation: preview-pulse 1.6s ease-in-out infinite;
-
-  span {
-    height: 12px;
-    border-radius: 4px;
-    background: color-mix(in srgb, var(--text-secondary) 18%, transparent);
-
-    &:first-child {
-      width: 62%;
-      margin-bottom: 2px;
-    }
-    &:last-child { width: 84%; }
-  }
-}
-
 @keyframes preview-enter {
   from {
     opacity: 0;
@@ -97,10 +76,6 @@
   }
 }
 
-@keyframes preview-pulse {
-  50% { opacity: 0.5; }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .preview, .skeleton { animation: none; }
+  .preview { animation: none; }
 }

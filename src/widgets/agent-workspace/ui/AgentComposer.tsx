@@ -68,6 +68,7 @@ export const AgentComposer = memo(function AgentComposer({
   selectedModelAlias,
   selectedProviderName,
   defaultModelId,
+  responseOptionsOverridden,
   selectedReasoningLevel,
   supportedReasoningLevels,
   approvalPolicy,
@@ -144,6 +145,7 @@ export const AgentComposer = memo(function AgentComposer({
   selectedModelAlias?: string
   selectedProviderName?: string
   defaultModelId?: string
+  responseOptionsOverridden?: boolean
   selectedReasoningLevel: AgentReasoningLevel
   supportedReasoningLevels: AgentReasoningLevel[]
   approvalPolicy: AgentApprovalPolicyState
@@ -525,6 +527,7 @@ export const AgentComposer = memo(function AgentComposer({
               selectedReasoningLevel={selectedReasoningLevel}
               supportedReasoningLevels={supportedReasoningLevels}
               defaultModelId={defaultModelId}
+              responseOptionsOverridden={responseOptionsOverridden}
               modelSelectionDisabled={modelSelectionDisabled}
               reasoningSelectionDisabled={reasoningSelectionDisabled}
               onModelChange={onModelChange}

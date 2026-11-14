@@ -37,10 +37,8 @@ export function createAgentSessionActions({ workspaceInfrastructureReady, contro
       if (!workspaceInfrastructureReady) return
       controller.selectSession(undefined)
       setDraftGroupId(groupId)
-      const modelId = readiness.settings.default_model_id ?? firstRunnableModelId
-      const model = modelId ? modelById.get(modelId) : undefined
-      setDraftModelId(modelId)
-      setDraftReasoningLevel(model?.effective_default_reasoning_level ?? 'off')
+      setDraftModelId(undefined)
+      setDraftReasoningLevel(undefined)
     },
     onSelectSession: (sessionId) => controller.selectSession(sessionId),
     onReturnToActiveRun: () => {
@@ -111,8 +109,8 @@ export function createAgentSessionActions({ workspaceInfrastructureReady, contro
         model.effective_default_reasoning_level,
       )
       if (!selected) {
-        setDraftModelId(model.id)
-        setDraftReasoningLevel(reasoningLevel)
+        setDraftModelId(undefined)
+        setDraftReasoningLevel(undefined)
         return
       }
       await controller.updateSession(selected.id, {

@@ -493,6 +493,10 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     navigateToPage('settings', { settingsTab: 'agent' })
   }, [navigateToPage])
 
+  const openAgentModelSettings = useCallback(() => {
+    navigateToPage('settings', { settingsTab: 'models' })
+  }, [navigateToPage])
+
   const launchAgent = useCallback((request: AgentLaunchRequest) => {
     if (hostSavingRef.current || agentLaunchPendingRef.current) return
     agentLaunchPendingRef.current = true
@@ -1582,6 +1586,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           onRuntimeSummaryChange={setAgentRuntimeSummary}
                           onReferenceTargetsChange={setAgentReferenceTargets}
                           onOpenSettings={openAgentSettings}
+                          onOpenModelSettings={openAgentModelSettings}
                         />
                       </div>
 

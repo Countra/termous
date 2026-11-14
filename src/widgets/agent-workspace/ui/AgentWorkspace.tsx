@@ -210,6 +210,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           models={props.models}
           selectedModelId={props.selected_model_id}
           defaultModelId={props.default_model_id}
+          responseOptionsOverridden={props.response_options_overridden}
           selectedModelName={selectedSession?.model_name}
           selectedModelAlias={selectedSession?.model_alias}
           selectedProviderName={selectedSession?.provider_name}

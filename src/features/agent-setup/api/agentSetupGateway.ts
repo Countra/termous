@@ -18,6 +18,8 @@ import type {
 } from '#entities/agent'
 
 export interface AgentSetupGateway {
+  // 配置或模型目录失效时通知订阅方回读；解除订阅后不再交付通知。
+  subscribeChanges(listener: () => void): () => void
   settings(signal?: AbortSignal): Promise<AgentSettings>
   updateSettings(input: {
     execution_budget?: import('#common/contracts').ExecutionBudget

@@ -15,6 +15,7 @@ export function createTourFixture(unready: boolean, empty: boolean) {
   const agent = createDetachedFixture(unready ? 'missing' : 'ready')
   const setup: AgentSetupGateway = {
     ...agent.setup,
+    subscribeChanges: () => () => undefined,
     settings: async () => (await agent.setup.readiness()).settings,
     ...createModelServiceFixture(() => ({ ...readinessFixture().settings, default_model_id: 'model-0' }), false),
     updateSettings: unavailable, updateMcpPolicy: unavailable,

@@ -53,7 +53,7 @@ async function main() {
   })()`) as Promise<boolean>
   const previewVisible = (window: BrowserWindow) => js(window, `(() => { const card=document.querySelector('[role=tooltip]'); return card && Number(getComputedStyle(card).opacity)===1; })()`) as Promise<boolean>
   const screenshot = async (window: BrowserWindow, filename: string) => {
-    // DOM 就绪后再等待绘制，避免截图仍保留上一帧骨架或入场动画。
+    // DOM 就绪后再等待绘制，避免截图仍保留上一帧或入场动画。
     await js(window, 'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))')
     await writeFile(path.join(output, filename), (await window.webContents.capturePage()).toPNG())
   }
@@ -71,17 +71,23 @@ async function main() {
     await until(() => has(host, '[data-navigation-id="nav-user-159"]'), '主窗口导航未加载')
     assert(await centered(host), '长列表导览没有居中或仍存在翻页按钮')
     await hover(host, '[data-navigation-id="nav-user-145"]')
-    await until(() => has(host, '[role=tooltip][aria-busy=true]'), '悬停没有显示预览骨架')
-    await until(() => previewVisible(host), '骨架预览入场动画未结束')
+    assert(await js(host, `new Promise(resolve => {
+      const deadline = performance.now() + 400;
+      const check = () => {
+        if (document.querySelector('nav[aria-label="会话缩略导航"] [role=status], [role=tooltip]')) { resolve(false); return; }
+        if (performance.now() >= deadline) resolve(true);
+        else setTimeout(check, 25);
+      };
+      check();
+    })`), '预览读取期间展示了占位或加载提示')
+    await screenshot(host, 'navigation-left-pending.png')
+    await until(() => previewVisible(host), '悬停预览未完成')
     assert(await previewFits(host), '左侧导航或预览超出会话区域')
-    await screenshot(host, 'navigation-left-loading.png')
-    await until(() => has(host, '[role=tooltip][aria-busy=false]'), '悬停预览未完成')
     await screenshot(host, 'navigation-left-dark.png')
     await js(host, "[...document.querySelectorAll('button')].find(node=>node.textContent==='主题').click()")
     await until(() => js(host, "document.documentElement.dataset.theme==='light'"), '浅色主题未应用')
     await hover(host, '[data-navigation-id="nav-user-144"]')
-    await until(() => has(host, '[role=tooltip][aria-busy=false]'), '浅色预览未完成')
-    await until(() => previewVisible(host), '浅色预览入场动画未结束')
+    await until(() => previewVisible(host), '浅色预览未完成')
     assert(await previewFits(host), '浅色预览布局异常')
     await screenshot(host, 'navigation-left-light.png')
     await js(host, "[...document.querySelectorAll('button')].find(node=>node.textContent==='主题').click()")
@@ -126,12 +132,11 @@ async function main() {
     assert(await centered(host), '短列表导览没有垂直居中')
     assert(await js(host, "document.querySelector('[data-navigation-id]').parentElement.clientHeight===36"), '短列表被拉伸填满导览区域')
     await hover(host, '[data-navigation-id="nav-user-1"]')
-    await until(() => has(host, '[role=tooltip][aria-busy=false]'), '居中短列表的悬停预览未完成')
-    await until(() => previewVisible(host), '短列表预览入场动画未结束')
+    await until(() => previewVisible(host), '居中短列表的悬停预览未完成')
     assert(await previewFits(host), '短列表预览超出会话区域')
     await screenshot(host, 'navigation-short-centered.png')
     assert.equal(errors.length, 0, errors.join('\n'))
-    console.log('通过：长短列表居中、无翻页箭头、真实滚轮分页与锚点、悬停骨架、深浅主题、独立窗口、跨分页定位、窄布局与交接')
+    console.log('通过：长短列表居中、无翻页箭头、真实滚轮分页与锚点、预览加载期间隐藏、深浅主题、独立窗口、跨分页定位、窄布局与交接')
   } catch (error) {
     console.error(error)
     if (errors.length) console.error(errors.join('\n'))

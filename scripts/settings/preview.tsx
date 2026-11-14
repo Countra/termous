@@ -40,6 +40,7 @@ let readiness: AgentReadiness = {
     show_turn_token_usage: true, execution_budget: defaultExecutionBudget, revision: 1, created_at: '', updated_at: '' },
 }
 const agentGateway: AgentSetupGateway = {
+  subscribeChanges: () => () => undefined,
   settings: async () => structuredClone(readiness.settings),
   readiness: async () => structuredClone(readiness), setup: async () => structuredClone(readiness),
   ...createModelServiceFixture(() => readiness.settings, new URLSearchParams(location.search).has('save-error')),

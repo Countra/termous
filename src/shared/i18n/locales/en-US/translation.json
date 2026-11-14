@@ -1139,19 +1139,23 @@
       "model": "Model",
       "selectModel": "Select model",
       "configureProvider": "Configure provider",
+      "manageModels": "Manage models",
       "modelUnavailable": "Current model unavailable",
       "modelUnavailableReason": {
         "removed": "Model removed",
         "provider_disabled": "Provider disabled",
         "catalog_stale": "Catalog sync required",
-        "missing": "Missing from remote catalog"
+        "missing": "Missing from remote catalog",
+        "configuration_missing": "Configuration missing",
+        "unknown": "Model unavailable"
       },
       "modelUnavailableHint": {
-        "removed": "This model was removed from the Termous model catalog. Select another available model for the session.",
-        "provider_disabled": "Enable this provider in AI assistant settings, or select another available model for the session.",
-        "catalog_stale": "Sync this provider's model catalog in AI assistant settings, or select another available model for the session.",
+        "removed": "This model was removed from this device's configuration. Select another model, or restore it in Model services.",
+        "provider_disabled": "Enable this provider in Model services, or select another available model.",
+        "catalog_stale": "Sync this provider's model catalog in Model services, or select another available model.",
         "missing": "The remote provider does not currently return this model. Sync the catalog or select another available model.",
-        "unknown": "Check the provider and model catalog in AI assistant settings, or select another available model."
+        "configuration_missing": "This model has no configuration in the current catalog. Its historical name is kept for reference. Select another model, or check Model services.",
+        "unknown": "Check the provider and model catalog in Model services, or select another available model."
       },
       "returnToActiveRun": "Return to running session",
       "returnToQueuedSession": "Return to queued session"
@@ -1362,6 +1366,9 @@
       "resetResponseOptions": "Reset to defaults",
       "modelSearch": "Search models",
       "noMatchingModels": "No matching models",
+      "noConfiguredModels": "No models to select. Configure or restore a model first.",
+      "noAvailableModels": "No models are currently available. Check the providers and catalog in Model services.",
+      "currentModelSelection": "Current selection",
       "modelDetails": "Model details",
       "modelAlias": "Display name",
       "contextBudget": "Context window",

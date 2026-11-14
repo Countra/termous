@@ -121,13 +121,14 @@ describe('助手宿主适配器', () => {
     const bootstrap = { ...connection, appearance: { theme: 'dark' as const, language: 'zh-CN' as const } }
     const client = new DetachedClient(bootstrap, { bootstrap: async () => bootstrap, send: vi.fn(), subscribe: () => () => undefined })
     const adapter = new AgentRemoteAdapter(client, vi.fn())
-    const partitions = projectAgentSurface({ workspace: { messages: [], draft_attachments: [],
+    const partitions = projectAgentSurface({ workspace: { messages: [], draft_attachments: [], response_options_overridden: true,
       session_management: { pendingIds: new Set(['session-one']) } },
       archive: { pendingIds: new Set(['session-two']) },
     } as unknown as AgentSurfaceModel)
     const before = structuredClone(partitions)
     try {
       const restored = adapter.connect(restoreAgentSurface(partitions), ['management.onPin'], 0)
+      expect(restored.workspace!.response_options_overridden).toBe(true)
       expect(restored.workspace!.session_management!.pendingIds).toEqual(new Set(['session-one']))
       expect(restored.archive!.pendingIds).toEqual(new Set(['session-two']))
       expect(restored.workspace!.session_management!.onPin).toBeTypeOf('function')

@@ -1573,6 +1573,7 @@ function gatewayFixture(options: {
   const models = options.models ?? []
   const readiness = options.readiness ?? readinessFixture()
   return {
+    subscribeChanges: () => () => undefined,
     settings: vi.fn(async () => readiness.settings),
     updateSettings: vi.fn(async (input) => {
       const settings: AgentSettings = {

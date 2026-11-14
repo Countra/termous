@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SettingsSnapshot } from '#common/contracts'
 import { createRuntimeGatewaysFromConfig } from '#app/data-runtime'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
-import { AgentSettingsPanel } from '#features/agent-setup'
+import { AgentSettingsPanel, type AgentSetupGateway } from '#features/agent-setup'
+import { useAgentSetupState } from '../pages/agent/model/host/useAgentSetupState.ts'
 
 vi.mock('react-i18next', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-i18next')>(),
@@ -13,7 +15,7 @@ vi.mock('react-i18next', async (importOriginal) => ({
 describe('AgentSetupClient', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('真实设置快照保存后更新界面，不因缺少数据库时间字段误报失败', async () => {
+  it('设置弹窗保存后同步持续激活的问答区，不因缺少数据库时间字段误报失败', async () => {
     let snapshot = settingsSnapshot(2)
     const writes: unknown[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
@@ -35,6 +37,7 @@ describe('AgentSetupClient', () => {
       throw new Error(`未预期的测试请求：${url.pathname}`)
     }))
     const client = createRuntimeGatewaysFromConfig({ apiBaseUrl: 'http://127.0.0.1:8122', apiToken: 'fixture-token' }).agentSetup
+    const observer = observeSetup(client)
     render(<ConfigProvider><AgentSettingsPanel gateway={client} /></ConfigProvider>)
     const threshold = await screen.findByRole('spinbutton', { name: 'settings.agent.compaction.threshold' })
     fireEvent.change(threshold, { target: { value: '85' } })
@@ -46,6 +49,82 @@ describe('AgentSetupClient', () => {
     expect(screen.queryByText('settings.agent.configuration.saveFailed')).not.toBeInTheDocument()
     expect(threshold).toHaveValue('85')
     expect(snapshot.revision).toBe(3)
+    await waitFor(() => expect(observer.result.current.readiness?.settings.context_compaction_threshold_percent).toBe(85))
+    expect(observer.result.current.activeSetupReady).toBe(true)
+  })
+
+  it('模型目录与 Provider 修改同步到问答区，不依赖通用设置 revision', async () => {
+    let provider = providerFixture(1)
+    let models: (ReturnType<typeof modelFixture> & { removed_at?: string })[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: URL, init: RequestInit) => {
+      if (url.pathname === '/api/v1/agent/readiness') return jsonResponse(readinessFixture())
+      if (url.pathname === '/api/v1/agent/model-providers' && init.method === 'GET') return jsonResponse({ items: [provider] })
+      if (url.pathname === '/api/v1/agent/models') return jsonResponse({ items: models })
+      if (url.pathname === '/api/v1/agent/model-providers/apv-1/models' && init.method === 'POST') {
+        models = [modelFixture(1)]
+        provider = { ...provider, revision: 2 }
+        return jsonResponse({ model: models[0], provider_revision: 2 })
+      }
+      if (url.pathname === '/api/v1/agent/models/apm-1' && init.method === 'PATCH') {
+        models = [{ ...models[0]!, display_name: 'Updated model', revision: 2 }]
+        return jsonResponse(models[0])
+      }
+      if (url.pathname === '/api/v1/agent/models/apm-1' && init.method === 'DELETE') {
+        models = [{ ...models[0]!, removed_at: '2026-08-28T00:01:00Z', revision: 3 }]
+        return new Response(null, { status: 204 })
+      }
+      if (url.pathname === '/api/v1/agent/model-providers/apv-1' && init.method === 'PATCH') {
+        provider = { ...provider, enabled: false, revision: 3 }
+        return jsonResponse(provider)
+      }
+      throw new Error(`未预期的测试请求：${url.pathname}`)
+    }))
+    const client = createRuntimeGatewaysFromConfig({ apiBaseUrl: 'http://127.0.0.1:8122', apiToken: 'fixture-token' }).agentSetup
+    const observer = observeSetup(client)
+    await waitFor(() => expect(observer.result.current.activeSetupReady).toBe(true))
+    expect(observer.result.current.models).toEqual([])
+
+    await act(async () => { await client.createModel('apv-1', { remote_model_id: 'gpt-test', ...modelInput(), expected_revision: 1 }) })
+    await waitFor(() => expect(observer.result.current.models[0]?.id).toBe('apm-1'))
+    await act(async () => { await client.updateModel('apm-1', { ...modelInput(), display_name: 'Updated model', expected_revision: 1 }) })
+    await waitFor(() => expect(observer.result.current.models[0]?.display_name).toBe('Updated model'))
+    await act(async () => { await client.removeModel('apm-1', 2) })
+    await waitFor(() => expect(observer.result.current.models[0]?.removed_at).toBe('2026-08-28T00:01:00Z'))
+    await act(async () => { await client.updateModelProvider('apv-1', { ...providerInput(), enabled: false, expected_revision: 2 }) })
+    await waitFor(() => expect(observer.result.current.providers[0]?.enabled).toBe(false))
+    expect(observer.result.current.readiness?.settings.revision).toBe(2)
+  })
+
+  it('订阅只响应 Agent 模块的确认快照变化，解除后不再通知', async () => {
+    const gateways = createRuntimeGatewaysFromConfig()
+    const changed = vi.fn()
+    const unsubscribe = gateways.agentSetup.subscribeChanges(changed)
+    gateways.settings.modules.merge(settingsSnapshot(1))
+    gateways.settings.modules.merge(settingsSnapshot(1))
+    gateways.settings.modules.merge({ id: 'appearance', schema_version: 1, revision: 1, value: { theme: 'dark' }, state: { status: 'applied' } })
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledOnce()
+    gateways.settings.modules.merge(settingsSnapshot(2))
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledTimes(2)
+    gateways.settings.modules.merge(settingsSnapshot(3))
+    unsubscribe()
+    await Promise.resolve()
+    expect(changed).toHaveBeenCalledTimes(2)
+  })
+
+  it('配置请求失败仍通知重新对账，并保留原始错误且不自动重放写入', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ error: { code: 'AGENT_REVISION_CONFLICT', message: '配置已变更' } }, 409))
+    vi.stubGlobal('fetch', fetchMock)
+    const client = createRuntimeGatewaysFromConfig().agentSetup
+    const changed = vi.fn()
+    const unsubscribe = client.subscribeChanges(changed)
+    await expect(client.refreshProviderModels('apv-1', 1)).rejects.toMatchObject({ code: 'AGENT_REVISION_CONFLICT', status: 409 })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(changed).toHaveBeenCalledOnce()
+    unsubscribe()
+    await expect(client.removeModel('apm-1', 1)).rejects.toMatchObject({ code: 'AGENT_REVISION_CONFLICT' })
+    expect(changed).toHaveBeenCalledOnce()
   })
 
   it('使用固定 Provider/目录路由并完整提交 revision 与风险确认字段', async () => {
@@ -161,8 +240,21 @@ function requestAt(fetchMock: ReturnType<typeof vi.fn>, index: number) {
   }
 }
 
-function jsonResponse(value: unknown) {
-  return new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } })
+function jsonResponse(value: unknown, status = 200) {
+  return new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+function observeSetup(setupGateway: AgentSetupGateway) {
+  type Context = Parameters<typeof useAgentSetupState>[0]
+  const options: Context = {
+    setupGateway, enabled: true, active: true, remote: false,
+    controller: {
+      subscribe: () => () => undefined, getSnapshot: () => ({ selected_session_id: undefined }),
+    } as unknown as Context['controller'],
+    notificationRef: { current: { error: vi.fn(), warning: vi.fn(), success: vi.fn() } },
+    tRef: { current: vi.fn(key => key) as unknown as Context['tRef']['current'] },
+  }
+  return renderHook(() => useAgentSetupState(options))
 }
 
 function settingsFixture(revision: number) {
@@ -233,7 +325,7 @@ function modelFixture(revision: number) {
   }
 }
 
-function settingsSnapshot(revision: number) {
+function settingsSnapshot(revision: number): SettingsSnapshot {
   const { revision: snapshotRevision, ...value } = settingsFixture(revision)
   return { id: 'agent', schema_version: 2, revision: snapshotRevision, value, state: { status: 'applied' } }
 }

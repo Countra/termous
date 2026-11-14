@@ -48,7 +48,7 @@
   }
 }
 
-.tick span, .index-loading span {
+.tick span {
   display: block;
   width: 7px;
   height: 2px;
@@ -101,25 +101,6 @@
   }
 }
 
-.loading { animation: navigation-spin 1s linear infinite; }
-
-.index-loading {
-  display: grid;
-  grid-auto-rows: 12px;
-  align-items: center;
-  padding-left: 10px;
-  animation: navigation-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes navigation-pulse {
-  50% { opacity: 0.45; }
-}
-
-@keyframes navigation-spin {
-  to { transform: rotate(360deg); }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .tick span { transition: none; }
-  .index-loading, .loading { animation: none; }
 }

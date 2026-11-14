@@ -91,6 +91,7 @@ export function AgentWorkspaceHost({
   onRuntimeSummaryChange,
   onReferenceTargetsChange,
   onOpenSettings,
+  onOpenModelSettings,
   remote = false,
 }: {
   integrationsGateway?: import('#entities/agent-integrations').AgentIntegrationsGateway
@@ -98,7 +99,7 @@ export function AgentWorkspaceHost({
   feedback: import('../model/surface/agentFeedback.ts').AgentFeedback
   renderSurface: (model: AgentSurfaceModel) => import('react').ReactNode
   gateway: AgentWorkspaceGateway
-  setupGateway: Pick<AgentSetupGateway, 'readiness' | 'modelProviders' | 'models'> & Partial<Pick<AgentSetupGateway, 'setup'>>
+  setupGateway: Pick<AgentSetupGateway, 'readiness' | 'modelProviders' | 'models'> & Partial<Pick<AgentSetupGateway, 'setup' | 'subscribeChanges'>>
   remote?: boolean
   sshResources?: AgentSSHResourceState[]
   sshResourcesReady?: boolean
@@ -122,6 +123,7 @@ export function AgentWorkspaceHost({
   }) => void
   onReferenceTargetsChange?: (snapshot: AgentReferenceTargetsSnapshot) => void
   onOpenSettings?: () => void
+  onOpenModelSettings?: () => void
 }) {
   const { t } = useTranslation()
   const { notification, modal } = feedback
@@ -177,7 +179,7 @@ export function AgentWorkspaceHost({
   const slashExecutionSessionIdsRef = useRef(new Set<string>())
   notificationRef.current = notification
   tRef.current = t
-  const { readiness, setReadiness, providers, models, setupLoading, draftModelId, setDraftModelId, draftReasoningLevel, setDraftReasoningLevel, activeSetupEpochRef, activeSetupReadyEpochRef, activeSetupAbortRef, acceptSetupSnapshot, markActiveSetupReady, hydrateActiveSetup, activeSetupReady, activeSetupFailed } = useAgentSetupState({ setupGateway, controller, remote, notificationRef, tRef, enabled, active, guided })
+  const { readiness, setReadiness, providers, models, setupLoading, draftModelId, setDraftModelId, draftReasoningLevel, setDraftReasoningLevel, activeSetupEpochRef, activeSetupAbortRef, acceptSetupSnapshot, markActiveSetupReady, captureSetupValidity, hydrateActiveSetup, activeSetupReady, activeSetupFailed } = useAgentSetupState({ setupGateway, controller, remote, notificationRef, tRef, enabled, active, guided })
   const hostSources = useAgentHostDesktopSources(gateway, enabled && active && !remote && readiness?.mcp_policy?.host_desktop?.read === true)
   const desktopResources = useMemo(() => [...providedDesktopResources, ...hostSources.resources], [providedDesktopResources, hostSources.resources])
   const slashCandidates = useMemo(() => ({ ...providedSlashCandidates, session: { ...providedSlashCandidates.session, desktop: [...(providedSlashCandidates.session.desktop ?? []), ...hostSources.candidates] } }), [providedSlashCandidates, hostSources.candidates])
@@ -240,9 +242,7 @@ export function AgentWorkspaceHost({
     if (remote) throw new Error('REMOTE_OPERATION_UNSUPPORTED')
     const policy = readiness?.mcp_policy
     if (!policy) throw new Error('AGENT_MCP_POLICY_MISSING')
-    const epoch = activeSetupEpochRef.current
-    const isCurrent = () => activeSetupEpochRef.current === epoch
-      && activeSetupReadyEpochRef.current === epoch
+    const isCurrent = captureSetupValidity()
     const updated = await perform(async () => {
       try {
         const next = await gateway.updateMcpPolicy({
@@ -265,7 +265,7 @@ export function AgentWorkspaceHost({
       }
     })
     if (!updated) throw new Error('AGENT_MCP_POLICY_UPDATE_FAILED')
-  }, [activeSetupEpochRef, activeSetupReadyEpochRef, gateway, perform, readiness?.mcp_policy, setReadiness, setupGateway, remote])
+  }, [captureSetupValidity, gateway, perform, readiness?.mcp_policy, setReadiness, setupGateway, remote])
 
   const selected = state.sessions.find((session) => session.id === state.selected_session_id)
   const reviewSessionId = selected?.id
@@ -423,7 +423,7 @@ export function AgentWorkspaceHost({
 
   const sessionActions = createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel })
 
-  const submissionActions = createAgentSubmissionActions({ activeSetupReady, workspaceInfrastructureReady, perform, controller, slashExecutionSessionIdsRef, resourceRunBlocked, selected, recovery, profileConnection, draftSessionCoordinator, newSessionModelId, modelById, providerById, t, draftGroupId, newSessionReasoningLevel, setDraftModelId, readiness, firstRunnableModelId, setDraftReasoningLevel, setDraftGroupId, draftAttachments, resourceContexts })
+  const submissionActions = createAgentSubmissionActions({ activeSetupReady, workspaceInfrastructureReady, perform, controller, slashExecutionSessionIdsRef, resourceRunBlocked, selected, recovery, profileConnection, draftSessionCoordinator, newSessionModelId, modelById, providerById, t, draftGroupId, newSessionReasoningLevel, setDraftModelId, setDraftReasoningLevel, setDraftGroupId, draftAttachments, resourceContexts })
 
   const queueActions = createAgentQueueActions({ selected, workspaceInfrastructureReady, perform, slashExecutionSessionIdsRef, recovery, profileConnection, controller, draftAttachments, resourceContexts, committedQueuedTurnEditSessionIdsRef })
 
@@ -465,6 +465,7 @@ export function AgentWorkspaceHost({
     selected_model_id: selected?.model_id ?? newSessionModelId,
     default_model_id: readiness.settings.default_model_id ?? firstRunnableModelId,
     selected_reasoning_level: selectedReasoningLevel,
+    response_options_overridden: !selected && (draftModelId !== undefined || draftReasoningLevel !== undefined),
     approval_policy: approvalPolicy,
     inspector: inspector,
     draft: state.drafts[selected?.id ?? 'new']?.text ?? '',
@@ -512,7 +513,7 @@ export function AgentWorkspaceHost({
         error_code: profileConnection.state.error_code,
       } : undefined,
     ...sessionActions,
-    onOpenSettings: onOpenSettings ?? (() => undefined),
+    onOpenSettings: onOpenModelSettings ?? onOpenSettings ?? (() => undefined),
     onDraftChange: (value) => controller.updateDraft(selected?.id ?? 'new', value),
     onAttachFiles: (files) => {
       const selection = controller.getSnapshot()
