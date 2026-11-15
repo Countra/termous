@@ -4,6 +4,23 @@ import { VncDesktopExecution } from './desktopExecution.ts'
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
+test.each([
+  { delta: 120, horizontal: false, mask: 16 },
+  { delta: -120, horizontal: false, mask: 8 },
+  { delta: 120, horizontal: true, mask: 64 },
+  { delta: -120, horizontal: true, mask: 32 },
+])('VNC 公共滚动保持正确方向与区域，不夹带点击：%j', ({ delta, horizontal, mask }) => {
+  const rfb = { localInputEnabled: true, viewOnly: false, sendKey: vi.fn(), sendPointer: vi.fn(), desktopState: { width: 800, height: 600, displayEpoch: 1, sequence: 1 } }
+  const execution = new VncDesktopExecution(rfb as unknown as RFB, 1, vi.fn())
+  execution.setControl({ id: 'lease', owner: 'program', generation: 1, expires_at: new Date().toISOString(), remaining_ms: 30000 })
+  try {
+    execution.execute({ expected_connection_generation: 1, lease_id: 'lease', control_generation: 1, sequence: 1, display_epoch: 1,
+      operation: { kind: 'wheel', x: 42, y: 55, delta, horizontal } })
+    expect(rfb.sendPointer.mock.calls).toEqual([[42, 55, mask], [42, 55, 0]])
+    expect(rfb.sendKey).not.toHaveBeenCalled()
+  } finally { execution.dispose() }
+})
+
 test('公布的键码目录与实际 VNC 输入转换一致且不暴露内部可变数组', () => {
   const rfb = { localInputEnabled: true, viewOnly: false, sendKey: vi.fn(), sendPointer: vi.fn(), desktopState: { width: 800, height: 600, displayEpoch: 1, sequence: 1 } }
   const execution = new VncDesktopExecution(rfb as unknown as RFB, 1, vi.fn())
