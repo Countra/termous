@@ -22,17 +22,17 @@ const electronMainEntry = process.env.TERMOUS_BUILD_UPDATE_SIMULATION === '1'
 
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {
-  const outputs = buildOutputPaths(__dirname, command === 'build' ? process.env : {})
+  const outputs = buildOutputPaths(import.meta.dirname, command === 'build' ? process.env : {})
   const child = () => (process as NodeJS.Process & { electronApp?: ChildProcess }).electronApp
   const development = createDevelopmentStarter({
     prepare: prepareDevelopmentShell,
     child,
     stop: active => stopDevelopmentProcess(active, { current: child, exit: () => startup.exit() }),
-    cwd: __dirname,
+    cwd: import.meta.dirname,
     report: error => console.error('Termous Dev 启动或重载失败：', error),
   })
   return {
-  ...(!outputs.managed ? { cacheDir: path.resolve(__dirname, '../TEMP/vite') } : {}),
+  ...(!outputs.managed ? { cacheDir: path.resolve(import.meta.dirname, '../TEMP/vite') } : {}),
   build: { outDir: outputs.renderer, emptyOutDir: !outputs.managed },
   plugins: [
     react(),
@@ -64,7 +64,7 @@ export default defineConfig(({ command }) => {
             rolldownOptions: {
               platform: 'node',
               input: {
-                preload: path.join(__dirname, 'electron/preload.ts'),
+                preload: path.join(import.meta.dirname, 'electron/preload.ts'),
               },
               output: {
                 format: 'cjs',
@@ -84,7 +84,7 @@ export default defineConfig(({ command }) => {
             emptyOutDir: false,
             // 沙箱 preload 不能 require 本地共享 chunk，使用单独构建确保入口自包含。
             rolldownOptions: {
-              input: { [entry]: path.join(__dirname, `electron/${entry}.ts`) },
+              input: { [entry]: path.join(import.meta.dirname, `electron/${entry}.ts`) },
               platform: 'node',
               output: { format: 'cjs', codeSplitting: false, entryFileNames: '[name].cjs' },
             },

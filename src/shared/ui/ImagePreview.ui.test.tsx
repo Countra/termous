@@ -56,8 +56,9 @@ async function preview(width = 1600, height = 900) {
 
 const pointer = (x: number, y: number, id = 1) => ({ clientX: x, clientY: y, pointerId: id, isPrimary: true, button: 0 })
 const offset = (image: HTMLElement) => {
-  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)$/.exec(image.style.transform)!
-  return { x: Number(match[1]), y: Number(match[2]) }
+  // CSSOM 会将第二轴为零的 translate(x, 0px) 规范化为 translate(x)。
+  const match = /translate\((-?[\d.]+)px(?:,\s*(-?[\d.]+)px)?\)$/.exec(image.style.transform)!
+  return { x: Number(match[1]), y: Number(match[2] ?? 0) }
 }
 
 describe('共用图片查看器', () => {

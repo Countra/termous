@@ -111,14 +111,14 @@ async function main() {
     await until(() => js(detached, `!!document.querySelector('img[alt="分析原图"]')?.naturalWidth&&document.querySelectorAll('[data-analysis-layout] [role=listitem]').length===2`), '结果图片、列表和几何未完成转发')
     await checkAnalysisLayout(detached, { js, click, until })
     await writeFile(path.join(output, 'workflow-analysis-detached.png'), (await detached.webContents.capturePage()).toPNG())
-    await click(detached, 'Close')
+    await click(detached, '关闭')
     await until(() => js(detached, `!document.querySelector('[role=dialog]')&&!document.querySelector('img[alt="分析原图"]')&&document.getAnimations().every(animation=>animation.playState!=='running')`), '分析关闭未释放结果视图')
     const probe = await analysisResourceProbe(detached)
     const analysisCycles = [await probe.sample(0)]
     try { for (let cycle = 1; cycle <= 50; cycle++) {
       await click(detached, '画面分析')
       await until(() => js(detached, `!!document.querySelector('img[alt="分析原图"]')?.naturalWidth&&document.querySelectorAll('[data-analysis-layout] [role=listitem]').length===2`), `第 ${cycle} 次重新打开未恢复分析图片和结果`)
-      await click(detached, 'Close')
+      await click(detached, '关闭')
       await until(() => js(detached, `!document.querySelector('[role=dialog]')&&!document.querySelector('img[alt="分析原图"]')&&document.getAnimations().every(animation=>animation.playState!=='running')`), '反复关闭后仍残留分析视图')
       if (cycle % 10 === 0) {
         const sample = await probe.sample(cycle)

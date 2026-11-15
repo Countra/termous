@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.json",
-  "include": ["./preview.tsx", "../../src/vite-env.d.ts"],
+  "include": ["./preview.tsx", "../../src/features/remote-desktop/runtime/protocols/vnc/novnc.d.ts"],
   "references": []
 }

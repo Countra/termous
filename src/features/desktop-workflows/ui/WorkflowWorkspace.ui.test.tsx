@@ -300,7 +300,7 @@ describe('桌面脚本手动管理', () => {
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'desktopWorkflow.selectSession' }))
     fireEvent.click(await screen.findByText('win · VNC · one', { selector: '.ant-select-item-option-content' }))
     await waitFor(() => expect(api.openPreview).toHaveBeenCalledWith('one', 2))
-    fireEvent.mouseDown(screen.getByRole('img', { name: 'close-circle' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
     await waitFor(() => expect(api.closePreview).toHaveBeenCalledWith('preview-2'))
     expect(api.openPreview).toHaveBeenCalledTimes(2)
   })

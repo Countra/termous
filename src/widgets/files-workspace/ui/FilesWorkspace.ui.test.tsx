@@ -324,7 +324,7 @@ describe('目录总大小详情入口', () => {
     })
 
     await waitFor(() => expect(api.listFileSessionFiles).toHaveBeenCalledOnce())
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'files.details' }))
 
     expect(await screen.findByText(expectedLabel)).toBeVisible()
@@ -343,7 +343,7 @@ describe('主机下不同存储引擎的能力边界', () => {
       entries: [{ name: 'notes.txt', path: '/srv/notes.txt', kind: 'file', size: 1, is_hidden: false }],
       automaticRemoteRequestsEnabled: true,
     })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'app.delete' }))
     const dialog = await screen.findByRole('dialog')
     const reconnected = { ...props.activeFileSession!, connection_generation: 2 }
@@ -371,7 +371,7 @@ describe('主机下不同存储引擎的能力边界', () => {
     api.fileOperationResult.mockResolvedValue({ deleted_items: 1, partial: false, uncertain: false,
       summary: { total: 1, deleted: 1, failed: 0, not_executed: 0, uncertain: 0 },
       items: [{ path: '/srv/notes.txt', status: 'deleted', deleted_items: 1 }] })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'app.delete' }))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'app.delete' }))
     await waitFor(() => expect(api.createFileSessionDeleteOperation).toHaveBeenCalledExactlyOnceWith(session.id, 1, ['/srv/notes.txt']))
@@ -387,7 +387,7 @@ describe('主机下不同存储引擎的能力边界', () => {
       entries: [{ name: 'notes.txt', path: '/srv/notes.txt', kind: 'file', size: 1, is_hidden: false }],
       automaticRemoteRequestsEnabled: true,
     })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'files.rename' }))
     fireEvent.change(await screen.findByDisplayValue('notes.txt'), { target: { value: 'changed.txt' } })
     const reconnected = { ...props.activeFileSession!, connection_generation: 2 }
@@ -417,7 +417,7 @@ describe('主机下不同存储引擎的能力边界', () => {
     api.fileOperationResult.mockResolvedValue({ non_atomic: false, partial: false, uncertain: false, items: [
       { source_path: '/srv/notes.txt', target_path: '/srv/available', status: 'moved', removed: true },
     ] })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'files.rename' }))
     fireEvent.change(await screen.findByDisplayValue('notes.txt'), { target: { value: 'occupied' } })
     fireEvent.click(screen.getByRole('button', { name: 'app.update' }))
@@ -440,7 +440,7 @@ describe('主机下不同存储引擎的能力边界', () => {
       entries: [{ name: 'notes.txt', path: '/srv/notes.txt', kind: 'file', size: 1, is_hidden: false }],
       automaticRemoteRequestsEnabled: true,
     })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'files.rename' }))
     fireEvent.change(await screen.findByDisplayValue('notes.txt'), { target: { value: name } })
     fireEvent.click(screen.getByRole('button', { name: 'app.update' }))
@@ -465,7 +465,7 @@ describe('主机下不同存储引擎的能力边界', () => {
     api.fileOperationResult.mockResolvedValue({ non_atomic: engine === 's3', partial: false, uncertain: false, items: [
       { source_path: '/srv/notes.txt', target_path: '/srv/renamed.txt', status: 'moved', removed: true },
     ] })
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Select row' }))
     fireEvent.click(screen.getByRole('button', { name: 'files.rename' }))
     fireEvent.change(await screen.findByDisplayValue('notes.txt'), { target: { value: 'renamed.txt' } })
     fireEvent.click(screen.getByRole('button', { name: 'app.update' }))
@@ -486,7 +486,7 @@ describe('主机下不同存储引擎的能力边界', () => {
     await waitFor(() => expect(api.listFileSessionFiles).toHaveBeenCalledOnce())
     expect(screen.getByRole('tab', { name: /对象存储主机/ })).toBeVisible()
     const row = within(await screen.findByRole('row', { name: /notes\.txt/ }))
-    fireEvent.click(row.getByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(row.getByRole('checkbox', { name: 'Select row' }))
     const rename = screen.getByRole('button', { name: 'files.rename' })
     const commands = within(rename.parentElement!)
     expect(rename).toBeEnabled()
@@ -523,7 +523,7 @@ describe('主机下不同存储引擎的能力边界', () => {
     expect(screen.getByRole('button', { name: 'files.uploadFiles' })).toBeDisabled()
     fireEvent.doubleClick(await screen.findByText('notes.txt'))
     expect(api.createFileSessionTextReadOperation).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row 1' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select row' }))
     expect(screen.getByRole('button', { name: 'files.rename' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'files.cut' })).toBeDisabled()
   })

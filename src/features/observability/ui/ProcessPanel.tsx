@@ -306,7 +306,7 @@ function ProcessRow({ item, selected, onSelect }: ProcessRowProps) {
         </div>
       </div>
       {ports.length > 0 ? (
-        <Tooltip title={portSummary} overlayClassName={`${uiStyles.tooltip} termous-tooltip`}>
+        <Tooltip title={portSummary} classNames={{ root: `${uiStyles.tooltip} termous-tooltip` }}>
           <span className={styles['process-row-port-summary']} aria-label={t('workbench.processes.portsShort', { count: ports.length })}>
             <PlugZap size={12} />
             <span>{compactPortSummary}</span>

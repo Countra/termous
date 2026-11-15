@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { FileOperationTask } from '#entities/file'
@@ -36,9 +36,15 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', FileOperationWebSocket)
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
+afterEach(async () => {
+  cleanup()
+  try {
+    // 卸载后交付 jsdom 的焦点修复帧，避免还原时钟时遗留失效的帧调度器。
+    if (vi.isFakeTimers()) await act(async () => { await vi.runOnlyPendingTimersAsync() })
+  } finally {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('等待超过请求期限并恢复查询连接，不重复提交或误报任务失败', async () => {

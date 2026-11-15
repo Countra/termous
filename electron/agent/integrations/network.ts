@@ -19,6 +19,10 @@ export function integrationNetwork(settings?: LocalNetworkSettings, implementati
     httpProxy: settings?.enabled ? settings.url : '',
     httpsProxy: settings?.enabled ? settings.url : '',
     noProxy: noProxy(settings),
+    // Undici 8 默认启用 H2 和 HTTP 代理转发；保留现有 HTTP/1.1 CONNECT 路径。
+    allowH2: false,
+    proxyTunnel: true,
+    proxyTls: { allowH2: false },
   })
   const request: typeof fetch = (input, init) => proxyFetch(input as Parameters<typeof proxyFetch>[0], {
     ...init, dispatcher,

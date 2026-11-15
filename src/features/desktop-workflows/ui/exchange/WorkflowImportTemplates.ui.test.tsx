@@ -49,7 +49,7 @@ it('模板只按页读取，换页取消前页读取并释放图片', async () =
   render(view('import', assets, { importAsset: read } as unknown as WorkflowMediaGateway))
   await waitFor(() => expect(screen.getAllByAltText(/assets\//)).toHaveLength(12))
   expect(read).toHaveBeenCalledTimes(12)
-  fireEvent.click(screen.getByTitle('2'))
+  fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
   await waitFor(() => expect(screen.getByAltText('assets/12.png')).toBeVisible())
   expect(read).toHaveBeenCalledTimes(13)
   expect(read.mock.calls.slice(0, 12).every(call => call[2].aborted)).toBe(true)
