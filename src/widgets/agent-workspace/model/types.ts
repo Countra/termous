@@ -177,6 +177,18 @@ export type AgentWorkspaceMessagePart =
   | { id: string; kind: 'response_failure'; failure: AgentResponseFailure; after_part_sequence: number }
 
 export interface AgentWorkspaceMessage {
+  process?: {
+    identity: string
+    finalPartIds: string[]
+    hasProcess: boolean
+    incomplete: boolean
+    loading: boolean
+    error?: string
+    hasOlder: boolean
+    hasNewer: boolean
+    loaded: boolean
+    cached?: boolean
+  }
   sequence?: number
   image_sources?: AgentWorkspaceImage[]
   request_usage?: import('#entities/agent').AgentRequestUsage[]
@@ -184,6 +196,7 @@ export interface AgentWorkspaceMessage {
   role: 'user' | 'assistant'
   status: 'streaming' | 'completed' | 'failed' | 'interrupted' | 'interrupted_by_steer'
   created_at: string
+  completed_at?: string
   parts: AgentWorkspaceMessagePart[]
   attachments: AgentAttachment[]
   source_context?: AgentSourceContext
@@ -284,6 +297,11 @@ export interface AgentWorkspaceSessionManagement {
 }
 
 export interface AgentWorkspaceProps {
+  conversationError?: string
+  onRetryConversation?: () => Promise<void>
+  onLoadProcess?: (messageId: string, direction?: 'before' | 'after') => Promise<void>
+  onReleaseProcess?: (messageId: string) => void
+  onLoadFinalText?: (messageId: string) => Promise<string>
   navigationVersion?: string
   navigationTarget?: import('#entities/agent').AgentNavigationTarget
   onLoadNavigation?: (options?: Omit<import('#entities/agent').AgentNavigationOptions, 'signal'>) => Promise<import('#entities/agent').AgentNavigationPage>
@@ -389,6 +407,7 @@ export interface AgentWorkspaceProps {
 }
 
 export interface AgentWorkspacePresentation {
+  expandedProcesses?: Record<string, boolean>
   inspectorOpen?: boolean
   sessionsOpen?: boolean
   conversations?: Record<string, { top: number; follow: boolean; anchor?: string; offset?: number }>

@@ -63,6 +63,9 @@ export interface AgentCreateRunInput {
 }
 
 export interface AgentWorkspaceGateway {
+  readonly conversationSupported?: boolean
+  conversation?(sessionId: string, options?: import('#entities/agent').AgentConversationOptions): Promise<import('#entities/agent').AgentConversationPage>
+  messageProcess?(sessionId: string, messageId: string, options?: import('#entities/agent').AgentConversationOptions): Promise<import('#entities/agent').AgentConversationPage>
   readonly navigationSupported?: boolean
   navigation?(sessionId: string, options?: import('#entities/agent').AgentNavigationOptions): Promise<import('#entities/agent').AgentNavigationPage>
   navigationPreview?(sessionId: string, messageId: string, signal?: AbortSignal): Promise<import('#entities/agent').AgentNavigationPreview>

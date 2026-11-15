@@ -1,5 +1,9 @@
 import { isHostDesktopTarget } from './desktop-target.ts'
 export const agentDetachedCommands = [
+  'workspace.onLoadProcess', 'archive.onLoadProcess',
+  'workspace.onReleaseProcess', 'archive.onReleaseProcess',
+  'workspace.onLoadFinalText', 'archive.onLoadFinalText',
+  'workspace.onRetryConversation',
   'workspace.onLoadNavigation', 'archive.onLoadNavigation',
   'workspace.onLoadNavigationPreview', 'archive.onLoadNavigationPreview',
   'workspace.onNavigateMessage', 'archive.onNavigateMessage',
@@ -94,6 +98,8 @@ const ids = (value: unknown) => Array.isArray(value) && value.length <= 8 && val
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const placement = (value: unknown) => value === 'before' || value === 'after'
 const singleIdCommands = new Set<AgentDetachedCommandName>([
+  'workspace.onReleaseProcess', 'archive.onReleaseProcess',
+  'workspace.onLoadFinalText', 'archive.onLoadFinalText',
   'workspace.onLoadNavigationPreview', 'archive.onLoadNavigationPreview',
   'workspace.onLoadMessageText', 'archive.onLoadMessageText',
   'workspace.onSelectSession', 'workspace.onArchiveSession', 'workspace.onDeleteSession', 'workspace.onModelChange',
@@ -102,6 +108,7 @@ const singleIdCommands = new Set<AgentDetachedCommandName>([
   'management.onDeleteGroup',
 ])
 const noArgumentCommands = new Set<AgentDetachedCommandName>([
+  'workspace.onRetryConversation',
   'workspace.onCancelNavigation', 'archive.onCancelNavigation',
   'workspace.onReadLocalDirectory',
   'workspace.onReadIntegrations',
@@ -143,6 +150,7 @@ export function isAgentDetachedCommand(value: unknown): value is AgentDetachedCo
   if (args.length > 3) return false
   const [a, b, c] = args
   switch (value.name) {
+    case 'workspace.onLoadProcess': case 'archive.onLoadProcess': return args.length >= 1 && args.length <= 2 && id(a) && (b === undefined || placement(b))
     case 'workspace.onLoadNavigation': case 'archive.onLoadNavigation':
       return args.length <= 1 && (a === undefined || record(a)
         && Object.keys(a).every(key => ['cursor', 'direction', 'anchorMessageId', 'limit'].includes(key))

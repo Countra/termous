@@ -194,3 +194,4 @@ export { readLocalFileResult, type AgentLocalFileResult } from './model/localFil
 export { readRuntimeWait, type AgentRuntimeWait } from './model/runtimeWait.ts'
 export { readWebSearchResult } from './model/webSearchResult.ts'
 export type { AgentNavigationEntry, AgentNavigationPage, AgentNavigationPreview, AgentNavigationOptions, AgentNavigationTarget } from './model/navigation.ts'
+export type { AgentConversationContent, AgentConversationItem, AgentConversationPage, AgentConversationOptions } from './model/conversation.ts'

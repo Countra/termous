@@ -58,6 +58,8 @@ import { useAgentResourceWorkspace } from '../model/host/useAgentResourceWorkspa
 import { useAgentSetupState } from '../model/host/useAgentSetupState.ts'
 import type { AgentSurfaceModel } from '../model/surface/agentSurfaceModel.ts'
 import { useAgentSyncWarning } from '../model/useAgentSyncWarning.ts'
+import { loadAgentFinalText } from '#features/agent-runtime'
+import { projectConversationMessages } from '../model/agentConversationProjection.ts'
 
 const noSSHResources: AgentSSHResourceState[] = []
 const noSlashCandidates: AgentSlashCandidateCatalog = {
@@ -72,6 +74,7 @@ export function AgentWorkspaceHost({
   renderSurface,
   notificationSessionId,
   onNotificationSessionHandled,
+  onSessionDeleted,
   gateway,
   setupGateway,
   sshResources = noSSHResources,
@@ -115,6 +118,7 @@ export function AgentWorkspaceHost({
   guided?: boolean
   notificationSessionId?: string
   onNotificationSessionHandled?: () => void
+  onSessionDeleted?: (sessionId: string) => void
   launchIntent?: AgentLaunchIntent | null
   onLaunchIntentHandled?: (key: number) => void
   onRuntimeSummaryChange?: (snapshot: {
@@ -132,6 +136,7 @@ export function AgentWorkspaceHost({
   const getQueuedEditOwner = useAgentQueuedTurnEditOwners(controller)
   const [composerFocusKey, setComposerFocusKey] = useState(0)
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
+  const conversationVersion = useSyncExternalStore(controller.conversation.subscribe, controller.conversation.getSnapshot, controller.conversation.getSnapshot)
   const management = useAgentSessionManagement(controller, gateway, state.sessions, enabled && active)
   const [archivesOpen, setArchivesOpen] = useState(false)
   const archives = useAgentArchives(gateway, archivesOpen && enabled && active, state.sessions)
@@ -210,7 +215,11 @@ export function AgentWorkspaceHost({
     () => projectSearchSessions(management.searchResults, models, providers, state.runs),
     [projectSearchSessions, management.searchResults, models, providers, state.runs],
   )
-  const archiveMessages = useMemo(() => projectAgentMessages(archives.messages, undefined, []), [archives.messages])
+  const archiveMessages = useMemo(() => projectConversationMessages(archives.conversation, archives.selectedSessionId,
+    archives.conversation.supported ? [] : archives.messages, {}, messages => projectAgentMessages(messages, undefined, [])),
+  // 过程缓存变化不修改外层消息，独立版本必须参与归档投影失效。
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [archives.conversation, archives.conversationVersion, archives.selectedSessionId, archives.messages])
   const referenceTargets = useMemo(() => projectAgentReferenceTargets(state, enabled), [state, enabled])
   useEffect(() => {
     const signature = JSON.stringify(referenceTargets)
@@ -320,10 +329,17 @@ export function AgentWorkspaceHost({
     archives.selectedSession?.revision.toString() ?? '', archives.navigateMessage, archives.cancelNavigation, archives.navigationTarget)
   const projectMessages = useMemo(() => createAgentMessageProjector(), [])
   const projectedMessages = useMemo(
-    () => active ? projectMessages(selectedMessageEntities ?? [], selectedRun, selectedRunEvents ?? []) : [],
-    [active, projectMessages, selectedMessageEntities, selectedRun, selectedRunEvents],
+    () => active ? projectConversationMessages(controller.conversation, selected?.id, selectedMessageEntities ?? [], state.runs, messages => projectMessages(messages, selectedRun, selectedRunEvents ?? [])) : [],
+    // 读取器身份固定，独立展示订阅的版本变化负责使该投影缓存失效。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [active, projectMessages, controller, conversationVersion, selected?.id, selectedMessageEntities, selectedRun, selectedRunEvents, state.runs],
   )
-  const workspaceMessages = useAgentDesktopTasks(gateway, selectedRun, projectedMessages, active && enabled)
+  const onDesktopTasksSettled = useCallback(() => {
+    if (selected?.id && selectedRun?.status === 'completed' && controller.conversation.supported
+      && !controller.conversation.window(selected.id)?.historical
+      && controller.conversation.window(selected.id)?.items.find(item => item.message.id === selectedRun.assistant_message_id)?.content.scope === 'full') void controller.conversation.load(selected.id)
+  }, [controller, selected?.id, selectedRun?.status, selectedRun?.assistant_message_id])
+  const workspaceMessages = useAgentDesktopTasks(gateway, selectedRun, projectedMessages, active && enabled, onDesktopTasksSettled)
   const selectedQueuedTurnEdit = selected ? state.queued_turn_edits?.[selected.id] : undefined
   const selectedQueuedTurns = selected ? state.queued_turns?.[selected.id] ?? [] : []
   const selectedQueueState = selected ? state.queue_states?.[selected.id] : undefined
@@ -421,7 +437,7 @@ export function AgentWorkspaceHost({
 
   const { executeSlashCommand } = createAgentSlashActions({ slashExecutionSessionIdsRef, setSlashExecutionSessionIds, modal, t, controller, slashAvailability, ensureDraftSession, notificationRef, tRef, remote, slashCandidatesRef, recovery, profileConnection, readiness, connectSSHProfileBinding, performResourceMutation, notifyResourceBindingCompleted, sshResourcesRef, draftSessionCoordinator, setDraftGroupId, setComposerFocusKey })
 
-  const sessionActions = createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel })
+  const sessionActions = createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel, onSessionDeleted })
 
   const submissionActions = createAgentSubmissionActions({ activeSetupReady, workspaceInfrastructureReady, perform, controller, slashExecutionSessionIdsRef, resourceRunBlocked, selected, recovery, profileConnection, draftSessionCoordinator, newSessionModelId, modelById, providerById, t, draftGroupId, newSessionReasoningLevel, setDraftModelId, setDraftReasoningLevel, setDraftGroupId, draftAttachments, resourceContexts })
 
@@ -479,7 +495,7 @@ export function AgentWorkspaceHost({
       : selectedModel?.supports_images ?? false,
     model_runnable: selectedModelRunnable,
     show_turn_token_usage: readiness.settings.show_turn_token_usage,
-    loading: state.phase === 'loading',
+    loading: state.phase === 'loading' || Boolean(selected && controller.conversation.window(selected.id)?.loading),
     busy: operationBusy.workspace,
     queue_busy: operationBusy.queue,
     stop_busy: operationBusy.stop,
@@ -534,20 +550,26 @@ export function AgentWorkspaceHost({
       ? queuedTurnEditAttachments.retry
       : draftAttachments.retry,
     onLoadAttachmentContent: loadAttachmentContent,
+    onLoadProcess: controller.conversation.supported && selected ? (id, direction) => controller.conversation.loadProcess(selected.id, id, direction) : undefined,
+    onReleaseProcess: controller.conversation.supported ? id => controller.conversation.releaseProcess(id) : undefined,
+    onLoadFinalText: controller.conversation.supported && selected ? id => loadAgentFinalText(gateway, selected.id, id) : undefined,
+    conversationError: selected ? controller.conversation.window(selected.id)?.error : undefined,
+    onRetryConversation: selected ? () => controller.conversation.load(selected.id) : undefined,
     onLoadMessageText: gateway.timelineSupported && selected ? async id => {
       const message = controller.getSnapshot().messages[selected.id]?.find(message => message.id === id)
+        ?? controller.conversation.window(selected.id)?.items.find(item => item.message.id === id)?.message
       if (!message) throw new Error('AGENT_MESSAGE_NOT_FOUND')
       return loadAgentMessageText(gateway, message)
     } : undefined,
     onLoadToolImage: loadToolImage,
     onLoadFileReview: loadFileReview,
-    onLoadOlder: gateway.timelineSupported && selected && controller.canLoadOlder(selected.id) ? async () => {
+    onLoadOlder: (controller.conversation.supported || gateway.timelineSupported) && selected && controller.canLoadOlder(selected.id) ? async () => {
       try { await controller.loadHistory(selected.id) } catch (error) { notifyError(notificationRef.current, tRef.current, error, 'generic', remote) }
     } : undefined,
-    onLoadNewer: gateway.timelineSupported && selected && controller.viewingHistory(selected.id) ? async () => {
+    onLoadNewer: (controller.conversation.supported || gateway.timelineSupported) && selected && controller.viewingHistory(selected.id) ? async () => {
       try { await controller.loadHistory(selected.id, 'after') } catch (error) { notifyError(notificationRef.current, tRef.current, error, 'generic', remote) }
     } : undefined,
-    onLoadLatest: gateway.timelineSupported && selected ? async () => {
+    onLoadLatest: (controller.conversation.supported || gateway.timelineSupported) && selected ? async () => {
       try { await controller.loadLatest(selected.id) } catch (error) { notifyError(notificationRef.current, tRef.current, error, 'generic', remote) }
     } : undefined,
     onExecuteSlashCommand: executeSlashCommand,
@@ -593,6 +615,9 @@ export function AgentWorkspaceHost({
     },
   }
   const archive: AgentSurfaceModel['archive'] = {
+    onLoadProcess: archives.conversation.supported && archives.selectedSessionId ? (id, direction) => archives.conversation.loadProcess(archives.selectedSessionId!, id, direction) : undefined,
+    onReleaseProcess: archives.conversation.supported ? id => archives.conversation.releaseProcess(id) : undefined,
+    onLoadFinalText: archives.conversation.supported && archives.selectedSessionId ? id => loadAgentFinalText(gateway, archives.selectedSessionId!, id) : undefined,
     ...archiveNavigation,
     open: archivesOpen && enabled && active,
     groups: state.session_groups,
@@ -636,6 +661,7 @@ export function AgentWorkspaceHost({
     onDelete: async (session) => {
       try {
         await management.perform([session.id], () => controller.deleteSession(session.id, session.revision))
+        onSessionDeleted?.(session.id)
         archives.removeSession(session.id)
       } catch (error) { archives.reload(); throw error }
     },

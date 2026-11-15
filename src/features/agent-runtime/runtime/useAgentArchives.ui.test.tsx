@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { AgentMessagePage, AgentSessionPage } from '#entities/agent'
+import type { AgentConversationPage, AgentMessagePage, AgentSessionPage } from '#entities/agent'
 import type { AgentWorkspaceGateway } from '../api/agentRuntimeGateway.ts'
 import { agentMessageFixture, agentSessionFixture } from '../model/agentRuntimeTestFixtures.ts'
 import { useAgentArchives } from './useAgentArchives.ts'
@@ -28,6 +28,34 @@ function deferred<T>() {
 }
 
 describe('useAgentArchives', () => {
+  it('新归档展示使用独立查询，过程分页不混入最终正文且切换会话取消旧读取', async () => {
+    const value = (id: string, process = false): AgentConversationPage => ({ items: [{ message: { ...message(id), status: 'completed' },
+      content: { version: 1, scope: process ? 'process' : 'final_answer', run_id: `run-${id}`, generation: 1, run_revision: 2,
+        response_id: `response-${id}`, stop_reason: 'stop', has_process: true } }], has_older: false, has_newer: false })
+    const gateway = { ...gatewayFixture(), conversationSupported: true,
+      conversation: vi.fn<NonNullable<AgentWorkspaceGateway['conversation']>>().mockImplementation(async id => value(id)),
+      messageProcess: vi.fn<NonNullable<AgentWorkspaceGateway['messageProcess']>>() }
+    const view = renderHook(() => useAgentArchives(gateway, true))
+    await waitFor(() => expect(view.result.current.sessions).toHaveLength(2))
+    act(() => view.result.current.selectSession('one'))
+    await waitFor(() => expect(view.result.current.messages[0]?.session_id).toBe('one'))
+    const final = view.result.current.messages
+    view.rerender()
+    expect(view.result.current.messages).toBe(final)
+    expect(gateway.messages).not.toHaveBeenCalled()
+    const pending = deferred<AgentConversationPage>()
+    gateway.messageProcess.mockReturnValueOnce(pending.promise)
+    let reading!: Promise<void>
+    act(() => { reading = view.result.current.conversation.loadProcess('one', 'one-1') })
+    const signal = gateway.messageProcess.mock.calls[0]![2]!.signal
+    act(() => view.result.current.selectSession('two'))
+    expect(signal?.aborted).toBe(true)
+    await act(async () => { pending.resolve(value('one', true)); await reading })
+    await waitFor(() => expect(view.result.current.messages[0]?.session_id).toBe('two'))
+    expect(view.result.current.conversation.process('one-1')?.items).toEqual([])
+    expect(gateway.messages).not.toHaveBeenCalled()
+  })
+
   it('导航接替在途历史读取后保留正文，加载状态正常收口且旧页不回写', async () => {
     const gateway = { ...gatewayFixture(), timelineSupported: true as const }
     gateway.messages.mockResolvedValue({ items: [message('one', 3)], has_older: true })

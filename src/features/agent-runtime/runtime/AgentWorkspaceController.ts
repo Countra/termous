@@ -20,6 +20,7 @@ import type { AgentWorkspaceGateway } from '../api/agentRuntimeGateway.ts'
 import { loadAgentMessages } from './loadAgentMessages.ts'
 import { applyAgentMessageRead } from '../model/agentMessageRead.ts'
 import { AgentContentWindow, mergeTimelineMessages, timelineBoundary } from '../model/agentContentWindow.ts'
+import { AgentConversationReader } from './AgentConversationReader.ts'
 import {
   activeAgentRun,
   applyAgentWorkspaceEvent,
@@ -87,6 +88,7 @@ export class AgentWorkspaceControllerError extends Error {
 }
 
 export class AgentWorkspaceController {
+  readonly conversation: AgentConversationReader
   private readonly contentWindow = new AgentContentWindow()
   private state = createAgentWorkspaceState()
   private readonly listeners = new Set<() => void>()
@@ -138,6 +140,13 @@ export class AgentWorkspaceController {
 
   constructor(options: AgentWorkspaceControllerOptions) {
     this.gateway = options.gateway
+    this.conversation = new AgentConversationReader(options.gateway)
+    this.conversation.subscribe(() => {
+      if (this.disposed) return
+      const messages = this.conversation.retainRuntime(this.state.messages, this.state.runs, this.state.selected_session_id)
+      if (messages !== this.state.messages) this.state = this.contentWindow.apply({ ...this.state, messages })
+      this.notifyListeners()
+    })
     this.socketFactory = options.socketFactory ?? ((url) => new WebSocket(url))
     this.newClientRequestID = options.newClientRequestID ?? defaultClientRequestID
     this.setTimer = options.setTimer ?? ((callback, delay) => setTimeout(callback, delay))
@@ -163,6 +172,7 @@ export class AgentWorkspaceController {
   close() {
     if (this.disposed) return
     this.disposed = true
+    this.conversation.abort()
     this.authorityVersion += 1
     this.groupAuthorityVersion += 1
     this.hydrateController?.abort()
@@ -213,6 +223,7 @@ export class AgentWorkspaceController {
   }
 
   async loadHistory(sessionId: string, direction: 'before' | 'after' = 'before') {
+    if (this.conversation.supported) return this.conversation.history(sessionId, direction)
     if (!this.gateway.timelineSupported || this.disposed) return
     if (direction === 'before' && this.contentWindow.hasOlder.get(sessionId) === false) return
     const values = this.state.messages[sessionId] ?? []
@@ -250,12 +261,20 @@ export class AgentWorkspaceController {
   }
 
   async loadLatest(sessionId: string) {
+    if (this.conversation.supported) return this.conversation.load(sessionId)
     this.contentWindow.historical.delete(sessionId)
     this.contentWindow.retainOldest.delete(sessionId)
     await this.hydrateMessages(sessionId, true)
   }
 
   async navigateMessage(sessionId: string, messageId: string, requestId: string) {
+    if (this.conversation.supported) {
+      await this.conversation.load(sessionId, { anchorMessageId: messageId })
+      if (this.disposed || this.state.selected_session_id !== sessionId) return
+      if (!this.conversation.window(sessionId)?.items.some(item => item.message.id === messageId && item.message.role === 'user')) throw new AgentWorkspaceControllerError('AGENT_NAVIGATION_INVALID')
+      this.commit({ ...this.state, navigation_target: { session_id: sessionId, message_id: messageId, request_id: requestId } })
+      return
+    }
     if (!this.gateway.navigationSupported || this.disposed || this.state.selected_session_id !== sessionId) throw new AgentWorkspaceControllerError('AGENT_NAVIGATION_UNAVAILABLE')
     this.messageHydrations.get(sessionId)?.abort()
     const controller = new AbortController()
@@ -278,10 +297,10 @@ export class AgentWorkspaceController {
     }
   }
 
-  cancelNavigation() { this.navigationHydration?.abort() }
+  cancelNavigation() { this.navigationHydration?.abort(); this.conversation.cancelNavigation() }
 
-  viewingHistory(sessionId: string) { return this.contentWindow.historical.has(sessionId) }
-  canLoadOlder(sessionId: string) { return this.contentWindow.hasOlder.get(sessionId) === true }
+  viewingHistory(sessionId: string) { return this.conversation.supported ? Boolean(this.conversation.window(sessionId)?.historical) : this.contentWindow.historical.has(sessionId) }
+  canLoadOlder(sessionId: string) { return this.conversation.supported ? Boolean(this.conversation.window(sessionId)?.pages[0]?.has_older) : this.contentWindow.hasOlder.get(sessionId) === true }
 
   setContextCompressionPending(sessionId: string, pending: boolean) {
     if (activeAgentRun(this.state, sessionId)) throw new AgentWorkspaceControllerError('AGENT_RUN_ACTIVE')
@@ -342,6 +361,7 @@ export class AgentWorkspaceController {
   async deleteSession(id: string, expectedRevision: number) {
     await this.runMutation(async () => {
       await this.gateway.deleteSession(id, expectedRevision)
+      this.conversation.remove(id)
       this.removedSessionIDs.add(id)
       this.sessionAuthorityVersion += 1
       this.queuedTurnRequests.delete(id)
@@ -520,7 +540,7 @@ export class AgentWorkspaceController {
     const selected = this.state.selected_session_id
     await Promise.all([
       this.reloadSessionGroups(),
-      selected && selected !== run?.session_id
+      selected && (this.conversation.supported || selected !== run?.session_id)
         ? this.hydrateMessages(selected, true)
         : Promise.resolve(),
       selected ? this.hydrateContext(selected) : Promise.resolve(),
@@ -631,6 +651,7 @@ export class AgentWorkspaceController {
             : result.state,
           streamNotification,
         )
+        if (event.type === 'removed' && event.entity === 'session') this.conversation.remove(event.id)
         if (previousState.selected_session_id !== result.state.selected_session_id) {
           this.cancelUsageHydrations(result.state.selected_session_id)
           if (result.state.selected_session_id) void this.hydrateUsage(result.state.selected_session_id)
@@ -813,7 +834,7 @@ export class AgentWorkspaceController {
       : 0
     const messageBaseline = this.state.messages[run.session_id] ?? []
     const historical = this.contentWindow.historical.has(run.session_id)
-    const page = historical ? undefined : await this.loadMessages(run.session_id, 0, signal)
+    const page = historical || this.conversation.supported ? undefined : await this.loadMessages(run.session_id, 0, signal)
     if (this.disposed || signal.aborted || this.removedSessionIDs.has(run.session_id)
       || authority !== this.authorityVersion || runAuthority !== (this.runAuthorityVersions.get(runId) ?? 0)) return
     let merged = replaceAgentRun(this.state, run)
@@ -822,11 +843,18 @@ export class AgentWorkspaceController {
       merged = applyAgentMessageRead(merged, run.session_id, page.items, messageBaseline)
     }
     this.commit(merged)
+    let completedCompaction = [...(this.state.run_events[run.id] ?? [])].reverse().find(event => (
+      event.kind === 'compaction' && event.payload.compaction.status === 'completed'
+    ))
     await this.loadRunEvents(run, afterSequence, signal, events => {
       if (this.disposed || signal.aborted || authority !== this.authorityVersion
         || runAuthority !== (this.runAuthorityVersions.get(runId) ?? 0)) return
       const result = mergeAgentRunEvents(this.state, run, events)
       if (result.reconcile_run) throw new AgentWorkspaceControllerError('AGENT_RUN_EVENT_GAP')
+      // 展示缓存可能回收运行事件；补拉的收口通知必须独立于正文是否仍在窗口中。
+      completedCompaction = [...events].reverse().find(event => (
+        event.kind === 'compaction' && event.payload.compaction.status === 'completed'
+      )) ?? completedCompaction
       if (this.contentWindow.historical.has(run.session_id)) result.state.messages = this.state.messages
       this.commit(result.state)
     })
@@ -837,9 +865,6 @@ export class AgentWorkspaceController {
       || Object.values(this.state.runs).some((candidate) => (
         candidate.session_id === run.session_id && candidate.generation > run.generation
       ))) return
-    const completedCompaction = [...(this.state.run_events[run.id] ?? [])].reverse().find((event) => (
-      event.kind === 'compaction' && event.payload.compaction.status === 'completed'
-    ))
     if (completedCompaction) {
       // 断线补拉同样保留摘要回查身份，避免后续实时占用取消 Inspector 的摘要元信息更新。
       void this.hydrateContext(run.session_id, 'refresh', {
@@ -1102,6 +1127,10 @@ export class AgentWorkspaceController {
   }
 
   private async hydrateMessages(sessionId: string, authoritative: boolean) {
+    if (this.conversation.supported) {
+      if (!this.disposed && !this.removedSessionIDs.has(sessionId) && !this.conversation.window(sessionId)?.historical) await this.conversation.load(sessionId)
+      return
+    }
     if (this.disposed || this.removedSessionIDs.has(sessionId)) return
     if (this.gateway.timelineSupported && this.contentWindow.historical.has(sessionId)) return
     this.messageHydrations.get(sessionId)?.abort()
@@ -1487,7 +1516,14 @@ export class AgentWorkspaceController {
 
   private commit(next: AgentWorkspaceState, streamNotification?: AgentStreamNotification) {
     if (next === this.state) return
+    const previous = this.state
+    if (previous.selected_session_id !== next.selected_session_id) this.conversation.select(next.selected_session_id)
+    if (this.conversation.supported) next = { ...next, messages: this.conversation.retainRuntime(next.messages, next.runs, next.selected_session_id) }
     this.state = this.gateway.timelineSupported ? this.contentWindow.apply(next) : next
+    if (this.conversation.supported && !this.disposed) {
+      for (const run of Object.values(this.state.runs)) if (run.session_id === this.state.selected_session_id && run.status === 'completed'
+        && previous.runs[run.id]?.revision !== run.revision) void this.conversation.refresh(run)
+    }
     if (streamNotification) {
       this.scheduleStreamNotification(streamNotification)
       return

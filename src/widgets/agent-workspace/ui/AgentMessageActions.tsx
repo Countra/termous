@@ -7,16 +7,19 @@ import type { AgentWorkspaceMessage } from '../model/types.ts'
 import { formatAgentMessageDuration, formatAgentMessageTime } from './agentMessageTimeFormat.ts'
 import styles from './AgentMessageActions.module.scss'
 
-export const AgentMessageActions = memo(function AgentMessageActions({ message, onLoadMessageText }: { message: AgentWorkspaceMessage; onLoadMessageText?: (id: string) => Promise<string> }) {
+export const AgentMessageActions = memo(function AgentMessageActions({ message, onLoadMessageText, onLoadFinalText }: { message: AgentWorkspaceMessage; onLoadMessageText?: (id: string) => Promise<string>; onLoadFinalText?: (id: string) => Promise<string> }) {
   const { t, i18n } = useTranslation()
   const [status, setStatus] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle')
   const operation = useRef(0)
   const pending = useRef(false)
   const feedbackTimer = useRef<number | undefined>(undefined)
   const markdown = message.status === 'streaming' ? '' : message.parts
+    .filter(part => !message.process || message.process.finalPartIds.includes(part.id))
     .flatMap((part) => part.kind === 'text' ? [part.text]
       : part.kind === 'response_failure' ? [part.failure.error_message] : []).join('\n\n')
-  const time = useMemo(() => formatAgentMessageTime(message.created_at, i18n.resolvedLanguage), [message.created_at, i18n.resolvedLanguage])
+  // 助手显示整轮回复的完成时间，缺失时不以占位消息的创建时间代替。
+  const timestamp = message.role === 'assistant' ? message.completed_at : message.created_at
+  const time = useMemo(() => timestamp ? formatAgentMessageTime(timestamp, i18n.resolvedLanguage) : undefined, [timestamp, i18n.resolvedLanguage])
   const duration = message.role === 'assistant' && message.status !== 'streaming'
     ? formatAgentMessageDuration(message.duration_ms, i18n.resolvedLanguage)
     : undefined
@@ -41,7 +44,8 @@ export const AgentMessageActions = memo(function AgentMessageActions({ message, 
     window.clearTimeout(feedbackTimer.current)
     setStatus('copying')
     try {
-      const complete = onLoadMessageText ? await onLoadMessageText(message.id) : markdown
+      const load = message.process ? onLoadFinalText : onLoadMessageText
+      const complete = load ? await load(message.id) : markdown
       if (operation.current !== current) return
       await writeClipboardText(complete)
       if (operation.current !== current) return
@@ -70,7 +74,7 @@ export const AgentMessageActions = memo(function AgentMessageActions({ message, 
       </Tooltip> : null}
       {time ? (
         <Tooltip title={time.full} trigger={['hover', 'focus']}>
-          <time className={styles.time} dateTime={message.created_at} tabIndex={0} aria-label={time.full}>{time.short}</time>
+          <time className={styles.time} dateTime={timestamp} tabIndex={0} aria-label={time.full}>{time.short}</time>
         </Tooltip>
       ) : null}
       {duration !== undefined ? (

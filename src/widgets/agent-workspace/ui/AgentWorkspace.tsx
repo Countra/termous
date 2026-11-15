@@ -36,6 +36,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const onLoadNewer = useStableEventHandler(props.onLoadNewer ?? ignoreHistoryLoad)
   const onLoadLatest = useStableEventHandler(props.onLoadLatest ?? ignoreHistoryLoad)
   const onLoadMessageText = useStableEventHandler(props.onLoadMessageText ?? unavailableMessageText)
+  const onLoadProcess = useStableEventHandler(props.onLoadProcess ?? ignoreHistoryLoad)
+  const onReleaseProcess = useStableEventHandler((messageId: string) => props.onReleaseProcess?.(messageId))
+  const onLoadFinalText = useStableEventHandler(props.onLoadFinalText ?? unavailableMessageText)
   const onAttachFiles = useStableEventHandler(props.onAttachFiles)
   const onRemoveAttachment = useStableEventHandler(props.onRemoveAttachment)
   const onRetryAttachment = useStableEventHandler(props.onRetryAttachment)
@@ -155,6 +158,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           onStop={() => void props.onStop()}
         />
         <AgentConversation
+          conversationError={props.conversationError} onRetryConversation={props.onRetryConversation}
+          onLoadProcess={props.onLoadProcess ? onLoadProcess : undefined} onReleaseProcess={props.onReleaseProcess ? onReleaseProcess : undefined}
+          onLoadFinalText={props.onLoadFinalText ? onLoadFinalText : undefined}
           navigationVersion={props.navigationVersion} navigationTarget={props.navigationTarget}
           onLoadNavigation={props.onLoadNavigation} onLoadNavigationPreview={props.onLoadNavigationPreview}
           onNavigateMessage={props.onNavigateMessage} onCancelNavigation={props.onCancelNavigation}

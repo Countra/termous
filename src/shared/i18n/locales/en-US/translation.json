@@ -1193,6 +1193,12 @@
         }
       }
     },
+    "process": {
+      "load": "Load steps",
+      "completed": "Completed", "ended": "Ended", "incomplete": "Response incomplete",
+      "loading": "Loading process…", "failed": "Could not load content. Existing content is preserved.", "retry": "Retry",
+      "older": "Load earlier steps", "newer": "Load later steps"
+    },
     "conversation": {
       "jumpToLatest": "Jump to latest message",
       "loadOlder": "Load earlier content",

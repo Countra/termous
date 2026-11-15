@@ -12,6 +12,10 @@ import styles from './AgentArchiveManager.module.scss'
 import type { AgentNavigationProps } from '../model/useAgentConversationNavigation.ts'
 
 export interface AgentArchiveManagerProps extends AgentNavigationProps {
+  onLoadProcess?: (messageId: string, direction?: 'before' | 'after') => Promise<void>
+  onReleaseProcess?: (messageId: string) => void
+  onLoadFinalText?: (messageId: string) => Promise<string>
+  presentation?: import('../model/types.ts').AgentWorkspacePresentation
   onLoadMessageText?: (id: string) => Promise<string>
   onLoadOlder?: () => Promise<void>
   onLoadNewer?: () => Promise<void>
@@ -59,6 +63,7 @@ export function AgentArchiveManager(props: AgentArchiveManagerProps) {
 }
 
 function ArchiveContents({
+  onLoadProcess, onReleaseProcess, onLoadFinalText, presentation,
   sessions, groups, query, listLoading, listError, selectedSession, messages,
   previewLoading, previewError, pendingIds, showTurnTokenUsage, onQueryChange, onSelect,
   onReload, onReloadPreview, onRestore, onDelete, onLoadAttachmentContent, onLoadToolImage, onLoadFileReview,
@@ -154,12 +159,14 @@ function ArchiveContents({
               </div>
               {failedSessionIds.has(selectedSession.id) ? <Alert type="error" showIcon title={t('agent.archives.operationFailed')} /> : null}
               <div className={styles['preview-body']}>
-                {previewError ? <ArchiveError label={t('agent.archives.previewFailed')} onRetry={onReloadPreview} /> : previewLoading ? (
+                {previewError && !messages.length ? <ArchiveError label={t('agent.archives.previewFailed')} onRetry={onReloadPreview} /> : previewLoading && !messages.length ? (
                   <ArchiveLoading label={t('agent.archives.loadingPreview')} />
                 ) : messages.length === 0 ? (
                   <div className={styles.placeholder}><MessageSquare size={24} aria-hidden="true" /><p>{t('agent.archives.emptyHistory')}</p></div>
                 ) : (
                   <AgentConversation
+                    conversationError={previewError} onRetryConversation={async () => onReloadPreview()}
+                    onLoadProcess={onLoadProcess} onReleaseProcess={onReleaseProcess} onLoadFinalText={onLoadFinalText} presentation={presentation}
                     navigationVersion={navigationVersion}
                     navigationTarget={navigationTarget}
                     onLoadNavigation={onLoadNavigation}

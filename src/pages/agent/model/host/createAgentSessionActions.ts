@@ -28,10 +28,11 @@ interface Context {
   selected: import('#entities/agent').AgentSession | undefined
   providerById: Map<string, import('#entities/agent').AgentModelProvider>
   newSessionReasoningLevel: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+  onSessionDeleted?: (sessionId: string) => void
   selectedModel: import('#entities/agent').AgentModel | undefined
 }
 
-export function createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel }: Context) {
+export function createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel, onSessionDeleted }: Context) {
   const actions: Pick<NonNullable<AgentSurfaceModel['workspace']>, 'onCreateSession' | 'onSelectSession' | 'onReturnToActiveRun' | 'onArchiveSession' | 'onDeleteSession' | 'onModelChange' | 'onReasoningChange' | 'onResetResponseOptions'> = {
     onCreateSession: (groupId) => {
       if (!workspaceInfrastructureReady) return
@@ -59,6 +60,7 @@ export function createAgentSessionActions({ workspaceInfrastructureReady, contro
     onDeleteSession: (sessionId) => void management.perform([sessionId], async () => {
       const session = requireSession(controller.getSnapshot().sessions, sessionId)
       await controller.deleteSession(sessionId, session.revision)
+      onSessionDeleted?.(sessionId)
       draftAttachments.clear(sessionId)
     }).catch((error: unknown) => notifyError(notificationRef.current, tRef.current, error, 'generic', remote)),
     onModelChange: (modelId) => void perform(async () => {

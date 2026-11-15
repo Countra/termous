@@ -5,7 +5,7 @@ import type { AgentWorkspaceMessage } from '#widgets/agent-workspace'
 import { readDesktopBatch, type DesktopTaskView } from '#common/desktop-batch'
 
 // 展示观察不控制 Worker 调度；界面关闭或切换不会取消实际输入。
-export function useAgentDesktopTasks(gateway: AgentWorkspaceGateway, run: AgentRun | undefined, messages: AgentWorkspaceMessage[], enabled: boolean) {
+export function useAgentDesktopTasks(gateway: AgentWorkspaceGateway, run: AgentRun | undefined, messages: AgentWorkspaceMessage[], enabled: boolean, onSettled?: () => void) {
   const [snapshot, setSnapshot] = useState<{ runID: string; generation: number; tasks: DesktopTaskView[] }>({ runID: '', generation: 0, tasks: [] })
   const [unavailable, setUnavailable] = useState(false)
   const runID = run?.id
@@ -25,11 +25,16 @@ export function useAgentDesktopTasks(gateway: AgentWorkspaceGateway, run: AgentR
         setUnavailable(false)
         setSnapshot(previous => {
           const versions = new Map(previous.runID === runID && previous.generation === generation ? previous.tasks.map(task => [task.tool_call_id, task]) : [])
-          for (const task of value.tasks) if (!versions.get(task.tool_call_id)?.receipt || Number(versions.get(task.tool_call_id)?.receipt?.revision) <= Number(task.receipt?.revision ?? 0)) versions.set(task.tool_call_id, task)
-          return { runID, generation, tasks: [...versions.values()].slice(-64) }
+          // 接口返回完整的未归档快照；已拒绝或已落盘的任务消失后不能保留旧运行态。
+          const tasks = value.tasks.map(task => {
+            const old = versions.get(task.tool_call_id)
+            return old?.receipt && Number(old.receipt.revision) > Number(task.receipt?.revision ?? 0) ? old : task
+          })
+          return { runID, generation, tasks: tasks.slice(-64) }
         })
         // Run 收口后仍补读一次最终账本，不能把结束前的快照永久留在界面上。
-        if (running || value.tasks.some(task => task.receipt?.result.run.state === 'running')) retry = setTimeout(() => { void observe() }, 100)
+        if (running || value.tasks.some(task => !task.receipt || task.receipt.result.run.state === 'running')) retry = setTimeout(() => { void observe() }, 100)
+        else onSettled?.()
       } catch {
         if (abort.signal.aborted) return
         setUnavailable(true)
@@ -38,7 +43,7 @@ export function useAgentDesktopTasks(gateway: AgentWorkspaceGateway, run: AgentR
     }
     void observe()
     return () => { abort.abort(); clearTimeout(retry) }
-  }, [enabled, gateway, runID, generation, running])
+  }, [enabled, gateway, runID, generation, running, onSettled])
   return useMemo(() => {
     if (!runID || !generation || snapshot.runID !== runID || snapshot.generation !== generation) return messages
     const tasks = new Map(snapshot.tasks.map(task => [task.tool_call_id, task]))

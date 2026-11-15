@@ -1193,6 +1193,12 @@
         }
       }
     },
+    "process": {
+      "load": "加载过程",
+      "completed": "已完成", "ended": "已结束", "incomplete": "回复未完成",
+      "loading": "正在加载过程…", "failed": "内容加载失败，已保留现有内容。", "retry": "重试",
+      "older": "加载更早的过程", "newer": "加载后续过程"
+    },
     "conversation": {
       "jumpToLatest": "回到最新消息",
       "loadOlder": "加载更早内容",

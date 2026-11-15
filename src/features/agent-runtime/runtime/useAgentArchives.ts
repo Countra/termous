@@ -1,13 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { AgentMessage, AgentSession } from '#entities/agent'
 import type { AgentWorkspaceGateway } from '../api/agentRuntimeGateway.ts'
 import { loadAgentMessages } from './loadAgentMessages.ts'
 import { loadAgentSessions } from './loadAgentSessions.ts'
 import { AgentContentWindow, mergeTimelineMessages, timelineBoundary } from '../model/agentContentWindow.ts'
+import { AgentConversationReader } from './AgentConversationReader.ts'
 
-type ArchiveGateway = Pick<AgentWorkspaceGateway, 'sessions' | 'messages' | 'timelineSupported'>
+type ArchiveGateway = Pick<AgentWorkspaceGateway, 'sessions' | 'messages' | 'timelineSupported' | 'conversationSupported' | 'conversation' | 'messageProcess'>
 
 export function useAgentArchives(gateway: ArchiveGateway, open: boolean, sessionSnapshot?: readonly AgentSession[]) {
+  const conversation = useMemo(() => new AgentConversationReader(gateway), [gateway])
+  const conversationVersion = useSyncExternalStore(conversation.subscribe, conversation.getSnapshot, conversation.getSnapshot)
+  useEffect(() => () => conversation.clear(), [conversation])
   const [query, setQueryValue] = useState('')
   const [sessions, setSessions] = useState<AgentSession[]>([])
   const [listLoading, setListLoading] = useState(false)
@@ -26,8 +30,13 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   const [navigationTarget, setNavigationTarget] = useState<import('#entities/agent').AgentNavigationTarget>()
   const navigationController = useRef<AbortController | undefined>(undefined)
 
-  const cancelNavigation = useCallback(() => { navigationController.current?.abort() }, [])
+  const cancelNavigation = useCallback(() => { navigationController.current?.abort(); conversation.cancelNavigation() }, [conversation])
   const navigateMessage = useCallback(async (messageId: string, requestId: string) => {
+    if (conversation.supported && open && selectedSessionId) {
+      await conversation.load(selectedSessionId, { anchorMessageId: messageId })
+      if (!conversation.window(selectedSessionId)?.items.some(item => item.message.id === messageId && item.message.role === 'user')) throw new Error('AGENT_NAVIGATION_INVALID')
+      setNavigationTarget({ message_id: messageId, request_id: requestId }); return
+    }
     if (!open || !selectedSessionId || !gateway.timelineSupported) throw new Error('AGENT_NAVIGATION_UNAVAILABLE')
     previewController.current?.abort()
     const controller = new AbortController()
@@ -47,9 +56,10 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
       if (navigationController.current === controller) navigationController.current = undefined
       if (previewController.current === controller) previewController.current = undefined
     }
-  }, [gateway, open, selectedSessionId])
+  }, [conversation, gateway, open, selectedSessionId])
 
   const loadHistory = async (direction: 'before' | 'after') => {
+    if (conversation.supported && selectedSessionId) return conversation.history(selectedSessionId, direction)
     if (!selectedSessionId || !gateway.timelineSupported || !messages.length) return
     const boundary = direction === 'before' ? messages[0]! : messages[messages.length - 1]!
     previewController.current?.abort()
@@ -78,13 +88,14 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   const selectSession = useCallback((id?: string) => {
     if (id === selectedSessionId) return
     previewController.current?.abort()
+    conversation.select(id)
     setSelectedSessionId(id)
     setMessages([])
     setPreviewError(undefined)
     setHasOlder(false); setHasNewer(false)
     setNavigationTarget(undefined)
     setPreviewLoading(Boolean(id))
-  }, [selectedSessionId])
+  }, [conversation, selectedSessionId])
 
   const setQuery = useCallback((value: string) => {
     if (value === query) return
@@ -107,12 +118,13 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   }, [])
 
   const removeSession = useCallback((id: string) => {
+    conversation.remove(id)
     // 恢复或删除的回执不能被尚未结束的旧列表查询重新插回。
     listController.current?.abort()
     setSessions((current) => current.filter((session) => session.id !== id))
     setSelectedSessionId((current) => current === id ? undefined : current)
     setListRevision((revision) => revision + 1)
-  }, [])
+  }, [conversation])
 
   useEffect(() => {
     if (!open) {
@@ -147,6 +159,11 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
   }, [gateway, open, query, listRevision, sessionSnapshot])
 
   useEffect(() => {
+    if (conversation.supported) {
+      conversation.select(open ? selectedSessionId : undefined)
+      if (open && selectedSessionId) void conversation.load(selectedSessionId)
+      return () => conversation.abort()
+    }
     if (!open || !selectedSessionId) {
       navigationController.current?.abort()
       setNavigationTarget(undefined)
@@ -181,17 +198,24 @@ export function useAgentArchives(gateway: ArchiveGateway, open: boolean, session
       previewController.current?.abort()
       previewController.current = undefined
     }
-  }, [gateway, open, selectedSessionId, previewRevision])
+  }, [conversation, gateway, open, selectedSessionId, previewRevision])
+
+  const display = selectedSessionId ? conversation.window(selectedSessionId) : undefined
+  const displayedMessages = useMemo(() => conversation.supported ? display?.items.map(item => item.message) ?? [] : messages,
+    [conversation, display, messages])
 
   return {
+    conversation, conversationVersion,
     navigateMessage, navigationTarget, cancelNavigation,
     query, setQuery, sessions, listLoading, listError,
     selectedSessionId,
     selectedSession: sessions.find(({ id }) => id === selectedSessionId),
-    messages, previewLoading, previewError,
+    messages: displayedMessages,
+    previewLoading: conversation.supported ? Boolean(display?.loading) : previewLoading,
+    previewError: conversation.supported ? display?.error : previewError,
     selectSession, reload, reloadPreview, removeSession,
-    loadOlder: hasOlder ? () => loadHistory('before') : undefined,
-    loadNewer: hasNewer ? () => loadHistory('after') : undefined,
+    loadOlder: (conversation.supported ? display?.pages[0]?.has_older : hasOlder) ? () => loadHistory('before') : undefined,
+    loadNewer: (conversation.supported ? display?.pages[display.pages.length - 1]?.has_newer : hasNewer) ? () => loadHistory('after') : undefined,
   }
 }
 

@@ -94,3 +94,34 @@ function batchTask(state: 'running' | 'cancelled' | 'completed') {
       result: { run: { id: 'desktop_execution_task', state, accepted_actions: 1,
         steps: [{ index: 0, kind: 'keyboard.text', state: 'accepted', wait_after_ms: 500 }] }, capture_state: 'unavailable' } } }
 }
+
+it('已收口 Run 的待接纳桌面任务继续观察，最终回执到达后只通知一次', async () => {
+  const pending = { tool_call_id: 'call', client_request_id: 'request', generation: 1 }
+  const desktopTasks = vi.fn().mockResolvedValueOnce({ cursor: 'a'.repeat(64), tasks: [pending] })
+    .mockResolvedValueOnce({ cursor: 'b'.repeat(64), tasks: [batchTask('completed')] })
+  const settled = vi.fn()
+  const gateway = { desktopTasks } as unknown as AgentWorkspaceGateway
+  const view = renderHook(() => useAgentDesktopTasks(gateway, { id: 'run', assistant_message_id: 'message', generation: 1, status: 'completed' } as AgentRun, [], true, settled))
+  try {
+    await waitFor(() => expect(settled).toHaveBeenCalledTimes(1))
+    expect(desktopTasks).toHaveBeenCalledTimes(2)
+  } finally { view.unmount() }
+})
+
+it('任务被拒绝或落盘后从完整快照移除，清理旧状态并通知收口', async () => {
+  const desktopTasks = vi.fn().mockResolvedValueOnce({ cursor: 'a'.repeat(64), tasks: [batchTask('running')] })
+    .mockResolvedValueOnce({ cursor: 'b'.repeat(64), tasks: [] })
+  const settled = vi.fn()
+  const gateway = { desktopTasks, cancelDesktopTask: vi.fn() } as unknown as AgentWorkspaceGateway
+  const messages: AgentWorkspaceMessage[] = [{ id: 'message', role: 'assistant', status: 'completed', created_at: '', attachments: [],
+    parts: [{ id: 'part', kind: 'tool', tool_call_id: 'call', name: 'termous.desktops.execute', status: 'failed' }] }]
+  const view = renderHook(({ status }) => useAgentDesktopTasks(gateway, { id: 'run', assistant_message_id: 'message', generation: 1, status } as AgentRun, messages, true, settled), { initialProps: { status: 'running' } })
+  try {
+    await waitFor(() => expect(view.result.current[0].parts[0]).toHaveProperty('cancelDesktop'))
+    view.rerender({ status: 'completed' })
+    await waitFor(() => expect(settled).toHaveBeenCalledTimes(1))
+    expect(view.result.current[0].parts[0]).toMatchObject({ status: 'failed' })
+    expect(view.result.current[0].parts[0]).not.toHaveProperty('cancelDesktop')
+    expect(desktopTasks).toHaveBeenCalledTimes(2)
+  } finally { view.unmount() }
+})

@@ -46,7 +46,7 @@ export class AgentRemoteAdapter {
       const target = groups[group as keyof typeof groups] as Record<string, unknown> | undefined
       if (!target) continue
       target[key] = (...suppliedArgs: unknown[]) => {
-        const navigation = /\.on(?:LoadNavigation|LoadNavigationPreview|NavigateMessage|CancelNavigation)$/u.test(name)
+        const navigation = /\.on(?:LoadNavigation|LoadNavigationPreview|NavigateMessage|CancelNavigation|RetryConversation|LoadProcess|ReleaseProcess|LoadFinalText|LoadMessageText)$/u.test(name)
         // 无参数业务回调可能直接绑定按钮；React 点击事件不能进入跨窗口命令。
         const args = isAgentDetachedNoArgumentCommand(name) ? [] : suppliedArgs
         const input = name === 'workspace.onDraftChange' || name === 'workspace.onQueuedTurnEditChange'

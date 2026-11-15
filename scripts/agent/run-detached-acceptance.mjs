@@ -32,7 +32,9 @@ if (production) {
       rolldownOptions: { input: path.join(root, preview) } } })
 }
 const require = createRequire(import.meta.url)
-const child = spawn(require('electron'), [path.join(output, acceptance), output, ...(production ? ['--production'] : [])], { cwd: root, stdio: 'inherit', windowsHide: true })
+// 截图合成器在部分 Windows 环境不可用时，可显式改用软件渲染，不改变产品配置。
+const child = spawn(require('electron'), [path.join(output, acceptance), output, ...(production ? ['--production'] : []),
+  ...(process.argv.includes('--disable-gpu') ? ['--disable-gpu'] : [])], { cwd: root, stdio: 'inherit', windowsHide: true })
 const timeout = setTimeout(() => { console.error('独立窗口验收超时'); child.kill() }, 180000)
 child.on('error', error => { clearTimeout(timeout); console.error(error); process.exitCode = 1 })
 child.on('exit', code => { clearTimeout(timeout); process.exitCode = code ?? 1 })

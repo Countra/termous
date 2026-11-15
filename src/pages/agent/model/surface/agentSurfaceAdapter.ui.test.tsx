@@ -13,6 +13,36 @@ const command = (args: string[], inputSequence: number, owner = 'one:draft') => 
 })
 
 describe('助手宿主适配器', () => {
+  it('折叠和展开的最终正文及过程只按片段分区，消息元数据不夹带长正文', () => {
+    const process = { identity: 'run:1:response', finalPartIds: ['final'], hasProcess: true, incomplete: false, loaded: false, loading: false, hasOlder: false, hasNewer: false }
+    const final = { id: 'final', kind: 'text' as const, text: '最终正文'.repeat(10000) }
+    const completedAt = '2026-11-15T00:01:06Z'
+    const model = { workspace: { draft_attachments: [], messages: [{ id: 'message', process, completed_at: completedAt, parts: [final] }] } } as unknown as AgentSurfaceModel
+    const publisher = new DetachedStatePublisher()
+    const receiver = new DetachedStateReceiver()
+    const initial = projectAgentSurface(model)
+    publisher.update(initial)
+    expect(JSON.stringify(initial['message:workspace:message'])).not.toContain('最终正文')
+    receiver.accept(publisher.snapshot())
+    const expanded = { ...model, workspace: { ...model.workspace!, messages: [{ ...model.workspace!.messages[0]!, process: { ...process, loaded: true },
+      parts: [{ id: 'step', kind: 'text' as const, text: '执行过程' }, final] }] } }
+    const update = publisher.update(projectAgentSurface(expanded))!
+    expect(update.partitions['part:workspace:message:final']).toBeUndefined()
+    receiver.accept(update)
+    const restored = restoreAgentSurface(receiver.snapshot())
+    expect(restored.workspace!.messages[0]!.process!.finalPartIds).toEqual(['final'])
+    expect(restored.workspace!.messages[0]!.completed_at).toBe(completedAt)
+    expect(restored.workspace!.messages[0]!.parts.map(part => part.id)).toEqual(['step', 'final'])
+    const collapsed = { ...model, workspace: { ...model.workspace!, messages: [{ ...model.workspace!.messages[0]!, process: { ...process, cached: true } }] } }
+    const closing = publisher.update(projectAgentSurface(collapsed))!
+    expect(closing.partitions['part:workspace:message:step']).toBeNull()
+    expect(closing.partitions['part:workspace:message:final']).toBeUndefined()
+    receiver.accept(closing)
+    const cached = restoreAgentSurface(receiver.snapshot()).workspace!.messages[0]!
+    expect(cached.parts.map(part => part.id)).toEqual(['final'])
+    expect(cached.process).toMatchObject({ loaded: false, cached: true })
+  })
+
   it('无效附件在发送前反馈失败，不留下阻塞收回的待确认文件', async () => {
     const bootstrap = { ...connection, appearance: { theme: 'dark' as const, language: 'zh-CN' as const } }
     const send = vi.fn()

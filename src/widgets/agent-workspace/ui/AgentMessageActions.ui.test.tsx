@@ -21,6 +21,7 @@ const copiedLabel = 'agent.message.copied'
 function message(overrides: Partial<AgentWorkspaceMessage> = {}): AgentWorkspaceMessage {
   return {
     id: 'message-one', role: 'assistant', status: 'completed', created_at: '2026-09-05T00:00:00Z',
+    completed_at: '2026-09-05T00:00:24.600Z',
     parts: [{ id: 'text-one', kind: 'text', text: '# Heading\n\n**Markdown**' }], attachments: [],
     ...overrides,
   }
@@ -37,6 +38,21 @@ beforeEach(() => { copy.mockReset(); copy.mockResolvedValue(undefined) })
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('AgentMessageActions', () => {
+  it.each([false, true])('新版回复仅提供最终正文复制，过程是否已加载 %s 不影响复制范围', async (loaded) => {
+    const onLoadFinalText = vi.fn(async () => '完整最终回答')
+    const onLoadMessageText = vi.fn(async () => '过程说明\n\n完整最终回答')
+    const value = message({
+      parts: [...(loaded ? [{ id: 'process-text', kind: 'text' as const, text: '过程说明' }] : []), { id: 'text-one', kind: 'text', text: '最终回答的当前页' }],
+      process: { identity: 'run:1:response', finalPartIds: ['text-one'], hasProcess: true, incomplete: false, loaded, loading: false, hasOlder: false, hasNewer: false },
+    })
+    render(<AgentMessageActions message={value} onLoadFinalText={onLoadFinalText} onLoadMessageText={onLoadMessageText} />)
+    expect(screen.getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: copyLabel }))
+    await waitFor(() => expect(copy).toHaveBeenCalledExactlyOnceWith('完整最终回答'))
+    expect(onLoadMessageText).not.toHaveBeenCalled()
+    expect(onLoadFinalText).toHaveBeenCalledTimes(1)
+  })
+
   it.each(['user', 'assistant'] as const)('复制 %s 的原始 Markdown，保留空白与代码块而非渲染文本', async (role) => {
     const markdown = '  # 标题\n\n**粗体** 与 [链接](https://example.com)\n\n```ts\nconst value = "a  b"\n```\n\n'
     render(<AgentMessageActions message={message({
@@ -84,26 +100,34 @@ describe('AgentMessageActions', () => {
     }
     const time = view.container.querySelector('time')
     expect(time).toBeVisible()
-    expect(time).toHaveAttribute('datetime', value.created_at)
+    expect(time).toHaveAttribute('datetime', value.completed_at)
     expect(copy).not.toHaveBeenCalled()
   })
 
-  it('时间与复制按钮处于同一操作行，时间无需悬停即可读取', () => {
-    const value = message({ created_at: '2026-09-05T04:17:43Z' })
+  it.each(['user', 'assistant'] as const)('%s 时间与复制处于同一行，分别显示发送和完成时间', (role) => {
+    const value = message({ role, created_at: '2026-09-05T04:17:00Z', completed_at: '2026-09-05T04:18:43Z' })
+    const timestamp = role === 'assistant' ? value.completed_at! : value.created_at
     const view = render(<AgentMessageActions message={value} />)
     const button = screen.getByRole('button', { name: copyLabel })
     const times = view.container.querySelectorAll('time')
     expect(times).toHaveLength(1)
     const time = times[0]
-    const date = new Date(value.created_at)
+    const date = new Date(timestamp)
     expect(time).toHaveTextContent(`${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`)
     expect(time).toBeVisible()
-    expect(time).toHaveAttribute('datetime', value.created_at)
+    expect(time).toHaveAttribute('datetime', timestamp)
     expect(time.parentElement).toContainElement(button)
   })
 
+  it.each([undefined, '', 'invalid'])('助手缺少有效完成时间 %s 时不借用创建时间，保留复制和耗时', (completed_at) => {
+    const view = render(<AgentMessageActions message={message({ completed_at, duration_ms: 12_000 })} />)
+    expect(view.container.querySelector('time')).toBeNull()
+    expect(screen.getByRole('button', { name: copyLabel })).toBeEnabled()
+    expect(screen.getByText(/^agent\.message\.duration:/)).toBeVisible()
+  })
+
   it.each(['mouseEnter', 'focus'] as const)('%s 时间时展示包含日期、秒和时区的完整本地时间', async (interaction) => {
-    const value = message({ created_at: '2026-09-05T04:17:43Z' })
+    const value = message({ created_at: '2026-09-05T04:17:00Z', completed_at: '2026-09-05T04:18:43Z' })
     const view = render(<AgentMessageActions message={value} />)
     const time = view.container.querySelector('time')!
     expect(time).toHaveAttribute('tabindex', '0')

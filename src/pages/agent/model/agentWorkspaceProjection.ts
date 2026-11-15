@@ -123,6 +123,7 @@ export function projectAgentMessages(
       ? undefined : matchingRun
     const messageEvents = matchingRun ? events.filter((event) => event.run_id === matchingRun.id && event.generation === matchingRun.generation) : []
     const streaming = message.status === 'pending' || message.status === 'streaming'
+    const finished = message.role === 'assistant' && !streaming && (!messageRun || isAgentRunTerminal(messageRun.status))
     const errorCode = messageRun?.error_code ?? message.turn_usage?.error_code
     const status: AgentWorkspaceMessage['status'] = errorCode === 'AGENT_RUN_STEERED'
       ? 'interrupted_by_steer'
@@ -152,6 +153,7 @@ export function projectAgentMessages(
       role: message.role,
       status,
       created_at: message.created_at,
+      completed_at: finished ? messageRun?.completed_at ?? message.turn_usage?.completed_at : undefined,
       parts,
       image_sources: message.image_sources?.map(image => ({ ...image, id: `${image.part_id}:${image.content_index}:${image.revision}` })),
       attachments: message.attachments,
@@ -159,7 +161,7 @@ export function projectAgentMessages(
       resources: resourcePart?.resources,
       request_usage: message.request_usage,
       usage: usage && usage.total_tokens > 0 ? usage : undefined,
-      duration_ms: message.role === 'assistant' && !streaming && (!messageRun || isAgentRunTerminal(messageRun.status))
+      duration_ms: finished
         ? runDuration(messageRun?.started_at, messageRun?.completed_at)
           ?? runDuration(message.turn_usage?.started_at, message.turn_usage?.completed_at)
         : undefined,

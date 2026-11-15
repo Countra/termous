@@ -70,10 +70,13 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('#features/agent-runtime', async () => ({
-  ...await vi.importActual<typeof import('#features/agent-runtime')>('#features/agent-runtime'),
-  AgentWorkspaceController: function AgentWorkspaceController() {
+vi.mock('#features/agent-runtime', async () => {
+  const runtime = await vi.importActual<typeof import('#features/agent-runtime')>('#features/agent-runtime')
+  return {
+  ...runtime,
+  AgentWorkspaceController: function AgentWorkspaceController({ gateway }: { gateway: AgentWorkspaceGateway }) {
     return {
+      conversation: new runtime.AgentConversationReader(gateway),
       subscribe: (listener: () => void) => {
         harness.listeners.add(listener)
         return () => harness.listeners.delete(listener)
@@ -137,7 +140,8 @@ vi.mock('#features/agent-runtime', async () => ({
         ? harness.clearAttachments(sessionId) : harness.discardAttachments(sessionId),
     }
   },
-}))
+  }
+})
 
 vi.mock('#widgets/agent-workspace', () => ({
   AgentArchiveManager: (props: Record<string, unknown>) => {

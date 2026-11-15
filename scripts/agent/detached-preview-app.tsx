@@ -4,6 +4,7 @@ import { TermousUiProvider } from '#app/ui-runtime'
 import { AgentPage } from '#pages/agent'
 import { createDetachedFixture } from './detachedFixture.ts'
 import { modelFixture, providerFixture } from './detachedFixtureData.ts'
+import { enableDetachedConversationFixture } from './detachedConversationFixture.ts'
 
 export function DetachedPreview() {
   const fixture = useMemo(() => {
@@ -13,6 +14,7 @@ export function DetachedPreview() {
     const result = createDetachedFixture(params.get('readiness') ?? 'ready', run === 'queued' || run === 'running' ? run : undefined,
       params.get('history') === 'long', params.has('navigation'), Number.isFinite(delay) ? Math.max(0, Math.min(5000, delay)) : 0,
       params.get('navigation') === 'short' ? 3 : 160)
+    if (params.has('folding')) enableDetachedConversationFixture(result.gateway, count => { document.documentElement.dataset.fixtureProcessReads = String(count) })
     const modelState = params.get('modelState')
     if (modelState === 'removed' || modelState === 'configuration_missing' || modelState === 'provider_disabled'
       || modelState === 'catalog_stale' || modelState === 'missing') {
