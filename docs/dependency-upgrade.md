@@ -25,7 +25,7 @@ TypeScript 固定为 6.0.3，符合当前 typescript-eslint 的支持范围。pi
 
 ## 适配原则
 
-- jsdom 31 支持伪元素 computed style，删除旧局部绕过。它仍不提供真实布局；自动高度测试只验证有效数值，实际高度、命中和滚动在 Electron 中验收。不添加原生 canvas 依赖，不过滤控制台错误。使用模拟时钟的文件操作弹窗测试在卸载后交付待处理帧，再还原时钟，避免丢失焦点修复调度。
+- jsdom 31 支持伪元素 computed style，删除旧局部绕过。它仍不提供真实布局；自动高度测试只验证有效数值，实际高度、命中和滚动在 Electron 中验收。Canvas 后端按下方补充适配接入，不过滤控制台错误。使用模拟时钟的文件操作弹窗测试在卸载后交付待处理帧，再还原时钟，避免丢失焦点修复调度。
 - Vitest 5 显式保留 `clearMocks: false`，由原测试管理 mock 生命周期。jest-dom 通过公开 matchers 和 Vitest `Matchers<R, T>` 注册，避免旧单泛型 Assertion 声明破坏同步、异步断言类型。
 - antd 使用 `suffix`、Tooltip 的语义 classNames 和 Form 的逻辑方向 `start`，保持共享浮层、嵌套菜单 Portal 和清除交互。分页、表格选择和关闭按钮测试使用当前可访问名称；弹窗断言等待实际可见，CSS 测量夹具接受标准规范化形式。
 - i18next 显式保留空译文；动态键接口保留原可选插值参数类型，不引入资源类型或 selector API 改造。公共初始化入口显式关联类型声明，独立窗口等窄编译入口使用同一约定，Provider 实例仍然隔离。
@@ -85,7 +85,7 @@ pnpm run test:system-clipboard:electron
 
 日志保存在工作区 `TEMP/dependency-upgrade-20261115`。构建与开发预览顺序执行：Windows 下预览服务的目录监听可能阻止 Skills 目录原子替换，遇到目录占用时先关闭本轮预览服务再构建，不删除用户数据或修改产品行为。
 
-jsdom 中 noVNC 能力探测的 canvas 和媒体暂停未实现提示仍保留，不通过过滤日志隐藏。使用向导夹具主动使用不可达的 `127.0.0.1:1/tour-fixture`，会出现已知 WebSocket 连接错误；真实 WebSocket 与二进制桥由独立 Electron 远控夹具验证。
+升级实施时仍有 Canvas 和媒体暂停未实现提示；后续隔离复现确认，Canvas 提示的来源包括 xterm 导入期颜色解析和 antd 二维码绘制，不能统一归因于 noVNC 能力探测。Canvas 的后续处理见下方补充适配；媒体暂停提示仍不通过过滤日志隐藏。使用向导夹具主动使用不可达的 `127.0.0.1:1/tour-fixture`，会出现已知 WebSocket 连接错误；真实 WebSocket 与二进制桥由独立 Electron 远控夹具验证。
 
 未执行 Linux／macOS 运行验收、Android 真机、真实 SSH／SFTP／RDP／VNC 业务传输或第三方 OAuth 账号测试。这些仍需发布前按相应平台验收，不能以本机合成夹具通过替代。
 
@@ -111,3 +111,24 @@ jsdom 中 noVNC 能力探测的 canvas 和媒体暂停未实现提示仍保留�
 | 相关仓库变更空白检查 | 通过 |
 
 追加 UI 和 lint 日志位于同一日志目录中的 `review-ui.log`、`review-adaptations-ui.log` 和 `review-lint.log`。
+
+## Canvas 测试环境补充适配
+
+Web 开发依赖固定 `@napi-rs/canvas` 1.1.1，符合 jsdom 31 的 `^1.0.13` 可选 peer 要求。jsdom 自动接入其 2D 后端，不覆盖 `getContext`，不屏蔽 `jsdomError`，生产组件保持原绘图方式。
+
+该包通过平台可选依赖提供预构建二进制，覆盖现有 Windows x64、Linux x64 和 macOS arm64 CI；无需增加安装脚本授权、Rust 工具链或 Electron 原生模块重建配置。冻结安装必须保留对应平台的可选依赖。依赖仅用于测试，不能进入生产应用资源。
+
+测试环境回归验证 DOM Canvas 的像素绘制、跨 Canvas 裁剪、同步及异步 PNG 导出；登录二维码增加实际前景和背景像素断言。WebGL、WebCodecs、媒体播放和浏览器布局仍由真实 Electron／浏览器夹具验收；2D 后端不代替这些能力。
+
+本轮在 Windows、Node 24.22.3、pnpm 11.18.0 下执行以下检查：
+
+| 检查 | 结果 |
+| --- | --- |
+| 冻结安装与 peer 检查 | `--ignore-scripts` 安装通过，无 peer 问题；Windows 平台包无安装钩子 |
+| Canvas、二维码、主机工作台及图片编辑定向 UI | 6 个文件、59 项通过，无 Canvas 未实现提示 |
+| 全量 UI | 458 个文件、3,753 项全部通过，无 Canvas 未实现提示；原有媒体暂停提示仍保留 |
+| TypeScript、变更测试文件 ESLint、架构边界 | 通过 |
+| renderer／Electron 生产构建及 Worker／preload 产物检查 | 通过 |
+| 生产依赖与构建产物边界 | 生产依赖树及 `dist`／`dist-electron` 未包含 Canvas 测试后端或 jsdom |
+
+日志位于 `TEMP/dependency-upgrade-20261115/canvas-*.log`。本轮未在 Linux／macOS 实际执行原生模块验收，由对应平台的现有 CI 继续验证。
