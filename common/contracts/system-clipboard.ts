@@ -28,6 +28,10 @@ export const systemClipboardChannels = {
   get: 'system-clipboard:capabilities', changed: 'system-clipboard:capabilities-changed',
 } as const
 
+export const textClipboardChannels = {
+  read: 'system-clipboard:read-text', write: 'system-clipboard:write-text',
+} as const
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('SYSTEM_CLIPBOARD_INVALID_RESPONSE')
   return value as Record<string, unknown>

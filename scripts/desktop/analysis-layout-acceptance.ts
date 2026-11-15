@@ -9,7 +9,9 @@ interface Harness {
 
 export async function checkAnalysisLayout(window: BrowserWindow, { js, click, until }: Harness) {
   const width = async () => await js(window, `document.querySelector('[data-analysis-layout] #analysis-sidebar').getBoundingClientRect().width`) as number
-  await js(window, `window.analysisCanvas=document.querySelector('img[alt="分析原图"]')`)
+  // 弹层入场会缩放整个面板，必须等待祖先动画结束后再用屏幕像素比较拖动前后的宽度。
+  await until(async () => !!await js(window, `(()=>{const root=document.querySelector('[data-analysis-layout]');return !!root&&document.getAnimations().every(animation=>!(animation.effect?.target instanceof Element&&animation.effect.target.contains(root)&&animation.playState==='running'))})()`), '分析弹层入场动画未结束')
+  await js(window, `void (window.analysisCanvas=document.querySelector('img[alt="分析原图"]'))`)
   for (const kind of ['历史', '结果']) {
     await click(window, `展开${kind}`)
     await until(async () => (await width()) > 200, '右侧面板未展开')
@@ -42,7 +44,7 @@ export async function checkAnalysisLayout(window: BrowserWindow, { js, click, un
   assert(await js(window, `window.analysisResultList===document.querySelector('[data-analysis-layout] [role="list"]')`), '返回详情重建了结果列表')
   const [windowWidth, windowHeight] = window.getSize()
   window.setSize(780, 900)
-  await until(async () => !!await js(window, `document.querySelector('[data-analysis-layout][data-compact="true"]')`), '分析窄窗布局未启用')
+  await until(async () => !!await js(window, `!!document.querySelector('[data-analysis-layout][data-compact="true"]')`), '分析窄窗布局未启用')
   await click(window, '收起结果')
   await until(async () => !!await js(window, `document.getElementById('analysis-canvas')?.getBoundingClientRect().width>300`), '窄窗首次返回画布失败')
   for (const kind of ['结果', '历史', '结果']) {

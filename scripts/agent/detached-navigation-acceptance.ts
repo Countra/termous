@@ -35,8 +35,12 @@ async function main() {
   const has = (window: BrowserWindow, selector: string) => js(window, `!!document.querySelector(${JSON.stringify(selector)})`) as Promise<boolean>
   const click = (window: BrowserWindow, selector: string) => js(window, `document.querySelector(${JSON.stringify(selector)}).click()`)
   const hover = async (window: BrowserWindow, selector: string) => {
-    const point = await js(window, `(() => { const bounds=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x:Math.round(bounds.left+18), y:Math.round(bounds.top+bounds.height/2) }; })()`)
-    window.webContents.sendInputEvent({ type: 'mouseMove', ...point })
+    // 索引定位可能滚动刻度列表，原生输入必须等待目标进入实际可见区域。
+    await js(window, `document.querySelector(${JSON.stringify(selector)}).scrollIntoView({block:'nearest'})`)
+    await js(window, 'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))')
+    const point = await js(window, `(() => { const node=document.querySelector(${JSON.stringify(selector)}), bounds=node.getBoundingClientRect(); const x=Math.round(bounds.left+bounds.width/2), y=Math.round(bounds.top+bounds.height/2); return { x, y, hit:node.contains(document.elementFromPoint(x,y)) }; })()`)
+    assert(point.hit, `悬停目标不可见或被遮挡：${selector}`)
+    window.webContents.sendInputEvent({ type: 'mouseMove', x: point.x, y: point.y })
     await until(() => js(window, `document.querySelector(${JSON.stringify(selector)})?.dataset.distance==='0'`), '鼠标悬停未落到指定刻度')
   }
   const wheel = async (window: BrowserWindow, deltaY: number) => {
@@ -65,6 +69,9 @@ async function main() {
   })()`) as Promise<boolean>
   try {
     await host.loadURL(new URL('scripts/agent/detached-preview.html?navigation=1&previewDelay=2000', devURL).href)
+    // Windows 的隐藏进程启动标志可能覆盖首个窗口的 show:true，显式显示后再发送原生输入。
+    host.show(); host.focus()
+    await until(() => host.isVisible() && host.isFocused(), '导航验收窗口未显示并取得焦点')
     const session = '[data-agent-session-id="session-one"] button:not([aria-label])'
     await until(() => has(host, session), '合成会话未加载')
     await click(host, session)
@@ -138,11 +145,15 @@ async function main() {
     assert.equal(errors.length, 0, errors.join('\n'))
     console.log('通过：长短列表居中、无翻页箭头、真实滚轮分页与锚点、预览加载期间隐藏、深浅主题、独立窗口、跨分页定位、窄布局与交接')
   } catch (error) {
+    // 先固定失败状态，诊断截图再次失败也不能把验收误报为成功。
+    process.exitCode = 1
     console.error(error)
     if (errors.length) console.error(errors.join('\n'))
-    if (!host.isDestroyed()) await writeFile(path.join(output, 'navigation-failed-host.png'), (await host.webContents.capturePage()).toPNG())
-    if (child()) await writeFile(path.join(output, 'navigation-failed-child.png'), (await child()!.webContents.capturePage()).toPNG())
-    process.exitCode = 1
+    for (const [window, filename] of [[host, 'navigation-failed-host.png'], [child(), 'navigation-failed-child.png']] as const) {
+      if (!window || window.isDestroyed()) continue
+      try { await writeFile(path.join(output, filename), (await window.webContents.capturePage()).toPNG()) }
+      catch (error) { console.error(`验收失败截图保存失败：${filename}`, error) }
+    }
   } finally {
     manager.close(); host.destroy(); app.exit(Number(process.exitCode ?? 0))
   }

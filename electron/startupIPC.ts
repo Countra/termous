@@ -1,7 +1,10 @@
-import { clipboard, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMain, IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import type { StartupPresentationAcknowledgement, StartupWindowState } from './startupPresentation'
+import type { TextClipboard } from './system-clipboard/text-ipc.ts'
 
 interface StartupIPCOptions {
+  ipcMain: Pick<IpcMain, 'handle' | 'on' | 'removeHandler' | 'removeListener'>
+  clipboard: Pick<TextClipboard, 'writeText'>
   isTrustedSplash: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
   isTrustedMain: (event: IpcMainInvokeEvent) => boolean
   getState: () => StartupWindowState
@@ -12,6 +15,7 @@ interface StartupIPCOptions {
 }
 
 export function registerStartupIPC(options: StartupIPCOptions) {
+  const { ipcMain, clipboard } = options
   const requireSplash = (event: IpcMainInvokeEvent) => {
     if (!options.isTrustedSplash(event)) throw new Error('startup_ipc_sender_not_allowed')
   }
@@ -19,16 +23,17 @@ export function registerStartupIPC(options: StartupIPCOptions) {
     requireSplash(event)
     return options.getState()
   })
-  ipcMain.on('startup:presented', (event, value: unknown) => {
+  const presented = (event: IpcMainEvent, value: unknown) => {
     if (!options.isTrustedSplash(event) || !value || typeof value !== 'object') return
     const ack = value as Partial<StartupPresentationAcknowledgement>
     if (typeof ack.attemptId !== 'string' || ack.attemptId.length > 128
       || !Number.isSafeInteger(ack.presentationId) || Number(ack.presentationId) < 0) return
     options.presented(ack as StartupPresentationAcknowledgement)
-  })
-  ipcMain.handle('startup:copy-diagnostics', (event) => {
+  }
+  ipcMain.on('startup:presented', presented)
+  ipcMain.handle('startup:copy-diagnostics', async (event) => {
     requireSplash(event)
-    clipboard.writeText(options.diagnostics())
+    await clipboard.writeText(options.diagnostics())
   })
   ipcMain.handle('startup:open-logs', async (event) => {
     requireSplash(event)
@@ -38,10 +43,10 @@ export function registerStartupIPC(options: StartupIPCOptions) {
     requireSplash(event)
     await options.exit()
   })
-  ipcMain.handle('diagnostics:copy-startup', (event) => {
+  ipcMain.handle('diagnostics:copy-startup', async (event) => {
     if (!options.isTrustedMain(event)) return false
     try {
-      clipboard.writeText(options.diagnostics())
+      await clipboard.writeText(options.diagnostics())
       return true
     } catch {
       return false
@@ -56,4 +61,8 @@ export function registerStartupIPC(options: StartupIPCOptions) {
       return { ok: false, error: 'diagnostics_open_logs_failed' }
     }
   })
+  return () => {
+    for (const channel of ['startup:status', 'startup:copy-diagnostics', 'startup:open-logs', 'startup:exit', 'diagnostics:copy-startup', 'diagnostics:open-logs']) ipcMain.removeHandler(channel)
+    ipcMain.removeListener('startup:presented', presented)
+  }
 }

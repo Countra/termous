@@ -48,6 +48,15 @@ test('准备失败被报告，下一次构建可以重新启动', async () => {
   await f.runtime.close()
 })
 
+test('插件拒绝启动时明确报告，下一次构建仍能恢复', async () => {
+  const f = fixture()
+  await f.runtime.run({ ...f.context, startup: async () => false })
+  assert.match(f.events[0], /启动被插件/)
+  await f.runtime.run(f.context)
+  assert.equal(f.events[1], 'start')
+  await f.runtime.close()
+})
+
 test('准备尚未完成时关闭 Vite，迟到的构建和重载不能再启动应用', async () => {
   const prepared = Promise.withResolvers()
   const f = fixture(() => prepared.promise)

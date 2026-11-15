@@ -31,3 +31,5 @@ pnpm dev
 4. 使用新 Node 执行各仓库的测试、类型检查和生产构建，并回归开发启动器及统一构建预检。
 
 Electron 及其内置 Node 独立管理。本机 Node 升级不会改变 Electron、WebView 或 Android 原生运行时版本。
+
+Electron 45 的依赖版本、preload／剪贴板适配和跨版本更新验证见 [Electron 升级与验证](electron-upgrade.md)。

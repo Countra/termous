@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite'
 import path from 'node:path'
-import electron, { type ElectronOptions } from 'vite-plugin-electron'
+import electron, { startup, type ElectronOptions } from 'vite-plugin-electron'
 import electronRenderer from 'vite-plugin-electron-renderer'
 import react from '@vitejs/plugin-react'
 import { prepareDevelopmentShell } from './scripts/desktop-development/prepare.mjs'
 import { createDevelopmentStarter } from './scripts/desktop-development/start.mjs'
+import { stopDevelopmentProcess } from './scripts/desktop-development/restart.mjs'
+import { sandboxPreloadEntries } from './scripts/build/preload-entries.mjs'
 import { developmentBranding } from './scripts/desktop-development/branding.mjs'
 import type { ChildProcess } from 'node:child_process'
 import { buildOutputPaths } from './scripts/build/output-paths.mjs'
@@ -21,9 +23,11 @@ const electronMainEntry = process.env.TERMOUS_BUILD_UPDATE_SIMULATION === '1'
 // https://vite.dev/config/
 export default defineConfig(({ command }) => {
   const outputs = buildOutputPaths(__dirname, command === 'build' ? process.env : {})
+  const child = () => (process as NodeJS.Process & { electronApp?: ChildProcess }).electronApp
   const development = createDevelopmentStarter({
     prepare: prepareDevelopmentShell,
-    child: () => (process as NodeJS.Process & { electronApp?: ChildProcess }).electronApp,
+    child,
+    stop: active => stopDevelopmentProcess(active, { current: child, exit: () => startup.exit() }),
     cwd: __dirname,
     report: error => console.error('Termous Dev 启动或重载失败：', error),
   })
@@ -61,9 +65,6 @@ export default defineConfig(({ command }) => {
               platform: 'node',
               input: {
                 preload: path.join(__dirname, 'electron/preload.ts'),
-                'update-preload': path.join(__dirname, 'electron/update-preload.ts'),
-                'desktop-automation-preload': path.join(__dirname, 'electron/desktop-automation-preload.ts'),
-                'startup-preload': path.join(__dirname, 'electron/startup-preload.ts'),
               },
               output: {
                 format: 'cjs',
@@ -75,7 +76,7 @@ export default defineConfig(({ command }) => {
           },
         },
       },
-      ...['detached-preload', 'remote-preload', 'desktop-indicator-preload'].map<ElectronOptions>((entry) => ({
+      ...sandboxPreloadEntries.map<ElectronOptions>(({ entry }) => ({
         onstart: context => development.run(context),
         vite: {
           build: {

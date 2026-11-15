@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
 import {
   copyFile,
   lstat,
@@ -14,12 +15,12 @@ import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import { publishCredentialNames } from '../ci/build-local-package.mjs'
+import { importFrozenBaseline, validateFrozenBaseline, validateUpdateSimulationBaseline } from './baseline.mjs'
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url))
 const defaultWebDirectory = path.resolve(scriptDirectory, '..', '..')
 const baselineVersion = '0.0.1'
 const candidateVersion = '0.0.2'
-const expectedFeedURL = 'http://127.0.0.1:18991'
 const simulationProductName = 'Termous Update Simulation'
 
 export async function buildUpdateSimulationFixtures(
@@ -32,6 +33,9 @@ export async function buildUpdateSimulationFixtures(
       ?? path.join(webDirectory, 'release', 'update-simulation'),
   )
   await assertSafeSimulationOutputRoot(outputRoot, webDirectory)
+  const frozenBaseline = options.frozenBaseline ? path.resolve(options.frozenBaseline) : undefined
+  // 必须在清理输出前验证，避免把位于输出目录中的基线一起删除。
+  const frozen = frozenBaseline ? await validateFrozenBaseline(frozenBaseline, outputRoot) : undefined
 
   const baselineDirectory = path.join(outputRoot, 'baseline')
   const candidateDirectory = path.join(outputRoot, 'candidate')
@@ -78,35 +82,29 @@ export async function buildUpdateSimulationFixtures(
       cwd: webDirectory,
       env: environment,
     })
-    await spawnProcess(process.execPath, [
-      builderCli,
-      '--win',
-      'dir',
-      '--x64',
-      '--config',
-      'electron-builder.update-simulation.json5',
-      `--config.directories.output=${baselineDirectory}`,
-      `--config.extraMetadata.version=${baselineVersion}`,
-      '--publish',
-      'never',
-    ], {
-      cwd: webDirectory,
-      env: environment,
-    })
-    await copyFile(
-      path.join(
-        candidateDirectory,
-        'win-unpacked',
-        'resources',
-        'app-update.yml',
-      ),
-      path.join(
-        baselineDirectory,
-        'win-unpacked',
-        'resources',
-        'app-update.yml',
-      ),
-    )
+    if (frozenBaseline) {
+      await importFrozenBaseline(frozenBaseline, baselineDirectory)
+    } else {
+      await spawnProcess(process.execPath, [
+        builderCli,
+        '--win',
+        'dir',
+        '--x64',
+        '--config',
+        'electron-builder.update-simulation.json5',
+        `--config.directories.output=${baselineDirectory}`,
+        `--config.extraMetadata.version=${baselineVersion}`,
+        '--publish',
+        'never',
+      ], {
+        cwd: webDirectory,
+        env: environment,
+      })
+      await copyFile(
+        path.join(candidateDirectory, 'win-unpacked', 'resources', 'app-update.yml'),
+        path.join(baselineDirectory, 'win-unpacked', 'resources', 'app-update.yml'),
+      )
+    }
   } catch (error) {
     fixtureFailure = error
   }
@@ -146,7 +144,15 @@ export async function buildUpdateSimulationFixtures(
     path.join(webDirectory, 'dist'),
     path.join(webDirectory, 'dist-electron'),
   ])
+  const require = createRequire(path.join(webDirectory, 'package.json'))
+  const runtime = dependencies.runtime ?? {
+    source_commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: webDirectory, encoding: 'utf8', windowsHide: true }).trim(),
+    versions: Object.fromEntries(['electron', 'electron-builder', 'electron-updater', 'builder-util-runtime', 'vite-plugin-electron']
+      .map(name => [name, require(`${name}/package.json`).version])),
+  }
   const descriptor = {
+    baseline_runtime: frozen ? { source_commit: frozen.descriptor.source_commit, versions: frozen.descriptor.versions } : runtime,
+    candidate_runtime: runtime,
     baseline_version: baselineVersion,
     candidate_version: candidateVersion,
     baseline_executable: path.relative(outputRoot, result.baselineExecutable),
@@ -170,42 +176,9 @@ export async function validateUpdateSimulationFixtures({
   baselineDirectory,
   candidateDirectory,
 }) {
-  const baselineExecutable = path.join(
-    baselineDirectory,
-    'win-unpacked',
-    'TermousUpdateSimulation.exe',
-  )
-  const appUpdatePath = path.join(
-    baselineDirectory,
-    'win-unpacked',
-    'resources',
-    'app-update.yml',
-  )
-  const markerPath = path.join(
-    baselineDirectory,
-    'win-unpacked',
-    'resources',
-    'update-simulation-profile.marker',
-  )
+  const { baselineExecutable, appUpdatePath } = await validateUpdateSimulationBaseline(baselineDirectory)
   const manifest = path.join(candidateDirectory, 'latest.yml')
-  await requireRegularFile(baselineExecutable, '基线模拟程序')
-  await requireRegularFile(appUpdatePath, '基线 generic 更新配置')
-  await requireRegularFile(markerPath, '模拟身份标记')
   await requireRegularFile(manifest, '候选更新清单')
-
-  const appUpdate = parseYaml(await readFile(appUpdatePath, 'utf8'))
-  if (
-    appUpdate?.provider !== 'generic'
-    || appUpdate?.url !== expectedFeedURL
-    || appUpdate?.useMultipleRangeRequest !== false
-    || appUpdate?.updaterCacheDirName !== 'termous-update-simulation-updater'
-  ) {
-    throw new Error('基线包没有使用固定的 loopback generic 更新源')
-  }
-  const marker = (await readFile(markerPath, 'utf8')).trim()
-  if (marker !== 'termous-update-simulation-v1') {
-    throw new Error('基线包模拟身份标记无效')
-  }
 
   const manifestValue = parseYaml(await readFile(manifest, 'utf8'))
   if (
@@ -437,7 +410,9 @@ function spawnAndWait(executable, argumentsList, options) {
 }
 
 async function main() {
-  const result = await buildUpdateSimulationFixtures()
+  const args = process.argv.slice(2)
+  if (args.length && (args.length !== 2 || args[0] !== '--baseline')) throw new Error('用法：pnpm run build:update-simulation [--baseline <冻结目录>]')
+  const result = await buildUpdateSimulationFixtures({ frozenBaseline: args[1] })
   console.log('已生成隔离的本地更新模拟 fixture:')
   console.log(JSON.stringify(result.descriptor, null, 2))
 }

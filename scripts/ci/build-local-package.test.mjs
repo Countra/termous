@@ -179,6 +179,10 @@ test('三平台产物门禁接受完整 manifest、载荷与 blockmap', async ()
       assert.equal(result.appUpdatePaths.length, 1)
       assert.equal(result.corePaths.length, 1)
       if (target.platform === 'win32') {
+        const wer = path.join(outputDirectory, 'win-unpacked', 'Termous_wer.dll')
+        await rm(wer)
+        await assert.rejects(validatePackageArtifacts({ outputDirectory, version: '1.2.3', ...target }), /包内 Windows 崩溃诊断组件/)
+        await writeFile(wer, 'fixture-wer')
         for (const name of ['termous-desktopd.exe', 'termous-desktop.exe', 'desktop-bundle.json']) {
           const misplaced = path.join(path.dirname(result.corePaths[0]), name)
           await writeFile(misplaced, 'misplaced service payload')
@@ -592,6 +596,7 @@ async function writeCompleteFixture({
   if (platform === 'win32') {
     const payload = path.join(outputDirectory, 'service-payload')
     await mkdir(payload)
+    await writeFile(path.join(applicationDirectory, 'Termous_wer.dll'), 'fixture-wer')
     await writeFile(path.join(applicationDirectory, 'termous-maintenance.exe'), 'fixture-maintenance')
     await writeFile(path.join(payload, 'termous-desktop.exe'), 'fixture-desktop')
     await writeFile(path.join(payload, 'termous-desktopd.exe'), 'fixture-desktopd')

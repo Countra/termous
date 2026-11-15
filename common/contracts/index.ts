@@ -5,6 +5,7 @@ export type { NotificationKind, NotificationOutcome, NotificationMessage, Notifi
 export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
 export type { RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
+export { textClipboardChannels } from './system-clipboard.ts'
 export type {
   AgentRuntimeCommandResult,
   AgentRuntimeRunRef,

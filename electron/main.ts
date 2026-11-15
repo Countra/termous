@@ -4,6 +4,7 @@ import { prepareNativeNotifications } from './platform/nativeNotifications'
 import { nativeNotificationOptions } from './notifications/nativeOptions'
 import { registerFileSystemClipboardIPC } from './fileSystemClipboardIPC'
 import { registerSystemClipboardCapabilities } from './system-clipboard/lifecycle'
+import { registerTextClipboardIPC } from './system-clipboard/text-ipc'
 import { DesktopSettingsRuntime, registerSettingsIPC } from './settings/runtime'
 import { RemoteControlRuntime } from './remoteControl/runtime'
 import { DetachedWindows } from './detached-windows/manager'
@@ -26,6 +27,7 @@ import {
   BrowserWindow,
   Notification,
   crashReporter,
+  clipboard,
   dialog,
   ipcMain,
   Menu,
@@ -404,6 +406,7 @@ app.on('child-process-gone', (_event, details) => {
     reason: details.reason,
     exit_code: details.exitCode,
     service_name: details.serviceName,
+    system_error_code: details.systemErrorCode,
     name: details.name,
   }, 'error')
 })
@@ -1271,7 +1274,9 @@ function registerAgentRuntimeControls() {
 }
 
 function registerStartupControls() {
-  registerStartupIPC({
+  const dispose = registerStartupIPC({
+    ipcMain,
+    clipboard,
     isTrustedSplash: isTrustedSplashIPCEvent,
     isTrustedMain: isTrustedMainIPCEvent,
     getState: startupWindowState,
@@ -1299,6 +1304,7 @@ function registerStartupControls() {
     },
     exit: () => exitCoordinator.requestApplicationExit('main_window'),
   })
+  app.once('will-quit', dispose)
   ipcMain.handle('startup:ready', (event, result?: unknown) => {
     if (!isTrustedMainIPCEvent(event)) return false
     const value = result && typeof result === 'object'
@@ -1790,6 +1796,8 @@ async function initializeApplication() {
   Menu.setApplicationMenu(null)
   registerCoreProcessControls()
   const closeClipboardCapabilities = registerSystemClipboardCapabilities(ipcMain, coreProcess, isTrustedMainIPCEvent)
+  const closeTextClipboard = registerTextClipboardIPC({ ipcMain, clipboard, trusted: isTrustedMainIPCEvent })
+  app.once('will-quit', closeTextClipboard)
   // before-quit 可能被退出协调器阻止；只有真正退出时才能永久移除桥接。
   app.once('will-quit', closeClipboardCapabilities)
   const detachedWindows = new DetachedWindows({

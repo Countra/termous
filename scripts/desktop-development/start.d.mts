@@ -10,7 +10,7 @@ export function createDevelopmentStarter(options: {
   child(): ChildProcess | undefined
   cwd: string
   report(error: unknown): void
-  stop?: (child?: ChildProcess) => Promise<void>
+  stop: (child?: ChildProcess) => Promise<void>
 }): {
   run(context: StartContext, restart?: boolean): Promise<void>
   close(): Promise<void>

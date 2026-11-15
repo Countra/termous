@@ -1,7 +1,8 @@
 import { createWorkflowFileBridge } from './workflow-exchange/preload'
 import { appDebugModeArgument, decodeAppBuildInfo, notificationIPCChannels as notificationChannels } from '#common/contracts'
 import { createSystemClipboardCapabilitiesBridge } from './system-clipboard/preload'
-import { clipboard, contextBridge, ipcRenderer, webUtils } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { createTextClipboardBridge } from './system-clipboard/text-preload'
 import { fileURLToPath } from 'node:url'
 import type {
   AgentQueuedTurnSteerRequest,
@@ -234,13 +235,7 @@ const bridge = {
       return () => ipcRenderer.removeListener('portability:progress', listener)
     },
   },
-  clipboard: {
-    readText: () => Promise.resolve(clipboard.readText()),
-    writeText: (text: string) => {
-      clipboard.writeText(text)
-      return Promise.resolve(true)
-    },
-  },
+  clipboard: createTextClipboardBridge(),
   external: {
     openUrl: (url: string) =>
       ipcRenderer.invoke('external:open-url', url) as Promise<ExternalUrlOpenResult>,
