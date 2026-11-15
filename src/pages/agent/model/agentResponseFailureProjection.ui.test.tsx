@@ -113,9 +113,13 @@ describe('失败请求片段投影与展示', () => {
   it('运行中也立即显示失败片段错误，重试原文不同时出现，成功后仍保留历史', async () => {
     const localized = i18n.cloneInstance({ lng: 'zh-CN' })
     await localized.changeLanguage('zh-CN')
+    const completedAt = '2026-08-29T00:00:12Z'
     const message = agentMessageFixture({ status: 'streaming', parts: parts().slice(0, 3), retries: [retry] })
     const element = (status: 'streaming' | 'completed') => <I18nextProvider i18n={localized}>
-      <AgentConversation messages={projectAgentMessages([{ ...message, status }], undefined, [])}
+      <AgentConversation messages={projectAgentMessages([{ ...message, status }], agentRunFixture({
+        status: status === 'streaming' ? 'running' : 'completed',
+        completed_at: status === 'completed' ? completedAt : undefined,
+      }), [])}
         runStatus={status === 'streaming' ? 'running' : 'completed'} loading={false} sessionKey="session" />
     </I18nextProvider>
     const view = render(element('streaming'))
@@ -125,6 +129,7 @@ describe('失败请求片段投影与展示', () => {
     view.rerender(element('completed'))
     expect(view.container.querySelector('[data-response-attempt-id]')).toBeVisible()
     expect(view.container.querySelector('time')).toBeVisible()
+    expect(view.container.querySelector('time')).toHaveAttribute('datetime', completedAt)
   })
 
   it('最后一次失败没有重试活动时仍按 attempt 保留错误，底部只显示失败说明', async () => {

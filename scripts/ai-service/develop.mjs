@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import { developmentEnvironment, workspace } from './environment.mjs'
 import { buildDevelopmentCore, buildDevelopmentDaemon } from '../desktop-development/core-build.mjs'
+import { packageManagerCommand } from '../desktop-development/package-manager.mjs'
 
 const [mode, ...args] = process.argv.slice(2)
 const env = ['desktopd', 'desktop-build', 'desktop-status'].includes(mode) ? { ...process.env } : developmentEnvironment()
@@ -9,8 +10,6 @@ const core = mode === 'core'
 const backend = mode !== 'pnpm'
 if (!['core', 'pnpm', 'desktopd', 'desktop-build', 'desktop-status'].includes(mode)) throw new Error('用法：node scripts/ai-service/develop.mjs core | desktopd | desktop-build | desktop-status | pnpm <命令>')
 // Core 仍由独立开发终端持有；前端开发只启动既有的 Vite/Electron 流程。
-const supplied = backend ? args : [process.env.npm_execpath, ...args]
-if (supplied.some(value => !value)) throw new Error('请通过 pnpm run dev 或 pnpm run dev:env 启动前端开发命令。')
 let child
 let interrupted = false
 const signals = ['SIGINT', 'SIGTERM'].map(signal => {
@@ -39,12 +38,15 @@ try {
     await buildDevelopmentCore({ workspace, env, run, includeDaemon: true })
   } else if (mode === 'desktopd') {
     const command = await buildDevelopmentDaemon({ workspace, env, run })
-    await run(command, ['foreground', ...supplied])
+    await run(command, ['foreground', ...args])
   } else if (mode === 'desktop-status') {
-    await run(path.join(workspace, 'TEMP', 'core-development', `${process.platform}-${process.arch}`, 'termous-desktopd.exe'), ['status', ...supplied])
+    await run(path.join(workspace, 'TEMP', 'core-development', `${process.platform}-${process.arch}`, 'termous-desktopd.exe'), ['status', ...args])
+  } else if (core) {
+    const command = await buildDevelopmentCore({ workspace, env, run })
+    await run(command, args)
   } else {
-    const command = core ? await buildDevelopmentCore({ workspace, env, run }) : process.execPath
-    await run(command, supplied)
+    const command = packageManagerCommand(args)
+    await run(command.command, command.args)
   }
 } catch (error) {
   console.error(error.message)

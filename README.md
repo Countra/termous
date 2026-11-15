@@ -188,4 +188,4 @@ Windows 是当前重点支持的平台，macOS 和 Linux 体验持续完善；�
 - [本地文件与任务](./docs/local-files-and-runtime-wait.md) · [使用向导](./docs/product-tour.md) · [设置中心](./docs/settings-center.md)
 - [GitHub Issues](https://github.com/Countra/termous/issues)
 
-源码开发使用独立的 Termous Dev 应用壳，可与正式安装同时运行。启动方式、Core 数据目录与系统通知隔离见 [桌面环境](./docs/desktop-environments.md)。
+源码开发使用 Node.js **24.22.3** 和 pnpm **11.18.0**，见 [前端工具链](./docs/frontend-toolchain.md)。独立的 Termous Dev 应用壳可与正式安装同时运行，启动方式、Core 数据目录与系统通知隔离见 [桌面环境](./docs/desktop-environments.md)。

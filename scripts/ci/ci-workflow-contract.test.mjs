@@ -9,6 +9,21 @@ async function load(name) {
   return document.toJS()
 }
 
+test('CI 与 Release 从对应源码声明读取完整固定的 Node 版本', async () => {
+  const packageJson = JSON.parse(await readFile(new URL('../../package.json', import.meta.url), 'utf8'))
+  assert.match(packageJson.engines.node, /^\d+\.\d+\.\d+$/)
+  for (const [name, versionFile] of [
+    ['buildtoolchain', 'termous-buildtools/build/work/sources/web/package.json'],
+    ['release-tools', 'web/package.json'],
+  ]) {
+    const action = await load(`actions/${name}/action.yml`)
+    const setup = action.runs.steps.filter(step => step.uses?.startsWith('actions/setup-node@'))
+    assert.equal(setup.length, 1)
+    assert.equal(setup[0].with['node-version-file'], versionFile)
+    assert.equal(setup[0].with['node-version'], undefined)
+  }
+})
+
 test('CI 与 Release 共用三平台构建和同一份提交锁', async () => {
   const ci = await load('workflows/ci.yml')
   const release = await load('workflows/release.yml')

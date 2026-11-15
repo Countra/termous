@@ -5,7 +5,7 @@
   "packageManager": "pnpm@11.18.0",
   "type": "module",
   "engines": {
-    "node": "24.x"
+    "node": "24.22.3"
   },
   "imports": {
     "#app/*": "./src/app/*/index.ts",
@@ -39,7 +39,7 @@
     "lint:styles": "node scripts/styles/check.mjs && stylelint \"src/**/*.scss\" --allow-empty-input",
     "preview": "vite preview",
     "test": "pnpm run test:node && pnpm run test:ui",
-    "test:node": "node --test \"src/**/*.test.ts\" \"electron/**/*.test.ts\" \"common/**/*.test.ts\" \"scripts/agent/**/*.test.mjs\" \"scripts/desktop-development/**/*.test.mjs\" \"scripts/architecture/**/*.test.mjs\" \"scripts/ci/**/*.test.mjs\" \"scripts/styles/**/*.test.mjs\" \"scripts/update-simulation/**/*.test.mjs\"",
+    "test:node": "node --test --test-concurrency=4 \"src/**/*.test.ts\" \"electron/**/*.test.ts\" \"common/**/*.test.ts\" \"scripts/agent/**/*.test.mjs\" \"scripts/desktop-development/**/*.test.mjs\" \"scripts/architecture/**/*.test.mjs\" \"scripts/ci/**/*.test.mjs\" \"scripts/styles/**/*.test.mjs\" \"scripts/update-simulation/**/*.test.mjs\"",
     "test:agent-fixture": "node --test scripts/agent/openai-compatible-fixture.test.mjs",
     "test:agent-workers:electron": "node scripts/agent/run-worker-acceptance.mjs",
     "test:integrations:electron": "node scripts/integrations/run-electron-acceptance.mjs",
