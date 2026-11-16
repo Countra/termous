@@ -1,4 +1,6 @@
 import { NotificationClient } from './gateways/notificationClient'
+import { CodingAgentClient } from './gateways/codingAgentClient'
+import type { CodingAgentGateway } from '#entities/coding-agent'
 import { AIRuntimeClient } from './gateways/aiRuntimeClient'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
 import { CloudClient } from './gateways/cloudClient'
@@ -55,6 +57,7 @@ type DomainGateway<Client extends TermousApiTransport> = Omit<
 >
 
 export interface RuntimeGateways {
+	readonly codingAgent: CodingAgentGateway
   readonly agentIntegrations: AgentIntegrationsGateway
   readonly aiRuntime: AIRuntimeGateway
   readonly invalidateFileRenamePresets: () => void
@@ -126,6 +129,7 @@ export function createRuntimeGatewaysFromConfig(
   const remoteDesktop = new RemoteDesktopClient(config)
 
   return {
+    codingAgent: new CodingAgentClient(config),
     aiRuntime: new AIRuntimeClient(config),
     agentIntegrations: new AgentIntegrationsClient(config),
     desktopWorkflow: new WorkflowClient(config),

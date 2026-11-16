@@ -7410,6 +7410,7 @@
     "unread": "Unread",
     "source": "Source",
     "sources": {
+      "coding_agent": "Coding Agent",
       "all": "All sources",
       "agent": "AI assistant",
       "file": "File transfers",

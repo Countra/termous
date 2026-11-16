@@ -1,0 +1,89 @@
+import type { CodingAgentEvent, CodingAgentSnapshot, CodingAgentSession, CodingAgentHistoryPage, CodingAgentSessionPage, CodingAgentModel, CodingAgentCatalogEntry, CodingAgentQueuePage, CodingAgentResult, CodingAgentOperation, CodingAgentInstallation, CodingAgentResource, CodingAgentSettings } from './types'
+
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  return value as Record<string, unknown>
+}
+function text(value: unknown, max = 262144): asserts value is string { if (typeof value !== 'string' || value.length > max) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+function array(value: unknown): asserts value is unknown[] { if (!Array.isArray(value) || value.length > 10000) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+function boolean(value: unknown) { if (typeof value !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+function integer(value: unknown) { if (!Number.isSafeInteger(value) || Number(value) < 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+function optionalTexts(r: Record<string, unknown>, keys: string[]) { for (const key of keys) if (r[key] !== undefined) text(r[key]) }
+function usage(value: unknown) { const r = record(value); for (const key of ['input_tokens', 'output_tokens', 'cached_input_tokens', 'total_tokens', 'context_window']) if (r[key] !== null) integer(r[key]) }
+function failure(value: unknown) {
+  const r = record(value)
+  text(r.turn_id, 256); text(r.message, 2048); boolean(r.will_retry)
+  if (r.code !== undefined) text(r.code, 80)
+  if (r.details !== undefined) text(r.details, 2048)
+  if (r.http_status !== undefined) {
+    integer(r.http_status)
+    if (Number(r.http_status) < 100 || Number(r.http_status) > 599) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  }
+}
+function session(value: unknown) {
+  const r = record(value)
+  if (r.usage !== undefined) usage(r.usage)
+  if (r.failure !== undefined) failure(r.failure)
+  text(r.id, 256); text(r.title); text(r.preview); text(r.directory)
+  if (r.input_allowed !== undefined) boolean(r.input_allowed)
+  text(r.status); integer(r.created_at); integer(r.updated_at)
+  optionalTexts(r, ['tree_id', 'model', 'turn_id'])
+  boolean(r.loaded)
+}
+function item(value: unknown) { const r = record(value); text(r.id, 256); text(r.turn_id, 256); text(r.kind, 128); text(r.text); optionalTexts(r, ['status', 'phase', 'title']); if (r.truncated !== undefined) boolean(r.truncated); if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }; if (r.files !== undefined) { array(r.files); for (const file of r.files) { const f = record(file); text(f.path); text(f.diff); text(f.kind) } } }
+function interaction(value: unknown) { const r = record(value); text(r.id); text(r.session_id); text(r.kind); text(r.title); text(r.state); array(r.questions); array(r.decisions); r.decisions.forEach((v) => text(v)); optionalTexts(r, ['turn_id', 'url']); if (typeof r.supported !== 'boolean' || typeof r.blocking !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID'); for (const q of r.questions) { const question = record(q); text(question.id); text(question.title); text(question.kind); boolean(question.required); boolean(question.is_secret); optionalTexts(question, ['description']); if (question.choices !== undefined) { array(question.choices); for (const c of question.choices) { const choice = record(c); text(choice.label); optionalTexts(choice, ['value', 'description']) } } } }
+export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
+  const r = record(value), c = record(r.connection)
+  text(c.state); text(c.source_id); text(c.generation); record(c.capabilities)
+  for (const value of Object.values(record(c.capabilities))) { const capability = record(value); boolean(capability.implemented); boolean(capability.available); optionalTexts(capability, ['reason']) }
+  optionalTexts(c, ['installation_id', 'version', 'error'])
+  array(r.sessions); r.sessions.forEach(session); array(r.interactions); r.interactions.forEach(interaction)
+  if (!Number.isSafeInteger(r.sequence) || Number(r.sequence) < 0 || typeof r.closing !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  return value as CodingAgentSnapshot
+}
+export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
+  const r = record(value); text(r.type); text(r.source_id); text(r.generation)
+  if (!Number.isSafeInteger(r.sequence) || Number(r.sequence) < 0) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  if (r.type === 'snapshot' || r.type === 'connection') {
+    const snapshot = decodeCodingAgentSnapshot(r.snapshot)
+    if (snapshot.sequence !== r.sequence || snapshot.connection.generation !== r.generation || snapshot.connection.source_id !== r.source_id) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  }
+  if (r.type === 'item') item(r.item)
+  if (r.type === 'interaction') interaction(r.interaction)
+  if (r.type === 'session') session(r.session)
+  if (r.type === 'usage') usage(r.usage)
+  if (r.type === 'error') { text(r.session_id, 256); text(r.turn_id, 256); failure(r.failure) }
+  if (['item', 'delta', 'turn', 'status', 'usage'].includes(r.type)) text(r.session_id, 256)
+  if (['item', 'delta', 'turn'].includes(r.type)) text(r.turn_id, 256)
+  if (r.type === 'delta') { text(r.item_id, 256); text(r.delta) }
+  if (r.type === 'turn' || r.type === 'status') text(r.status)
+  if (r.type === 'interaction-resolved') text(r.interaction_id)
+  if (r.session !== undefined) session(r.session)
+  if (r.item !== undefined) item(r.item)
+  if (r.interaction !== undefined) interaction(r.interaction)
+  if (r.delta !== undefined) text(r.delta)
+  optionalTexts(r, ['session_id', 'turn_id', 'item_id', 'status', 'interaction_id', 'message'])
+  if (r.usage !== undefined) usage(r.usage)
+  if (r.failure !== undefined) failure(r.failure)
+  return value as CodingAgentEvent
+}
+
+export function decodeCodingAgentImage(value: unknown): { mime: string; data: string } {
+  const r = record(value)
+  if (r.mime !== 'image/png' && r.mime !== 'image/jpeg') throw new Error('CODING_AGENT_IMAGE_INVALID')
+  text(r.data, 14 * 1024 * 1024)
+  if (!r.data || !/^[A-Za-z0-9+/]+={0,2}$/.test(r.data)) throw new Error('CODING_AGENT_IMAGE_INVALID')
+  return { mime: r.mime, data: r.data }
+}
+export function decodeCodingAgentSession(value: unknown): CodingAgentSession { session(value); return value as CodingAgentSession }
+export function decodeCodingAgentSessions(value: unknown): CodingAgentSessionPage { const r = record(value); array(r.items); r.items.forEach(session); if (r.next_cursor !== undefined) text(r.next_cursor); return value as CodingAgentSessionPage }
+export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage { const r = record(value); array(r.items); r.items.forEach(item); text(r.mode); if (typeof r.truncated !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID'); if (r.next_cursor !== undefined) text(r.next_cursor); return value as CodingAgentHistoryPage }
+
+export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.default_effort); boolean(r.default); array(r.efforts); r.efforts.forEach((v) => text(v)) }; return value as CodingAgentModel[] }
+export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status']) }; return value as CodingAgentCatalogEntry[] }
+export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage { const r = record(value); array(r.items); for (const item of r.items) { const q = record(item); text(q.id); text(q.text); text(q.status); boolean(q.editable) }; optionalTexts(r, ['next_cursor']); return value as CodingAgentQueuePage }
+export function decodeCodingAgentOperation(value: unknown): CodingAgentOperation { const r = record(value); for (const key of ['id', 'source_id', 'generation', 'action', 'state', 'created_at']) text(r[key]); optionalTexts(r, ['session_id', 'turn_id', 'error']); return value as CodingAgentOperation }
+export function decodeCodingAgentResult(value: unknown): CodingAgentResult { const r = record(value); decodeCodingAgentOperation(r.operation); if (r.session !== undefined) session(r.session); return value as CodingAgentResult }
+export function decodeCodingAgentInstallations(value: unknown): CodingAgentInstallation[] { array(value); for (const item of value) { const r = record(item); for (const key of ['id', 'kind', 'path', 'version']) text(r[key]); boolean(r.available); optionalTexts(r, ['error']) }; return value as CodingAgentInstallation[] }
+export function decodeCodingAgentResource(value: unknown): CodingAgentResource { const r = record(value); for (const key of ['id', 'source_id', 'name', 'mime', 'state']) text(r[key]); integer(r.size); return value as CodingAgentResource }
+export function decodeCodingAgentSettings(value: unknown): { revision: number; value: CodingAgentSettings } { const r = record(value), s = record(r.value); integer(r.revision); text(s.installation_id); text(s.executable); array(s.recent_directories); s.recent_directories.forEach((v) => text(v, 4096)); return value as { revision: number; value: CodingAgentSettings } }

@@ -7375,6 +7375,7 @@
     "unread": "未读",
     "source": "来源",
     "sources": {
+      "coding_agent": "Coding Agent",
       "all": "全部来源",
       "agent": "AI 助手",
       "file": "文件传输",

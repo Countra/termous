@@ -1,4 +1,5 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
+import { prepareCodingAgentShutdown } from './coding-agent/shutdown'
 import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelopmentLease } from './platform/environment'
 import { prepareNativeNotifications } from './platform/nativeNotifications'
 import { nativeNotificationOptions } from './notifications/nativeOptions'
@@ -906,16 +907,34 @@ function prepareApplicationExit() {
 
 async function shutdownAgentRuntimeAndCore(reason: CoreShutdownReason) {
   let coreStopped = false
+  let runtimeShutdownStarted = false
+  let releaseCodingIntent: (() => Promise<void>) | undefined
+  let renewCodingIntent: (() => Promise<void>) | undefined
   try {
-    coreStopped = await performAgentRuntimeAndCoreShutdown(reason)
+    const config = coreProcess.getConfig()
+    if (config && !coreProcess.getFatal()) {
+      const release = await prepareCodingAgentShutdown(config, async (active, pending) => {
+        const english = appLanguage === 'en-US'
+        const result = await dialog.showMessageBox({ type: 'warning', title: 'Coding Agent', message: english ? 'Stop Coding Agent tasks and exit?' : '停止 Coding Agent 任务并退出？', detail: english ? `${active} active turns; ${pending} pending interactions. Queued messages will remain in Codex.` : `${active} 个活动轮次，${pending} 项待处理交互。待发消息将保留在 Codex 中。`, buttons: english ? ['Exit', 'Return to app'] : ['退出', '返回应用'], defaultId: 1, cancelId: 1, noLink: true })
+        return result.response === 0
+      })
+      if (!release) return false
+      releaseCodingIntent = release.release
+      renewCodingIntent = release.renew
+    }
+    runtimeShutdownStarted = true
+    coreStopped = await performAgentRuntimeAndCoreShutdown(reason, renewCodingIntent)
     return coreStopped
   } finally {
     // 对话框或退出请求自身异常时也必须恢复 Worker，不能只处理布尔失败结果。
-    if (!coreStopped) await recoverAgentRuntimeAfterFailedShutdown(true)
+    if (!coreStopped) {
+      if (releaseCodingIntent) await releaseCodingIntent().catch(() => reportElectronProcessEvent('coding-agent-shutdown-intent-release-failed', {}, 'warn'))
+      if (runtimeShutdownStarted) await recoverAgentRuntimeAfterFailedShutdown(true)
+    }
   }
 }
 
-async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason) {
+async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason, renewCodingIntent?: () => Promise<void>) {
   await skillInstaller.suspend()
   let agentRuntimeStopped = await terminalCompletionRuntime.stop()
   try {
@@ -929,6 +948,7 @@ async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason) {
   if (!agentRuntimeStopped && reason === 'application_update') {
     return false
   }
+  await renewCodingIntent?.()
   let coreStopped = await coreProcess.shutdownGracefully(reason)
   while (!coreStopped && reason === 'frontend_exit') {
     const english = appLanguage === 'en-US'
@@ -945,6 +965,7 @@ async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason) {
       noLink: true,
     })
     if (choice.response === 1) break
+    await renewCodingIntent?.()
     coreStopped = await coreProcess.shutdownGracefully(reason, choice.response === 2)
   }
   return coreStopped

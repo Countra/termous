@@ -13,6 +13,7 @@ import { ConfirmDialog, termousNotificationClassName } from '#shared/ui'
 import { HostsPage, type HostsPageProps } from '#pages/hosts'
 import { AgentPage } from '#pages/agent'
 import { AuditPage } from '#pages/audit'
+import { CodingAgentPage } from '#pages/coding-agent'
 import { projectAgentDesktopReferences } from './model/agentDesktopReferences.ts'
 import { useAgentWorkflowReferences } from './model/useAgentWorkflowReferences.ts'
 import { useStorageStatus } from './model/useStorageStatus.ts'
@@ -384,6 +385,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   const notificationNavigationBlocked = useRef(false)
   const [accountTab, setAccountTab] = useState<CloudTab>('sync')
+  const [codingAgentTarget, setCodingAgentTarget] = useState<{ source_id: string; session_id: string }>()
   const [accountAuthorization, setAccountAuthorization] = useState<{ generation: string; target: CloudAuthorizationTarget }>()
   const authorizationTarget = accountAuthorization?.generation === cloudStatus?.generation ? accountAuthorization?.target : undefined
   const openAccountAuthorization = useCallback((target: CloudAuthorizationTarget) => {
@@ -419,6 +421,11 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
         setAccountAuthorization(target.authorization ? { generation: status.generation, target: target.authorization } : undefined)
         if (status.authenticated) setPage('account')
         else { accountAfterAuthentication.current = true; setAccountAuthOpen(true) }
+        return true
+      }
+      if (target.kind === 'coding_agent') {
+        setCodingAgentTarget({ source_id: target.source_id, session_id: target.session_id })
+        setPage('coding-agent')
         return true
       }
       if (target.kind === 'agent') {
@@ -1734,6 +1741,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
+                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} target={codingAgentTarget} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div

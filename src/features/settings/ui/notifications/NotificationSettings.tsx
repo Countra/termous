@@ -11,6 +11,7 @@ const notificationCategories = [
   { key: 'file', icon: ArrowLeftRight },
   { key: 'approval', icon: ShieldCheck },
   { key: 'cloud', icon: Cloud },
+  { key: 'coding_agent', icon: Bot },
 ] as const
 type NotificationPreferenceKey = typeof notificationCategories[number]['key'] | 'enabled'
 

@@ -1,6 +1,7 @@
 import {
   Bot,
   ClipboardList,
+  CodeXml,
   ChevronDown,
   CircleHelp,
   DatabaseZap,
@@ -64,6 +65,7 @@ const navItems = [
   { key: 'mounts' as const, icon: HardDrive },
   { key: 'snippets' as const, icon: FileCode2 },
   { key: 'audit' as const, icon: ClipboardList },
+  { key: 'coding-agent' as const, icon: CodeXml },
 ]
 
 const topbarPageIcons: Partial<Record<PageKey, typeof TerminalSquare>> = {
@@ -178,7 +180,7 @@ export function AppShell({
           </div>
         </div>
         <nav className={styles['primary-nav']}>
-          {navItems.map((item) => {
+          {navItems.filter((item) => item.key !== 'coding-agent' || platform !== 'web').map((item) => {
             const Icon = item.icon
             return (
               <Tooltip key={item.key} title={sidebarCollapsed ? t(`nav.${item.key}`) : undefined} placement="right">
