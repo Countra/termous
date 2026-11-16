@@ -17,7 +17,6 @@ jobs:
     outputs:
       source_lock: ${{ steps.sources.outputs.source_lock }}
       buildtools_sha: ${{ steps.sources.outputs.buildtools_sha }}
-      archive_started: ${{ steps.sources.outputs.archive_started }}
     steps:
       - name: Checkout pinned Web
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -47,6 +46,9 @@ jobs:
   build:
     name: Build ${{ matrix.platform }} ${{ matrix.arch }}
     needs: sources
+    permissions:
+      contents: read
+      actions: read
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -82,12 +84,16 @@ jobs:
           platform: ${{ matrix.platform }}
           source-lock: ${{ needs.sources.outputs.source_lock }}
           token: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
+      - name: Resolve archive attempt context
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python termous-buildtools/ci.py archive-context
       - name: Build and verify desktop package
         id: desktop-build
         shell: bash
         env:
           TERMOUS_ARCHIVE_KIND: ci
-          TERMOUS_ARCHIVE_STARTED: ${{ needs.sources.outputs.archive_started }}
           TARGET_PLATFORM: ${{ matrix.platform }}
           TERMOUS_ELECTRON_ACCEPTANCE_NO_SANDBOX: ${{ matrix.platform == 'linux' && '1' || '0' }}
           TERMOUS_REPOSITORIES_READ_TOKEN: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
@@ -105,3 +111,36 @@ jobs:
           TERMOUS_MINIO_SECRET_KEY: ${{ secrets.TERMOUS_MINIO_SECRET_KEY }}
           TERMOUS_MINIO_SESSION_TOKEN: ${{ secrets.TERMOUS_MINIO_SESSION_TOKEN }}
         run: python termous-buildtools/build.py upload --config "termous-buildtools/configs/ci.$TARGET_PLATFORM.json" --report "$RUN_REPORT"
+  archive-retention:
+    name: Finalize shared archive retention
+    needs: [sources, build]
+    if: ${{ always() && github.repository == 'Countra/termous' && github.ref == 'refs/heads/main' && needs.sources.outputs.buildtools_sha != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pinned Web
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+          path: web
+          persist-credentials: false
+      - name: Checkout buildtools
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: Countra/termous-buildtools
+          ref: ${{ needs.sources.outputs.buildtools_sha }}
+          path: termous-buildtools
+          token: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        with:
+          python-version: "3.12"
+      - name: Install archive dependencies
+        run: python termous-buildtools/ci.py bootstrap
+      - name: Prune shared archives
+        env:
+          TERMOUS_MINIO_ACCESS_KEY: ${{ secrets.TERMOUS_MINIO_ACCESS_KEY }}
+          TERMOUS_MINIO_SECRET_KEY: ${{ secrets.TERMOUS_MINIO_SECRET_KEY }}
+          TERMOUS_MINIO_SESSION_TOKEN: ${{ secrets.TERMOUS_MINIO_SESSION_TOKEN }}
+        run: python termous-buildtools/build.py prune-archives --config termous-buildtools/configs/release.linux.json

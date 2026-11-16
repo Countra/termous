@@ -28,7 +28,6 @@ jobs:
     outputs:
       source_lock: ${{ steps.sources.outputs.source_lock }}
       buildtools_sha: ${{ steps.sources.outputs.buildtools_sha }}
-      archive_started: ${{ steps.sources.outputs.archive_started }}
       prerelease: ${{ steps.release.outputs.prerelease }}
       release_date: ${{ steps.release.outputs.release_date }}
       tag: ${{ steps.release.outputs.tag }}
@@ -134,7 +133,6 @@ jobs:
     outputs:
       source_lock: ${{ needs.metadata.outputs.source_lock }}
       buildtools_sha: ${{ needs.metadata.outputs.buildtools_sha }}
-      archive_started: ${{ needs.metadata.outputs.archive_started }}
       prerelease: ${{ needs.metadata.outputs.prerelease }}
       release_date: ${{ needs.metadata.outputs.release_date }}
       tag: ${{ needs.metadata.outputs.tag }}
@@ -190,6 +188,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -242,12 +241,16 @@ jobs:
           config = json.loads(config_path.read_text(encoding="utf-8"))
           config["checks"]["tests"] = False
           config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+      - name: Resolve archive attempt context
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python termous-buildtools/ci.py archive-context
       - name: Build and verify desktop package
         id: desktop-build
         shell: bash
         env:
           TERMOUS_ARCHIVE_KIND: release
-          TERMOUS_ARCHIVE_STARTED: ${{ needs.prepare-release.outputs.archive_started }}
           TARGET_PLATFORM: ${{ matrix.platform }}
           TERMOUS_ELECTRON_ACCEPTANCE_NO_SANDBOX: ${{ matrix.platform == 'linux' && '1' || '0' }}
           TERMOUS_REPOSITORIES_READ_TOKEN: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
@@ -583,3 +586,37 @@ jobs:
           gh api --method PATCH \
             "repos/$GITHUB_REPOSITORY/releases/$release_id" \
             -F draft=false > /dev/null
+  archive-retention:
+    name: Finalize shared archive retention
+    needs: [metadata, build]
+    if: ${{ always() && needs.metadata.outputs.buildtools_sha != '' && (inputs.upload == true || vars.TERMOUS_UPLOAD_ARTIFACTS == 'true') }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pinned Web
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ needs.metadata.outputs.termous_sha }}
+          path: web
+          persist-credentials: false
+      - name: Checkout buildtools
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: Countra/termous-buildtools
+          ref: ${{ needs.metadata.outputs.buildtools_sha }}
+          path: termous-buildtools
+          token: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        with:
+          python-version: "3.12"
+      - name: Install archive dependencies
+        run: python termous-buildtools/ci.py bootstrap
+      - name: Prune shared archives
+        env:
+          TERMOUS_MINIO_ACCESS_KEY: ${{ secrets.TERMOUS_MINIO_ACCESS_KEY }}
+          TERMOUS_MINIO_SECRET_KEY: ${{ secrets.TERMOUS_MINIO_SECRET_KEY }}
+          TERMOUS_MINIO_SESSION_TOKEN: ${{ secrets.TERMOUS_MINIO_SESSION_TOKEN }}
+        run: python termous-buildtools/build.py prune-archives --config termous-buildtools/configs/release.linux.json

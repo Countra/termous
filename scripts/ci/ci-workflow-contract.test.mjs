@@ -101,7 +101,12 @@ test('MinIO 归档遵循分支与发布规则，仅使用本次报告且取消�
     const archive = steps.find(s => s.name === 'Archive build artifacts')
     assert.match(build.run, /build\.py build --no-upload/)
     assert.equal(build.env.TERMOUS_ARCHIVE_KIND, name)
-    assert.match(build.env.TERMOUS_ARCHIVE_STARTED, /needs\..*outputs.archive_started/)
+    assert.equal(build.env.TERMOUS_ARCHIVE_STARTED, undefined)
+    const context = steps.find(s => s.name === 'Resolve archive attempt context')
+    assert.equal(context.run, 'python termous-buildtools/ci.py archive-context')
+    assert.equal(context.env.GH_TOKEN, '${{ github.token }}')
+    assert.ok(steps.indexOf(context) < steps.indexOf(build))
+    assert.equal(w.jobs.build.permissions.actions, 'read')
     assert.match(archive.if, /!cancelled\(\)/)
     assert.match(archive.if, /steps.desktop-build.outputs.run_report != ''/)
     if (name === 'ci') {
@@ -119,17 +124,33 @@ test('MinIO 归档遵循分支与发布规则，仅使用本次报告且取消�
     assert.ok(steps.indexOf(archive) > steps.indexOf(build))
     const credentialSteps = Object.values(w.jobs).flatMap(job => job.steps ?? [])
       .filter(s => Object.keys(s.env ?? {}).some(key => key.startsWith('TERMOUS_MINIO_')))
-    assert.deepEqual(credentialSteps.map(s => s.name), ['Archive build artifacts'])
+    assert.deepEqual(credentialSteps.map(s => s.name), ['Archive build artifacts', 'Prune shared archives'])
     for (const key of ['ACCESS_KEY', 'SECRET_KEY', 'SESSION_TOKEN']) {
       assert.equal(archive.env[`TERMOUS_MINIO_${key}`], '${{ secrets.TERMOUS_MINIO_' + key + ' }}')
     }
     if (name === 'release') assert.ok(steps.indexOf(archive) < steps.findIndex(s => s.name.startsWith('Upload')))
+    const retention = w.jobs['archive-retention']
+    assert.match(retention.if, /always\(\)/)
+    assert.match(retention.if, /outputs.buildtools_sha != ''/)
+    assert.deepEqual(retention.permissions, { contents: 'read' })
+    assert.deepEqual(retention.needs, [name === 'ci' ? 'sources' : 'metadata', 'build'])
+    const prune = retention.steps.find(s => s.name === 'Prune shared archives')
+    assert.match(prune.run, /build\.py prune-archives --config/)
+    assert.doesNotMatch(prune.run, /prune-ci|--report|--keep/)
+    for (const key of ['ACCESS_KEY', 'SECRET_KEY', 'SESSION_TOKEN']) {
+      assert.equal(prune.env[`TERMOUS_MINIO_${key}`], '${{ secrets.TERMOUS_MINIO_' + key + ' }}')
+    }
+    if (name === 'ci') assert.match(retention.if, /github.ref == 'refs\/heads\/main'/)
+    else {
+      assert.equal(retention.environment, 'release')
+      assert.match(retention.if, /inputs.upload == true/)
+      assert.match(retention.if, /vars.TERMOUS_UPLOAD_ARTIFACTS == 'true'/)
+    }
   }
-  const ci = await load('workflows/ci.yml')
-  const release = await load('workflows/release.yml')
-  assert.equal(ci.jobs.sources.outputs.archive_started, '${{ steps.sources.outputs.archive_started }}')
-  assert.equal(release.jobs.metadata.outputs.archive_started, '${{ steps.sources.outputs.archive_started }}')
-  assert.equal(release.jobs['prepare-release'].outputs.archive_started, '${{ needs.metadata.outputs.archive_started }}')
+  for (const name of ['ci', 'release']) {
+    const w = await load(`workflows/${name}.yml`)
+    assert.doesNotMatch(JSON.stringify(w), /archive_started/)
+  }
   const action = await load('actions/buildtoolchain/action.yml')
   assert.ok(action.runs.steps.some(s => s.run === 'python termous-buildtools/ci.py bootstrap'))
   assert.ok(action.runs.steps.every(s => !s.run?.includes('pip install ./termous-buildtools')))
