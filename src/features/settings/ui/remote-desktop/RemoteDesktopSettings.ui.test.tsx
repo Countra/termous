@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { defaultConnectionSettings } from '#entities/settings'
@@ -27,6 +27,35 @@ test('RDP 保留时间允许编辑后按回车保存，只提交变动字段', a
   expect(onChange).not.toHaveBeenCalled()
   await user.type(input, '30{Enter}')
   await waitFor(() => expect(onChange).toHaveBeenCalledExactlyOnceWith({ rdp_unattended_timeout_minutes: 30 }))
+})
+
+test('回车保存完成后的迟到失焦不重复提交，继续编辑仍可保存', async () => {
+  const user = userEvent.setup()
+  let completeSave!: () => void
+  const onChange = vi.fn().mockImplementationOnce(() => new Promise<void>(resolve => { completeSave = resolve }))
+    .mockResolvedValue(undefined)
+  render(<RemoteDesktopSettings value={defaultConnectionSettings} disabled={false} onChange={onChange} />)
+  const input = screen.getByRole('spinbutton', { name: 'settings.rdpUnattendedTimeout' })
+  await user.clear(input)
+  await user.type(input, '30{Enter}')
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ rdp_unattended_timeout_minutes: 30 })
+  expect(input).toBeDisabled()
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledTimes(1)
+  await act(async () => completeSave())
+  expect(input).toBeEnabled()
+  expect(input).toHaveValue('30')
+  // 固定回执先到、失焦后到的顺序，覆盖父级确认值尚未重绘的时间窗口。
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledTimes(1)
+  await user.click(input)
+  await user.keyboard('{Enter}')
+  expect(onChange).toHaveBeenCalledTimes(1)
+  await user.clear(input)
+  await user.type(input, '20')
+  await user.tab()
+  expect(onChange).toHaveBeenCalledTimes(2)
+  expect(onChange).toHaveBeenLastCalledWith({ rdp_unattended_timeout_minutes: 20 })
 })
 
 test.each(['', '0', '31', '1.5'])('RDP 保留时间拒绝非法输入：%s', async (text) => {
@@ -72,6 +101,23 @@ test('并发保存冲突刷新确认值时保留当前草稿', async () => {
   expect(input).toHaveValue('30')
   expect(screen.getByText('settings.rdpUnattendedSaveFailed')).toBeVisible()
   expect(input).not.toBeDisabled()
+})
+
+test.each([20, 10])('保存期间收到更新的外部确认值，成功后同步最新值：%i', async (latestValue) => {
+  const user = userEvent.setup()
+  let completeSave!: () => void
+  const onChange = vi.fn(() => new Promise<void>(resolve => { completeSave = resolve }))
+  const { rerender } = render(<RemoteDesktopSettings value={defaultConnectionSettings} disabled={false} onChange={onChange} />)
+  const input = screen.getByRole('spinbutton', { name: 'settings.rdpUnattendedTimeout' })
+  await user.clear(input)
+  await user.type(input, '30{Enter}')
+  rerender(<RemoteDesktopSettings value={{ ...defaultConnectionSettings, rdp_unattended_timeout_minutes: 30 }} disabled={false} onChange={onChange} />)
+  rerender(<RemoteDesktopSettings value={{ ...defaultConnectionSettings, rdp_unattended_timeout_minutes: latestValue }} disabled={false} onChange={onChange} />)
+  expect(input).toHaveValue('30')
+  await act(async () => completeSave())
+  expect(input).toHaveValue(String(latestValue))
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ rdp_unattended_timeout_minutes: 30 })
 })
 
 test('冲突刷新和失败响应被 React 合并时仍保留草稿', async () => {
