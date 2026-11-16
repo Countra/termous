@@ -1,4 +1,5 @@
 import { emptyCodingAgentDraft, type CodingAgentDraft } from './draft'
+import type { CodingAgentOptions } from '#common/coding-agent'
 
 interface DraftSnapshot { draft: CodingAgentDraft; submitting: boolean }
 const emptySnapshot: DraftSnapshot = { draft: emptyCodingAgentDraft, submitting: false }
@@ -34,13 +35,21 @@ export class CodingAgentDraftStore {
     return entry.draft
   }
 
-  finish(key: string, submitted?: CodingAgentDraft) {
+  finish(key: string, submitted?: CodingAgentDraft, optionsApplied = false) {
     const entry = this.entries.get(key)
     if (!entry) return
     let draft = entry.draft
     if (submitted) {
+      const options = { ...draft.options }
+      // 仅成功发送会应用选项；保留提交期间的新编辑，补充或排队不消耗选项。
+      if (optionsApplied) {
+        for (const field of Object.keys(submitted.options) as (keyof CodingAgentOptions)[]) {
+          if (options[field] === submitted.options[field]) delete options[field]
+        }
+      }
       draft = {
         ...draft,
+        options,
         text: draft.text === submitted.text ? '' : draft.text,
         images: draft.images.filter((image) => !submitted.images.some((sent) => sent.id === image.id)),
         skillIds: draft.skillIds === submitted.skillIds ? [] : draft.skillIds,

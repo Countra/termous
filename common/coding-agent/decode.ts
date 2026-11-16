@@ -22,6 +22,7 @@ function failure(value: unknown) {
 }
 function session(value: unknown) {
   const r = record(value)
+  if (r.execution_settings !== undefined) executionSettings(r.execution_settings)
   if (r.usage !== undefined) usage(r.usage)
   if (r.failure !== undefined) failure(r.failure)
   text(r.id, 256); text(r.title); text(r.preview); text(r.directory)
@@ -29,6 +30,10 @@ function session(value: unknown) {
   text(r.status); integer(r.created_at); integer(r.updated_at)
   optionalTexts(r, ['tree_id', 'model', 'turn_id'])
   boolean(r.loaded)
+}
+function executionSettings(value: unknown) {
+  const settings = record(value)
+  for (const key of ['model', 'effort', 'mode', 'sandbox', 'approval']) if (settings[key] !== undefined) text(settings[key], 256)
 }
 function item(value: unknown) { const r = record(value); text(r.id, 256); text(r.turn_id, 256); text(r.kind, 128); text(r.text); optionalTexts(r, ['status', 'phase', 'title']); if (r.truncated !== undefined) boolean(r.truncated); if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }; if (r.files !== undefined) { array(r.files); for (const file of r.files) { const f = record(file); text(f.path); text(f.diff); text(f.kind) } } }
 function interaction(value: unknown) { const r = record(value); text(r.id); text(r.session_id); text(r.kind); text(r.title); text(r.state); array(r.questions); array(r.decisions); r.decisions.forEach((v) => text(v)); optionalTexts(r, ['turn_id', 'url']); if (typeof r.supported !== 'boolean' || typeof r.blocking !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID'); for (const q of r.questions) { const question = record(q); text(question.id); text(question.title); text(question.kind); boolean(question.required); boolean(question.is_secret); optionalTexts(question, ['description']); if (question.choices !== undefined) { array(question.choices); for (const c of question.choices) { const choice = record(c); text(choice.label); optionalTexts(choice, ['value', 'description']) } } } }
@@ -51,6 +56,7 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.type === 'item') item(r.item)
   if (r.type === 'interaction') interaction(r.interaction)
   if (r.type === 'session') session(r.session)
+  if (r.type === 'settings') { text(r.session_id, 256); executionSettings(r.execution_settings) }
   if (r.type === 'usage') usage(r.usage)
   if (r.type === 'error') { text(r.session_id, 256); text(r.turn_id, 256); failure(r.failure) }
   if (['item', 'delta', 'turn', 'status', 'usage'].includes(r.type)) text(r.session_id, 256)
@@ -59,6 +65,7 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.type === 'turn' || r.type === 'status') text(r.status)
   if (r.type === 'interaction-resolved') text(r.interaction_id)
   if (r.session !== undefined) session(r.session)
+  if (r.execution_settings !== undefined) executionSettings(r.execution_settings)
   if (r.item !== undefined) item(r.item)
   if (r.interaction !== undefined) interaction(r.interaction)
   if (r.delta !== undefined) text(r.delta)

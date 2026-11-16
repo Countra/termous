@@ -2,6 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession } from './decode.ts'
 
+test('原生设置是可选只读字段，空强度与缺省严格区分', () => {
+  const session = { id: 'thread', title: '', preview: '', directory: '', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }
+  const settings = { model: 'native-model', effort: '', mode: 'plan', sandbox: 'external-sandbox', approval: 'custom' }
+  assert.equal(decodeCodingAgentSession(session).execution_settings, undefined)
+  assert.deepEqual(decodeCodingAgentSession({ ...session, execution_settings: settings }).execution_settings, settings)
+  const event = { type: 'settings', source_id: 'source', generation: 'one', sequence: 3, session_id: 'thread', execution_settings: settings }
+  assert.deepEqual(decodeCodingAgentEvent(event).execution_settings, settings)
+  for (const invalid of [undefined, null, { effort: null }, { model: 42 }, { approval: {} }]) {
+    assert.throws(() => decodeCodingAgentEvent({ ...event, execution_settings: invalid }))
+  }
+  assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
+})
+
 test('新增展示类型保留占位，已知合同损坏不能进入状态', () => {
   const page = { items: [{ id: 'item', turn_id: 'turn', kind: 'future-type', text: '' }], mode: 'items', truncated: false }
   assert.equal(decodeCodingAgentHistory(page).items[0].kind, 'future-type')

@@ -5,6 +5,7 @@ export interface CodingAgentConnection extends CodingAgentScope {
   capabilities: Record<string, { implemented: boolean; available: boolean; reason?: string }>
 }
 export interface CodingAgentSession {
+  execution_settings?: CodingAgentExecutionSettings
   failure?: CodingAgentFailure
   usage?: CodingAgentUsage
   id: string; tree_id?: string; title: string; preview: string; directory: string
@@ -22,6 +23,7 @@ export interface CodingAgentUsage { input_tokens: number | null; output_tokens: 
 export interface CodingAgentFailure { turn_id: string; message: string; code?: string; http_status?: number; details?: string; will_retry: boolean }
 export interface CodingAgentSnapshot { connection: CodingAgentConnection; sequence: number; sessions: CodingAgentSession[]; interactions: CodingAgentInteraction[]; closing: boolean }
 export interface CodingAgentEvent extends CodingAgentScope {
+  execution_settings?: CodingAgentExecutionSettings
   failure?: CodingAgentFailure
   sequence: number; type: string; session_id?: string; turn_id?: string; item?: CodingAgentItem; delta?: string; item_id?: string; status?: string
   session?: CodingAgentSession; interaction?: CodingAgentInteraction; interaction_id?: string; usage?: CodingAgentUsage; snapshot?: CodingAgentSnapshot; message?: string
@@ -29,6 +31,8 @@ export interface CodingAgentEvent extends CodingAgentScope {
 export interface CodingAgentModel { id: string; name: string; efforts: string[]; default_effort: string; default: boolean }
 export interface CodingAgentCatalogEntry { id: string; name: string; description: string; enabled: boolean; status?: string }
 export interface CodingAgentOptions { model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string }
+// 原生设置仅用于展示；权限类别不包含完整原生策略，不能整体作为命令回传。
+export interface CodingAgentExecutionSettings { model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string }
 export interface CodingAgentInput { text: string; resource_ids?: string[]; skill_ids?: string[] }
 export interface CodingAgentCommand extends CodingAgentScope { operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
 export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archive' | 'unarchive' | 'delete' | 'send' | 'steer' | 'interrupt' | 'settings' | 'queue-add' | 'queue-update' | 'queue-delete' | 'queue-reorder' | 'queue-start'
