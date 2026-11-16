@@ -60,7 +60,7 @@ import type { Host } from '#entities/host'
 import type { HostAsset } from '#entities/host-asset'
 import type { FileAccessProfile } from '#entities/file-access-profile'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
-import { fileOperationCapabilities } from '#entities/file'
+import { fileOperationCapabilities, transferSpeed } from '#entities/file'
 import type { AgentConnectionReferenceProps } from '#entities/agent'
 import type { ThemeMode } from '#shared/theme'
 import type {
@@ -3156,7 +3156,7 @@ function FilesWorkspaceContent({
     0,
   )
   const activeTransferSpeed = activeTransfers.reduce(
-    (total, task) => total + Math.max(0, task.speed_bytes_per_sec || task.average_speed_bytes_per_sec),
+    (total, task) => total + transferSpeed(task),
     0,
   )
   const activeTransferProgress = activeTotalBytes > 0

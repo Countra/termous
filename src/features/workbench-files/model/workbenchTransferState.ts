@@ -1,5 +1,6 @@
 import {
   isTransferRelatedToFileSession,
+  transferSpeed,
   type TransferTask,
 } from '#entities/file'
 
@@ -156,11 +157,6 @@ function normalizedProgress(task: TransferTask) {
 function maxDefined(values: Array<number | undefined>) {
   const defined = values.filter((value): value is number => typeof value === 'number' && value >= 0)
   return defined.length > 0 ? Math.max(...defined) : undefined
-}
-
-function transferSpeed(task: TransferTask) {
-  const current = nonNegative(task.speed_bytes_per_sec)
-  return current > 0 ? current : nonNegative(task.average_speed_bytes_per_sec)
 }
 
 function nonNegative(value: number) {

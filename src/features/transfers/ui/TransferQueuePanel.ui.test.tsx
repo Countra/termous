@@ -13,6 +13,9 @@ vi.mock('react-i18next', () => ({
       if (key === 'files.remoteCopy.skippedItems') {
         return `skipped:${options?.count}`
       }
+      if (key === 'files.transferSpeed') {
+        return `${options?.value}/s`
+      }
       return key
     },
   }),
@@ -56,6 +59,26 @@ function remoteCopyTask(): TransferTask {
 }
 
 describe('跨主机传输队列展示合同', () => {
+  it('当前速度归零后单项和汇总不回退平均速度，排队任务不贡献速度', () => {
+    render(
+      <AntdApp>
+        <TransferQueuePanel
+          transfers={[
+            { ...remoteCopyTask(), status: 'running', phase: 'transferring', average_speed_bytes_per_sec: 4 << 20 },
+            { ...remoteCopyTask(), id: 'queued-copy', status: 'queued', speed_bytes_per_sec: 8 << 20 },
+          ]}
+          onCancel={vi.fn()}
+          onDelete={vi.fn().mockResolvedValue(true)}
+          onRetry={vi.fn()}
+        />
+      </AntdApp>,
+    )
+
+    expect(screen.getAllByText('0 B/s')).toHaveLength(3)
+    expect(screen.queryByText('4.0 MB/s')).not.toBeInTheDocument()
+    expect(screen.queryByText('8.0 MB/s')).not.toBeInTheDocument()
+  })
+
   it('消息定位清除隐藏目标任务的筛选，后续手动筛选仍可使用', async () => {
     const user = userEvent.setup()
     const tasks = [remoteCopyTask()]
