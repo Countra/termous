@@ -17,9 +17,15 @@ app.setAppLogsPath(path.join(output, 'logs'))
 const archive = path.join(output, 'fixture.asar')
 const requests = JSON.parse(readFileSync(path.join(output, 'requests.json'), 'utf8'))
 const paths = []
+let invalidBootstrap = false
 const server = createServer((request, response) => {
   paths.push(request.url)
   request.resume()
+  if (invalidBootstrap && request.url === '/api/v1/agent/runtime/bootstrap') {
+    response.writeHead(200, { 'Content-Type': 'application/json' })
+    response.end('{}')
+    return
+  }
   // 只验证真实 Worker 加载、IPC 与失败回收，不调用真实 Core 或模型供应商。
   response.writeHead(401, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify({ error: { code: 'unauthorized', message: '隔离验收拒绝凭据' } }))
@@ -73,13 +79,20 @@ async function main() {
   const agentMessages = await exercise(path.join(archive, 'dist-electron', 'agent-worker.js'), output, {
     ...requests.agent, core_base_url: baseURL,
   })
-  assert.ok(agentMessages.some(message => message.type === 'fatal' && message.category === 'bootstrap_failed'))
+  const fatal = { type: 'fatal', category: 'bootstrap_failed', protocol_version: requests.agent.protocol_version,
+    run_id: requests.agent.run_id, generation: requests.agent.generation }
+  assert.deepEqual(agentMessages, [{ ...fatal, error_code: 'AGENT_RUNTIME_BOOTSTRAP_FAILED' }])
   assert.ok(paths.includes('/api/v1/agent/runtime/bootstrap'))
+  invalidBootstrap = true
+  const invalidMessages = await exercise(path.join(archive, 'dist-electron', 'agent-worker.js'), output, {
+    ...requests.agent, core_base_url: baseURL,
+  })
+  assert.deepEqual(invalidMessages, [{ ...fatal, error_code: 'AGENT_RUNTIME_BOOTSTRAP_INVALID' }])
   requests.terminal.bootstrap.model.snapshot.base_url = `${baseURL}/v1`
   const terminalMessages = await exercise(path.join(archive, 'dist-electron', 'terminal-completion-worker.js'), output, requests.terminal)
   assert.ok(terminalMessages.some(message => message.status === 'failed' && message.requestId === requests.terminal.request.requestId))
   assert.ok(paths.includes('/v1/responses'))
-  console.log('ASAR Worker 验收通过：非法工作目录拒绝、开发入口、归档入口、AI 与终端 IPC 及失败退出。')
+  console.log('ASAR Worker 验收通过：非法工作目录拒绝、开发入口、归档入口、AI 与终端 IPC、启动诊断及失败退出。')
 }
 
 function finish(code) {

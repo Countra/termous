@@ -147,3 +147,19 @@ test('停止、提前终态和退出均取消启动期限，其他代次消息�
   await setImmediate()
   assert.deepEqual(f.failures, ['launch_failed'])
 })
+
+test('启动失败记录所属 Run 的脱敏诊断，重复与其他代次不重复收口', async () => {
+  const f = fixture()
+  const fatal = { type: 'fatal', protocol_version: agentRuntimeProtocolVersion, ...request,
+    category: 'bootstrap_failed', error_code: 'AGENT_RUNTIME_BOOTSTRAP_INVALID', private_body: '不得记录的正文' }
+  f.process.message!({ ...fatal, generation: 2 })
+  await setImmediate()
+  assert.deepEqual(f.logs, [])
+  f.process.message!(fatal)
+  f.process.message!(fatal)
+  f.process.exit!(0)
+  await setImmediate()
+  assert.deepEqual(f.failures, ['launch_failed'])
+  assert.deepEqual(f.logs, [{ event: 'agent-worker-bootstrap-failed', ...request, error_code: fatal.error_code }])
+  assert.equal(f.exited(), 1)
+})

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { agentRuntimeProtocolVersion } from '#common/contracts'
 import type { AgentMCPConnection } from '../contracts/mcpTools.ts'
@@ -14,9 +15,10 @@ import type { RuntimeAuditEvent } from '../contracts/runtimeEvents.ts'
 import type { RuntimeBootstrap } from '../contracts/runtimeBootstrap.ts'
 import type { RuntimeCheckpointInput, RuntimeCheckpointResult } from '../contracts/runtimeCheckpoint.ts'
 import type { RuntimeEventInput, RuntimeSteerInput } from '../contracts/runtimeEvents.ts'
-import type { WorkerCoreClientPort } from '../contracts/workerCore.ts'
+import { WorkerCoreError, type WorkerCoreClientPort } from '../contracts/workerCore.ts'
 
 class FakeCore implements WorkerCoreClientPort {
+  readResourceText?: WorkerCoreClientPort['readResourceText']
   readonly auditEvents: RuntimeAuditEvent[] = []
   auditFailure = false
   async appendAuditEvents(_start: AgentWorkerStartMessage, _bearer: string, events: RuntimeAuditEvent[]) {
@@ -254,6 +256,43 @@ test('MCP 连接成功后的模型创建异常不按工具连接错误投影', a
   assert.deepEqual(statuses(fixture.core.events), ['failed'])
 })
 
+for (const outcome of ['failed', 'cancelled'] as const) {
+  test(`文本资源读取${outcome === 'failed' ? '失败' : '期间取消'}不启动模型，保留业务终态并释放 MCP`, async () => {
+    let created = 0, closed = 0, reads = 0
+    let reading = false
+    const fixture = workerFixture([], { onCreateAgent: () => { created++ } })
+    const bytes = Buffer.from('引用原文')
+    const resource = { kind: 'text' as const, resource_id: 'agres_fixture', mime_type: 'text/plain', size_bytes: bytes.length,
+      sha256: createHash('sha256').update(bytes).digest('hex') }
+    const message = runtimeMessage(1, '分析引用')
+    message.attachments = [{ id: 'aga_fixture', kind: 'text', mime_type: 'text/plain', resource }]
+    fixture.core.bootstrapValue.messages = [message]
+    fixture.mcp.close = async () => { closed++ }
+    fixture.core.readResourceText = async (_start, _bearer, reference, signal) => {
+      reads++
+      assert.deepEqual(reference, resource)
+      reading = true
+      if (outcome === 'failed') throw new WorkerCoreError('AGENT_RUNTIME_ATTACHMENT_INVALID')
+      assert.ok(signal)
+      signal.throwIfAborted()
+      return new Promise<string>((_resolve, reject) => {
+        signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true })
+      })
+    }
+    fixture.runtime.handleMessage(startMessage())
+    await waitUntil(() => reading)
+    if (outcome === 'cancelled') fixture.runtime.handleMessage({ type: 'abort', run_id: 'agr_test', generation: 1 })
+    await fixture.finished
+    assert.equal(created, 0)
+    assert.equal(reads, 1)
+    assert.equal(closed, 1)
+    assert.deepEqual(statuses(fixture.core.events), [outcome])
+    assert.deepEqual(fixture.outbound, [{ type: 'settled', protocol_version: agentRuntimeProtocolVersion,
+      run_id: 'agr_test', generation: 1, outcome }])
+    assert.equal(fixture.core.events.some(event => event.kind === 'error'), outcome === 'failed')
+  })
+}
+
 test('steer 严格隔离 generation 并先持久化再交给 pi', async () => {
   const order: string[] = []
   const fixture = workerFixture(order)
@@ -352,10 +391,28 @@ test('bootstrap 失败通过 fatal 交给 Supervisor 收口', async () => {
   assert.deepEqual(fixture.outbound[0], {
     type: 'fatal',
     category: 'bootstrap_failed',
+    error_code: 'AGENT_RUNTIME_BOOTSTRAP_FAILED',
     protocol_version: agentRuntimeProtocolVersion,
     run_id: 'agr_test',
     generation: 1,
   })
+})
+
+test('bootstrap 诊断保留合同错误码，不转发未知 Core 错误或异常正文', async () => {
+  for (const [error, code] of [
+    [new WorkerCoreError('AGENT_RUNTIME_BOOTSTRAP_INVALID'), 'AGENT_RUNTIME_BOOTSTRAP_INVALID'],
+    [new WorkerCoreError('AGENT_RUNTIME_UNAVAILABLE'), 'AGENT_RUNTIME_UNAVAILABLE'],
+    [new WorkerCoreError('AGENT_PRIVATE_VALUE'), 'AGENT_RUNTIME_BOOTSTRAP_FAILED'],
+    [new Error('private response body'), 'AGENT_RUNTIME_BOOTSTRAP_FAILED'],
+  ] as const) {
+    const fixture = workerFixture()
+    fixture.core.bootstrapError = error
+    fixture.runtime.handleMessage(startMessage())
+    await fixture.finished
+    assert.deepEqual(fixture.core.events, [])
+    assert.deepEqual(fixture.outbound, [{ type: 'fatal', category: 'bootstrap_failed', error_code: code,
+      protocol_version: agentRuntimeProtocolVersion, run_id: 'agr_test', generation: 1 }])
+  }
 })
 
 test('start 前的旧 generation 控制消息不会污染首次 Run', async () => {

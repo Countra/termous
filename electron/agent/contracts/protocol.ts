@@ -56,6 +56,23 @@ export interface AgentWorkerFatalMessage {
   run_id: string
   generation: number
   category: 'bootstrap_failed' | 'runtime_failed'
+  error_code?: AgentWorkerBootstrapErrorCode
+}
+
+export type AgentWorkerBootstrapErrorCode =
+  | 'AGENT_RUNTIME_BOOTSTRAP_FAILED'
+  | 'AGENT_RUNTIME_BOOTSTRAP_INVALID'
+  | 'AGENT_RUNTIME_CORE_URL_INVALID'
+  | 'AGENT_RUNTIME_REQUEST_ABORTED'
+  | 'AGENT_RUNTIME_UNAVAILABLE'
+
+export function isAgentWorkerBootstrapErrorCode(value: unknown): value is AgentWorkerBootstrapErrorCode {
+  // 仅传递本地定义的诊断码，禁止把 HTTP 错误正文或任意异常内容写入宿主日志。
+  return value === 'AGENT_RUNTIME_BOOTSTRAP_FAILED'
+    || value === 'AGENT_RUNTIME_BOOTSTRAP_INVALID'
+    || value === 'AGENT_RUNTIME_CORE_URL_INVALID'
+    || value === 'AGENT_RUNTIME_REQUEST_ABORTED'
+    || value === 'AGENT_RUNTIME_UNAVAILABLE'
 }
 
 export interface AgentWorkerSteerAckMessage {
@@ -103,6 +120,8 @@ export function isAgentWorkerOutboundMessage(value: unknown): value is AgentWork
   }
   return value.type === 'fatal'
     && (value.category === 'bootstrap_failed' || value.category === 'runtime_failed')
+    && (value.error_code === undefined
+      || value.category === 'bootstrap_failed' && isAgentWorkerBootstrapErrorCode(value.error_code))
 }
 
 export function validAgentWorkerStartMessage(value: unknown): value is AgentWorkerStartMessage {

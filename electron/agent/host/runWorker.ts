@@ -363,6 +363,13 @@ export class AgentRunWorker {
       ? 'forced_stop'
       : message.category === 'bootstrap_failed' ? 'launch_failed' : 'worker_crash'
     this.failureReported = true
+    if (message.category === 'bootstrap_failed') {
+      this.logger?.error('agent-worker-bootstrap-failed', {
+        run_id: this.runID,
+        generation: this.generation,
+        error_code: message.error_code ?? 'AGENT_RUNTIME_BOOTSTRAP_FAILED',
+      })
+    }
     this.stopping = true
     this.startupDeadline.complete()
     this.rejectPendingSteerAcks('AGENT_RUNTIME_WORKER_UNAVAILABLE')
