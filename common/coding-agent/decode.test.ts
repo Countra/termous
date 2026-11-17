@@ -1,12 +1,28 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+import { codingAgentEngineId, codingAgentSourceKey } from './identity.ts'
+
+test('连接显式声明引擎，旧合同保持兼容，不同引擎的相同来源不共享缓存身份', () => {
+  const connection = { source_id: 'source', generation: 'one', state: 'connected', capabilities: {} }
+  const snapshot = { connection, sequence: 1, sessions: [], interactions: [], closing: false }
+  assert.equal(codingAgentEngineId(decodeCodingAgentSnapshot(snapshot).connection), 'codex')
+  const explicit = { ...snapshot, connection: { ...connection, engine_id: 'fixture' } }
+  assert.equal(decodeCodingAgentSnapshot(explicit).connection.engine_id, 'fixture')
+  assert.notEqual(codingAgentSourceKey(connection), codingAgentSourceKey(explicit.connection))
+  assert.throws(() => decodeCodingAgentSnapshot({ ...snapshot, connection: { ...connection, engine_id: 'invalid.engine' } }))
+  const event = { ...connection, type: 'snapshot', engine_id: 'fixture', sequence: 1, snapshot: explicit }
+  assert.equal(decodeCodingAgentEvent(event).engine_id, 'fixture')
+  assert.throws(() => decodeCodingAgentEvent({ ...event, engine_id: 'codex' }))
+})
 
 test('名称失效通知必须绑定会话，未知事件仍可兼容', () => {
   const event = { type: 'session-name', source_id: 'source', generation: 'one', sequence: 1, session_id: 'thread' }
   assert.equal(decodeCodingAgentEvent(event).session_id, 'thread')
   assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
   assert.equal(decodeCodingAgentEvent({ ...event, type: 'future-event', session_id: undefined }).type, 'future-event')
+  assert.equal(decodeCodingAgentEvent({ ...event, type: 'invalidate', reason: 'archived' }).reason, 'archived')
+  assert.throws(() => decodeCodingAgentEvent({ ...event, type: 'invalidate', reason: 1 }))
 })
 
 test('原生目标严格区分清除、未知状态与损坏统计', () => {

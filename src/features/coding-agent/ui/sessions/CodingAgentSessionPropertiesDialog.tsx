@@ -3,12 +3,14 @@ import { Alert, App, Button, Modal } from 'antd'
 import { Copy, MessageSquare, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentConnection, CodingAgentSession } from '#common/coding-agent'
+import type { CodingAgentOrganization } from '#common/coding-workspace'
 import { writeClipboardText } from '#shared/clipboard'
 import { modalSurfaceStyles } from '#shared/ui'
 import styles from './CodingAgentSessionDialogs.module.scss'
 
-export function CodingAgentSessionPropertiesDialog({ session, connection, loading, error, refresh, close }: {
+export function CodingAgentSessionPropertiesDialog({ session, connection, loading, error, refresh, close, organization, projectName }: {
   session: CodingAgentSession; connection: CodingAgentConnection; loading: boolean; error: string; refresh: () => void; close: () => void
+  organization?: CodingAgentOrganization; projectName?: string
 }) {
   const { t, i18n } = useTranslation(), { message } = App.useApp()
   const settings = session.execution_settings, access = settings?.access, usage = session.usage
@@ -45,6 +47,9 @@ export function CodingAgentSessionPropertiesDialog({ session, connection, loadin
       {field('directory', session.directory, session.directory || undefined)}
       {field('createdAt', date(session.created_at))}
       {field('updatedAt', date(session.updated_at))}
+      {field('project', projectName || t('codingAgent.otherSessions'))}
+      {field('pinned', yesNo(!!organization?.pinned_at))}
+      {field('creationOrigin', organization?.origin === 'termous' ? 'Termous' : unknown)}
     </dl></section>
     <section className={styles.section}><h3>{t('codingAgent.executionState')}</h3><dl>
       {field('connectionState', native(connection.state))}

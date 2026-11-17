@@ -1741,7 +1741,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
-                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} target={codingAgentTarget} /> : null}
+                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div

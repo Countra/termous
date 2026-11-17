@@ -1,6 +1,7 @@
 export interface CodingAgentScope { source_id: string; generation: string }
 export interface CodingAgentInstallation { id: string; kind: string; path: string; version: string; available: boolean; error?: string }
 export interface CodingAgentConnection extends CodingAgentScope {
+  engine_id?: string
   context_config?: CodingAgentContextConfig
   state: string; installation_id?: string; version?: string; error?: string
   capabilities: Record<string, { implemented: boolean; available: boolean; reason?: string }>
@@ -26,6 +27,8 @@ export interface CodingAgentUsage { last?: CodingAgentTokenBreakdown; reasoning_
 export interface CodingAgentFailure { turn_id: string; message: string; code?: string; http_status?: number; details?: string; will_retry: boolean }
 export interface CodingAgentSnapshot { connection: CodingAgentConnection; sequence: number; sessions: CodingAgentSession[]; interactions: CodingAgentInteraction[]; closing: boolean }
 export interface CodingAgentEvent extends CodingAgentScope {
+  engine_id?: string
+  reason?: string
   goal?: CodingAgentGoalState
   execution_settings?: CodingAgentExecutionSettings
   failure?: CodingAgentFailure

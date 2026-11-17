@@ -1,5 +1,7 @@
 import { NotificationClient } from './gateways/notificationClient'
 import { CodingAgentClient } from './gateways/codingAgentClient'
+import { CodingAgentWorkspaceClient } from './gateways/codingAgentWorkspaceClient'
+import type { CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { AIRuntimeClient } from './gateways/aiRuntimeClient'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
@@ -57,6 +59,7 @@ type DomainGateway<Client extends TermousApiTransport> = Omit<
 >
 
 export interface RuntimeGateways {
+	readonly codingWorkspace: CodingAgentWorkspaceGateway
 	readonly codingAgent: CodingAgentGateway
   readonly agentIntegrations: AgentIntegrationsGateway
   readonly aiRuntime: AIRuntimeGateway
@@ -130,6 +133,7 @@ export function createRuntimeGatewaysFromConfig(
 
   return {
     codingAgent: new CodingAgentClient(config),
+    codingWorkspace: new CodingAgentWorkspaceClient(config),
     aiRuntime: new AIRuntimeClient(config),
     agentIntegrations: new AgentIntegrationsClient(config),
     desktopWorkflow: new WorkflowClient(config),

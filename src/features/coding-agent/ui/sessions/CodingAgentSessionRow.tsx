@@ -1,14 +1,19 @@
 import { useRef, useState } from 'react'
+import type { DragEventHandler } from 'react'
 import { Dropdown } from 'antd'
-import { Info, LoaderCircle, MessageSquare, SquarePen } from 'lucide-react'
+import { Archive, Info, LoaderCircle, MessageSquare, SquarePen, Pin, PinOff, FolderInput, TerminalSquare, CircleHelp, GripVertical } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentSession } from '#common/coding-agent'
+import type { CodingAgentOrganization } from '#common/coding-workspace'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import styles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentSessionRow({ session, selected, formatter, select, rename, properties }: {
+export function CodingAgentSessionRow({ session, selected, formatter, select, rename, properties, organization, pin, move, archive, pending, unavailable, projectName, renameDisabled, drag }: {
   session: CodingAgentSession; selected: boolean; formatter: Intl.DateTimeFormat
   select: () => void; rename: () => void; properties: () => void
+  organization?: CodingAgentOrganization; pin?: () => void; move?: () => void; archive?: () => void; pending?: boolean; unavailable?: string; projectName?: string
+  renameDisabled?: boolean
+  drag?: { active: boolean; disabled: boolean; descriptionId: string; start: DragEventHandler<HTMLButtonElement>; end: () => void }
 }) {
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
@@ -20,15 +25,22 @@ export function CodingAgentSessionRow({ session, selected, formatter, select, re
     menu={{ rootClassName: contextActionMenuPopupClassName, onKeyDown: event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); setKeyboard(false); trigger.current?.focus() }
     }, items: [
-      { key: 'rename', icon: <SquarePen size={15} aria-hidden="true" />, label: t('codingAgent.rename') },
+      ...(pin ? [{ key: 'pin', icon: organization?.pinned_at ? <PinOff size={15} /> : <Pin size={15} />, label: t(organization?.pinned_at ? 'codingAgent.unpin' : 'codingAgent.pin') }] : []),
+      ...(move ? [{ key: 'move', icon: <FolderInput size={15} />, label: t('codingAgent.moveToProject') }] : []),
+      { key: 'rename', icon: <SquarePen size={15} aria-hidden="true" />, label: t('codingAgent.rename'), disabled: renameDisabled },
       { key: 'properties', icon: <Info size={15} aria-hidden="true" />, label: t('codingAgent.properties') },
     ], onClick: ({ key, domEvent }) => {
       domEvent.stopPropagation(); setOpen(false); setKeyboard(false)
       trigger.current?.focus()
       if (key === 'rename') rename()
       else if (key === 'properties') properties()
+      else if (key === 'pin') pin?.()
+      else if (key === 'move') move?.()
     } }}>
+    <div className={styles.row} data-selected={selected || undefined} data-dragging={drag?.active || undefined} title={[session.directory, validDate ? formatter.format(updated) : t('codingAgent.unknown'), unavailable].filter(Boolean).join('\n')}>
     <button ref={trigger} type="button" className={styles.session} aria-current={selected ? 'true' : undefined}
+      draggable={drag ? !drag.disabled : undefined} aria-describedby={drag && !drag.disabled ? drag.descriptionId : undefined}
+      onDragStart={event => { setOpen(false); setKeyboard(false); drag?.start(event) }} onDragEnd={drag?.end}
       aria-haspopup="menu" aria-expanded={open} onClick={select}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
@@ -36,11 +48,20 @@ export function CodingAgentSessionRow({ session, selected, formatter, select, re
           event.preventDefault(); event.stopPropagation(); setKeyboard(true); setOpen(true)
         }
       }}>
-      <span className={styles.title}>{['inProgress', 'active'].includes(session.status)
-        ? <LoaderCircle size={14} className={styles.active} aria-hidden="true" /> : <MessageSquare size={14} aria-hidden="true" />}
+      <span className={styles.title}><span className={styles['session-icon']}>{organization?.origin === 'termous'
+        ? <span title={t('codingAgent.createdInTermous')} className={styles.origin}><TerminalSquare size={14} aria-hidden="true" /></span> : <MessageSquare size={14} aria-hidden="true" />}
+        {drag && <GripVertical size={14} aria-hidden="true" className={styles['drag-indicator']} />}</span>
         <strong>{session.title || session.preview || t('codingAgent.untitled')}</strong></span>
-      <span className={styles.meta}><span title={session.directory}>{session.directory.replace(/[/\\]+$/, '').split(/[\\/]/).pop() || session.directory}</span>
-        <time dateTime={validDate ? updated.toISOString() : undefined}>{validDate ? formatter.format(updated) : t('codingAgent.unknown')}</time></span>
+      {projectName && <span className={styles['project-label']}>{projectName}</span>}
+      <time className={styles['visually-hidden']} dateTime={validDate ? updated.toISOString() : undefined}>{validDate ? formatter.format(updated) : t('codingAgent.unknown')}</time>
     </button>
+    <span className={styles['row-end']}>
+      {pending ? <CircleHelp size={14} aria-label={t('codingAgent.pending')} /> : ['inProgress', 'active'].includes(session.status) && <LoaderCircle size={14} className={styles.active} aria-label={t('codingAgent.running')} />}
+      <span className={styles['quick-actions']}>
+        {pin && <button type="button" aria-label={t(organization?.pinned_at ? 'codingAgent.unpin' : 'codingAgent.pin')} onClick={pin}>{organization?.pinned_at ? <PinOff size={13} /> : <Pin size={13} />}</button>}
+        {archive && <button type="button" aria-label={t('codingAgent.archive')} onClick={archive}><Archive size={13} /></button>}
+      </span>
+    </span>
+    </div>
   </Dropdown>
 }

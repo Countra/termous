@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { Button, Empty, Alert, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentHistoryWindow } from '#entities/coding-agent'
+import { codingAgentSourceKey } from '#common/coding-agent'
 import { codingAgentTimelineBlocks, codingAgentResponseParts } from '../../model/timeline'
 import { CodingAgentMessage, type CodingAgentMessageContext } from './CodingAgentMessage'
 import { CodingAgentProcess } from './CodingAgentProcess'
@@ -32,7 +33,7 @@ export function CodingAgentTimeline({ history, reading, older, activeTurn, runni
         const files = block.items.filter(item => !!item.files?.length)
         return <div key={block.key} className={styles.turn} data-user={block.user}>
           {!block.user && segments.map(segment => {
-            const viewKey = `${context.scope.source_id}\0${context.session}\0${block.key}:${segment.key}`
+            const viewKey = `${codingAgentSourceKey(context.scope)}\0${context.session}\0${block.key}:${segment.key}`
             return segment.process ? <CodingAgentProcess key={segment.key} items={segment.items} active={active} collapsible={!active && !failed && hasFinal && !block.items.some(item => item.status === 'inProgress')} filesOutside={hasFinal} expanded={processViews?.get(viewKey)} onExpand={expanded => {
               if (!processViews) return
               processViews.delete(viewKey); processViews.set(viewKey, expanded)

@@ -1,3 +1,5 @@
 export type { CodingAgentGateway } from './model/gateway'
+export type { CodingAgentWorkspaceGateway } from './model/workspaceGateway'
+export { uniqueCodingAgentSessions } from './model/sessions'
 export { mergeCodingAgentItems } from './model/history'
 export type { CodingAgentHistoryWindow } from './model/history'

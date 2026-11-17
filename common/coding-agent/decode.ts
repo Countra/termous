@@ -1,5 +1,7 @@
 import type { CodingAgentEvent, CodingAgentSnapshot, CodingAgentSession, CodingAgentHistoryPage, CodingAgentSessionPage, CodingAgentModel, CodingAgentCatalogEntry, CodingAgentQueuePage, CodingAgentResult, CodingAgentOperation, CodingAgentInstallation, CodingAgentResource, CodingAgentSettings, CodingAgentSettingsContext } from './types'
 
+import { codingAgentEngineId, validCodingAgentEngineId } from './identity.ts'
+
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   return value as Record<string, unknown>
@@ -59,6 +61,7 @@ function interaction(value: unknown) { const r = record(value); text(r.id); text
 export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
   const r = record(value), c = record(r.connection)
   text(c.state); text(c.source_id); text(c.generation); record(c.capabilities)
+  if (c.engine_id !== undefined && !validCodingAgentEngineId(c.engine_id)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   for (const value of Object.values(record(c.capabilities))) { const capability = record(value); boolean(capability.implemented); boolean(capability.available); optionalTexts(capability, ['reason']) }
   optionalTexts(c, ['installation_id', 'version', 'error'])
   if (c.context_config !== undefined) contextConfig(c.context_config)
@@ -68,9 +71,11 @@ export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
 }
 export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   const r = record(value); text(r.type); text(r.source_id); text(r.generation)
+  if (r.engine_id !== undefined && !validCodingAgentEngineId(r.engine_id)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   if (!Number.isSafeInteger(r.sequence) || Number(r.sequence) < 0) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   if (r.type === 'snapshot' || r.type === 'connection') {
     const snapshot = decodeCodingAgentSnapshot(r.snapshot)
+    if (codingAgentEngineId(r as { engine_id?: string }) !== codingAgentEngineId(snapshot.connection)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
     if (snapshot.sequence !== r.sequence || snapshot.connection.generation !== r.generation || snapshot.connection.source_id !== r.source_id) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   }
   if (r.type === 'item') item(r.item)
@@ -91,7 +96,7 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.item !== undefined) item(r.item)
   if (r.interaction !== undefined) interaction(r.interaction)
   if (r.delta !== undefined) text(r.delta)
-  optionalTexts(r, ['session_id', 'turn_id', 'item_id', 'status', 'interaction_id', 'message'])
+  optionalTexts(r, ['session_id', 'turn_id', 'item_id', 'status', 'interaction_id', 'message', 'reason'])
   if (r.usage !== undefined) usage(r.usage)
   if (r.failure !== undefined) failure(r.failure)
   return value as CodingAgentEvent

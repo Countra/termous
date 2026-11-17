@@ -2,10 +2,28 @@ import { App, ConfigProvider } from 'antd'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { CodingAgentGateway } from '#entities/coding-agent'
+import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
+
+test('未连接时仍可从窄布局入口打开项目侧栏并手动编辑项目', async () => {
+  const user = userEvent.setup()
+  const api = {
+    snapshot: vi.fn().mockResolvedValue({ connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }),
+    settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+    subscribe: vi.fn(() => () => undefined), discover: vi.fn().mockResolvedValue([]), command: vi.fn(),
+  }
+  const workspace = { state: vi.fn().mockResolvedValue({ revision: 1, projects: [] }), directory: vi.fn(), subscribe: vi.fn(() => () => undefined), saveProject: vi.fn() }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} workspaceApi={workspace as unknown as CodingAgentWorkspaceGateway} /></App></ConfigProvider>)
+  await user.click(await screen.findByRole('button', { name: 'codingAgent.history' }))
+  const sidebar = await screen.findByRole('dialog')
+  await user.click(within(sidebar).getByRole('button', { name: 'codingAgent.newProject' }))
+  expect(await screen.findByRole('textbox', { name: 'codingAgent.projectName' })).toBeInTheDocument()
+  expect(workspace.saveProject).not.toHaveBeenCalled()
+  expect(workspace.directory).not.toHaveBeenCalled()
+  expect(api.command).not.toHaveBeenCalled()
+})
 
 test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组件身份冲突', async () => {
   const user = userEvent.setup()
