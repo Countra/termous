@@ -7,7 +7,7 @@ import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentEvent, CodingAgentExecutionSettings } from '#common/coding-agent'
 import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => key.startsWith('codingAgent.effort_') ? options?.defaultValue ?? key : key }) }))
 
 function fixture(executionSettings?: CodingAgentExecutionSettings) {
   const scope = { source_id: 'source', generation: 'one' }
@@ -70,11 +70,17 @@ test('/plan 单独使用只更新设置，保留图片与等待期间的新草�
 test('选择原生强度独立提交，会话显示只接受原生确认', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
   await screen.findByText('Native model · high')
+  await waitFor(() => expect(screen.queryByText('codingAgent.loading')).not.toBeInTheDocument())
+  const historyReads = f.api.history.mock.calls.length, directoryReads = f.api.sessions.mock.calls.length
   await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
   expect(screen.queryByRole('button', { name: 'ultra' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: 'low' }))
+  fireEvent.change(screen.getByRole('slider', { name: 'codingAgent.effort' }), { target: { value: '0' } })
   await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('settings', 'Alpha', expect.objectContaining({ options: { effort: 'low' } })))
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).not.toHaveClass('ant-btn-loading')
   await act(async () => f.finish())
+  expect(f.api.history).toHaveBeenCalledTimes(historyReads)
+  expect(f.api.sessions).toHaveBeenCalledTimes(directoryReads)
+  expect(screen.queryByText('codingAgent.loading')).not.toBeInTheDocument()
   expect(screen.getByText('Native model · high')).toBeVisible()
   act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', execution_settings: { model: 'native', effort: 'low' } }))
   expect(screen.getByText('Native model · low')).toBeVisible()
@@ -83,6 +89,7 @@ test('选择原生强度独立提交，会话显示只接受原生确认', async
 test('再次选择当前模型保留已选推理强度，不重复提交原生设置', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
   await user.click(await screen.findByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
   await user.click(screen.getByRole('button', { name: 'Native model' }))
   expect(f.api.command).not.toHaveBeenCalled()
   expect(screen.getByText('Native model · high')).toBeVisible()

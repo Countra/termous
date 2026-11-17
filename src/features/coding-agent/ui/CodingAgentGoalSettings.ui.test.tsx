@@ -1,80 +1,76 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentSettings, CodingAgentSettingsPatch } from '#common/coding-agent'
-import { CodingAgentSettingsDialog } from './CodingAgentSettingsDialog'
+import { CodingAgentSettingsDialog } from './settings/CodingAgentSettingsDialog'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-function fixture(budget?: number) {
-  const save = vi.fn<(patch: CodingAgentSettingsPatch) => Promise<void>>().mockResolvedValue(undefined), apply = vi.fn()
+async function fixture(budget?: number) {
+  const save = vi.fn<(patch: CodingAgentSettingsPatch) => Promise<void>>().mockResolvedValue(undefined), apply = vi.fn(), close = vi.fn()
   function Settings() {
     const [saved, setSaved] = useState<CodingAgentSettings>({ installation_id: 'source', executable: '', recent_directories: [], codex: { context: { window: 258000 }, defaults: {}, goal: { token_budget: budget } } })
-    return <ConfigProvider theme={{ token: { motion: false } }}><CodingAgentSettingsDialog saved={saved} connection={{ source_id: '', generation: '', state: 'disconnected', capabilities: {} }} loading={false} retry={vi.fn()} busy={false} apply={apply} close={vi.fn()} save={async (patch) => {
+    return <ConfigProvider theme={{ token: { motion: false } }}><CodingAgentSettingsDialog saved={saved} connection={{ source_id: '', generation: '', state: 'disconnected', capabilities: {} }} loading={false} retry={vi.fn()} busy={false} apply={apply} close={close} save={async patch => {
       await save(patch)
-      setSaved((current) => ({ ...current, codex: { ...current.codex!, ...patch.codex } }))
+      setSaved(current => ({ ...current, codex: { ...current.codex!, ...patch.codex } }))
     }} /></ConfigProvider>
   }
   render(<Settings />)
-  return { save, apply }
+  await waitFor(() => expect(screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })).toBeVisible())
+  return { save, apply, close }
 }
 
-test('通用设置保存默认预算，重新进入显示已保存值，留空只清除预算覆盖', async () => {
-  const f = fixture()
+test('预算和 Enter 只编辑草稿，切页保留，最后统一保存', async () => {
+  const f = await fixture(40000)
   let input = screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })
-  const button = screen.getByRole('button', { name: 'codingAgent.saveGoalBudget' })
-  await waitFor(() => expect(input).toBeVisible())
-  expect(input).toHaveValue('')
-  expect(button).toBeDisabled()
-  fireEvent.change(input, { target: { value: '40000' } })
-  expect(f.save).not.toHaveBeenCalled()
+  fireEvent.change(input, { target: { value: '60000' } })
   fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
-  await waitFor(() => expect(f.save).toHaveBeenCalledExactlyOnceWith({ codex: { goal: { token_budget: 40000 } } }))
-  await waitFor(() => expect(button).toBeDisabled())
+  expect(f.save).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.contextSettings' }))
-  expect(screen.getByRole('spinbutton', { name: 'codingAgent.contextWindow' })).toHaveValue('258000')
   fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.generalSettings' }))
   input = screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })
-  expect(input).toHaveValue('40000')
-  fireEvent.change(input, { target: { value: '' } })
-  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.saveGoalBudget' }))
-  await waitFor(() => expect(f.save).toHaveBeenLastCalledWith({ codex: { goal: { token_budget: undefined } } }))
+  expect(input).toHaveValue('60000')
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.save' }))
+  await waitFor(() => expect(f.close).toHaveBeenCalledOnce())
+  expect(f.save).toHaveBeenCalledExactlyOnceWith({ codex: { goal: { token_budget: 60000 } } })
+  expect(f.apply).not.toHaveBeenCalled()
+})
+
+test('留空只移除预算覆盖，不提交未编辑的上下文和默认权限', async () => {
+  const f = await fixture(40000)
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' }), { target: { value: '' } })
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.save' }))
+  await waitFor(() => expect(f.save).toHaveBeenCalledExactlyOnceWith({ codex: { goal: { token_budget: undefined } } }))
   expect(JSON.stringify(f.save.mock.lastCall?.[0])).toBe('{"codex":{"goal":{}}}')
   expect(f.apply).not.toHaveBeenCalled()
 })
 
-test('预算保存失败保留输入，提交期间拒绝重复提交，成功后才清除修改状态', async () => {
-  const f = fixture(40000)
+test('预算保存失败保留输入，等待期间禁止重复确认和取消', async () => {
+  const f = await fixture(40000)
   let fail!: (reason: Error) => void
   f.save.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
-  const input = screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })
-  const button = screen.getByRole('button', { name: 'codingAgent.saveGoalBudget' })
-  await waitFor(() => expect(input).toBeVisible())
+  const input = screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' }), button = screen.getByRole('button', { name: 'codingAgent.save' })
   fireEvent.change(input, { target: { value: '60000' } })
   fireEvent.click(button)
-  fireEvent.keyDown(input, { key: 'Enter' })
+  fireEvent.click(button)
   expect(f.save).toHaveBeenCalledTimes(1)
   expect(input).toBeDisabled()
-  fail(new Error('settings conflict'))
-  await waitFor(() => expect(screen.getByText('settings conflict')).toBeVisible())
+  expect(screen.getByRole('button', { name: 'codingAgent.cancel' })).toBeDisabled()
+  await act(async () => fail(new Error('settings conflict')))
+  expect(screen.getByRole('alert')).toHaveTextContent('settings conflict')
   expect(input).toHaveValue('60000')
   expect(button).toBeEnabled()
   fireEvent.click(button)
-  await waitFor(() => expect(button).toBeDisabled())
+  await waitFor(() => expect(f.close).toHaveBeenCalledOnce())
   expect(f.save).toHaveBeenCalledTimes(2)
-  expect(f.apply).not.toHaveBeenCalled()
 })
 
-test('切换设置页签保留未提交的预算，不隐式保存或恢复旧值', async () => {
-  const f = fixture(40000)
-  const input = screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })
-  await waitFor(() => expect(input).toBeVisible())
-  fireEvent.change(input, { target: { value: '60000' } })
+test('无效预算在其他页签也阻止全局保存，不静默舍入或提交', async () => {
+  const f = await fixture()
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' }), { target: { value: '1.5' } })
   fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.contextSettings' }))
-  expect(screen.queryByRole('spinbutton', { name: 'codingAgent.goalBudget' })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.generalSettings' }))
-  expect(screen.getByRole('spinbutton', { name: 'codingAgent.goalBudget' })).toHaveValue('60000')
+  expect(screen.getByRole('button', { name: 'codingAgent.save' })).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('codingAgent.contextInvalid')
   expect(f.save).not.toHaveBeenCalled()
-  expect(f.apply).not.toHaveBeenCalled()
 })

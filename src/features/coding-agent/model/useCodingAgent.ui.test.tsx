@@ -95,6 +95,121 @@ test('继续回执直接更新当前参数，后续详情失败仍保留已确�
   expect(view.result.current.selectedSession?.loaded).toBe(true)
   expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'native', effort: 'high' })
 })
+
+test('参数提交只补读当前会话，保留正文、用量和分页，并接纳读取期间的新设置', async () => {
+  const f = fixture(), usage = { input_tokens: 100, output_tokens: 25, total_tokens: 125, cached_input_tokens: null, context_window: null }
+  const session = { ...await f.mocks.session(), loaded: true, model: 'old', execution_settings: { model: 'old', effort: 'high' }, usage }
+  f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session] })
+  f.mocks.session.mockResolvedValue(session)
+  f.mocks.sessions.mockResolvedValue({ items: [session], next_cursor: 'next-directory' })
+  f.mocks.history.mockResolvedValue({ items: [], mode: 'items', truncated: false, next_cursor: 'next-history' })
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  await waitFor(() => expect(view.result.current.reading).toBe(false))
+  act(() => f.event({ type: 'usage', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', usage }))
+  const history = view.result.current.history, revision = view.result.current.revision
+  const reads = { directory: f.mocks.sessions.mock.calls.length, history: f.mocks.history.mock.calls.length }
+  let finish!: (value: unknown) => void, detail!: (value: unknown) => void
+  f.mocks.command.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  f.mocks.session.mockImplementationOnce(() => new Promise((resolve) => { detail = resolve }))
+  let pending!: Promise<unknown>
+  act(() => { pending = view.result.current.command('settings', { options: { model: 'new' } }) })
+  expect(view.result.current.busy).toBe(true)
+  await expect(view.result.current.command('send', { input: { text: 'wait' } })).rejects.toThrow('CODING_AGENT_BUSY')
+  await act(async () => { finish({ operation: { state: 'completed' } }); await pending })
+  await waitFor(() => expect(detail).toBeDefined())
+  expect(view.result.current.reading).toBe(false)
+  expect(view.result.current.revision).toBe(revision)
+  expect(view.result.current.history).toBe(history)
+  expect(view.result.current.usage).toEqual(usage)
+  expect(view.result.current.next).toBe('next-directory')
+  expect(f.mocks.sessions).toHaveBeenCalledTimes(reads.directory)
+  expect(f.mocks.history).toHaveBeenCalledTimes(reads.history)
+  act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 3, session_id: 'a', execution_settings: { model: 'new', effort: 'low' } }))
+  await act(async () => detail(session))
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: 'low' })
+})
+
+test('设置回执不切回已经离开的会话，也不重排会话目录', async () => {
+  const f = fixture(), session = { ...await f.mocks.session(), loaded: true }
+  const second = { ...session, id: 'b', title: 'B' }
+  f.mocks.sessions.mockResolvedValue({ items: [session, second] })
+  f.mocks.session.mockImplementation(async (_scope, id) => id === 'a' ? session : second)
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  let finish!: (value: unknown) => void, pending!: Promise<unknown>
+  f.mocks.command.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+  act(() => { pending = view.result.current.command('settings', { options: { effort: 'low' } }) })
+  act(() => view.result.current.select('b'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('b'))
+  const reads = f.mocks.session.mock.calls.length
+  await act(async () => { finish({ operation: { state: 'completed' }, session: { ...session, execution_settings: { effort: 'low' } } }); await pending })
+  expect(view.result.current.selected).toBe('b')
+  expect(view.result.current.selectedSession?.id).toBe('b')
+  expect(view.result.current.sessions.map(item => item.id)).toEqual(['a', 'b'])
+  expect(view.result.current.sessions[0].execution_settings?.effort).toBe('low')
+  expect(f.mocks.session).toHaveBeenCalledTimes(reads)
+})
+
+test('设置回执在没有新事件水位时仍保护确认值，迟到详情及目录不能回退参数', async () => {
+  const f = fixture(), session = { ...await f.mocks.session(), loaded: true, model: 'old', execution_settings: { model: 'old', effort: 'high' } }
+  let detail!: (value: unknown) => void, directory!: (value: unknown) => void
+  f.mocks.session.mockImplementationOnce(() => new Promise(resolve => { detail = resolve }))
+  f.mocks.sessions.mockImplementationOnce(() => new Promise(resolve => { directory = resolve }))
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(detail).toBeDefined())
+  const updated = { ...session, model: 'new', execution_settings: { model: 'new', effort: 'low' } }
+  f.mocks.command.mockResolvedValueOnce({ operation: { state: 'completed' }, session: updated })
+  await act(async () => { await view.result.current.command('settings', { options: { model: 'new' } }) })
+  expect(view.result.current.selectedSession?.execution_settings).toEqual(updated.execution_settings)
+  await act(async () => { detail(session); directory({ items: [session] }) })
+  expect(view.result.current.selectedSession?.execution_settings).toEqual(updated.execution_settings)
+  expect(view.result.current.sessions[0].execution_settings).toEqual(updated.execution_settings)
+  expect(view.result.current.snapshot.sequence).toBe(connected.sequence)
+  expect(f.mocks.history).toHaveBeenCalledTimes(1)
+  // 后续主动读取仍接受原生变化，不能让旧回执永久压过新读取。
+  f.mocks.session.mockResolvedValue(session)
+  act(() => view.result.current.refresh())
+  await waitFor(() => expect(view.result.current.selectedSession?.model).toBe('old'))
+})
+
+test('命令回执与设置事件交错时保留较新的原生参数', async () => {
+  const f = fixture(), session = { ...await f.mocks.session(), loaded: true, model: 'old', execution_settings: { model: 'old', effort: 'high' } }
+  f.mocks.session.mockResolvedValue(session)
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  let finish!: (value: unknown) => void, pending!: Promise<unknown>
+  f.mocks.command.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  act(() => { pending = view.result.current.command('settings', { options: { effort: 'low' } }) })
+  act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', execution_settings: { model: 'newer', effort: 'max' } }))
+  await act(async () => { finish({ operation: { state: 'completed' }, session: { ...session, execution_settings: { model: 'old', effort: 'low' } } }); await pending })
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'newer', effort: 'max' })
+})
+
+test('参数补读失败保留已知设置及正文，不重新加载历史', async () => {
+  const f = fixture(), session = { ...await f.mocks.session(), execution_settings: { model: 'native', effort: 'high' } }
+  f.mocks.session.mockResolvedValue(session)
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  await waitFor(() => expect(view.result.current.reading).toBe(false))
+  const history = view.result.current.history
+  f.mocks.session.mockRejectedValueOnce(new Error('settings read failed'))
+  await act(async () => { await view.result.current.command('settings', { options: { effort: 'low' } }) })
+  await waitFor(() => expect(view.result.current.error).toBe('settings read failed'))
+  expect(view.result.current.selectedSession?.execution_settings).toEqual(session.execution_settings)
+  expect(view.result.current.history).toBe(history)
+  expect(view.result.current.reading).toBe(false)
+})
 test('浏览历史不恢复执行，重复切换复用未失效的展示窗口', async () => {
   const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
   await waitFor(() => expect(view.result.current.connected).toBe(true))

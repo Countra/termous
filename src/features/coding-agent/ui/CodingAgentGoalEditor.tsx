@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Input, Modal } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGoal, CodingAgentGoalUpdate } from '#common/coding-agent'
+import { modalSurfaceStyles } from '#shared/ui'
 import styles from './CodingAgentModes.module.scss'
 
 export function CodingAgentGoalEditor({ goal, disabled, save, close }: {
@@ -24,7 +25,7 @@ export function CodingAgentGoalEditor({ goal, disabled, save, close }: {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
     finally { setSaving(false) }
   }
-  return <Modal open title={t('codingAgent.goalEdit')} onCancel={close} cancelText={t('codingAgent.cancel')} onOk={() => void submit()} confirmLoading={saving} okText={t('codingAgent.save')} okButtonProps={{ disabled: disabled || stale || !valid }} cancelButtonProps={{ disabled: saving }} closable={!saving} mask={{ closable: !saving }}>
+  return <Modal open rootClassName={modalSurfaceStyles.root} title={t('codingAgent.goalEdit')} onCancel={close} cancelText={t('codingAgent.cancel')} onOk={() => void submit()} confirmLoading={saving} okText={t('codingAgent.save')} okButtonProps={{ disabled: disabled || stale || !valid }} cancelButtonProps={{ disabled: saving }} closable={!saving} mask={{ closable: !saving }}>
     <div className={styles.editor}>
       {error && <Alert type="error" title={error} />}
       {stale && <Alert type="warning" title={t('codingAgent.goalChanged')} />}

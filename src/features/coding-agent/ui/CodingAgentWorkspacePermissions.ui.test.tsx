@@ -7,7 +7,7 @@ import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
-test('通用权限自动保存后同步菜单，专用设置入口保留开关且不执行任务', async () => {
+test('通用权限只在全局确认后保存并同步菜单，不执行任务', async () => {
   // rc-util 在 test 环境复用标题 ID；使用真实 useId，避免隐藏菜单抢占新弹窗的可访问名称。
   vi.stubEnv('NODE_ENV', 'development')
   onTestFinished(() => { vi.unstubAllEnvs() })
@@ -36,9 +36,11 @@ test('通用权限自动保存后同步菜单，专用设置入口保留开关�
   await waitFor(() => expect(dialog).toBeVisible())
   expect(within(dialog).getByRole('tab', { name: 'codingAgent.generalSettings' })).toHaveAttribute('aria-selected', 'true')
   fireEvent.click(within(dialog).getByRole('switch', { name: 'codingAgent.fullAccess' }))
+  expect(api.saveSettings).not.toHaveBeenCalled()
+  expect(within(dialog).getByRole('switch', { name: 'codingAgent.fullAccess' })).toHaveAttribute('aria-checked', 'false')
+  fireEvent.click(within(dialog).getByRole('tab', { name: 'codingAgent.currentSession' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: 'codingAgent.save' }))
   await waitFor(() => expect(api.saveSettings).toHaveBeenCalledExactlyOnceWith(1, { codex: { mode_availability: { full_access: false } } }))
-  await waitFor(() => expect(within(dialog).getByRole('switch', { name: 'codingAgent.fullAccess' })).toHaveAttribute('aria-checked', 'false'))
-  fireEvent.click(within(dialog).getByRole('button', { name: 'codingAgent.closeSettings' }))
   await waitFor(() => expect(dialog).not.toBeInTheDocument())
   fireEvent.click(menu)
   const popup = await screen.findByRole('dialog', { name: 'codingAgent.approvalMenu' })

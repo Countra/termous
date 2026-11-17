@@ -1,0 +1,22 @@
+.composer { position: relative; flex-shrink: 0; width: 100%; max-width: calc(var(--coding-agent-content-width, 800px) + 80px); margin-inline: auto; padding: 10px clamp(16px, 3cqi, 40px) 20px; }
+.surface { position: relative; padding: 16px 12px 10px; border: 1px solid var(--border); border-radius: 18px; background: var(--surface-strong); box-shadow: var(--inner-highlight); transition: border-color 160ms ease, box-shadow 160ms ease; --input-bg: transparent; }
+.surface:hover { border-color: var(--border-strong); }
+.surface:has(textarea:focus) { border-color: color-mix(in srgb, var(--accent) 38%, var(--border-strong)); box-shadow: var(--inner-highlight), 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent); }
+
+// 容器覆盖全局输入背景变量，并将焦点反馈移至外框，避免 textarea 出现第二层表面与轮廓。
+.surface :global(textarea.ant-input) { min-height: 64px; padding: 0 4px 8px; border: 0; border-radius: 0; outline: none; background: transparent; box-shadow: none; color: var(--text-primary); font-family: inherit; font-size: 14px; line-height: 1.65; resize: none; }
+.surface :global(textarea.ant-input)::placeholder { color: var(--text-muted); }
+.surface :global(.ant-btn-text) { min-height: 30px; border-radius: 8px; }
+.composer-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.add:global(.ant-btn) { width: 30px; padding-inline: 0; color: var(--text-secondary); }
+.send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; margin-left: 4px; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
+.send:global(.ant-btn):not(:disabled):hover { background: var(--text-secondary); color: var(--surface-strong); }
+.send:global(.ant-btn):disabled { background: var(--row-hover-bg); color: var(--text-muted); }
+.attachments { display: flex; flex-wrap: wrap; gap: 4px; }
+.attachments:empty { display: none; }
+.attachments :global(.ant-tag) { margin-block: 0 6px; }
+.recent { width: 100%; }
+
+@container (max-width: 780px) { .composer { padding: 8px 12px 12px; } }
+
+@media (prefers-reduced-motion: reduce) { .surface, .send:global(.ant-btn) { transition: none; } }

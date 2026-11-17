@@ -1,29 +1,28 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Button, Dropdown, Input, Modal, Tag } from 'antd'
 import type { GetRef } from 'antd'
-import { Plus, Send, Square } from 'lucide-react'
+import { ArrowUp, Plus, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { contextActionMenuPopupClassName, SelectControl } from '#shared/ui'
+import { contextActionMenuPopupClassName, modalSurfaceStyles, SelectControl } from '#shared/ui'
 import type { CodingAgentExecutionSettings, CodingAgentModel, CodingAgentOptions, CodingAgentResource, CodingAgentAction, CodingAgentCommand, CodingAgentSettingsContext, CodingAgentUsage, CodingAgentGoalState, CodingAgentConnection } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentScope, CodingAgentCatalogEntry } from '#common/coding-agent'
-import type { CodingAgentDraftStore } from '../model/draftStore'
-import { displayExecutionOptions, submissionExecutionOptions } from '../model/executionOptions'
-import { CodingAgentModelPicker } from './CodingAgentModelPicker'
-import { CodingAgentApprovalMenu } from './CodingAgentApprovalMenu'
-import type { CodingAgentSettingsTab } from './CodingAgentSettingsDialog'
-import { CodingAgentContextUsage } from './CodingAgentContextUsage'
-import { CodingAgentGoalPanel } from './CodingAgentGoalPanel'
-import { CodingAgentGoalEditor } from './CodingAgentGoalEditor'
-import { CodingAgentModeChip } from './CodingAgentModeChip'
-import { parseCodingAgentCommand, suggestedCodingAgentCommands, type CodingAgentSlashCommand } from '../model/commands'
-import controls from './CodingAgentControls.module.scss'
-import styles from './CodingAgent.module.scss'
+import type { CodingAgentDraftStore } from '../../model/draftStore'
+import { displayExecutionOptions, submissionExecutionOptions } from '../../model/executionOptions'
+import { CodingAgentModelPicker } from '../model-picker/CodingAgentModelPicker'
+import { CodingAgentApprovalMenu } from '../CodingAgentApprovalMenu'
+import { CodingAgentContextUsage } from '../CodingAgentContextUsage'
+import { CodingAgentGoalPanel } from '../CodingAgentGoalPanel'
+import { CodingAgentGoalEditor } from '../CodingAgentGoalEditor'
+import { CodingAgentModeChip } from '../CodingAgentModeChip'
+import { parseCodingAgentCommand, suggestedCodingAgentCommands, type CodingAgentSlashCommand } from '../../model/commands'
+import controls from '../CodingAgentControls.module.scss'
+import styles from './CodingAgentComposer.module.scss'
 
-export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openSettings, openDetails }: {
+export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openDetails }: {
   goal?: CodingAgentGoalState; goalCapability?: CodingAgentConnection['capabilities'][string]; retry?: () => void
   settings?: CodingAgentExecutionSettings
-  context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openSettings: (tab?: CodingAgentSettingsTab) => void; openDetails: (tab: 'mcp' | 'skills') => void
+  context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openDetails: (tab: 'mcp' | 'skills') => void
   api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
   send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean
 }) {
@@ -126,10 +125,11 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   return <div className={styles.composer}>
     <CodingAgentGoalPanel state={goal} disabled={disabled} send={send} edit={() => setGoalEditor(true)} retry={retry} />
     {goalEditor && <CodingAgentGoalEditor goal={goal?.value} disabled={disabled || !goalCapability?.available || goal?.available === false || !!goal?.error} save={async (value) => { await send('goal-set', { goal: value }) }} close={() => setGoalEditor(false)} />}
+    <div className={styles.surface}>
     {!!suggestions.length && <div className={controls['slash-menu']} role="listbox" id="coding-agent-commands" aria-label={t('codingAgent.commands')}>
       {suggestions.map((name, index) => <button type="button" disabled={disabled} id={`coding-command-${name}`} role="option" aria-selected={index === commandIndex} key={name} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(name)}><strong>/{name}</strong><small>{t(`codingAgent.command_${name}`)}</small></button>)}
     </div>}
-    <Input.TextArea ref={input} value={text} onChange={(e) => updateText(e.target.value)} placeholder={t(goalMode ? 'codingAgent.goalPlaceholder' : settings.mode === 'plan' ? 'codingAgent.planPlaceholder' : 'codingAgent.placeholder')} autoSize={{ minRows: 3, maxRows: 10 }} maxLength={128 * 1024} disabled={!loaded}
+    <Input.TextArea ref={input} variant="borderless" value={text} onChange={(e) => updateText(e.target.value)} placeholder={t(goalMode ? 'codingAgent.goalPlaceholder' : settings.mode === 'plan' ? 'codingAgent.planPlaceholder' : 'codingAgent.placeholder')} autoSize={{ minRows: 3, maxRows: 10 }} maxLength={128 * 1024} disabled={!loaded}
       aria-controls={suggestions.length ? 'coding-agent-commands' : undefined} aria-activedescendant={suggestions[commandIndex] ? `coding-command-${suggestions[commandIndex]}` : undefined}
       onPaste={(e) => { const files = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')); if (files.length) { e.preventDefault(); void add(files) } }}
       onKeyDown={(e) => {
@@ -145,9 +145,9 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     <div className={styles['composer-actions']}>
       <input ref={picker} type="file" accept="image/png,image/jpeg" multiple hidden onChange={(e) => { void add([...e.target.files ?? []]); e.target.value = '' }} />
       <div className={controls['footer-side']}>
-        <Modal open={skillsOpen} onCancel={() => setSkillsOpen(false)} title="Skills" onOk={() => setSkillsOpen(false)}><SelectControl mode="multiple" aria-label="Skills" className={styles.recent} value={skillIds} options={skills.filter((s) => s.enabled).map((s) => ({ value: s.id, label: s.name }))} onChange={(ids) => setSkillIds(ids.slice(0, 16))} /></Modal>
-        <Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items: [{ key: 'image', label: t('codingAgent.image'), disabled: disabled || uploading }, { key: 'skills', label: 'Skills', disabled }], onClick: ({ key }) => key === 'image' ? picker.current?.click() : setSkillsOpen(true) }}><Button type="text" aria-label={t('codingAgent.addContent')} loading={uploading} icon={<Plus size={18} />} /></Dropdown>
-        <CodingAgentApprovalMenu access={settings.access} context={context} disabled={disabled} fullAccessEnabled={fullAccessEnabled} apply={applyOptions} settings={openSettings} />
+        <Modal open={skillsOpen} rootClassName={modalSurfaceStyles.root} onCancel={() => setSkillsOpen(false)} title="Skills" onOk={() => setSkillsOpen(false)}><SelectControl mode="multiple" aria-label="Skills" className={styles.recent} value={skillIds} options={skills.filter((s) => s.enabled).map((s) => ({ value: s.id, label: s.name }))} onChange={(ids) => setSkillIds(ids.slice(0, 16))} /></Modal>
+        <Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items: [{ key: 'image', label: t('codingAgent.image'), disabled: disabled || uploading }, { key: 'skills', label: 'Skills', disabled }], onClick: ({ key }) => key === 'image' ? picker.current?.click() : setSkillsOpen(true) }}><Button type="text" className={styles.add} aria-label={t('codingAgent.addContent')} loading={uploading} icon={<Plus size={18} />} /></Dropdown>
+        <CodingAgentApprovalMenu access={settings.access} context={context} disabled={disabled} fullAccessEnabled={fullAccessEnabled} apply={applyOptions} />
         {(goalMode || settings.mode === 'plan') && <CodingAgentModeChip mode={goalMode ? 'goal' : 'plan'} disabled={disabled || !goalMode && running} clear={() => { if (goalMode) setGoalMode(false); else void exitPlan(); input.current?.focus({ preventScroll: true }) }} />}
       </div>
       <div className={controls['footer-side']}>
@@ -155,8 +155,9 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         <CodingAgentModelPicker value={displayed} models={models} disabled={disabled} open={modelOpen} onOpenChange={setModelOpen} apply={applyOptions} />
         {running && <Button danger aria-label={t('codingAgent.stop')} icon={<Square size={13} />} onClick={() => { void send('interrupt', { turn_id: turnId }).catch(() => undefined) }} />}
         {running && <Button disabled={!enabled || !queueAvailable || !!parsed || !!goalMode} title={!queueAvailable ? t('codingAgent.queueUnavailable') : t('codingAgent.nativeNextTurn')} onClick={() => void submit('queue-add')}>{t('codingAgent.queue')}</Button>}
-        <Button type="primary" aria-label={t(running ? 'codingAgent.steer' : 'codingAgent.send')} icon={<Send size={15} />} loading={busy} disabled={!enabled} onClick={() => void submit(running ? 'steer' : 'send')} />
+        <Button type="primary" shape="circle" className={styles.send} aria-label={t(running ? 'codingAgent.steer' : 'codingAgent.send')} icon={<ArrowUp size={18} />} loading={entry.submitting} disabled={!enabled} onClick={() => void submit(running ? 'steer' : 'send')} />
       </div>
+    </div>
     </div>
   </div>
 }

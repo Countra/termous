@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Empty, Input, Modal, Tabs } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { modalSurfaceStyles } from '#shared/ui'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentQueuePage, CodingAgentScope, CodingAgentSession, CodingAgentUsage } from '#common/coding-agent'
 import styles from './CodingAgent.module.scss'
@@ -43,9 +44,9 @@ export function CodingAgentDetails({ api, scope, session, usage, command, onErro
         {index > 0 && <Button size="small" disabled={!!queue.next_cursor} onClick={() => { const ids = queue.items.map((i) => i.id); [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]]; void act('queue-reorder', { queue_ids: ids }).catch(() => undefined) }}>{t('codingAgent.moveUp')}</Button>}
       </div></div>)}
       {queue.next_cursor && <><small>{t('codingAgent.queueOrderHint')}</small><Button loading={loadingMore} onClick={() => void more()}>{t('codingAgent.more')}</Button></>}
-      {queue.items.length > 0 && <Button onClick={() => { modal.confirm({ title: t('codingAgent.queueContinue'), content: t('codingAgent.confirmResume'), onOk: () => act('queue-start', { confirmed: true }) }) }}>{t('codingAgent.queueContinue')}</Button>}
+      {queue.items.length > 0 && <Button onClick={() => { modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.queueContinue'), content: t('codingAgent.confirmResume'), onOk: () => act('queue-start', { confirmed: true }) }) }}>{t('codingAgent.queueContinue')}</Button>}
     </> : catalog.map((item) => <div key={item.id} className={styles['catalog-item']}><strong>{item.name}</strong><p>{item.description}</p><small>{item.status}</small></div>)}
     {!error && !(tab === 'queue' ? queue.items.length : catalog.length) && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.noCatalog')} />}
-    <Modal open={!!edit} title={t('codingAgent.edit')} onCancel={() => setEdit(undefined)} onOk={() => { if (edit) void act('queue-update', { queue_id: edit.id, input: { text: edit.text } }).catch(() => undefined) }} destroyOnHidden><Input.TextArea value={edit?.text ?? ''} onChange={(e) => setEdit((v) => v && { ...v, text: e.target.value })} autoSize={{ minRows: 3, maxRows: 10 }} /></Modal>
+    <Modal rootClassName={modalSurfaceStyles.root} open={!!edit} title={t('codingAgent.edit')} onCancel={() => setEdit(undefined)} onOk={() => { if (edit) void act('queue-update', { queue_id: edit.id, input: { text: edit.text } }).catch(() => undefined) }} destroyOnHidden><Input.TextArea value={edit?.text ?? ''} onChange={(e) => setEdit((v) => v && { ...v, text: e.target.value })} autoSize={{ minRows: 3, maxRows: 10 }} /></Modal>
   </aside>
 }

@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import { Check, Hand, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
+import { Check, Hand, RotateCcw, ShieldAlert, ShieldCheck, ShieldQuestion } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentApprovalPreset } from '#common/coding-agent'
 import styles from './CodingAgentPermissions.module.scss'
@@ -9,8 +9,8 @@ export function CodingAgentPermissionIcon({ preset, size = 16 }: { preset?: stri
   return <Icon size={size} aria-hidden="true" />
 }
 
-export function CodingAgentPermissionPresets({ presets, selected, disabled, fullAccessEnabled = true, variant = 'menu', onSelect }: {
-  presets: CodingAgentApprovalPreset[]; selected?: string; disabled: boolean; fullAccessEnabled?: boolean; variant?: 'menu' | 'settings'; onSelect: (preset: CodingAgentApprovalPreset) => void
+export function CodingAgentPermissionPresets({ presets, selected, disabled, fullAccessEnabled = true, variant = 'menu', onSelect, onInherit }: {
+  presets: CodingAgentApprovalPreset[]; selected?: string; disabled: boolean; fullAccessEnabled?: boolean; variant?: 'menu' | 'settings'; onSelect: (preset: CodingAgentApprovalPreset) => void; onInherit?: () => void
 }) {
   const { t } = useTranslation()
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
@@ -23,6 +23,11 @@ export function CodingAgentPermissionPresets({ presets, selected, disabled, full
     buttons[next]?.focus()
   }
   return <div className={styles.choices} data-variant={variant} role="group" aria-label={t('codingAgent.approvalMenu')} onKeyDown={navigate}>
+    {onInherit && <button type="button" className={styles.choice} disabled={disabled} aria-pressed={selected === 'inherit'} aria-label={t('codingAgent.inherit')} onClick={onInherit}>
+      <RotateCcw size={16} aria-hidden="true" />
+      <span className={styles.description}><b>{t('codingAgent.inherit')}</b><small>{t('codingAgent.inheritPermissionsHint')}</small></span>
+      {selected === 'inherit' && <Check size={16} aria-hidden="true" />}
+    </button>}
     {presets.map((preset) => <button key={preset.id} type="button" className={styles.choice} data-full-access={preset.id === 'full'}
       disabled={disabled || !preset.available || preset.id === 'full' && !fullAccessEnabled} aria-pressed={selected === preset.id} aria-label={t(`codingAgent.preset_${preset.id}`, { defaultValue: preset.id })}
       onClick={() => onSelect(preset)}>

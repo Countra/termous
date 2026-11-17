@@ -87,6 +87,7 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
 
   await user.click(screen.getByRole('button', { name: 'codingAgent.disconnect' }))
   const dialog = await screen.findByRole('dialog')
+  await waitFor(() => expect(dialog).toBeVisible())
   await user.click(within(dialog).getByRole('button', { name: 'codingAgent.confirm' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(dialog).toBeVisible()

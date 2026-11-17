@@ -15,7 +15,7 @@ const context: CodingAgentSettingsContext = {
     { id: 'full', available: true, options: { permissions: ':danger-full-access', approval: 'never', reviewer: 'user' } },
   ],
 }
-const props = { access, context, disabled: false, apply: vi.fn(), settings: vi.fn() }
+const props = { access, context, disabled: false, apply: vi.fn() }
 const menu = (value: typeof props & { fullAccessEnabled?: boolean }) => <ConfigProvider theme={{ token: { motion: false } }}><CodingAgentApprovalMenu {...value} /></ConfigProvider>
 
 async function openMenu() {
@@ -32,6 +32,8 @@ test('展示原生选中状态和禁用原因，键盘跳过不可用项，Escap
   const ask = within(dialog).getByRole('button', { name: 'codingAgent.preset_ask' })
   const full = within(dialog).getByRole('button', { name: 'codingAgent.preset_full' })
   expect(ask).toHaveAttribute('aria-pressed', 'true')
+  expect(within(dialog).getByRole('heading', { name: 'codingAgent.approvalQuestion' })).toBeVisible()
+  expect(within(ask).getByText('codingAgent.preset_askHint')).toBeVisible()
   expect(full).toHaveAttribute('data-full-access', 'true')
   expect(within(dialog).getByRole('button', { name: 'codingAgent.preset_auto' })).toBeDisabled()
   expect(within(dialog).getByText('native-unavailable')).toBeVisible()
@@ -78,9 +80,8 @@ test('原生拒绝保留原选中项和菜单，选择当前项不重置原生�
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('真实自定义权限不伪选标准项，禁用执行时仍可打开设置', async () => {
-  const settings = vi.fn()
-  render(menu({ ...props, access: { ...access, profile: 'team', preset: 'custom' }, disabled: true, settings }))
+test('自定义权限保留说明，不伪选标准项，菜单不提供底部设置入口', async () => {
+  render(menu({ ...props, access: { ...access, profile: 'team', preset: 'custom' }, disabled: true }))
   const { dialog } = await openMenu()
   expect(within(dialog).getByText('codingAgent.customPermissionHint')).toBeVisible()
   for (const preset of context.presets) {
@@ -88,8 +89,7 @@ test('真实自定义权限不伪选标准项，禁用执行时仍可打开设�
     expect(choice).toBeDisabled()
     expect(choice).toHaveAttribute('aria-pressed', 'false')
   }
-  fireEvent.click(within(dialog).getByRole('button', { name: 'codingAgent.permissionSettings' }))
-  expect(settings).toHaveBeenCalledOnce()
+  expect(within(dialog).getAllByRole('button')).toHaveLength(context.presets.length)
 })
 
 test('Full access 可用性变化不改变原生代我审批，关闭后其他模式仍可选择', async () => {
@@ -121,6 +121,7 @@ test('关闭模式入口后仍如实展示已生效的完全访问，不自动�
   const full = within(dialog).getByRole('button', { name: 'codingAgent.preset_full' })
   expect(full).toHaveAttribute('aria-pressed', 'true')
   expect(full).toBeDisabled()
+  expect(within(full).getByText('codingAgent.fullAccessModeDisabled')).toBeVisible()
   expect(within(dialog).getByText('codingAgent.fullAccessStillActive')).toBeVisible()
   expect(apply).not.toHaveBeenCalled()
 })
