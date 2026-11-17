@@ -81,7 +81,7 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.type === 'goal') { text(r.session_id, 256); goal(r.goal) }
   if (r.type === 'usage') usage(r.usage)
   if (r.type === 'error') { text(r.session_id, 256); text(r.turn_id, 256); failure(r.failure) }
-  if (['item', 'delta', 'turn', 'status', 'usage'].includes(r.type)) text(r.session_id, 256)
+  if (['item', 'delta', 'turn', 'status', 'usage', 'session-name'].includes(r.type)) text(r.session_id, 256)
   if (['item', 'delta', 'turn'].includes(r.type)) text(r.turn_id, 256)
   if (r.type === 'delta') { text(r.item_id, 256); text(r.delta) }
   if (r.type === 'turn' || r.type === 'status') text(r.status)

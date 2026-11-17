@@ -2,6 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
 
+test('名称失效通知必须绑定会话，未知事件仍可兼容', () => {
+  const event = { type: 'session-name', source_id: 'source', generation: 'one', sequence: 1, session_id: 'thread' }
+  assert.equal(decodeCodingAgentEvent(event).session_id, 'thread')
+  assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
+  assert.equal(decodeCodingAgentEvent({ ...event, type: 'future-event', session_id: undefined }).type, 'future-event')
+})
+
 test('原生目标严格区分清除、未知状态与损坏统计', () => {
   const goal = { available: true, value: { objective: 'fixture', status: 'future-status', token_budget: null, tokens_used: 12, time_used_seconds: 3, created_at: 1, updated_at: 2 } }
   const event = { source_id: 's', generation: 'g', sequence: 1, type: 'goal', session_id: 'thread', goal }

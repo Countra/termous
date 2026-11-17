@@ -60,6 +60,51 @@ test('历史会话显示最新失败原因，不被列表摘要覆盖，也不�
   expect(api.command).not.toHaveBeenCalled()
 })
 
+test('右键其他会话查看属性并重命名，当前对话和草稿保持原位', async () => {
+  const user = userEvent.setup(), scope = { source_id: 'source', generation: 'one' }
+  let sessions = ['Alpha', 'Beta'].map(id => ({ id, title: id, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 2 }))
+  const api = {
+    snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: {} }, sequence: 1, sessions, interactions: [], closing: false }),
+    settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
+    subscribe: vi.fn(() => () => undefined), sessions: vi.fn(async () => ({ items: sessions })),
+    session: vi.fn(async (_scope, id) => sessions.find(value => value.id === id)),
+    history: vi.fn(async (_scope, id) => ({ items: [{ id: 'answer', turn_id: 'turn', kind: 'agentMessage', text: `${id} answer` }], mode: 'items', truncated: false })),
+    models: vi.fn().mockResolvedValue([]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
+    command: vi.fn(async (_action, id, body) => {
+      sessions = sessions.map(value => value.id === id ? { ...value, title: body.title } : value)
+      return { operation: { state: 'completed' }, session: sessions.find(value => value.id === id) }
+    }),
+  }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} target={{ ...scope, session_id: 'Alpha' }} /></App></ConfigProvider>)
+  await screen.findByText('Alpha answer')
+  const draft = screen.getByPlaceholderText('codingAgent.placeholder')
+  await user.type(draft, 'keep alpha draft')
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Beta/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.properties' }))
+  const properties = await screen.findByRole('dialog', { name: 'codingAgent.properties' })
+  await waitFor(() => expect(properties).toBeVisible())
+  expect(api.session).toHaveBeenLastCalledWith(scope, 'Beta', expect.any(AbortSignal))
+  expect(within(properties).getByText('Beta', { selector: 'strong' })).toBeVisible()
+  expect(api.history.mock.calls.every(call => call[1] === 'Alpha')).toBe(true)
+  expect(api.command).not.toHaveBeenCalled()
+  await user.click(within(properties).getByRole('button', { name: 'codingAgent.close' }))
+  await waitFor(() => expect(properties).not.toBeInTheDocument())
+  fireEvent.contextMenu(screen.getByRole('button', { name: /^Beta/ }))
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.rename' }))
+  const rename = await screen.findByRole('dialog', { name: 'codingAgent.rename' })
+  await waitFor(() => expect(rename).toBeVisible())
+  const input = within(rename).getByRole('textbox', { name: 'codingAgent.sessionName' })
+  await user.clear(input); await user.type(input, 'Renamed Beta')
+  await user.click(within(rename).getByRole('button', { name: 'codingAgent.save' }))
+  await waitFor(() => expect(rename).not.toBeInTheDocument())
+  expect(api.command).toHaveBeenCalledExactlyOnceWith('rename', 'Beta', expect.objectContaining({ ...scope, title: 'Renamed Beta' }))
+  expect(screen.getByRole('button', { name: /^Renamed Beta/ })).toBeVisible()
+  expect(screen.getByRole('button', { name: /^Alpha/ })).toHaveAttribute('aria-current', 'true')
+  expect(screen.getByText('Alpha answer')).toBeVisible()
+  expect(draft).toHaveValue('keep alpha draft')
+})
+
 test('断开需明确确认，失败展示原因，重试成功后回到连接入口', async () => {
   const user = userEvent.setup()
   const connection = { source_id: 'source', generation: 'one', state: 'connected', capabilities: {} }
