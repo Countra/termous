@@ -26,3 +26,12 @@ test('无法获取活动状态时不静默批准停止', async (t) => {
   t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 503 }))
   await assert.rejects(prepareCodingAgentShutdown(config, async () => { assert.fail('不应在状态未知时确认'); return true }))
 })
+
+test('原生目标轮次间仍需退出确认，未加载的历史目标不算活动执行', async (t) => {
+  const goal = { available: true, value: { objective: 'fixture', status: 'active', token_budget: null, tokens_used: 0, time_used_seconds: 0, created_at: 1, updated_at: 1 } }
+  let loaded = true
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snapshot, sessions: [{ ...snapshot.sessions[0], status: 'idle', loaded, goal }] }))
+  assert.equal(await prepareCodingAgentShutdown(config, async (active) => { assert.equal(active, 1); return false }), null)
+  loaded = false
+  assert.ok(await prepareCodingAgentShutdown(config, async () => { assert.fail('未加载历史不能执行'); return false }))
+})

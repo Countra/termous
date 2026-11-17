@@ -1,4 +1,4 @@
-import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentEvent, CodingAgentHistoryPage, CodingAgentInstallation, CodingAgentModel, CodingAgentOperation, CodingAgentQueuePage, CodingAgentResource, CodingAgentResult, CodingAgentScope, CodingAgentSession, CodingAgentSessionPage, CodingAgentSettings, CodingAgentSnapshot } from '#common/coding-agent'
+import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentEvent, CodingAgentHistoryPage, CodingAgentInstallation, CodingAgentModel, CodingAgentOperation, CodingAgentQueuePage, CodingAgentResource, CodingAgentResult, CodingAgentScope, CodingAgentSession, CodingAgentSessionPage, CodingAgentSettings, CodingAgentSnapshot, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 
 export interface CodingAgentGateway {
   snapshot(signal?: AbortSignal): Promise<CodingAgentSnapshot>
@@ -16,7 +16,8 @@ export interface CodingAgentGateway {
   command(action: CodingAgentAction, sessionId: string, command: CodingAgentCommand): Promise<CodingAgentResult>
   answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>): Promise<void>
   operation(scope: CodingAgentScope, id: string): Promise<CodingAgentOperation>
+  settingsContext(scope: CodingAgentScope, directory: string, signal?: AbortSignal): Promise<CodingAgentSettingsContext>
   settings(): Promise<{ revision: number; value: CodingAgentSettings }>
-  saveSettings(revision: number, settings: CodingAgentSettings): Promise<{ revision: number; value: CodingAgentSettings }>
+  saveSettings(revision: number, settings: CodingAgentSettingsPatch): Promise<{ revision: number; value: CodingAgentSettings }>
   upload(scope: CodingAgentScope, file: File): Promise<CodingAgentResource>
 }

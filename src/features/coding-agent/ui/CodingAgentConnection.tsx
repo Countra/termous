@@ -4,11 +4,11 @@ import { FolderOpen, PlugZap, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { SelectControl } from '#shared/ui'
 import { getTermousBridge } from '#shared/bridge'
-import type { CodingAgentInstallation, CodingAgentSettings, CodingAgentSnapshot } from '#common/coding-agent'
+import type { CodingAgentInstallation, CodingAgentSettings, CodingAgentSnapshot, CodingAgentSettingsPatch } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import styles from './CodingAgent.module.scss'
 
-export function CodingAgentConnection({ api, settings, onConnected, onSave, onError }: { api: CodingAgentGateway; settings?: CodingAgentSettings; onConnected: (snapshot: CodingAgentSnapshot) => void; onSave: (value: CodingAgentSettings) => Promise<void>; onError: (error: string) => void }) {
+export function CodingAgentConnection({ api, settings, onConnected, onSave, onError }: { api: CodingAgentGateway; settings?: CodingAgentSettings; onConnected: (snapshot: CodingAgentSnapshot) => void; onSave: (value: CodingAgentSettingsPatch) => Promise<void>; onError: (error: string) => void }) {
   const { t } = useTranslation()
   const [customPath, setPath] = useState<string>()
   const path = customPath ?? settings?.executable ?? ''
@@ -57,7 +57,7 @@ export function CodingAgentConnection({ api, settings, onConnected, onSave, onEr
     try {
       const value = await api.connect(selected, path)
       onConnected(value)
-      await onSave({ installation_id: selected, executable: path, recent_directories: settings?.recent_directories ?? [] })
+      await onSave({ installation_id: selected, executable: path })
     } catch (e) {
       onError(e instanceof Error ? e.message : String(e))
     } finally {

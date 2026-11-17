@@ -5,8 +5,8 @@ import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentQueuePage, CodingAgentScope, CodingAgentSession, CodingAgentUsage } from '#common/coding-agent'
 import styles from './CodingAgent.module.scss'
 
-export function CodingAgentDetails({ api, scope, session, usage, command, onError, version }: { version: number; api: CodingAgentGateway; scope: CodingAgentScope; session: CodingAgentSession; usage?: CodingAgentUsage; command: (action: CodingAgentAction, body?: Partial<CodingAgentCommand>) => Promise<unknown>; onError: (error: string) => void }) {
-  const { t } = useTranslation(), [tab, setTab] = useState('queue'), [catalog, setCatalog] = useState<CodingAgentCatalogEntry[]>([]), [queue, setQueue] = useState<CodingAgentQueuePage>({ items: [] }), [error, setError] = useState(''), [revision, setRevision] = useState(0), [edit, setEdit] = useState<{ id: string; text: string }>(), [modal, holder] = Modal.useModal()
+export function CodingAgentDetails({ api, scope, session, usage, command, onError, version, initialTab = 'queue' }: { initialTab?: 'queue' | 'skills' | 'mcp'; version: number; api: CodingAgentGateway; scope: CodingAgentScope; session: CodingAgentSession; usage?: CodingAgentUsage; command: (action: CodingAgentAction, body?: Partial<CodingAgentCommand>) => Promise<unknown>; onError: (error: string) => void }) {
+  const { t } = useTranslation(), [tab, setTab] = useState<string>(initialTab), [catalog, setCatalog] = useState<CodingAgentCatalogEntry[]>([]), [queue, setQueue] = useState<CodingAgentQueuePage>({ items: [] }), [error, setError] = useState(''), [revision, setRevision] = useState(0), [edit, setEdit] = useState<{ id: string; text: string }>(), [modal, holder] = Modal.useModal()
   const requestScope = useMemo(() => ({ source_id: scope.source_id, generation: scope.generation }), [scope.source_id, scope.generation])
   const pageRequest = useRef<AbortController | undefined>(undefined)
   const readVersion = useRef(0)

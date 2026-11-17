@@ -1,7 +1,8 @@
 import { App, ConfigProvider } from 'antd'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import { TermousApiError } from '#shared/api'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentEvent, CodingAgentExecutionSettings } from '#common/coding-agent'
 import { CodingAgentWorkspace } from './CodingAgentWorkspace'
@@ -15,6 +16,7 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
   let event: (value: CodingAgentEvent) => void = () => undefined
   const api = {
     snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: { plan: { implemented: true, available: true } } }, sequence: 1, sessions, interactions: [], closing: false }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
     subscribe: vi.fn((next) => { event = next; return () => undefined }),
     sessions: vi.fn().mockResolvedValue({ items: sessions }),
@@ -29,64 +31,71 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
   return { api, view, element, finish: () => finish(), event: (value: CodingAgentEvent) => event(value) }
 }
 
-test('打开会话显示原生模型及执行参数，原样发送不覆盖原生配置', async () => {
+test('模型与强度来自原生设置，普通发送不覆盖参数', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high', mode: 'default', sandbox: 'workspace-write', approval: 'custom' })
-  await screen.findByText('Native model')
-  expect(screen.getByText('high')).toBeVisible()
-  expect(screen.getByText('codingAgent.default')).toBeVisible()
-  expect(screen.getByText('codingAgent.workspaceWrite')).toBeVisible()
-  expect(screen.getByText('codingAgent.nativeCustom')).toBeVisible()
+  expect(await screen.findByText('Native model · high')).toBeVisible()
+  expect(screen.queryByRole('combobox', { name: 'codingAgent.mode' })).not.toBeInTheDocument()
+  expect(screen.getByText('codingAgent.preset_unknown')).toBeVisible()
   await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'use current settings')
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
   await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ options: {} })))
   await act(async () => f.finish())
   await user.click(screen.getByRole('button', { name: /^Beta/ }))
-  expect(screen.queryByText('high')).not.toBeInTheDocument()
-  await user.click(screen.getByRole('button', { name: /^Alpha/ }))
-  expect(await screen.findByText('high')).toBeVisible()
+  expect(screen.queryByText('Native model · high')).not.toBeInTheDocument()
 })
 
-test('目录外原生模型仍显示，切换 Plan 自动使用会话模型及强度', async () => {
-  const user = userEvent.setup(), f = fixture({ model: 'custom-provider-model', effort: 'high', sandbox: 'external-sandbox', approval: 'custom' })
-  expect(await screen.findByText('custom-provider-model')).toBeVisible()
-  await user.click(screen.getByRole('combobox', { name: 'codingAgent.mode' }))
-  await user.click(await screen.findByText('Plan'))
-  await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'make a plan')
+test('/plan 带正文只发送一次，沿用目录外原生模型与强度', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'custom-provider-model', effort: 'high' })
+  await user.type(await screen.findByPlaceholderText('codingAgent.placeholder'), '/plan make a plan')
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
-  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ options: { mode: 'plan', model: 'custom-provider-model', effort: 'high' } })))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ input: { text: 'make a plan', resource_ids: [], skill_ids: [] }, options: { mode: 'plan', model: 'custom-provider-model', effort: 'high' } })))
   await act(async () => f.finish())
+  expect(f.api.command).toHaveBeenCalledTimes(1)
 })
 
-test('未发送的参数修改不被原生事件覆盖，清除后恢复最新原生值', async () => {
+test('/plan 单独使用只更新设置，保留图片与等待期间的新草稿', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
-  await screen.findByText('Native model')
-  expect(f.view.container.querySelector('.ant-select-clear')).toBeNull()
-  await user.click(screen.getByRole('combobox', { name: 'codingAgent.effort' }))
-  await user.click(screen.getByTitle('low'))
-  act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', execution_settings: { model: 'native', effort: 'high', mode: 'plan' } }))
-  expect(screen.getByRole('combobox', { name: 'codingAgent.effort' }).parentElement).toHaveAttribute('title', 'low')
-  expect(screen.getByText('Plan')).toBeVisible()
-  await user.click(f.view.container.querySelector<HTMLElement>('.ant-select-clear')!)
-  expect(screen.getByRole('combobox', { name: 'codingAgent.effort' }).parentElement).toHaveAttribute('title', 'high')
-  await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'inherit again')
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  f.api.upload.mockResolvedValueOnce({ id: 'image', name: 'one.png', source_id: 'source', mime: 'image/png', size: 1, state: 'retained' })
+  await user.upload(f.view.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['x'], 'one.png', { type: 'image/png' }))
+  await user.type(input, '/plan')
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
-  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ options: { effort: undefined } })))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('settings', 'Alpha', expect.objectContaining({ options: { mode: 'plan', model: 'native', effort: 'high' } })))
+  await user.clear(input); await user.type(input, 'next draft')
   await act(async () => f.finish())
+  expect(input).toHaveValue('next draft')
+  expect(screen.getByText('one.png')).toBeVisible()
 })
 
-test('参数发送成功后跟随原生后续变更，不再被已提交草稿遮住', async () => {
+test('选择原生强度独立提交，会话显示只接受原生确认', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
-  await screen.findByText('Native model')
-  await user.click(screen.getByRole('combobox', { name: 'codingAgent.effort' }))
-  await user.click(screen.getByTitle('low'))
-  await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'apply low')
-  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
-  await waitFor(() => expect(f.api.command).toHaveBeenCalledTimes(1))
+  await screen.findByText('Native model · high')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.queryByRole('button', { name: 'ultra' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'low' }))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('settings', 'Alpha', expect.objectContaining({ options: { effort: 'low' } })))
+  await act(async () => f.finish())
+  expect(screen.getByText('Native model · high')).toBeVisible()
   act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', execution_settings: { model: 'native', effort: 'low' } }))
+  expect(screen.getByText('Native model · low')).toBeVisible()
+})
+
+test('再次选择当前模型保留已选推理强度，不重复提交原生设置', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
+  await user.click(await screen.findByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'Native model' }))
+  expect(f.api.command).not.toHaveBeenCalled()
+  expect(screen.getByText('Native model · high')).toBeVisible()
+})
+
+test('未知命令保留草稿，明确选择普通消息后才发送', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await user.type(await screen.findByPlaceholderText('codingAgent.placeholder'), '/unknown')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  expect(f.api.command).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.sendLiteral' }))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({ text: '/unknown' }) })))
   await act(async () => f.finish())
-  act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 3, session_id: 'Alpha', execution_settings: { model: 'native', effort: 'high' } }))
-  expect(screen.getByRole('combobox', { name: 'codingAgent.effort' }).parentElement).toHaveAttribute('title', 'high')
-  expect(f.view.container.querySelector('.ant-select-clear')).toBeNull()
 })
 
 test('发送回执不清空等待期间编辑的新草稿', async () => {
@@ -141,4 +150,42 @@ test('批量图片上传部分失败时保留已经成功的图片', async () =>
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
   await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({ resource_ids: ['image'] }) })))
   await act(async () => f.finish())
+})
+
+test('Slash 菜单选中即执行，输入法确认不执行，Plan 等待原生确认后展示', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, '/pl')
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(f.api.command).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('settings', 'Alpha', expect.objectContaining({ options: { mode: 'plan', model: 'native', effort: 'high' } })))
+  expect(screen.queryByRole('button', { name: 'codingAgent.planExit' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+  act(() => f.event({ type: 'settings', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', execution_settings: { mode: 'plan' } }))
+  expect(screen.getByRole('button', { name: 'codingAgent.planExit' })).toHaveTextContent('Plan')
+  expect(screen.getByPlaceholderText('codingAgent.planPlaceholder')).toBe(input)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.planExit' }))
+  await waitFor(() => expect(f.api.command).toHaveBeenLastCalledWith('settings', 'Alpha', expect.objectContaining({ options: { mode: 'default', model: 'native', effort: 'high' } })))
+  await act(async () => f.finish())
+})
+
+test('运行中的 Plan 命令保留正文并提示，选中失败保留命令草稿', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native' })
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  f.api.command.mockRejectedValueOnce(new TermousApiError('fixture failure', 'CODING_AGENT_CONFLICT', 409))
+  await user.type(input, '/pl')
+  await user.click(screen.getByRole('option', { name: /\/plan/ }))
+  expect(await screen.findByText('fixture failure')).toBeVisible()
+  expect(input).toHaveValue('/pl')
+  expect(screen.queryByRole('button', { name: 'codingAgent.planExit' })).not.toBeInTheDocument()
+  act(() => f.event({ type: 'turn', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', turn_id: 'turn', status: 'inProgress' }))
+  await user.clear(input); await user.type(input, '/plan keep my task')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.steer' }))
+  expect(await screen.findByText('codingAgent.commandIdleOnly')).toBeVisible()
+  expect(input).toHaveValue('/plan keep my task')
+  expect(f.api.command).toHaveBeenCalledTimes(1)
 })

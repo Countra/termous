@@ -14,6 +14,7 @@ test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组�
   const sessions = ['Alpha', 'Beta'].map((title) => ({ id: title, title, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }))
   const api = {
     snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: {} }, sequence: 1, sessions, interactions: [], closing: false }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
     subscribe: vi.fn(() => () => undefined), discover: vi.fn(), command: vi.fn(),
     sessions: vi.fn().mockResolvedValue({ items: sessions }),
@@ -45,6 +46,7 @@ test('历史会话显示最新失败原因，不被列表摘要覆盖，也不�
   const failure = { turn_id: 'turn', message: 'This account only allows Codex official clients', http_status: 403, will_retry: false }
   const api = {
     snapshot: vi.fn().mockResolvedValue({ connection: { source_id: 'source', generation: 'one', state: 'connected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
     subscribe: vi.fn(() => () => undefined), command: vi.fn(),
     sessions: vi.fn().mockResolvedValue({ items: [session] }),
@@ -65,6 +67,7 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
   let finish!: () => void
   const api = {
     snapshot: vi.fn(async () => ({ connection: { ...connection, state: disconnected ? 'disconnected' : 'connected' }, sequence: disconnected ? 2 : 1, sessions: [], interactions: [], closing: false })),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
     subscribe: vi.fn(() => () => undefined), sessions: vi.fn().mockResolvedValue({ items: [] }),
     models: vi.fn().mockResolvedValue([]), discover: vi.fn().mockResolvedValue([]),

@@ -1,4 +1,4 @@
-import type { CodingAgentEvent, CodingAgentSnapshot, CodingAgentSession, CodingAgentHistoryPage, CodingAgentSessionPage, CodingAgentModel, CodingAgentCatalogEntry, CodingAgentQueuePage, CodingAgentResult, CodingAgentOperation, CodingAgentInstallation, CodingAgentResource, CodingAgentSettings } from './types'
+import type { CodingAgentEvent, CodingAgentSnapshot, CodingAgentSession, CodingAgentHistoryPage, CodingAgentSessionPage, CodingAgentModel, CodingAgentCatalogEntry, CodingAgentQueuePage, CodingAgentResult, CodingAgentOperation, CodingAgentInstallation, CodingAgentResource, CodingAgentSettings, CodingAgentSettingsContext } from './types'
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
@@ -9,7 +9,13 @@ function array(value: unknown): asserts value is unknown[] { if (!Array.isArray(
 function boolean(value: unknown) { if (typeof value !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID') }
 function integer(value: unknown) { if (!Number.isSafeInteger(value) || Number(value) < 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
 function optionalTexts(r: Record<string, unknown>, keys: string[]) { for (const key of keys) if (r[key] !== undefined) text(r[key]) }
-function usage(value: unknown) { const r = record(value); for (const key of ['input_tokens', 'output_tokens', 'cached_input_tokens', 'total_tokens', 'context_window']) if (r[key] !== null) integer(r[key]) }
+function usage(value: unknown) {
+  const r = record(value)
+  for (const key of ['input_tokens', 'output_tokens', 'cached_input_tokens', 'total_tokens', 'context_window']) if (r[key] !== null) integer(r[key])
+  for (const key of ['reasoning_output_tokens', 'cache_write_input_tokens', 'received_at']) if (r[key] !== undefined) integer(r[key])
+  optionalTexts(r, ['turn_id'])
+  if (r.last !== undefined) { const last = record(r.last); for (const key of ['input_tokens', 'output_tokens', 'cached_input_tokens', 'total_tokens', 'reasoning_output_tokens', 'cache_write_input_tokens']) if (last[key] !== null) integer(last[key]) }
+}
 function failure(value: unknown) {
   const r = record(value)
   text(r.turn_id, 256); text(r.message, 2048); boolean(r.will_retry)
@@ -22,17 +28,30 @@ function failure(value: unknown) {
 }
 function session(value: unknown) {
   const r = record(value)
+  if (r.goal !== undefined) goal(r.goal)
   if (r.execution_settings !== undefined) executionSettings(r.execution_settings)
   if (r.usage !== undefined) usage(r.usage)
   if (r.failure !== undefined) failure(r.failure)
   text(r.id, 256); text(r.title); text(r.preview); text(r.directory)
   if (r.input_allowed !== undefined) boolean(r.input_allowed)
+  if (r.compacting !== undefined) boolean(r.compacting)
   text(r.status); integer(r.created_at); integer(r.updated_at)
   optionalTexts(r, ['tree_id', 'model', 'turn_id'])
   boolean(r.loaded)
 }
+function goal(value: unknown) {
+  const r = record(value)
+  boolean(r.available); optionalTexts(r, ['error'])
+  if (r.value === null) return
+  const g = record(r.value)
+  text(g.objective, 8000); text(g.status, 64)
+  if (!g.objective.trim() || [...g.objective].length > 4000 || !g.status) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  for (const key of ['tokens_used', 'time_used_seconds', 'created_at', 'updated_at']) integer(g[key])
+  if (g.token_budget !== null) { integer(g.token_budget); if (Number(g.token_budget) <= 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+}
 function executionSettings(value: unknown) {
   const settings = record(value)
+  if (settings.access !== undefined) { const access = record(settings.access); for (const key of ['profile', 'sandbox', 'approval', 'reviewer', 'preset']) text(access[key], 256) }
   for (const key of ['model', 'effort', 'mode', 'sandbox', 'approval']) if (settings[key] !== undefined) text(settings[key], 256)
 }
 function item(value: unknown) { const r = record(value); text(r.id, 256); text(r.turn_id, 256); text(r.kind, 128); text(r.text); optionalTexts(r, ['status', 'phase', 'title']); if (r.truncated !== undefined) boolean(r.truncated); if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }; if (r.files !== undefined) { array(r.files); for (const file of r.files) { const f = record(file); text(f.path); text(f.diff); text(f.kind) } } }
@@ -42,6 +61,7 @@ export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
   text(c.state); text(c.source_id); text(c.generation); record(c.capabilities)
   for (const value of Object.values(record(c.capabilities))) { const capability = record(value); boolean(capability.implemented); boolean(capability.available); optionalTexts(capability, ['reason']) }
   optionalTexts(c, ['installation_id', 'version', 'error'])
+  if (c.context_config !== undefined) contextConfig(c.context_config)
   array(r.sessions); r.sessions.forEach(session); array(r.interactions); r.interactions.forEach(interaction)
   if (!Number.isSafeInteger(r.sequence) || Number(r.sequence) < 0 || typeof r.closing !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID')
   return value as CodingAgentSnapshot
@@ -56,7 +76,9 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.type === 'item') item(r.item)
   if (r.type === 'interaction') interaction(r.interaction)
   if (r.type === 'session') session(r.session)
+  if (r.type === 'compaction') { text(r.session_id, 256); text(r.status, 32) }
   if (r.type === 'settings') { text(r.session_id, 256); executionSettings(r.execution_settings) }
+  if (r.type === 'goal') { text(r.session_id, 256); goal(r.goal) }
   if (r.type === 'usage') usage(r.usage)
   if (r.type === 'error') { text(r.session_id, 256); text(r.turn_id, 256); failure(r.failure) }
   if (['item', 'delta', 'turn', 'status', 'usage'].includes(r.type)) text(r.session_id, 256)
@@ -90,7 +112,37 @@ export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { ar
 export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status']) }; return value as CodingAgentCatalogEntry[] }
 export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage { const r = record(value); array(r.items); for (const item of r.items) { const q = record(item); text(q.id); text(q.text); text(q.status); boolean(q.editable) }; optionalTexts(r, ['next_cursor']); return value as CodingAgentQueuePage }
 export function decodeCodingAgentOperation(value: unknown): CodingAgentOperation { const r = record(value); for (const key of ['id', 'source_id', 'generation', 'action', 'state', 'created_at']) text(r[key]); optionalTexts(r, ['session_id', 'turn_id', 'error']); return value as CodingAgentOperation }
-export function decodeCodingAgentResult(value: unknown): CodingAgentResult { const r = record(value); decodeCodingAgentOperation(r.operation); if (r.session !== undefined) session(r.session); return value as CodingAgentResult }
+export function decodeCodingAgentResult(value: unknown): CodingAgentResult { const r = record(value); decodeCodingAgentOperation(r.operation); if (r.session !== undefined) session(r.session); if (r.goal !== undefined) goal(r.goal); return value as CodingAgentResult }
 export function decodeCodingAgentInstallations(value: unknown): CodingAgentInstallation[] { array(value); for (const item of value) { const r = record(item); for (const key of ['id', 'kind', 'path', 'version']) text(r[key]); boolean(r.available); optionalTexts(r, ['error']) }; return value as CodingAgentInstallation[] }
 export function decodeCodingAgentResource(value: unknown): CodingAgentResource { const r = record(value); for (const key of ['id', 'source_id', 'name', 'mime', 'state']) text(r[key]); integer(r.size); return value as CodingAgentResource }
-export function decodeCodingAgentSettings(value: unknown): { revision: number; value: CodingAgentSettings } { const r = record(value), s = record(r.value); integer(r.revision); text(s.installation_id); text(s.executable); array(s.recent_directories); s.recent_directories.forEach((v) => text(v, 4096)); return value as { revision: number; value: CodingAgentSettings } }
+export function decodeCodingAgentSettings(value: unknown): { revision: number; value: CodingAgentSettings } {
+  const r = record(value), s = record(r.value)
+  integer(r.revision); text(s.installation_id); text(s.executable); array(s.recent_directories); s.recent_directories.forEach((v) => text(v, 4096))
+  if (s.codex !== undefined) {
+    const c = record(s.codex)
+    contextConfig(c.context); options(c.defaults)
+    if (c.goal !== undefined) { const g = record(c.goal); if (g.token_budget !== undefined) { integer(g.token_budget); if (Number(g.token_budget) <= 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') } }
+    if (c.mode_availability !== undefined) { const modes = record(c.mode_availability); if (modes.full_access !== undefined) boolean(modes.full_access) }
+  }
+  return value as { revision: number; value: CodingAgentSettings }
+}
+
+function contextConfig(value: unknown) {
+  const r = record(value)
+  for (const key of ['window', 'compact_limit']) if (r[key] !== undefined) { integer(r[key]); if (Number(r[key]) <= 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') }
+}
+function options(value: unknown) {
+  const r = record(value)
+  optionalTexts(r, ['model', 'effort', 'mode', 'sandbox', 'approval', 'permissions', 'reviewer'])
+  if (r.permissions && r.sandbox) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+}
+export function decodeCodingAgentSettingsContext(value: unknown): CodingAgentSettingsContext {
+  const r = record(value)
+  if (r.native_permissions !== undefined) optionalTexts(record(r.native_permissions), ['sandbox', 'approval', 'reviewer'])
+  for (const key of ['approval_policies', 'reviewers']) { array(r[key]); (r[key] as unknown[]).forEach((v) => text(v, 128)) }
+  array(r.permissions); array(r.presets); array(r.warnings); r.warnings.forEach((v) => text(v, 2048))
+  contextConfig(r.context); text(r.compact_scope, 128)
+  for (const item of r.permissions) { const p = record(item); text(p.id, 256); text(p.description, 2048); boolean(p.allowed); options(p.options) }
+  for (const item of r.presets) { const p = record(item); text(p.id, 128); boolean(p.available); optionalTexts(p, ['reason']); options(p.options) }
+  return value as CodingAgentSettingsContext
+}

@@ -34,10 +34,7 @@
 .process summary span { overflow-wrap: anywhere; }
 .process small { margin-left: 10px; color: var(--text-muted); }
 .composer { flex-shrink: 0; padding: 12px 20px 14px; border-top: 1px solid var(--border); }
-.options { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-.options > * { flex: 1; min-width: 100px; max-width: 200px; }
-.hint { display: block; color: var(--text-muted); margin-bottom: 10px; font-size: 11px; }
-.composer-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+.composer-actions { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .attachments { margin-top: 6px; }
 .details { width: 100%; overflow: auto; }
 .pending { display: flex; gap: 8px; padding: 8px 16px; flex-wrap: wrap; }

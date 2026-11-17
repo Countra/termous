@@ -1,6 +1,6 @@
 import { TermousApiTransport } from '#shared/api'
 import type { CodingAgentGateway } from '#entities/coding-agent'
-import { decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings } from '#common/coding-agent'
+import { decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
 
 const root = '/api/v1/coding-agent'
 const part = encodeURIComponent
@@ -22,8 +22,9 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   command(action: CodingAgentAction, id: string, command: CodingAgentCommand) { return this.request<CodingAgentResult>(action === 'start' ? `${root}/sessions` : `${root}/sessions/${part(id)}/actions/${action}`, { method: 'POST', body: command, timeoutMs: 125_000 }).then(decodeCodingAgentResult) }
   answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>) { return this.request<void>(`${root}/interactions/${part(id)}`, { method: 'POST', body: { ...requestScope(scope), decision, answers } }) }
   operation(scope: CodingAgentScope, id: string) { return this.request<CodingAgentOperation>(`${root}/operations/${part(id)}?${params(scope)}`).then(decodeCodingAgentOperation) }
+  settingsContext(scope: CodingAgentScope, directory: string, signal?: AbortSignal) { return this.request(`${root}/settings-context?${params(scope, { directory })}`, { signal }).then(decodeCodingAgentSettingsContext) }
   settings() { return this.request<{ revision: number; value: CodingAgentSettings }>('/api/v1/settings/coding_agent').then(decodeCodingAgentSettings) }
-  saveSettings(revision: number, settings: CodingAgentSettings) { return this.request<{ revision: number; value: CodingAgentSettings }>('/api/v1/settings/coding_agent', { method: 'PATCH', body: { expected_revision: revision, patch: settings } }).then(decodeCodingAgentSettings) }
+  saveSettings(revision: number, settings: CodingAgentSettingsPatch) { return this.request<{ revision: number; value: CodingAgentSettings }>('/api/v1/settings/coding_agent', { method: 'PATCH', body: { expected_revision: revision, patch: settings } }).then(decodeCodingAgentSettings) }
   async upload(scope: CodingAgentScope, file: File) {
     if (file.size > 10 * 1024 * 1024) throw new Error('Image exceeds 10 MiB')
     const bytes = new Uint8Array(await file.arrayBuffer()); let binary = ''

@@ -2,15 +2,16 @@ import type { CodingAgentExecutionSettings, CodingAgentSession } from '#common/c
 
 // 只保存有界的设置增量，避免尚未加载的会话或迟到 HTTP 回执丢失原生更新。
 export class CodingAgentSettingsUpdates {
-  private readonly updates = new Map<string, Partial<Record<keyof CodingAgentExecutionSettings, { sequence: number; value: string }>>>()
+  private readonly updates = new Map<string, { values: CodingAgentExecutionSettings; versions: Partial<Record<keyof CodingAgentExecutionSettings, number>> }>()
 
   clear() { this.updates.clear() }
 
   remember(id: string, settings: CodingAgentExecutionSettings, sequence: number) {
-    const fields = { ...this.updates.get(id) }
-    for (const field of ['model', 'effort', 'mode', 'sandbox', 'approval'] as const) {
+    const previous = this.updates.get(id)
+    const fields = { values: { ...previous?.values }, versions: { ...previous?.versions } }
+    for (const field of ['model', 'effort', 'mode', 'sandbox', 'approval', 'access'] as const) {
       const value = settings[field]
-      if (value !== undefined && sequence >= (fields[field]?.sequence ?? 0)) fields[field] = { sequence, value }
+      if (value !== undefined && sequence >= (fields.versions[field] ?? 0)) { Object.assign(fields.values, { [field]: value }); fields.versions[field] = sequence }
     }
     this.updates.delete(id)
     this.updates.set(id, fields)
@@ -21,9 +22,8 @@ export class CodingAgentSettingsUpdates {
     const latest = this.updates.get(session.id)
     if (!latest) return session
     const settings: CodingAgentExecutionSettings = {}
-    for (const field of ['model', 'effort', 'mode', 'sandbox', 'approval'] as const) {
-      const update = latest[field]
-      if (update && update.sequence > started) settings[field] = update.value
+    for (const field of ['model', 'effort', 'mode', 'sandbox', 'approval', 'access'] as const) {
+      if ((latest.versions[field] ?? 0) > started) Object.assign(settings, { [field]: latest.values[field] })
     }
     return { ...session, model: settings.model ?? session.model, execution_settings: { ...session.execution_settings, ...settings } }
   }

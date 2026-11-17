@@ -51,6 +51,6 @@ test('连接后保存选定安装来源，持久化失败也保留已建立的�
   await user.click(connect)
   await waitFor(() => expect(props.onError).toHaveBeenCalledWith('保存偏好失败'))
   expect(props.onConnected).toHaveBeenCalledWith(snapshot)
-  expect(props.onSave).toHaveBeenCalledWith(saved)
+  expect(props.onSave).toHaveBeenCalledWith({ installation_id: saved.installation_id, executable: saved.executable })
   expect(api.connect).toHaveBeenCalledExactlyOnceWith(installed.id, '')
 })

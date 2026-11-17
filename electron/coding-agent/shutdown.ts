@@ -10,7 +10,7 @@ export async function prepareCodingAgentShutdown(config: AppConfig, confirm: (ac
     return response
   }
   const snapshot = decodeCodingAgentSnapshot(await (await request('GET', '')).json())
-  const active = snapshot.sessions.filter((s) => s.status === 'inProgress' || s.status === 'active').length
+  const active = snapshot.sessions.filter((s) => s.status === 'inProgress' || s.status === 'active' || s.compacting || snapshot.connection.state === 'connected' && s.loaded && s.goal?.value?.status === 'active').length
   if ((active || snapshot.interactions.length) && !await confirm(active, snapshot.interactions.length)) return null
   const renew = async () => { await request('POST', '/shutdown-intent', { source_id: snapshot.connection.source_id, generation: snapshot.connection.generation }) }
   await renew()

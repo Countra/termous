@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession } from './decode.ts'
+import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+
+test('原生目标严格区分清除、未知状态与损坏统计', () => {
+  const goal = { available: true, value: { objective: 'fixture', status: 'future-status', token_budget: null, tokens_used: 12, time_used_seconds: 3, created_at: 1, updated_at: 2 } }
+  const event = { source_id: 's', generation: 'g', sequence: 1, type: 'goal', session_id: 'thread', goal }
+  assert.deepEqual(decodeCodingAgentEvent(event).goal, goal)
+  assert.equal(decodeCodingAgentEvent({ ...event, goal: { available: true, value: null } }).goal?.value, null)
+  for (const invalid of [undefined, {}, { available: true }, { ...goal, value: {} }, { ...goal, value: { ...goal.value, tokens_used: -1 } }, { ...goal, value: { ...goal.value, token_budget: 0 } }]) assert.throws(() => decodeCodingAgentEvent({ ...event, goal: invalid }))
+})
 
 test('原生设置是可选只读字段，空强度与缺省严格区分', () => {
   const session = { id: 'thread', title: '', preview: '', directory: '', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }
@@ -39,4 +47,47 @@ test('轮次失败保留 HTTP 原因和重试状态，拒绝损坏的错误合�
   const session = { id: 'thread', title: '', preview: '', directory: '', status: 'notLoaded', loaded: false, created_at: 1, updated_at: 1, failure }
   assert.deepEqual(decodeCodingAgentSession(session).failure, failure)
   assert.throws(() => decodeCodingAgentSession({ ...session, failure: { ...failure, message: {} } }))
+})
+
+test('上下文配置及细分用量严格解码，不接受字符串和双权限', () => {
+  const context = { permissions: [], presets: [], context: { window: 258000 }, compact_scope: 'body_after_prefix', warnings: [], approval_policies: ['on-request'], reviewers: ['user'] }
+  assert.equal(decodeCodingAgentSettingsContext(context).context.window, 258000)
+  const native_permissions = { sandbox: 'read-only', approval: 'custom', reviewer: 'user' }
+  assert.deepEqual(decodeCodingAgentSettingsContext({ ...context, native_permissions }).native_permissions, native_permissions)
+  assert.equal(decodeCodingAgentSettingsContext(context).native_permissions, undefined)
+  for (const invalid of [null, [], { sandbox: 1 }, { approval: {} }, { reviewer: false }]) {
+    assert.throws(() => decodeCodingAgentSettingsContext({ ...context, native_permissions: invalid }))
+  }
+  assert.throws(() => decodeCodingAgentSettingsContext({ ...context, context: { window: '258000' } }))
+  assert.throws(() => decodeCodingAgentSettingsContext({ ...context, presets: [{ id: 'ask', available: true, options: { sandbox: 'read-only', permissions: ':workspace' } }] }))
+  assert.throws(() => decodeCodingAgentSettings({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [], codex: { context: { window: 0 }, defaults: {} } } }))
+  const event = { source_id: 's', generation: 'g', sequence: 1, session_id: 'thread', type: 'usage', usage: { input_tokens: null, output_tokens: null, total_tokens: null, cached_input_tokens: null, context_window: 258000, last: { input_tokens: null, output_tokens: null, total_tokens: 172000, cached_input_tokens: null, reasoning_output_tokens: null, cache_write_input_tokens: null } } }
+  assert.equal(decodeCodingAgentEvent(event).usage?.last?.total_tokens, 172000)
+  assert.throws(() => decodeCodingAgentEvent({ ...event, usage: { ...event.usage, last: { ...event.usage.last, total_tokens: -1 } } }))
+})
+
+test('权限模式可用性独立解码，兼容旧设置并保留明确的 false', () => {
+  const saved = { installation_id: 'source', executable: '', recent_directories: [] }
+  assert.equal(decodeCodingAgentSettings({ revision: 1, value: saved }).value.codex, undefined)
+  const codex = { context: { window: 258000 }, defaults: { reviewer: 'auto_review' } }
+  assert.equal(decodeCodingAgentSettings({ revision: 1, value: { ...saved, codex } }).value.codex?.mode_availability, undefined)
+  for (const mode_availability of [{}, { full_access: true }, { full_access: false }]) {
+    const value = { ...saved, codex: { ...codex, mode_availability } }
+    assert.deepEqual(decodeCodingAgentSettings({ revision: 1, value }).value, value)
+  }
+  for (const mode_availability of [null, [], false, { full_access: null }, { full_access: 'false' }, { full_access: 0 }]) {
+    assert.throws(() => decodeCodingAgentSettings({ revision: 1, value: { ...saved, codex: { ...codex, mode_availability } } }))
+  }
+})
+
+test('Goal 默认预算兼容旧设置，空覆盖保留原生默认值并严格校验整数', () => {
+  const saved = { installation_id: 'source', executable: '', recent_directories: [], codex: { context: {}, defaults: {} } }
+  assert.equal(decodeCodingAgentSettings({ revision: 1, value: saved }).value.codex?.goal, undefined)
+  for (const goal of [{}, { token_budget: 40000 }]) {
+    const value = { ...saved, codex: { ...saved.codex, goal } }
+    assert.deepEqual(decodeCodingAgentSettings({ revision: 1, value }).value, value)
+  }
+  for (const goal of [null, [], false, { token_budget: null }, { token_budget: '40000' }, { token_budget: 0 }, { token_budget: -1 }, { token_budget: 1.5 }, { token_budget: Number.MAX_SAFE_INTEGER + 1 }]) {
+    assert.throws(() => decodeCodingAgentSettings({ revision: 1, value: { ...saved, codex: { ...saved.codex, goal } } }))
+  }
 })
