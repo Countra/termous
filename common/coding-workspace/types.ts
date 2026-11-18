@@ -3,7 +3,9 @@ import type { CodingAgentCommand, CodingAgentResult, CodingAgentScope, CodingAge
 export interface CodingAgentWorkspaceScope extends CodingAgentScope { engine_id?: string }
 
 export interface CodingAgentProjectDirectory { id: string; path: string }
-export interface CodingAgentProject { id: string; name: string; directories: CodingAgentProjectDirectory[]; revision: number; created_at: number; updated_at: number }
+export interface CodingAgentProject { id: string; name: string; directories: CodingAgentProjectDirectory[]; pinned_at?: number; position?: number; revision: number; created_at: number; updated_at: number }
+export interface CodingAgentProjectPlacement { operation_id: string; expected_revision: number; pinned?: boolean; before_project_id?: string }
+export interface CodingAgentProjectSummary { sessions: number; active_sessions?: number }
 export interface CodingAgentOrganization {
   engine_id: string; source_id: string; session_id: string; project_id?: string; pinned_at?: number
   origin?: 'termous'; origin_operation_id?: string; revision: number; archived?: boolean; deleted?: boolean; summary: CodingAgentSession

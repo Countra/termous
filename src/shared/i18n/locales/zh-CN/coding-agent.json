@@ -301,5 +301,13 @@
   "dragSessionHint": "拖动到项目分组以移动会话，也可使用右键菜单。",
   "dropSessionHere": "移到此处",
   "movingSession": "正在移动",
-  "sessionMoved": "已移至 {{name}}"
+  "sessionMoved": "已移至 {{name}}",
+  "showSessions": "展开会话列表",
+  "hideSessions": "收起会话列表",
+  "pinProject": "置顶项目",
+  "unpinProject": "取消置顶项目",
+  "projectDetails": "{{name}} 项目详情",
+  "projectSessionCount": "{{count}} 个会话",
+  "projectActiveCount": "{{count}} 个执行中",
+  "dragProjectHint": "拖动调整同一区域内的项目顺序，也可使用项目菜单上移或下移。"
 }

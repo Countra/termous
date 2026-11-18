@@ -2,7 +2,7 @@ import { act, createEvent, fireEvent, render, screen, waitFor, within } from '@t
 import userEvent from '@testing-library/user-event'
 import { App, ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
-import type { CodingAgentDirectoryEntry } from '#common/coding-workspace'
+import type { CodingAgentDirectoryEntry, CodingAgentProject } from '#common/coding-workspace'
 import type { CodingAgentDirectoryState } from '../../model/useCodingAgentDirectory'
 import { CodingAgentDirectorySidebar } from './CodingAgentDirectorySidebar'
 
@@ -10,12 +10,12 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 function fixture() {
   const entry: CodingAgentDirectoryEntry = { session: { id: 'one', title: 'Native task', preview: '', directory: '/project', status: 'idle', loaded: false, created_at: 1, updated_at: 2 }, availability: 'available', organization: { engine_id: 'codex', source_id: 'source', session_id: 'one', origin: 'termous', project_id: 'project', revision: 2, summary: { id: 'one', title: '', preview: '', directory: '', status: '', loaded: false, created_at: 1, updated_at: 2 } } }
-  const project = { id: 'project', name: 'Project', directories: [{ id: 'dir', path: '/project' }], revision: 1, created_at: 1, updated_at: 1 }
+  const project: CodingAgentProject = { id: 'project', name: 'Project', directories: [{ id: 'dir', path: '/project' }], revision: 1, created_at: 1, updated_at: 1 }
   const organize = vi.fn().mockResolvedValue(undefined)
   const directory = {
     state: { revision: 2, projects: [project] }, expanded: new Set(['pinned', 'project:project', 'other']), error: '', busy: false,
     window: (group: string) => ({ items: group === 'project:project' ? [entry] : [], loading: false, error: '', at: 0, dirty: false }),
-    setError: vi.fn(), organize, toggle: vi.fn(), load: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(),
+    setError: vi.fn(), organize, toggle: vi.fn(), load: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(), placeProject: vi.fn().mockResolvedValue({ revision: 3, projects: [project] }), summary: vi.fn().mockResolvedValue({ sessions: 1, active_sessions: 1 }),
   } as unknown as CodingAgentDirectoryState
   const props = { directory, source: 'source', sessions: [{ ...entry.session, status: 'inProgress' }], pending: new Set<string>(), selected: '', query: '', archived: false, connected: true, select: vi.fn(), search: vi.fn(), setArchived: vi.fn(), create: vi.fn(), rename: vi.fn(), properties: vi.fn(), archive: vi.fn() }
   return { entry, project, organize, props }
@@ -115,12 +115,12 @@ test('拖到折叠项目时局部高亮并只提交一次，保持当前会话�
   expect(f.props.select).not.toHaveBeenCalled()
 })
 
-test('原分组和置顶区不接受归组，拖回其他会话只清除项目', async () => {
+test('原分组和置顶区保留拖拽反馈但不改变归属，拖回其他会话只清除项目', async () => {
   const f = dragFixture(), dataTransfer = transfer()
   render(sidebar(f.props))
   fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
   fireEvent.dragOver(projectGroup('Project'), { dataTransfer })
-  expect(dataTransfer.dropEffect).toBe('none')
+  expect(dataTransfer.dropEffect).toBe('move')
   expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state')
   fireEvent.dragOver(projectGroup('codingAgent.pinned'), { dataTransfer })
   expect(projectGroup('codingAgent.pinned')).not.toHaveAttribute('data-drop-state')
@@ -130,6 +130,49 @@ test('原分组和置顶区不接受归组，拖回其他会话只清除项目',
   fireEvent.drop(projectGroup('codingAgent.otherSessions'), { dataTransfer })
   await waitFor(() => expect(f.organize).toHaveBeenCalledExactlyOnceWith('one', { project_id: '' }))
   expect(f.props.select).not.toHaveBeenCalled()
+})
+
+test('起拖和列表空白保持移动反馈，放回原位或空白只结束拖拽', () => {
+  const f = dragFixture(), dataTransfer = transfer()
+  render(sidebar(f.props))
+  const row = screen.getByRole('button', { name: /^Native task/ }), surface = projectGroup().parentElement!
+  fireEvent.dragStart(row, { dataTransfer })
+  expect(fireEvent.dragOver(row, { dataTransfer })).toBe(false)
+  expect(dataTransfer.dropEffect).toBe('move')
+  expect(fireEvent.drop(row, { dataTransfer })).toBe(false)
+  expect(row.closest('[data-dragging]')).toBeNull()
+  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragOver(projectGroup(), { dataTransfer })
+  expect(projectGroup()).toHaveAttribute('data-drop-state', 'target')
+  expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(false)
+  expect(dataTransfer.dropEffect).toBe('move')
+  expect(projectGroup()).not.toHaveAttribute('data-drop-state')
+  expect(fireEvent.drop(surface, { dataTransfer })).toBe(false)
+  expect(row.closest('[data-dragging]')).toBeNull()
+  expect(f.organize).not.toHaveBeenCalled()
+  expect(f.props.select).not.toHaveBeenCalled()
+})
+
+test('列表空白不接管外部数据、文件、失效或忙碌时的拖拽', () => {
+  const f = dragFixture(), dataTransfer = transfer(), view = render(sidebar(f.props))
+  const row = screen.getByRole('button', { name: /^Native task/ }), surface = projectGroup().parentElement!
+  dataTransfer.setData('text/plain', 'one')
+  expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(true)
+  expect(fireEvent.drop(surface, { dataTransfer })).toBe(true)
+  fireEvent.dragStart(row, { dataTransfer })
+  dataTransfer.setData('Files', '')
+  expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(true)
+  expect(fireEvent.drop(surface, { dataTransfer })).toBe(true)
+  const internal = transfer()
+  fireEvent.dragStart(row, { dataTransfer: internal })
+  f.props.directory.busy = true
+  view.rerender(sidebar(f.props))
+  expect(fireEvent.dragOver(surface, { dataTransfer: internal })).toBe(true)
+  f.props.directory.busy = false
+  view.rerender(sidebar({ ...f.props, source: 'another' }))
+  expect(fireEvent.dragOver(surface, { dataTransfer: internal })).toBe(true)
+  expect(fireEvent.drop(surface, { dataTransfer: internal })).toBe(true)
+  expect(f.organize).not.toHaveBeenCalled()
 })
 
 test('跨过分组内子元素保持高亮，离开或 Escape 取消后不再接受放下', () => {
@@ -243,7 +286,7 @@ test('按最新归属判断目标，其他写入忙碌时不启动拖拽', async
   fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
   f.entry.organization = { ...f.entry.organization!, project_id: undefined }
   fireEvent.dragOver(projectGroup('codingAgent.otherSessions'), { dataTransfer })
-  expect(dataTransfer.dropEffect).toBe('none')
+  expect(dataTransfer.dropEffect).toBe('move')
   fireEvent.drop(projectGroup('Project'), { dataTransfer })
   await waitFor(() => expect(f.organize).toHaveBeenCalledExactlyOnceWith('one', { project_id: 'project' }))
   await waitFor(() => expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state'))
@@ -253,4 +296,168 @@ test('按最新归属判断目标，其他写入忙碌时不启动拖拽', async
   expect(fireEvent.dragStart(row, { dataTransfer })).toBe(false)
   fireEvent.drop(projectGroup(), { dataTransfer })
   expect(f.organize).toHaveBeenCalledTimes(1)
+})
+
+test('项目悬停详情支持键盘打开、置顶和编辑，Escape 关闭且不切换会话', async () => {
+  const f = fixture(), user = userEvent.setup()
+  render(sidebar(f.props))
+  expect(f.props.directory.summary).not.toHaveBeenCalled()
+  const project = screen.getByRole('button', { name: 'Project', expanded: true })
+  fireEvent.focus(project)
+  const preview = await screen.findByRole('dialog', { name: 'codingAgent.projectDetails' })
+  expect(await within(preview).findByText('codingAgent.projectSessionCount')).toBeInTheDocument()
+  expect(within(preview).getByText('/project')).toBeInTheDocument()
+  expect(within(preview).getByText('codingAgent.projectActiveCount')).toBeInTheDocument()
+  await user.click(within(preview).getByRole('button', { name: 'codingAgent.pinProject' }))
+  expect(f.props.directory.placeProject).toHaveBeenCalledExactlyOnceWith(f.project, { pinned: true })
+  fireEvent.keyDown(document, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'codingAgent.projectDetails' })).not.toBeInTheDocument())
+  await user.click(screen.getByRole('button', { name: 'codingAgent.projectActions' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.editProject' }))
+  expect(await screen.findByRole('textbox', { name: 'codingAgent.projectName' })).toHaveValue('Project')
+  expect(f.props.select).not.toHaveBeenCalled()
+})
+
+test('鼠标停留后才打开项目详情，移入浮层仍可操作，移出后关闭', async () => {
+  const f = fixture()
+  render(sidebar(f.props))
+  const heading = screen.getByRole('button', { name: 'Project' }).parentElement!
+  fireEvent.mouseEnter(heading)
+  expect(screen.queryByRole('dialog', { name: 'codingAgent.projectDetails' })).not.toBeInTheDocument()
+  const preview = await screen.findByRole('dialog', { name: 'codingAgent.projectDetails' })
+  fireEvent.mouseLeave(heading, { relatedTarget: preview })
+  fireEvent.mouseEnter(preview.closest('.ant-popover')!)
+  expect(within(preview).getByRole('button', { name: 'codingAgent.editProject' })).toBeInTheDocument()
+  fireEvent.mouseLeave(preview.closest('.ant-popover')!, { relatedTarget: document.body })
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'codingAgent.projectDetails' })).not.toBeInTheDocument())
+  expect(f.props.select).not.toHaveBeenCalled()
+})
+
+test('项目因滚动、折叠或窄布局不可见后关闭浮层，取消读取并释放观察', async () => {
+  const f = fixture(), user = userEvent.setup(), observe = vi.fn(), disconnect = vi.fn()
+  let intersection!: IntersectionObserverCallback
+  const previous = globalThis.IntersectionObserver
+  vi.stubGlobal('IntersectionObserver', class {
+    constructor(callback: IntersectionObserverCallback) { intersection = callback }
+    observe = observe
+    disconnect = disconnect
+  })
+  try {
+    const view = render(sidebar(f.props)), project = screen.getByRole('button', { name: 'Project' })
+    const bounds = project.getBoundingClientRect()
+    const hidden: IntersectionObserverEntry = { target: project, isIntersecting: false, intersectionRatio: 0, boundingClientRect: bounds, intersectionRect: bounds, rootBounds: null, time: 0 }
+    fireEvent.focus(project)
+    await screen.findByRole('dialog', { name: 'codingAgent.projectDetails' })
+    expect(observe).toHaveBeenLastCalledWith(project)
+    const previousIntersection = intersection
+    act(() => intersection([hidden], {} as IntersectionObserver))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'codingAgent.projectDetails' })).not.toBeInTheDocument())
+    expect(vi.mocked(f.props.directory.summary).mock.calls[0][1].aborted).toBe(true)
+    expect(disconnect).toHaveBeenCalledTimes(observe.mock.calls.length)
+    await user.click(screen.getByRole('button', { name: 'codingAgent.projectActions' }))
+    await screen.findByRole('menuitem', { name: 'codingAgent.pinProject' })
+    act(() => previousIntersection([hidden], {} as IntersectionObserver))
+    expect(screen.getByRole('menuitem', { name: 'codingAgent.pinProject' })).toBeInTheDocument()
+    act(() => intersection([hidden], {} as IntersectionObserver))
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'codingAgent.pinProject' })).not.toBeInTheDocument())
+    expect(disconnect).toHaveBeenCalledTimes(observe.mock.calls.length)
+    view.unmount()
+    expect(f.props.select).not.toHaveBeenCalled()
+  } finally { vi.stubGlobal('IntersectionObserver', previous) }
+})
+
+test('悬停读取失败只影响详情，重试可恢复，关闭后取消未完成请求', async () => {
+  const f = fixture(), user = userEvent.setup()
+  const read = vi.mocked(f.props.directory.summary)
+  read.mockRejectedValueOnce(new Error('fixture preview failed')).mockResolvedValue({ sessions: 2 })
+  const view = render(sidebar(f.props))
+  fireEvent.focus(screen.getByRole('button', { name: 'Project' }))
+  const preview = await screen.findByRole('dialog', { name: 'codingAgent.projectDetails' })
+  await user.click(await within(preview).findByRole('button', { name: 'codingAgent.retry' }))
+  expect(await within(preview).findByText('codingAgent.projectSessionCount')).toBeInTheDocument()
+  expect(f.props.directory.setError).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: /^Native task/ })).toBeInTheDocument()
+  expect(read.mock.calls[1][2]).toBe(true)
+  view.unmount()
+  expect(read.mock.calls[1][1].aborted).toBe(true)
+})
+
+test('项目拖拽只提交相对顺序，与会话归组拖拽相互隔离', async () => {
+  const f = dragFixture(), dataTransfer = transfer()
+  render(sidebar(f.props))
+  const row = screen.getByRole('button', { name: 'Second' }), target = screen.getByRole('button', { name: 'Project' }).parentElement!
+  fireEvent.dragStart(row, { dataTransfer })
+  expect(dataTransfer.effectAllowed).toBe('move')
+  expect(screen.getByRole('button', { name: /^Native task/ })).toHaveAttribute('draggable', 'false')
+  fireEvent.dragOver(target, { dataTransfer, clientY: -1 })
+  expect(target).toHaveAttribute('data-sort-edge', 'before')
+  expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state')
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  await waitFor(() => expect(f.props.directory.placeProject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'second' }), { before_project_id: 'project' }))
+  expect(f.organize).not.toHaveBeenCalled()
+  expect(f.props.select).not.toHaveBeenCalled()
+})
+
+test('项目起拖、相邻原位置和列表空白保持移动反馈，取消落下不保存顺序', () => {
+  const f = dragFixture(), dataTransfer = transfer()
+  render(sidebar(f.props))
+  const row = screen.getByRole('button', { name: 'Second' }), target = screen.getByRole('button', { name: 'Project' }).parentElement!, surface = projectGroup().parentElement!
+  fireEvent.dragStart(row, { dataTransfer })
+  expect(fireEvent.dragOver(row, { dataTransfer })).toBe(false)
+  expect(dataTransfer.dropEffect).toBe('move')
+  const unchanged = createEvent.dragOver(target, { dataTransfer })
+  // jsdom 没有原生 DragEvent，显式补齐坐标以验证落回相邻原位置。
+  Object.defineProperty(unchanged, 'clientY', { value: 1 })
+  expect(fireEvent(target, unchanged)).toBe(false)
+  expect(dataTransfer.dropEffect).toBe('move')
+  expect(target).not.toHaveAttribute('data-sort-edge')
+  fireEvent.dragOver(target, { dataTransfer, clientY: -1 })
+  expect(target).toHaveAttribute('data-sort-edge', 'before')
+  expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(false)
+  expect(dataTransfer.dropEffect).toBe('move')
+  expect(target).not.toHaveAttribute('data-sort-edge')
+  expect(fireEvent.drop(surface, { dataTransfer })).toBe(false)
+  expect(row.closest('[data-dragging]')).toBeNull()
+  expect(f.props.directory.placeProject).not.toHaveBeenCalled()
+  expect(f.organize).not.toHaveBeenCalled()
+})
+
+test('项目排序拒绝跨置顶区域、外部数据和过期目标，Escape 清理指示线', () => {
+  const f = dragFixture(), dataTransfer = transfer()
+  f.project.pinned_at = 10
+  const view = render(sidebar(f.props))
+  const row = screen.getByRole('button', { name: 'Second' }), target = screen.getByRole('button', { name: 'Project' }).parentElement!
+  dataTransfer.setData('text/plain', 'second')
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragOver(target, { dataTransfer, clientY: -1 })
+  expect(target).not.toHaveAttribute('data-sort-edge')
+  expect(dataTransfer.dropEffect).toBe('none')
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  expect(f.props.directory.placeProject).not.toHaveBeenCalled()
+  f.project.pinned_at = 0
+  view.rerender(sidebar(f.props))
+  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragOver(target, { dataTransfer, clientY: -1 })
+  expect(target).toHaveAttribute('data-sort-edge', 'before')
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(target).not.toHaveAttribute('data-sort-edge')
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  fireEvent.dragStart(row, { dataTransfer })
+  f.props.directory.state.projects = f.props.directory.state.projects.filter(p => p.id !== 'project')
+  fireEvent.drop(target, { dataTransfer, clientY: -1 })
+  expect(f.props.directory.placeProject).not.toHaveBeenCalled()
+})
+
+test('项目菜单提供同区域的上移下移，边界禁用且不改变置顶状态', async () => {
+  const f = dragFixture(), user = userEvent.setup()
+  render(sidebar(f.props))
+  await user.click(screen.getAllByRole('button', { name: 'codingAgent.projectActions' })[0])
+  const up = await screen.findByRole('menuitem', { name: 'codingAgent.moveUp' })
+  expect(up).toHaveAttribute('aria-disabled', 'true')
+  await user.click(screen.getByRole('menuitem', { name: 'codingAgent.moveDown' }))
+  expect(f.props.directory.placeProject).toHaveBeenCalledExactlyOnceWith(f.project, { before_project_id: '' })
+  expect(f.organize).not.toHaveBeenCalled()
+  expect(f.props.directory.toggle).not.toHaveBeenCalled()
 })

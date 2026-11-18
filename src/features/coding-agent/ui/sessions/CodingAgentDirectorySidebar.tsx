@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useState } from 'react'
-import { Alert, App, Button, Dropdown, Empty, Input, Modal, Switch } from 'antd'
-import { Archive, ChevronDown, Folder, FolderInput, FolderPlus, LoaderCircle, MoreHorizontal, Pin, Plus } from 'lucide-react'
+import { Alert, App, Button, Empty, Input, Modal, Switch } from 'antd'
+import { Archive, ChevronDown, FolderInput, FolderPlus, LoaderCircle, Pin, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentSession } from '#common/coding-agent'
 import type { CodingAgentDirectoryEntry, CodingAgentProject } from '#common/coding-workspace'
-import { contextActionMenuPopupClassName, modalSurfaceStyles, SelectControl } from '#shared/ui'
+import { modalSurfaceStyles, SelectControl } from '#shared/ui'
 import type { CodingAgentDirectoryState } from '../../model/useCodingAgentDirectory'
 import { useCodingAgentSessionDrag } from '../../model/useCodingAgentSessionDrag'
+import { useCodingAgentProjectDrag } from '../../model/useCodingAgentProjectDrag'
 import { CodingAgentProjectDialog } from './CodingAgentProjectDialog'
+import { CodingAgentProjectHeading } from './CodingAgentProjectHeading'
 import { CodingAgentSessionRow } from './CodingAgentSessionRow'
 import styles from './CodingAgentDirectory.module.scss'
 import listStyles from './CodingAgentSessions.module.scss'
@@ -18,8 +20,9 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void; archive: (session: CodingAgentSession) => void
 }) {
   const { t, i18n } = useTranslation(), [modal, holder] = Modal.useModal(), [draft, setDraft] = useState(query)
-  const archivedId = useId(), dragHintId = useId(), { message } = App.useApp()
+  const archivedId = useId(), dragHintId = useId(), projectHintId = useId(), { message } = App.useApp()
   const drag = useCodingAgentSessionDrag({ source: source ? JSON.stringify([engine, source]) : '', connected, query, archived, directory, moved: name => { void message.success(t('codingAgent.sessionMoved', { name: name || t('codingAgent.otherSessions') })) } })
+  const sort = useCodingAgentProjectDrag(directory, JSON.stringify([engine, source, connected, query, archived]), !!drag.dragging || !!drag.moving || !!query)
   const [projectEditor, setProjectEditor] = useState<{ project?: CodingAgentProject }>(), [move, setMove] = useState<{ entry: CodingAgentDirectoryEntry }>(), [moveTarget, setMoveTarget] = useState('')
   const formatter = useMemo(() => new Intl.DateTimeFormat(i18n.language || undefined, { month: 'short', day: 'numeric' }), [i18n.language])
   useEffect(() => { setDraft(query) }, [query])
@@ -33,21 +36,21 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
   function removeProject(project: CodingAgentProject) { modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.deleteProject'), content: t('codingAgent.confirmDeleteProject'), okText: t('codingAgent.delete'), cancelText: t('codingAgent.cancel'), okButtonProps: { danger: true }, onOk: () => directory.deleteProject(project) }) }
   function rows(group: string) {
     const window = directory.window(group)
-    return <div className={styles['group-items']}>
+    return <div className={styles['group-items']} aria-busy={window?.loading || undefined}>
       {window?.items.map(entry => {
         const live = connected ? runtime.get(entry.session.id) : undefined
         const session = live ? { ...entry.session, status: live.status, loaded: live.loaded, turn_id: live.turn_id } : { ...entry.session, status: connected ? entry.session.status : 'notLoaded', loaded: connected && entry.session.loaded }
         return <CodingAgentSessionRow key={session.id} session={session} organization={entry.organization} selected={session.id === selected} formatter={formatter}
-          drag={{ active: drag.dragging === session.id, disabled: directory.busy || !!drag.moving, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
+          drag={{ active: drag.dragging === session.id, disabled: directory.busy || !!drag.moving || !!sort.dragging, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
           pending={pending.has(session.id)} unavailable={entry.error} projectName={query ? directory.state.projects.find(p => p.id === entry.organization?.project_id)?.name : undefined}
           select={() => select(session.id, session)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected}
           pin={() => { void directory.organize(session.id, { pinned: !entry.organization?.pinned_at }).catch(() => undefined) }}
           move={() => { directory.setError(''); setMove({ entry }); setMoveTarget(entry.organization?.project_id ?? '') }} archive={connected && !archived ? () => archive(session) : undefined} />
       })}
       {window?.error && <Alert type="error" title={window.error} action={<Button size="small" onClick={() => void directory.load(group, false, true)}>{t('codingAgent.retry')}</Button>} />}
-      {window?.loading && !window.items.length && <span role="status" className={styles['group-notice']}>{t('codingAgent.loading')}</span>}
+      {window?.loading && !window.items.length && <span role="status" className={listStyles['list-loading']}><LoaderCircle size={13} className={listStyles.active} aria-hidden="true" />{t('codingAgent.loading')}</span>}
       {window && !window.loading && !window.items.length && !window.error && <span className={styles['group-notice']}>{t('codingAgent.noSessions')}</span>}
-      {window?.next && <Button type="text" block size="small" loading={window.loading && { delay: 200 }} onClick={() => void directory.load(group, true)}>{t('codingAgent.more')}</Button>}
+      {window?.next && <Button type="text" block size="small" className={listStyles['load-more']} loading={window.loading && { delay: 200 }} onClick={() => void directory.load(group, true)}>{t('codingAgent.more')}</Button>}
     </div>
   }
   function group(id: string, title: string, project?: CodingAgentProject, dropOnly = false) {
@@ -55,19 +58,18 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
     const target = drag.target === id, moving = drag.moving === id
     return <section key={id} className={styles.group} data-drop-state={moving ? 'moving' : target ? 'target' : undefined} aria-busy={moving || undefined}
       onDragOver={event => drag.over(event, id)} onDragLeave={event => drag.leave(event, id)} onDrop={event => void drag.drop(event, id)}>
-      <div className={styles['group-heading']}>
-        <button type="button" aria-expanded={dropOnly ? undefined : expanded} onClick={() => { if (!dropOnly) directory.toggle(id) }}>{!dropOnly && <ChevronDown size={12} className={expanded ? undefined : styles.collapsed} />}{project ? <Folder size={14} /> : id === 'pinned' ? <Pin size={13} /> : null}<span>{title}</span></button>
+      {project ? <CodingAgentProjectHeading key={`${engine}:${source}:${archived}`} project={project} directory={directory} expanded={expanded} toggle={() => directory.toggle(id)} create={() => create(project)} edit={() => setProjectEditor({ project })} remove={() => removeProject(project)} sort={sort} draggingSession={!!drag.dragging || !!drag.moving} hintId={projectHintId} dropOnly={dropOnly} /> : <div className={styles['group-heading']}>
+        <button type="button" aria-expanded={dropOnly ? undefined : expanded} onClick={() => { if (!dropOnly) directory.toggle(id) }}>{!dropOnly && <ChevronDown size={12} className={expanded ? undefined : styles.collapsed} />}{id === 'pinned' && <Pin size={12} />}<span>{title}</span></button>
         {moving ? <span className={styles['drop-hint']} role="status"><LoaderCircle size={13} className={listStyles.active} aria-hidden="true" />{t('codingAgent.movingSession')}</span>
-          : target ? <span className={styles['drop-hint']} aria-hidden="true"><FolderInput size={13} />{t('codingAgent.dropSessionHere')}</span> : project && !drag.dragging && !dropOnly && <div className={styles['project-actions']}>
-          <Button type="text" size="small" disabled={!connected} aria-label={t('codingAgent.newProjectSession', { name: project.name })} icon={<Plus size={14} />} onClick={() => create(project)} />
-          <Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items: [{ key: 'edit', label: t('codingAgent.editProject') }, { key: 'delete', label: t('codingAgent.deleteProject'), danger: true }], onClick: ({ key }) => { if (key === 'edit') setProjectEditor({ project }); else removeProject(project) } }}><Button type="text" size="small" aria-label={t('codingAgent.projectActions', { name: project.name })} icon={<MoreHorizontal size={15} />} /></Dropdown>
-        </div>}
-      </div>
+          : target && <span className={styles['drop-hint']} aria-hidden="true"><FolderInput size={13} />{t('codingAgent.dropSessionHere')}</span>}
+      </div>}
+      {project && moving && <span className={styles['drop-hint']} role="status"><LoaderCircle size={13} className={listStyles.active} aria-hidden="true" />{t('codingAgent.movingSession')}</span>}
       {expanded && !dropOnly && rows(id)}
     </section>
   }
   return <div className={listStyles.list}>
     <span id={dragHintId} className={listStyles['visually-hidden']}>{t('codingAgent.dragSessionHint')}</span>
+    <span id={projectHintId} className={listStyles['visually-hidden']}>{t('codingAgent.dragProjectHint')}</span>
     {holder}<div className={listStyles.heading}><strong>{t('codingAgent.history')}</strong><div>
       <Button type="text" size="small" aria-label={t('codingAgent.newProject')} icon={<FolderPlus size={16} />} onClick={() => setProjectEditor({})} />
       <Button type="text" size="small" aria-label={t('codingAgent.newSession')} disabled={!connected} icon={<Plus size={17} />} onClick={() => create()} />
@@ -75,7 +77,7 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
     <Input.Search value={draft} onChange={event => setDraft(event.target.value)} onSearch={search} allowClear aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} className={listStyles.search} />
     <div className={listStyles.archive}><Archive size={13} /><label htmlFor={archivedId}>{t('codingAgent.archived')}</label><Switch id={archivedId} size="small" checked={archived} onChange={setArchived} /></div>
     {directory.error && <Alert type="error" title={directory.error} closable={{ onClose: () => directory.setError('') }} />}
-    <div className={listStyles.sessions}>
+    <div className={listStyles.sessions} onDragOver={event => { drag.overSurface(event); sort.overSurface(event) }} onDrop={event => { drag.dropSurface(event); sort.dropSurface(event) }}>
       {!source && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.connectToBrowse')} />}
       {query ? <>{(drag.dragging || drag.moving) && <div className={styles['search-drop-targets']}>{directory.state.projects.map(project => group(`project:${project.id}`, project.name, project, true))}{group('other', t('codingAgent.otherSessions'), undefined, true)}</div>}{rows('search')}</> : <>{source && group('pinned', t('codingAgent.pinned'))}{directory.state.projects.map(project => group(`project:${project.id}`, project.name, project))}{source && group('other', t('codingAgent.otherSessions'))}</>}
     </div>

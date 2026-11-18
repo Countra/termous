@@ -7,8 +7,7 @@ import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 
-test('未连接时仍可从窄布局入口打开项目侧栏并手动编辑项目', async () => {
-  const user = userEvent.setup()
+test('未连接时隐藏会话侧栏及所有入口，不读取会话或修改项目', async () => {
   const api = {
     snapshot: vi.fn().mockResolvedValue({ connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
@@ -16,10 +15,12 @@ test('未连接时仍可从窄布局入口打开项目侧栏并手动编辑项�
   }
   const workspace = { state: vi.fn().mockResolvedValue({ revision: 1, projects: [] }), directory: vi.fn(), subscribe: vi.fn(() => () => undefined), saveProject: vi.fn() }
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} workspaceApi={workspace as unknown as CodingAgentWorkspaceGateway} /></App></ConfigProvider>)
-  await user.click(await screen.findByRole('button', { name: 'codingAgent.history' }))
-  const sidebar = await screen.findByRole('dialog')
-  await user.click(within(sidebar).getByRole('button', { name: 'codingAgent.newProject' }))
-  expect(await screen.findByRole('textbox', { name: 'codingAgent.projectName' })).toBeInTheDocument()
+  await screen.findByRole('button', { name: 'codingAgent.connect' })
+  expect(screen.queryByRole('navigation', { name: 'codingAgent.history' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'codingAgent.history' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'codingAgent.showSessions' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'codingAgent.hideSessions' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'codingAgent.newProject' })).not.toBeInTheDocument()
   expect(workspace.saveProject).not.toHaveBeenCalled()
   expect(workspace.directory).not.toHaveBeenCalled()
   expect(api.command).not.toHaveBeenCalled()
@@ -44,6 +45,12 @@ test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组�
     render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} target={{ source_id: 'source', session_id: 'Alpha' }} /></App></ConfigProvider>)
     await screen.findByText('Alpha answer')
     await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'alpha draft')
+    await user.click(screen.getByRole('button', { name: 'codingAgent.hideSessions' }))
+    expect(screen.queryByRole('navigation', { name: 'codingAgent.history' })).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('alpha draft')
+    expect(window.localStorage.getItem('termous.coding-agent.sidebar-collapsed')).toBe('true')
+    await user.click(screen.getByRole('button', { name: 'codingAgent.showSessions' }))
+    expect(screen.getByRole('navigation', { name: 'codingAgent.history' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Beta/ }))
     await screen.findByText('Beta answer')
     expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('')

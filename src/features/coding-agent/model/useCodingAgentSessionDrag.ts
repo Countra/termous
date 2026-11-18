@@ -75,6 +75,17 @@ export function useCodingAgentSessionDrag({ source, connected, query, archived, 
     if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
     if (hover.current?.group === group) { clearHover(); setTarget(undefined) }
   }
+  function overSurface(event: DragEvent<HTMLElement>) {
+    const value = current.current, session = active.current
+    if (event.defaultPrevented || !owned(event) || !session || session.scope !== value.scope || !value.source || value.directory.busy || pending.current || value.directory.find(session.id)?.organization?.deleted) return
+    // 原位置和列表空白允许取消落下，避免浏览器把正在进行的内部拖拽显示为禁止。
+    event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'
+    clearHover(); setTarget(undefined)
+  }
+  function dropSurface(event: DragEvent<HTMLElement>) {
+    if (!owned(event)) return
+    event.preventDefault(); event.stopPropagation(); end()
+  }
   async function drop(event: DragEvent<HTMLElement>, group: string) {
     if (!owned(event)) return
     event.preventDefault(); event.stopPropagation()
@@ -92,5 +103,5 @@ export function useCodingAgentSessionDrag({ source, connected, query, archived, 
     } catch { /* 原业务层保留错误和已知位置，拖拽不预先移除会话或自动重试写入。 */ }
     finally { if (pending.current === operation) { pending.current = undefined; if (alive.current) setMoving(undefined) } }
   }
-  return { dragging, target, moving, start, end, over, leave, drop }
+  return { dragging, target, moving, start, end, over, leave, drop, overSurface, dropSurface }
 }

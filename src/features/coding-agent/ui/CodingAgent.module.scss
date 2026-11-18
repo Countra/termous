@@ -8,7 +8,10 @@
 .connection-status[data-connected='true']::before { background: var(--success); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
 .body { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.sidebar { width: 248px; flex-shrink: 0; border-right: 1px solid var(--border); background: var(--surface-subtle); }
+.sidebar { --coding-agent-sidebar-width: 264px; width: var(--coding-agent-sidebar-width); flex-shrink: 0; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface)); transition: width 180ms ease, border-color 180ms ease; }
+.sidebar-content { width: var(--coding-agent-sidebar-width); height: 100%; opacity: 1; visibility: visible; transition: opacity 120ms ease, visibility 180ms; }
+.sidebar[data-collapsed] { width: 0; border-right-width: 0; }
+.sidebar[data-collapsed] .sidebar-content { opacity: 0; visibility: hidden; }
 .conversation { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
 .conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px; padding: 14px 28px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .conversation-header > div:first-child { display: grid; gap: 5px; min-width: 0; }
@@ -45,6 +48,8 @@
 .recent { width: 100%; }
 .mobile-list-button { display: none; }
 
-@container (max-width: 1000px) { .sidebar { width: 220px; } }
+@container (max-width: 1000px) { .sidebar { --coding-agent-sidebar-width: 232px; } }
 
-@container (max-width: 780px) { .sidebar { display: none; } .mobile-list-button { display: inline-flex; } .conversation-header { padding: 12px 16px; } .header { gap: 6px; padding-inline: 12px; } .connection-status { display: none; } }
+@container (max-width: 780px) { .sidebar, .desktop-list-button { display: none; } .mobile-list-button { display: inline-flex; } .conversation-header { padding: 12px 16px; } .header { gap: 6px; padding-inline: 12px; } .connection-status { display: none; } }
+
+@media (prefers-reduced-motion: reduce) { .sidebar, .sidebar-content { transition: none; } }

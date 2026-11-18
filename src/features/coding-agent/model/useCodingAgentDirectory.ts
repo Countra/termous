@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
 import type { CodingAgentWorkspaceScope } from '#common/coding-workspace'
-import type { CodingAgentDirectoryEntry, CodingAgentDirectoryQuery, CodingAgentOrganization, CodingAgentOrganizationMutation, CodingAgentProject, CodingAgentProjectMutation, CodingAgentWorkspaceState } from '#common/coding-workspace'
+import type { CodingAgentDirectoryEntry, CodingAgentDirectoryQuery, CodingAgentOrganization, CodingAgentOrganizationMutation, CodingAgentProject, CodingAgentProjectMutation, CodingAgentProjectPlacement, CodingAgentWorkspaceState } from '#common/coding-workspace'
+import { useCodingAgentProjectSummaries } from './useCodingAgentProjectSummaries'
 
 export interface CodingAgentDirectoryWindow { items: CodingAgentDirectoryEntry[]; next?: string; loading: boolean; error: string; at: number; dirty: boolean }
 interface Presentation { windows: Map<string, CodingAgentDirectoryWindow>; expanded: Set<string>; organizations: Map<string, CodingAgentOrganization>; state?: CodingAgentWorkspaceState }
@@ -34,6 +35,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   const requests = useRef(new Map<string, AbortController>()), mutating = useRef(false)
   const stateRequest = useRef<AbortController | undefined>(undefined)
   const invalidations = useRef(0), mutationIds = useRef(new Map<string, string>())
+  const summary = useCodingAgentProjectSummaries(api, scope, archived, invalidations.current)
   const scopeKey = `${sourceKey}\0${scope.generation}\0${connected}\0${search}\0${archived}`
   const key = useCallback((group: string) => `${scopeKey}\0${group}`, [scopeKey])
   const notify = useCallback(() => { if (current.current.alive) setVersion(value => value + 1) }, [])
@@ -91,10 +93,11 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   const visibleGroups = useCallback(() => search ? ['search'] : [...presentation.current.expanded], [search])
   const invalidate = useCallback(() => {
     invalidations.current++
+    notify()
     for (const [id, value] of presentation.current.windows) if (id.startsWith(`${sourceKey}\0`)) value.dirty = true
     if (!sameScope(current.current.scope, scope)) return
     for (const group of visibleGroups()) void load(group, false, true)
-  }, [scope, sourceKey, visibleGroups, load])
+  }, [scope, sourceKey, visibleGroups, load, notify])
   useEffect(() => {
     current.current.alive = true
     if (!api) return
@@ -103,7 +106,8 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     stateRequest.current = controller; readState(controller.signal)
     const stop = api.subscribe(event => {
       if (!current.current.alive) return
-      if (event.type === 'snapshot' || event.type === 'organization') readState(controller.signal)
+      if (event.type === 'snapshot' || event.type === 'organization' || event.type === 'project-placement') readState(controller.signal)
+      if (event.type === 'project-placement') return
       if (!event.source_id || event.source_id === scope.source_id && codingAgentEngineId(event) === codingAgentEngineId(scope)) invalidate()
     }, e => { if (current.current.alive) setError(e.message) })
     return () => { controller.abort(); if (stateRequest.current === controller) stateRequest.current = undefined; stop() }
@@ -120,7 +124,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     else { presentation.current.expanded.add(group); void load(group) }
     notify()
   }
-  async function mutate<T>(identity: string, write: (revision: number, operation: string) => Promise<T>, apply?: (result: T) => void): Promise<T> {
+  async function mutate<T>(identity: string, write: (revision: number, operation: string) => Promise<T>, apply?: (result: T) => void, refreshDirectory = true): Promise<T> {
     if (!api || mutating.current) throw new Error('CODING_WORKSPACE_BUSY')
     mutating.current = true; setBusy(true); setError('')
     const canReport = () => current.current.alive && sameScope(current.current.scope, scope)
@@ -131,7 +135,8 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
       // 项目回执已包含权威列表，直接应用；只有组织回执需要补读全局项目状态。
       if (apply) apply(result)
       else { try { accept(await api.state()) } catch (e) { if (canReport()) setError(e instanceof Error ? e.message : String(e)) } }
-      invalidate(); return result
+      if (refreshDirectory) invalidate()
+      return result
     }
     catch (e) { if (canReport()) setError(e instanceof Error ? e.message : String(e)); try { accept(await api.state()) } catch { /* 保留原始写入错误和未保存编辑。 */ }; throw e }
     finally { mutating.current = false; if (current.current.alive) setBusy(false) }
@@ -146,6 +151,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   }
   function saveProject(project: CodingAgentProject | undefined, value: Pick<CodingAgentProjectMutation, 'name' | 'directories'>) { return mutate(JSON.stringify(['save-project', project?.id, value]), (revision, operation) => api!.saveProject(project?.id ?? '', { ...value, operation_id: operation, expected_revision: revision }), accept) }
   function deleteProject(project: CodingAgentProject) { return mutate(JSON.stringify(['delete-project', project.id]), (revision, operation) => api!.deleteProject(project.id, { name: '', directories: [], operation_id: operation, expected_revision: revision }), accept) }
+  function placeProject(project: CodingAgentProject, value: Pick<CodingAgentProjectPlacement, 'pinned' | 'before_project_id'>) { return mutate(JSON.stringify(['place-project', project.id, value]), (revision, operation) => api!.placeProject(project.id, { ...value, operation_id: operation, expected_revision: revision }), accept, false) }
   const known = new Map<string, CodingAgentDirectoryEntry>()
   const projects = new Set(state.projects.map(project => project.id))
   for (const [key, window] of presentation.current.windows) if (key.startsWith(`${sourceKey}\0`)) for (const entry of window.items) {
@@ -167,6 +173,6 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
       return !organization?.pinned_at && organization?.project_id === group.slice(8)
     }) }
   }
-  return { state, error, setError, busy, window, expanded: presentation.current.expanded, toggle, load, refresh: invalidate, organize, saveProject, deleteProject, find: (id: string) => known.get(id) }
+  return { state, error, setError, busy, window, expanded: presentation.current.expanded, toggle, load, refresh: invalidate, organize, saveProject, deleteProject, placeProject, summary, find: (id: string) => known.get(id) }
 }
 export type CodingAgentDirectoryState = ReturnType<typeof useCodingAgentDirectory>

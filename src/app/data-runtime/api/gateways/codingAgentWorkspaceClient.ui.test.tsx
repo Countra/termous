@@ -3,6 +3,25 @@ import { CodingAgentWorkspaceClient } from './codingAgentWorkspaceClient'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('项目位置与摘要走独立端点，摘要不携带原生执行参数', async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json({ revision: 2, projects: [] }))
+    .mockResolvedValueOnce(Response.json({ sessions: 42, active_sessions: 1 }))
+  vi.stubGlobal('fetch', fetch)
+  const api = new CodingAgentWorkspaceClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
+  const placement = { operation_id: 'placement', expected_revision: 1, before_project_id: '' }
+  await api.placeProject('a/b', placement)
+  const signal = new AbortController().signal
+  expect(await api.projectSummary({ engine_id: 'fixture', source_id: 'source+one', generation: 'generation' }, 'a/b', false, signal)).toEqual({ sessions: 42, active_sessions: 1 })
+  expect(new URL(String(fetch.mock.calls[0][0])).pathname).toBe('/api/v1/coding-agent/workspace/projects/a%2Fb/placement')
+  expect(fetch.mock.calls[0][1]?.method).toBe('PUT')
+  expect(JSON.parse(String(fetch.mock.calls[0][1]?.body))).toEqual(placement)
+  const url = new URL(String(fetch.mock.calls[1][0]))
+  expect(url.pathname).toBe('/api/v1/coding-agent/workspace/projects/a%2Fb/summary')
+  expect(Object.fromEntries(url.searchParams)).toEqual({ engine_id: 'fixture', source_id: 'source+one', archived: 'false' })
+  expect(fetch.mock.calls[1][1]?.signal).toBeInstanceOf(AbortSignal)
+})
+
 test('目录请求仅包含范围及视图条件，转义游标并将取消传给传输层', async () => {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ revision: 1, items: [] }))
   vi.stubGlobal('fetch', fetch)

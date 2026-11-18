@@ -303,5 +303,15 @@
   "dragSessionHint": "Drag to a project group to move this session, or use the context menu.",
   "dropSessionHere": "Move here",
   "movingSession": "Moving",
-  "sessionMoved": "Moved to {{name}}"
+  "sessionMoved": "Moved to {{name}}",
+  "showSessions": "Show sessions",
+  "hideSessions": "Hide sessions",
+  "pinProject": "Pin project",
+  "unpinProject": "Unpin project",
+  "projectDetails": "{{name}} project details",
+  "projectSessionCount_one": "{{count}} chat",
+  "projectSessionCount_other": "{{count}} chats",
+  "projectActiveCount_one": "{{count}} active",
+  "projectActiveCount_other": "{{count}} active",
+  "dragProjectHint": "Drag to reorder projects within the same section, or use Move up and Move down in the project menu."
 }

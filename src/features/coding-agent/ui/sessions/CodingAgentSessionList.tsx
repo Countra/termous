@@ -23,7 +23,7 @@ export function CodingAgentSessionList({ sessions, selected, archived, next, que
       {sessions.map(session => <CodingAgentSessionRow key={session.id} session={session} selected={session.id === selected} formatter={formatter}
         select={() => select(session.id)} rename={() => rename(session)} properties={() => properties(session)} />)}
       {!sessions.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.noSessions')} />}
-      {next && <Button block type="text" onClick={() => void more()}>{t('codingAgent.more')}</Button>}
+      {next && <Button block type="text" className={styles['load-more']} onClick={() => void more()}>{t('codingAgent.more')}</Button>}
     </div>
   </div>
 }

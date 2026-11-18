@@ -12,10 +12,79 @@ function fixture() {
     state: vi.fn().mockResolvedValue({ revision: 1, projects: [{ id: 'project', name: 'Project', directories: [], revision: 1, created_at: 1, updated_at: 1 }] }),
     subscribe: vi.fn((next) => { emit = next; return () => undefined }),
     directory: vi.fn<CodingAgentWorkspaceGateway['directory']>(async (_scope, query) => ({ revision: 1, items: query.view === 'other' ? [entry, entry] : [] })),
-    organize: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(),
+    organize: vi.fn(), saveProject: vi.fn(), deleteProject: vi.fn(), placeProject: vi.fn(), projectSummary: vi.fn().mockResolvedValue({ sessions: 3, active_sessions: 1 }),
   }
   return { mocks, api: mocks as unknown as CodingAgentWorkspaceGateway, emit: (value: CodingAgentWorkspaceEvent) => emit(value) }
 }
+
+test('项目预览按需读取并复用短缓存，事件失效和过期后才补读', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.state.revision).toBe(1))
+  expect(f.mocks.projectSummary).not.toHaveBeenCalled()
+  const signal = new AbortController().signal
+  await act(async () => { await view.result.current.summary('project', signal); await view.result.current.summary('project', signal) })
+  expect(f.mocks.projectSummary).toHaveBeenCalledTimes(1)
+  const previous = view.result.current.summary
+  act(() => f.emit({ type: 'directory', revision: 1, source_id: scope.source_id }))
+  await waitFor(() => expect(view.result.current.summary).not.toBe(previous))
+  await act(async () => { await view.result.current.summary('project', signal) })
+  expect(f.mocks.projectSummary).toHaveBeenCalledTimes(2)
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 16_000)
+  try { await act(async () => { await view.result.current.summary('project', signal) }); expect(f.mocks.projectSummary).toHaveBeenCalledTimes(3) }
+  finally { now.mockRestore() }
+})
+
+test('项目预览缓存限制 40 项，失败和取消不写入缓存，切换来源独立读取', async () => {
+  const f = fixture(), view = renderHook(({ source }) => useCodingAgentDirectory(f.api, { ...scope, source_id: source }, true, '', false), { initialProps: { source: 'source' } })
+  await waitFor(() => expect(view.result.current.state.revision).toBe(1))
+  const signal = new AbortController().signal
+  await act(async () => { for (let i = 0; i < 41; i++) await view.result.current.summary(`project-${i}`, signal) })
+  await act(async () => { await view.result.current.summary('project-0', signal) })
+  expect(f.mocks.projectSummary).toHaveBeenCalledTimes(42)
+  f.mocks.projectSummary.mockRejectedValueOnce(new Error('preview failed'))
+  await expect(view.result.current.summary('failed', signal)).rejects.toThrow('preview failed')
+  await view.result.current.summary('failed', signal)
+  const controller = new AbortController()
+  f.mocks.projectSummary.mockImplementationOnce(async () => { controller.abort(); return { sessions: 99 } })
+  await view.result.current.summary('cancelled', controller.signal)
+  await view.result.current.summary('cancelled', signal)
+  expect(f.mocks.projectSummary).toHaveBeenCalledTimes(46)
+  view.rerender({ source: 'another' })
+  await view.result.current.summary('project-0', signal)
+  expect(f.mocks.projectSummary).toHaveBeenCalledTimes(47)
+  expect(f.mocks.projectSummary).toHaveBeenLastCalledWith(expect.objectContaining({ source_id: 'another' }), 'project-0', false, signal)
+})
+
+test('项目整理等待后端确认，并在回执丢失重试时复用操作身份', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.state.revision).toBe(1))
+  const project = view.result.current.state.projects[0]
+  f.mocks.placeProject.mockRejectedValueOnce(new Error('connection lost')).mockResolvedValue({ revision: 2, projects: [{ ...project, pinned_at: 1, position: 0 }] })
+  await act(async () => { await expect(view.result.current.placeProject(project, { pinned: true })).rejects.toThrow('connection lost') })
+  expect(view.result.current.state.projects[0].pinned_at).toBeUndefined()
+  const operation = f.mocks.placeProject.mock.calls[0][1].operation_id
+  f.mocks.state.mockRejectedValue(new Error('read failed'))
+  await act(async () => { await view.result.current.placeProject(project, { pinned: true }) })
+  expect(f.mocks.placeProject.mock.calls[1][1].operation_id).toBe(operation)
+  expect(view.result.current.state.projects[0].pinned_at).toBe(1)
+  expect(view.result.current.error).toBe('')
+})
+
+test('项目置顶和排序只更新项目列表，不刷新已知会话或预览缓存', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.window('other')?.items).toHaveLength(1))
+  const reads = f.mocks.directory.mock.calls.length, preview = view.result.current.summary
+  const project = view.result.current.state.projects[0]
+  const state = { revision: 2, projects: [{ ...project, pinned_at: 1 }] }
+  f.mocks.placeProject.mockResolvedValue(state)
+  await act(async () => { await view.result.current.placeProject(project, { pinned: true }) })
+  expect(view.result.current.state).toEqual(state)
+  expect(f.mocks.directory).toHaveBeenCalledTimes(reads)
+  f.mocks.state.mockResolvedValue(state)
+  await act(async () => f.emit({ type: 'project-placement', revision: 2, project_id: 'project' }))
+  expect(f.mocks.directory).toHaveBeenCalledTimes(reads)
+  expect(view.result.current.summary).toBe(preview)
+})
 
 test('相同来源和会话 ID 在不同引擎独立缓存，旧引擎事件不刷新当前目录', async () => {
   const f = fixture()
