@@ -14,8 +14,8 @@ import { CodingAgentSessionRow } from './CodingAgentSessionRow'
 import styles from './CodingAgentDirectory.module.scss'
 import listStyles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentDirectorySidebar({ directory, source, engine, sessions, pending, selected, query, archived, connected, select, search, setArchived, create, rename, properties, archive }: {
-  directory: CodingAgentDirectoryState; source: string; engine?: string; sessions: CodingAgentSession[]; pending: Set<string>; selected: string; query: string; archived: boolean; connected: boolean
+export function CodingAgentDirectorySidebar({ directory, source, engine, sessions, pending, selected, query, archived, connected, showSearch = true, select, search, setArchived, create, rename, properties, archive }: {
+  directory: CodingAgentDirectoryState; source: string; engine?: string; sessions: CodingAgentSession[]; pending: Set<string>; selected: string; query: string; archived: boolean; connected: boolean; showSearch?: boolean
   select: (id: string, summary: CodingAgentSession) => void; search: (value: string) => void; setArchived: (value: boolean) => void; create: (project?: CodingAgentProject) => void
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void; archive: (session: CodingAgentSession) => void
 }) {
@@ -74,7 +74,7 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
       <Button type="text" size="small" aria-label={t('codingAgent.newProject')} icon={<FolderPlus size={16} />} onClick={() => setProjectEditor({})} />
       <Button type="text" size="small" aria-label={t('codingAgent.newSession')} disabled={!connected} icon={<Plus size={17} />} onClick={() => create()} />
     </div></div>
-    <Input.Search value={draft} onChange={event => setDraft(event.target.value)} onSearch={search} allowClear aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} className={listStyles.search} />
+    {showSearch && <Input.Search value={draft} onChange={event => setDraft(event.target.value)} onSearch={search} allowClear aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} className={listStyles.search} />}
     <div className={listStyles.archive}><Archive size={13} /><label htmlFor={archivedId}>{t('codingAgent.archived')}</label><Switch id={archivedId} size="small" checked={archived} onChange={setArchived} /></div>
     {directory.error && <Alert type="error" title={directory.error} closable={{ onClose: () => directory.setError('') }} />}
     <div className={listStyles.sessions} onDragOver={event => { drag.overSurface(event); sort.overSurface(event) }} onDrop={event => { drag.dropSurface(event); sort.dropSurface(event) }}>

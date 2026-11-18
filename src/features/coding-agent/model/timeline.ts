@@ -29,6 +29,21 @@ export function codingAgentResponseParts(items: CodingAgentItem[], showReasoning
   return segments
 }
 
+export function isCodingAgentTurnBetweenOutputs(items: CodingAgentItem[], turnId: string) {
+  let latestOutput: CodingAgentItem | undefined
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]
+    if (item.turn_id !== turnId || item.kind === 'reasoning' || item.kind === 'planProgress') continue
+    const textOutput = item.kind === 'agentMessage' || item.kind === 'plan'
+    if (item.kind !== 'userMessage' && !textOutput && item.status === 'inProgress') return false
+    latestOutput ??= item
+  }
+  if (latestOutput?.kind !== 'agentMessage' && latestOutput?.kind !== 'plan') return true
+  if (!latestOutput.text.trim()) return true
+  // 没有完成回执时继续显示已有正文，避免将流式输出误当成停顿。
+  return latestOutput.phase !== 'final_answer' && (!!latestOutput.completed_at_ms || latestOutput.status === 'completed')
+}
+
 export function codingAgentDiffLines(diff: string) {
   let inHunk = false, oldLine: number | undefined, newLine: number | undefined
   return diff.split('\n').map(text => {

@@ -4,6 +4,8 @@ import remarkGfm from 'remark-gfm'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentItem } from '#common/coding-agent'
 import { CodingAgentImage } from '../CodingAgentImage'
+import { CodingAgentCopyButton } from './CodingAgentCopyButton'
+import styles from './CodingAgentTimeline.module.scss'
 import type { CodingAgentMessageContext } from './messageContext'
 
 type MediaContext = CodingAgentMessageContext & { item: CodingAgentItem; indices: Map<string, number | undefined> }
@@ -21,9 +23,22 @@ function MarkdownImage({ src, alt }: React.ComponentProps<'img'>) {
   return /^https?:\/\//i.test(src) ? <a href={src} target="_blank" rel="noreferrer">{label}</a> : <span>{label}</span>
 }
 
+const MarkdownCodeBlock: NonNullable<Components['pre']> = ({ node, children }) => {
+  const { t } = useTranslation()
+  const code = node?.children[0]
+  if (code?.type !== 'element' || code.tagName !== 'code') return <pre>{children}</pre>
+  // Markdown 渲染器会补一个结束换行，其余空白和缩进都属于代码正文。
+  const text = code.children.map(child => child.type === 'text' ? child.value : '').join('').replace(/\n$/, '')
+  return <div className={styles['code-block']}>
+    <pre tabIndex={0}>{children}</pre>
+    {text.length > 0 && <CodingAgentCopyButton className={styles['copy-code']} text={text} label={t('codingAgent.copyCode')} />}
+  </div>
+}
+
 // 保持渲染器身份稳定，流式消息到达时不卸载正在查看的图片或丢失缩放状态。
 const components: Components = {
   img: MarkdownImage,
+  pre: MarkdownCodeBlock,
   a: ({ href, children, node }) => node?.children.some(child => child.type === 'element' && child.tagName === 'img')
     ? <span>{children}</span>
     : <a href={/^https?:\/\//i.test(href ?? '') ? href : undefined} target="_blank" rel="noreferrer">{children}</a>,

@@ -41,7 +41,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const [settings, setSettings] = useState<{ revision: number; value: CodingAgentSettings }>()
   const [usage, setUsage] = useState<CodingAgentUsage>()
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [pendingCommand, setPendingCommand] = useState<{ action: CodingAgentAction; sessionId: string; generation: string; previousTurnId?: string }>()
   const [disconnecting, setDisconnecting] = useState(false)
   const [reading, setReading] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -326,8 +326,15 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }
   async function command(action: CodingAgentAction, body: Partial<CodingAgentCommand> & { project_id?: string } = {}, id = selected) {
     if (commandBusy.current && action !== 'interrupt') throw new Error('CODING_AGENT_BUSY')
-    if (action !== 'interrupt') { commandBusy.current = true; setBusy(true) }; setError('')
     const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectedRef.current
+    if (action !== 'interrupt') {
+      commandBusy.current = true
+      const session = action === 'send'
+        ? selectedSession?.id === id ? selectedSession : sessions.find(session => session.id === id) ?? current.current.sessions.find(session => session.id === id)
+        : undefined
+      setPendingCommand({ action, sessionId: id, generation, previousTurnId: session?.turn_id })
+    }
+    setError('')
     try {
       const request = { ...body, source_id: scope.source_id, generation: scope.generation, operation_id: crypto.randomUUID() }
       const result = await submitCodingAgentCommand(api, action, id, request, workspaceApi && (action === 'start' || action === 'fork') ? () => workspaceApi.create(action, id, { ...request, engine_id: codingAgentEngineId(snapshot.connection) }) : undefined)
@@ -379,7 +386,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
         if (mounted.current) setOperations([...presentation.current.operations.values()])
       } else if (mounted.current) setError(e instanceof Error ? e.message : String(e))
       throw e
-    } finally { if (action !== 'interrupt') { commandBusy.current = false; if (mounted.current) setBusy(false) } }
+    } finally { if (action !== 'interrupt') { commandBusy.current = false; if (mounted.current) setPendingCommand(undefined) } }
   }
   async function reconcile(operation: CodingAgentOperation) {
     try {
@@ -400,5 +407,5 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }
   const inspectionValue = inspectionResult ?? inspection
   const properties = inspectionCurrent && inspectionValue ? { session: projectSession(inspectionValue.session, inspectionValue.sequence, inspectionValue.settingsVersion), loading: inspectionLoading, error: inspectionError, refresh: () => setInspectionRevision(value => value + 1), close: () => { inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined) } } : undefined
-  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, saveSettings, usage, error, setError, busy, reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
+  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, saveSettings, usage, error, setError, busy: !!pendingCommand, pendingCommand, reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
 }

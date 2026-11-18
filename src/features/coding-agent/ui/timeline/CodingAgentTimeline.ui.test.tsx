@@ -6,7 +6,7 @@ import type { CodingAgentItem } from '#common/coding-agent'
 import type { CodingAgentGateway, CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { CodingAgentTimeline } from './CodingAgentTimeline'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string; duration?: string }) => options?.defaultValue ?? (options?.duration ? `${key} ${options.duration}` : key) }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string; detail?: string; duration?: string }) => options?.defaultValue ?? (options?.detail ? `${key} ${options.detail}` : options?.duration ? `${key} ${options.duration}` : key) }) }))
 
 const items: CodingAgentItem[] = [
   { id: 'user', turn_id: 'turn', kind: 'userMessage', text: 'Please inspect' },
@@ -91,6 +91,62 @@ test('相邻的历史压缩各占一行，区分有完成时间与状态未知�
   expect(rows[0]).toHaveTextContent('codingAgent.contextCompacted')
   expect(rows[1]).toHaveTextContent('codingAgent.contextCompaction')
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+test('工具组原位显示当前步骤，最后一个步骤完成后恢复摘要', async () => {
+  const user = userEvent.setup()
+  const first = { ...items[2], title: 'First command', status: 'inProgress' }
+  const second = { ...first, id: 'second', title: 'Second command' }
+  const f = fixture([first])
+  const group = screen.getByRole('button', { name: 'codingAgent.activityRunning First command' })
+  expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
+  await user.click(group)
+  const update = (values: CodingAgentItem[]) => f.rerender(f.view({ history: { ...f.props.history, items: values } }))
+  update([first, second])
+  expect(group).toHaveTextContent('codingAgent.activityRunning Second command')
+  update([first, { ...second, status: 'completed' }])
+  expect(group).toHaveTextContent('codingAgent.activityRunning First command')
+  update([{ ...first, status: 'completed' }, { ...second, status: 'failed' }])
+  expect(group).toHaveTextContent('codingAgent.activity.command')
+  expect(group).toHaveAccessibleName(/codingAgent.failed/)
+  expect(group).toHaveAttribute('aria-expanded', 'true')
+  expect(group).toHaveFocus()
+  expect(screen.getByRole('button', { name: /Second command/ })).toBeVisible()
+})
+
+test('活动轮次在可见输出之间显示 Thinking，不占用旧历史窗口', () => {
+  const f = fixture([items[0]])
+  const thinking = () => screen.queryByText('codingAgent.thinking')
+  const activity = (changes: CodingAgentItem[], latestEvicted = false) => f.rerender(f.view({ activeTurnId: 'turn', history: { ...f.props.history, items: [items[0], ...changes], latestEvicted, turns: [{ id: 'turn', status: 'inProgress' }] } }))
+  activity([{ id: 'reasoning', turn_id: 'turn', kind: 'reasoning', text: 'Hidden summary' }])
+  expect(thinking()).toBeVisible()
+  expect(screen.queryByText('Hidden summary')).toBeNull()
+  activity([{ ...items[2], status: 'inProgress' }])
+  expect(thinking()).toBeNull()
+  activity([items[2]])
+  expect(thinking()).toBeVisible()
+  activity([items[2]], true)
+  expect(thinking()).toBeNull()
+  activity([items[2], items[1]])
+  expect(thinking()).toBeNull()
+  activity([items[2], { ...items[1], completed_at_ms: 1700000000000 }])
+  expect(thinking()).toBeVisible()
+  activity([items[2], items[4]])
+  expect(thinking()).toBeNull()
+})
+
+test('回复中的代码块独立复制，保留缩进和空行，行内代码保持原样', async () => {
+  const user = userEvent.setup()
+  const code = 'if (ok) {\n  run();\n\n}'
+  const fence = String.fromCharCode(96).repeat(3)
+  const text = ['Try `run()`:', '', fence + 'js', code, fence, '', 'Done.'].join('\n')
+  fixture([{ ...items[4], text }])
+  const copyCode = screen.getByRole('button', { name: 'codingAgent.copyCode' })
+  await user.click(copyCode)
+  expect(await navigator.clipboard.readText()).toBe(code)
+  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('codingAgent.copied'))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.copy' }))
+  expect(await navigator.clipboard.readText()).toBe(text)
 })
 
 test('长命令摘要保留原文，悬停无提示，展开可分别复制命令和结果', async () => {

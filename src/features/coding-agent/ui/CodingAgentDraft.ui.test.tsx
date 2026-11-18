@@ -44,6 +44,68 @@ test('模型与强度来自原生设置，普通发送不覆盖参数', async ()
   expect(screen.queryByText('Native model · high')).not.toBeInTheDocument()
 })
 
+test('Enter 发送，Shift+Enter 在光标处换行，输入法确认不触发发送', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, 'first line')
+  await user.keyboard('{Shift>}{Enter}{/Shift}')
+  await user.type(input, 'second line')
+  expect(input).toHaveValue('first line\nsecond line')
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(f.api.command).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({ text: 'first line\nsecond line' }) }))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+})
+
+test('发送等待原生状态时立即显示 Thinking，并且不会跨会话或在轮次结束后残留', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  const thinking = () => screen.queryByText('codingAgent.thinking')
+  expect(thinking()).toBeNull()
+  await user.type(input, 'start working{Enter}')
+  expect(thinking()).toBeVisible()
+  await user.click(screen.getByRole('button', { name: /^Beta/ }))
+  expect(thinking()).toBeNull()
+  await user.click(screen.getByRole('button', { name: /^Alpha/ }))
+  expect(thinking()).toBeVisible()
+
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'turn' }
+  act(() => f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' }))
+  expect(thinking()).toBeVisible()
+  act(() => f.event({ ...scope, type: 'interaction', sequence: 3, interaction: { id: 'approval', session_id: 'Alpha', turn_id: 'turn', kind: 'approval', title: 'Approve file change', blocking: true, state: 'pending', questions: [], decisions: ['accept'], supported: true } }))
+  expect(screen.getByRole('region', { name: 'codingAgent.waiting' })).toBeVisible()
+  expect(thinking()).toBeNull()
+  act(() => f.event({ ...scope, type: 'interaction-resolved', sequence: 4, interaction_id: 'approval' }))
+  expect(thinking()).toBeVisible()
+  act(() => f.event({ ...scope, type: 'turn', sequence: 5, status: 'interrupted' }))
+  expect(thinking()).toBeNull()
+  await act(async () => f.finish())
+  expect(thinking()).toBeNull()
+})
+
+test('发送失败后收起 Thinking 并保留待发送草稿', async () => {
+  const user = userEvent.setup(), f = fixture()
+  let reject!: (error: Error) => void
+  f.api.command.mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail }))
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, 'save this draft{Enter}')
+  expect(screen.getByText('codingAgent.thinking')).toBeVisible()
+  await act(async () => reject(new TermousApiError('Invalid request', 'INVALID_REQUEST', 400)))
+  expect(screen.queryByText('codingAgent.thinking')).toBeNull()
+  expect(input).toHaveValue('save this draft')
+})
+
+test('活动轮次中 Enter 补充至当前轮次', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  act(() => f.event({ type: 'turn', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', turn_id: 'active-turn', status: 'inProgress' }))
+  await user.type(input, 'continue this turn{Enter}')
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith('steer', 'Alpha', expect.objectContaining({ turn_id: 'active-turn', input: expect.objectContaining({ text: 'continue this turn' }) }))
+  await act(async () => f.finish())
+})
+
 test('/plan 带正文只发送一次，沿用目录外原生模型与强度', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'custom-provider-model', effort: 'high' })
   await user.type(await screen.findByPlaceholderText('codingAgent.placeholder'), '/plan make a plan')

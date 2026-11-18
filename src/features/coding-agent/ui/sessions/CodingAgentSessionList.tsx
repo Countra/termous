@@ -6,8 +6,8 @@ import type { CodingAgentSession } from '#common/coding-agent'
 import { CodingAgentSessionRow } from './CodingAgentSessionRow'
 import styles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentSessionList({ sessions, selected, archived, next, query, select, search, setArchived, more, create, rename, properties }: {
-  sessions: CodingAgentSession[]; selected: string; archived: boolean; next?: string; query: string
+export function CodingAgentSessionList({ sessions, selected, archived, next, query, showSearch = true, select, search, setArchived, more, create, rename, properties }: {
+  sessions: CodingAgentSession[]; selected: string; archived: boolean; next?: string; query: string; showSearch?: boolean
   select: (id: string) => void; search: (value: string) => void; setArchived: (value: boolean) => void; more: () => Promise<void>; create: () => void
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void
 }) {
@@ -17,7 +17,7 @@ export function CodingAgentSessionList({ sessions, selected, archived, next, que
   const formatter = useMemo(() => new Intl.DateTimeFormat(i18n?.language || undefined, { month: 'short', day: 'numeric' }), [i18n?.language])
   return <div className={styles.list}>
     <div className={styles.heading}><strong>{t('codingAgent.history')}</strong><Button type="text" size="small" aria-label={t('codingAgent.newSession')} icon={<Plus size={17} />} onClick={create} /></div>
-    <Input.Search value={draftQuery} onChange={event => setDraftQuery(event.target.value)} aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} allowClear onSearch={search} className={styles.search} />
+    {showSearch && <Input.Search value={draftQuery} onChange={event => setDraftQuery(event.target.value)} aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} allowClear onSearch={search} className={styles.search} />}
     <div className={styles.archive}><Archive size={13} /><label htmlFor={id}>{t('codingAgent.archived')}</label><Switch id={id} size="small" checked={archived} onChange={setArchived} /></div>
     <div className={styles.sessions}>
       {sessions.map(session => <CodingAgentSessionRow key={session.id} session={session} selected={session.id === selected} formatter={formatter}

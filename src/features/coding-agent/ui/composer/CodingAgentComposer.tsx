@@ -136,8 +136,17 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === 'Escape') { setMenuHidden(true); return }
         if (suggestions.length && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); setCommandIndex((index) => (index + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length); return }
-        if (suggestions.length && (e.key === 'Tab' || e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.shiftKey)) { e.preventDefault(); choose(suggestions[commandIndex]); return }
-        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && enabled) { e.preventDefault(); void submit(running ? 'steer' : 'send') }
+        const suggestion = suggestions[commandIndex]
+        if (suggestion && e.key === 'Tab' && !e.shiftKey) {
+          e.preventDefault()
+          if (enabled) choose(suggestion)
+          return
+        }
+        if (e.key !== 'Enter' || e.shiftKey) return
+        e.preventDefault()
+        if (!enabled || e.repeat) return
+        if (suggestion && !e.ctrlKey && !e.metaKey) choose(suggestion)
+        else void submit(running ? 'steer' : 'send')
       }} />
     {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!enabled} onClick={() => void submit(running ? 'steer' : 'send', true)}>{t('codingAgent.sendLiteral')}</Button>} />}
     {goalMode && (images.length > 0 || skillIds.length > 0) && <small className={controls['goal-input-hint']}>{t('codingAgent.goalTextOnlyHint')}</small>}

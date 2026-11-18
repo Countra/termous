@@ -1,5 +1,5 @@
 import type { CodingAgentHistoryPage, CodingAgentItem } from '#common/coding-agent'
-import { mergeCodingAgentItems, mergeCodingAgentTurns, retainItemTimes, type CodingAgentHistoryWindow, type HistoryPaging, type PageMark } from './history.ts'
+import { mergeCodingAgentItems, mergeCodingAgentTurns, retainItemMetadata, type CodingAgentHistoryWindow, type HistoryPaging, type PageMark } from './history.ts'
 
 const historyItemKey = (item: CodingAgentItem) => JSON.stringify([item.turn_id, item.id])
 function mark(page: CodingAgentHistoryPage, cursor?: string): PageMark {
@@ -70,7 +70,7 @@ export function refreshHistory(current: CodingAgentHistoryWindow | undefined, pa
   const live = current && current.revision > sequence ? current.items : []
   const initial = new Set(initialItems)
   const known = new Map(current?.items.map(item => [historyItemKey(item), item]))
-  const refreshed = page.items.map(item => retainItemTimes(item, known.get(historyItemKey(item))))
+  const refreshed = page.items.map(item => retainItemMetadata(item, known.get(historyItemKey(item))))
   const latest = mergeCodingAgentItems([...prefix, ...refreshed], live.filter(item => !initial.has(item)))
   const paging = headPaging(page)
   for (const item of prefix) {

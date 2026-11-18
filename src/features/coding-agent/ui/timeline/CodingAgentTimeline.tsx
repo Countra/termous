@@ -3,7 +3,7 @@ import { Empty } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { codingAgentSourceKey } from '#common/coding-agent'
-import { codingAgentTimelineBlocks, codingAgentResponseParts, codingAgentViewPrefix } from '../../model/timeline'
+import { codingAgentTimelineBlocks, codingAgentResponseParts, codingAgentViewPrefix, isCodingAgentTurnBetweenOutputs } from '../../model/timeline'
 import { turnPresentations, formatWorkDuration } from '../../model/turnPresentation'
 import { CodingAgentWork } from './CodingAgentWork'
 import { finalFileChanges } from '../../model/fileChanges'
@@ -17,8 +17,9 @@ import { CodingAgentProcess } from './CodingAgentProcess'
 import { CodingAgentFileChanges } from './CodingAgentFileChanges'
 import styles from './CodingAgentTimeline.module.scss'
 
-export function CodingAgentTimeline({ history, reading, older, newer, latest, processViews, showReasoningSummaries = false, ...context }: CodingAgentMessageContext & {
+export function CodingAgentTimeline({ history, reading, older, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, ...context }: CodingAgentMessageContext & {
   history?: CodingAgentHistoryWindow; reading: boolean; older: () => Promise<void>; newer?: () => Promise<void>; latest?: () => void; processViews?: Map<string, boolean>; showReasoningSummaries?: boolean
+  awaitingTurn?: boolean; activeTurnId?: string
 }) {
   const { t, i18n } = useTranslation()
   const scroll = useTimelineScroll(history, reading, older, newer, latest)
@@ -36,11 +37,16 @@ export function CodingAgentTimeline({ history, reading, older, newer, latest, pr
     })
     return { rows, lastWork }
   }, [blocks, turns, showReasoningSummaries])
+  const activeTurn = activeTurnId ? history?.turns?.find(turn => turn.id === activeTurnId) : undefined
+  const thinking = !history?.latestEvicted && (activeTurnId
+    ? (!activeTurn || activeTurn.status === 'inProgress') && !turns.get(activeTurnId)?.completed
+      && isCodingAgentTurnBetweenOutputs(history?.items ?? [], activeTurnId)
+    : awaitingTurn)
   return <div className={styles.viewport}><div ref={scroll.ref} className={styles.timeline} tabIndex={0} role="region" aria-label={t('codingAgent.history')} aria-busy={reading}
     onScroll={scroll.onScroll} onWheel={event => { if (event.deltaY !== 0 && event.target instanceof Element && event.currentTarget === event.target.closest('[tabindex="0"]')) scroll.scrollEdge(event.deltaY < 0 ? 'older' : 'newer') }}
     onKeyDown={event => { if (event.target !== event.currentTarget) return; if (['Home', 'PageUp', 'ArrowUp'].includes(event.key)) scroll.scrollEdge('older'); else if (['End', 'PageDown', 'ArrowDown'].includes(event.key)) scroll.scrollEdge('newer') }}>
     <div ref={scroll.content} className={styles.column}>
-      {!history?.items.length && !reading && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.empty')} /></div>}
+      {!history?.items.length && !reading && !thinking && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.empty')} /></div>}
       {responses.rows.map(({ block, segments, work }) => {
         const user = block.kind === 'user'
         if (!user && !segments.length) return null
@@ -62,7 +68,7 @@ export function CodingAgentTimeline({ history, reading, older, newer, latest, pr
           const props = disclosure('activity', segment.key)
           return segment.kind === 'image'
             ? <CodingAgentImageView key={segment.key} items={segment.items} {...props} {...context} />
-            : <CodingAgentProcess key={segment.key} items={segment.items} {...props} {...context} />
+            : <CodingAgentProcess key={segment.key} items={segment.items} turnStatus={turn?.status} {...props} {...context} />
         }
         const answerIndex = answer ? segments.findIndex(segment => segment.items[0] === answer) : -1
         function renderWork(parts: typeof work, last: boolean) {
@@ -83,6 +89,7 @@ export function CodingAgentTimeline({ history, reading, older, newer, latest, pr
           {user && block.items.map(item => <CodingAgentMessage key={item.id} item={item} {...context} />)}
         </div>
       })}
+      {thinking && <div className={styles.thinking} role="status">{t('codingAgent.thinking')}</div>}
       {history?.latestEvicted && <div ref={scroll.end} aria-hidden="true" />}
     </div>
     </div>

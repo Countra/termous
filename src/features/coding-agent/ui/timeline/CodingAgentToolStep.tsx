@@ -1,5 +1,5 @@
 import { Check, CircleAlert } from 'lucide-react'
-import { activityIcons, activityKind } from './activityPresentation'
+import { activityIcons, activityKind, activitySubject } from './activityPresentation'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentItem } from '#common/coding-agent'
 import { CodingAgentDisclosure } from './CodingAgentDisclosure'
@@ -9,11 +9,11 @@ import { CodingAgentInlineDiff } from './CodingAgentInlineDiff'
 import { CodingAgentOutputSection } from './CodingAgentOutputSection'
 import styles from './CodingAgentActivity.module.scss'
 
-export function CodingAgentToolStep({ item, ...context }: CodingAgentMessageContext & { item: CodingAgentItem }) {
+export function CodingAgentToolStep({ item, running, ...context }: CodingAgentMessageContext & { item: CodingAgentItem; running: boolean }) {
   const { t } = useTranslation()
   const kind = activityKind(item), Icon = activityIcons[kind], command = item.kind === 'commandExecution'
-  const title = item.subject || item.files?.map(file => file.path).join(', ') || item.title || t(`codingAgent.${item.kind}`, { defaultValue: item.kind })
-  const summary = item.subject ? `${t(`codingAgent.activity.${kind}`)} · ${title}` : title
+  const title = activitySubject(item) || t(`codingAgent.${item.kind}`, { defaultValue: item.kind })
+  const summary = running ? t('codingAgent.activityRunning', { detail: title }) : item.subject ? `${t(`codingAgent.activity.${kind}`)} · ${title}` : title
   const failed = ['failed', 'error', 'declined'].includes(item.status ?? '')
   return <CodingAgentDisclosure className={styles.step} detailClass={styles.detail} label={<>
     <Icon size={14} /><span className={styles.summary}>{summary}</span>

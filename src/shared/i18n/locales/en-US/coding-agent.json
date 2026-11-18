@@ -101,6 +101,7 @@
   "openLink": "Open authorization page",
   "unsupported": "This interaction is unsupported and cannot be automatically approved.",
   "inProgress": "Running",
+  "thinking": "Thinking",
   "active": "Running",
   "completed": "Turn completed",
   "failed": "Failed",
@@ -126,6 +127,7 @@
   "total": "Total",
   "trimmed": "Some content exceeds the display budget and has been omitted.",
   "activitySeparator": ", ",
+  "activityRunning": "Running · {{detail}}",
   "activity": {
     "command": "Ran commands",
     "edit": "Edited files",
@@ -143,6 +145,7 @@
   "numberedImage": "Image {{number}}",
   "audio": "Audio",
   "process": "Execution details",
+  "copyCode": "Copy code",
   "copyCommand": "Copy command",
   "copyResult": "Copy result",
   "copyFailed": "Copy failed",

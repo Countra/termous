@@ -101,6 +101,7 @@
   "openLink": "打开授权页面",
   "unsupported": "此交互暂不支持，不能自动批准。",
   "inProgress": "执行中",
+  "thinking": "思考中",
   "active": "执行中",
   "completed": "本轮完成",
   "failed": "失败",
@@ -126,6 +127,7 @@
   "total": "总计",
   "trimmed": "内容超过展示预算，部分内容已省略。",
   "activitySeparator": "、",
+  "activityRunning": "执行中 · {{detail}}",
   "activity": {
     "command": "执行命令",
     "edit": "编辑文件",
@@ -143,6 +145,7 @@
   "numberedImage": "图片 {{number}}",
   "audio": "音频",
   "process": "执行过程",
+  "copyCode": "复制代码",
   "copyCommand": "复制命令",
   "copyResult": "复制结果",
   "copyFailed": "复制失败",
