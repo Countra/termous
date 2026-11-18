@@ -1,3 +1,4 @@
+import { codingAgentViewPrefix } from './timeline'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentGateway } from '#entities/coding-agent'
@@ -347,4 +348,82 @@ test('原生加载状态即时启用输入，卸载后恢复只读', async () =>
   expect(view.result.current.selectedSession?.loaded).toBe(false)
   expect(view.result.current.snapshot.sessions[0].loaded).toBe(false)
   expect(f.mocks.command).not.toHaveBeenCalled()
+})
+
+test('上翻裁剪最新消息后，一键返回从当前会话读取最新页', async () => {
+  const f = fixture()
+  const item = (id: number) => ({ id: String(id), turn_id: String(id), kind: 'userMessage', text: 'x'.repeat(32000) })
+  const recent = { items: Array.from({ length: 50 }, (_, i) => item(50 + i)), mode: 'items', truncated: false, next_cursor: 'older' }
+  f.mocks.history.mockResolvedValueOnce(recent).mockResolvedValueOnce({ items: Array.from({ length: 50 }, (_, i) => item(i)), mode: 'items', truncated: false }).mockResolvedValueOnce(recent)
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.history?.next_cursor).toBe('older'))
+  await act(async () => view.result.current.older())
+  expect(view.result.current.history?.latestEvicted).toBe(true)
+  act(() => view.result.current.latest())
+  await waitFor(() => expect(view.result.current.history?.items.slice(-1)[0]?.id).toBe('99'))
+  expect(view.result.current.history?.latestEvicted).toBeFalsy()
+})
+
+test('切换保留已读历史，向下续读补齐移动的最新页，读取失败后仍能重试', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
+  const page = (start: number, end: number) => ({ mode: 'items', truncated: false, next_cursor: start ? String(start) : undefined,
+    items: Array.from({ length: end - start }, (_, i) => ({ id: String(start + i), turn_id: 't', kind: 'userMessage', text: 'x'.repeat(24000) })) })
+  let end = 210
+  f.mocks.history.mockImplementation((_scope, id, cursor) => {
+    const tail = id === 'b' ? 1 : Number(cursor ?? end)
+    return Promise.resolve(page(Math.max(0, tail - 30), tail))
+  })
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.history?.items[0].id).toBe('180'))
+  for (let i = 0; i < 6; i++) await act(async () => view.result.current.older())
+  const saved = view.result.current.history!
+  expect(saved.latestEvicted).toBe(true)
+  act(() => view.result.current.select('b'))
+  await waitFor(() => expect(view.result.current.history?.items).toHaveLength(1))
+  act(() => view.result.current.select('a'))
+  expect(view.result.current.history).toBe(saved)
+  end = 263
+  f.mocks.history.mockRejectedValueOnce(new Error('offline'))
+  await act(async () => view.result.current.newer())
+  expect(view.result.current.error).toBe('offline')
+  expect(view.result.current.history).toBe(saved)
+  let tail = Number(saved.items[saved.items.length - 1].id)
+  for (let i = 0; view.result.current.history?.latestEvicted && i < 15; i++) {
+    await act(async () => view.result.current.newer())
+    const items = view.result.current.history!.items
+    expect(Number(items[0].id)).toBeLessThanOrEqual(tail + 1)
+    expect(items.every((item, i) => !i || Number(item.id) === Number(items[i - 1].id) + 1)).toBe(true)
+    tail = Number(items[items.length - 1].id)
+  }
+  expect(tail).toBe(262)
+  expect(view.result.current.history?.latestEvicted).toBe(false)
+  await act(async () => view.result.current.older())
+  const items = view.result.current.history!.items
+  expect(items.every((item, i) => !i || Number(item.id) === Number(items[i - 1].id) + 1)).toBe(true)
+})
+
+test('历史缓存淘汰后再选择会话从最新页读取，不沿用旧游标', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
+  f.mocks.history.mockResolvedValue({ items: [], mode: 'items', truncated: false, next_cursor: 'previous' })
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  for (const id of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'a']) {
+    act(() => view.result.current.select(id))
+    await waitFor(() => expect(view.result.current.reading).toBe(false))
+  }
+  expect(f.mocks.history).toHaveBeenCalledTimes(8)
+  expect(f.mocks.history).toHaveBeenLastCalledWith(expect.anything(), 'a', undefined, expect.any(AbortSignal))
+})
+
+test('删除会话仅清理本来源本会话的折叠记录', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  const views = view.result.current.presentation.processViews
+  const scope = 'codex\0source'
+  const entries = [codingAgentViewPrefix(scope, 'a'), codingAgentViewPrefix(scope, 'ab'), codingAgentViewPrefix('codex\0other', 'a')]
+  for (const prefix of entries) views.set(prefix + 'work', true)
+  await act(async () => { await view.result.current.command('delete', { confirmed: true }, 'a') })
+  expect([...views.keys()]).toEqual(entries.slice(1).map(prefix => prefix + 'work'))
 })

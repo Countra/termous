@@ -1,0 +1,38 @@
+import type { CodingAgentItem, CodingAgentTurnSummary } from '#common/coding-agent'
+
+export interface TurnPresentation {
+  status?: string
+  completed: boolean
+  answer?: CodingAgentItem
+  duration?: number
+}
+
+export function turnPresentations(items: CodingAgentItem[], summaries: CodingAgentTurnSummary[] = [], latestEvicted = false) {
+  const metadata = new Map(summaries.map(turn => [turn.id, turn]))
+  const turns = new Map<string, TurnPresentation>()
+  for (const item of items) {
+    const summary = metadata.get(item.turn_id)
+    let turn = turns.get(item.turn_id)
+    if (!turn) {
+      turn = { status: summary?.status, completed: summary?.status === 'completed', duration: summary?.duration_ms }
+      turns.set(item.turn_id, turn)
+    }
+    if (item.kind !== 'agentMessage' || !item.text.trim()) continue
+    if (item.phase === 'final_answer') {
+      turn.answer = item
+      if (!summary) turn.completed = true
+    } else if (!item.phase && turn.completed && turn.answer?.phase !== 'final_answer' && !(latestEvicted && items[items.length - 1]?.turn_id === item.turn_id)) {
+      // 旧历史没有阶段时，仅在已读到完整轮次末尾后取最后一条助手正文。
+      turn.answer = item
+    }
+  }
+  return turns
+}
+
+export function formatWorkDuration(ms: number, locale?: string) {
+  const seconds = Math.floor(ms / 1000)
+  const parts: [number, string][] = [[Math.floor(seconds / 3600), 'hour'], [Math.floor(seconds / 60) % 60, 'minute'], [seconds % 60, 'second']]
+  const visible = seconds === 0 ? parts.slice(-1) : parts.filter(([value]) => value > 0)
+  return visible.map(([value, unit]) =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'narrow' }).format(value)).join(' ')
+}

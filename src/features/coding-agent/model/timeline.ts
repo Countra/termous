@@ -1,38 +1,52 @@
 import type { CodingAgentItem } from '#common/coding-agent'
 
-export interface CodingAgentTimelineBlock { key: string; turn: string; user: boolean; items: CodingAgentItem[] }
+export interface CodingAgentTimelineBlock { key: string; turn: string; kind: 'user' | 'response'; items: CodingAgentItem[] }
 
-// 按输入边界分段，保留执行中追加提问的实际位置；只保存原消息引用。
+// 同一轮内的追加输入分隔回复区块，工作步骤保留在所属回复中。
 export function codingAgentTimelineBlocks(items: CodingAgentItem[]): CodingAgentTimelineBlock[] {
   const blocks: CodingAgentTimelineBlock[] = []
   for (const item of items) {
-    const previous = blocks[blocks.length - 1], user = item.kind === 'userMessage'
-    if (!user && previous && !previous.user && previous.turn === item.turn_id) previous.items.push(item)
-    else blocks.push({ key: `${item.turn_id}:${item.id}`, turn: item.turn_id, user, items: [item] })
+    const previous = blocks[blocks.length - 1]
+    const kind = item.kind === 'userMessage' ? 'user' : 'response'
+    if (kind === 'response' && previous?.kind === 'response' && previous.turn === item.turn_id) previous.items.push(item)
+    else blocks.push({ key: `${item.turn_id}:${item.id}`, turn: item.turn_id, kind, items: [item] })
   }
   return blocks
 }
 
-export function codingAgentResponseParts(items: CodingAgentItem[]) {
-  const hasFinal = items.some(item => item.kind === 'agentMessage' && item.phase === 'final_answer' && item.text.trim())
-  const segments: { key: string; process: boolean; items: CodingAgentItem[] }[] = []
+export function codingAgentResponseParts(items: CodingAgentItem[], showReasoningSummaries: boolean) {
+  const segments: { key: string; kind: 'message' | 'process' | 'image' | 'compaction'; items: CodingAgentItem[] }[] = []
   // 仅合并连续过程，不跨越普通正文或计划重排；阶段缺失时维持原生顺序。
   for (const item of items) {
-    const process = item.kind !== 'plan' && !(item.kind === 'agentMessage' && item.phase !== 'commentary')
+    if (item.kind === 'reasoning' && (!showReasoningSummaries || !item.text.trim())) continue
+    const kind = item.kind === 'contextCompaction' ? 'compaction'
+      : item.kind === 'imageView' ? 'image'
+      : ['plan', 'agentMessage', 'reasoning'].includes(item.kind) ? 'message' : 'process'
     const previous = segments[segments.length - 1]
-    if (process && previous?.process) previous.items.push(item)
-    else segments.push({ key: item.id, process, items: [item] })
+    if ((kind === 'process' || kind === 'image') && previous?.kind === kind) previous.items.push(item)
+    else segments.push({ key: item.id, kind, items: [item] })
   }
-  return { segments, hasFinal }
+  return segments
 }
 
 export function codingAgentDiffLines(diff: string) {
-  let inHunk = false
+  let inHunk = false, oldLine: number | undefined, newLine: number | undefined
   return diff.split('\n').map(text => {
-    if (text.startsWith('@@')) { inHunk = true; return { text, kind: 'hunk' as const } }
+    if (text.startsWith('@@')) {
+      inHunk = true
+      const range = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text)
+      oldLine = range ? Number(range[1]) : undefined
+      newLine = range ? Number(range[2]) : undefined
+      return { text, kind: 'hunk' as const }
+    }
     // 块内以多重加减号开头的正文仍是增删行，不能误当成文件头。
     const header = !inHunk && /^(\+\+\+|---)(\s|$)/.test(text)
-    return { text, kind: !header && text.startsWith('+') ? 'add' as const : !header && text.startsWith('-') ? 'remove' as const : 'context' as const }
+    const kind = !header && text.startsWith('+') ? 'add' : !header && text.startsWith('-') ? 'remove' : 'context'
+    const numbered = kind !== 'context' || text.startsWith(' ')
+    const number = numbered ? kind === 'remove' ? oldLine : newLine : undefined
+    if (numbered && oldLine !== undefined && kind !== 'add') oldLine++
+    if (numbered && newLine !== undefined && kind !== 'remove') newLine++
+    return { text, kind, number } as const
   })
 }
 
@@ -43,4 +57,8 @@ export function codingAgentDiffCounts(diff: string) {
     if (line.kind === 'remove') removed++
   }
   return { added, removed }
+}
+
+export function codingAgentViewPrefix(source: string, session: string) {
+  return JSON.stringify([source, session]) + ':'
 }

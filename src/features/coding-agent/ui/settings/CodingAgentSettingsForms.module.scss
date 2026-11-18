@@ -6,7 +6,7 @@
 .row { @include settings.row; align-items: center; }
 .row + .row, .numeric-row + .numeric-row { border-top: 1px solid var(--border); }
 .row > div { min-width: 0; }
-.row strong, .field-heading label { color: var(--text-primary); font-size: 13px; font-weight: 500; line-height: 1.6; }
+.row strong, .row > label, .field-heading label { color: var(--text-primary); font-size: 13px; font-weight: 500; line-height: 1.6; }
 .row p, .field-heading p, .hint { @include settings.hint; color: var(--text-secondary); }
 .row > button { flex-shrink: 0; }
 .numeric-row { @include settings.row; grid-template-columns: minmax(0, 1fr) minmax(0, 244px); align-items: center; gap: 12px 20px; }

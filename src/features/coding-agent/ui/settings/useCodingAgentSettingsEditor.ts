@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next'
 import type { CodingAgentConnection, CodingAgentOptions, CodingAgentSession, CodingAgentSettings, CodingAgentSettingsPatch } from '#common/coding-agent'
 import { fullAccessModeEnabled, selectsFullAccess } from '../../model/permissionPresets'
 
-export type CodingAgentSettingsTab = 'general' | 'session' | 'defaults' | 'advanced'
-interface SettingsDraft { window: number | null; limit: number | null; budget: number | null; defaults: CodingAgentOptions; fullAccessEnabled: boolean }
+export type CodingAgentSettingsTab = 'general' | 'session' | 'defaults' | 'advanced' | 'display'
+interface SettingsDraft { showReasoningSummaries: boolean; window: number | null; limit: number | null; budget: number | null; defaults: CodingAgentOptions; fullAccessEnabled: boolean }
 
 function initialDraft(saved: CodingAgentSettings): SettingsDraft {
-  return { window: saved.codex?.context.window ?? null, limit: saved.codex?.context.compact_limit ?? null, budget: saved.codex?.goal?.token_budget ?? null, defaults: saved.codex?.defaults ?? {}, fullAccessEnabled: fullAccessModeEnabled(saved) }
+  return { showReasoningSummaries: saved.show_reasoning_summaries ?? false, window: saved.codex?.context.window ?? null, limit: saved.codex?.context.compact_limit ?? null, budget: saved.codex?.goal?.token_budget ?? null, defaults: saved.codex?.defaults ?? {}, fullAccessEnabled: fullAccessModeEnabled(saved) }
 }
 function sameOptions(a: CodingAgentOptions, b: CodingAgentOptions) {
   return (Object.keys({ ...a, ...b }) as (keyof CodingAgentOptions)[]).every(key => a[key] === b[key])
@@ -18,7 +18,10 @@ function settingsPatch(draft: SettingsDraft, base: SettingsDraft): CodingAgentSe
   if (draft.budget !== base.budget) codex.goal = { token_budget: draft.budget ?? undefined }
   if (draft.fullAccessEnabled !== base.fullAccessEnabled) codex.mode_availability = { full_access: draft.fullAccessEnabled }
   if (!sameOptions(draft.defaults, base.defaults)) codex.defaults = draft.defaults
-  return { codex }
+  const patch: CodingAgentSettingsPatch = {}
+  if (Object.keys(codex).length) patch.codex = codex
+  if (draft.showReasoningSummaries !== base.showReasoningSummaries) patch.show_reasoning_summaries = draft.showReasoningSummaries
+  return patch
 }
 
 export function useCodingAgentSettingsEditor({ saved, connection, session, busy, save, apply, close, initialTab = 'general' }: {
@@ -43,7 +46,7 @@ export function useCodingAgentSettingsEditor({ saved, connection, session, busy,
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const hasSessionChanges = Object.values(overrides).some(value => value !== undefined)
   const patch = settingsPatch(draft, base)
-  const hasLocalChanges = !!Object.keys(patch.codex ?? {}).length
+  const hasLocalChanges = Object.keys(patch).length > 0
   const hasChanges = hasLocalChanges || hasSessionChanges
   // 所有页签共用草稿与校验，关闭选择入口不撤销已有的完全访问默认值。
   const blockedDraft = !draft.fullAccessEnabled && (selectsFullAccess(overrides) || selectsFullAccess(draft.defaults) && !selectsFullAccess(base.defaults))
@@ -95,6 +98,7 @@ export function useCodingAgentSettingsEditor({ saved, connection, session, busy,
   }
   return {
     ...draft, tab, setTab, overrides, pending, error, valid, canApply, hasChanges, hasSessionChanges, blockedDraft, unavailableSession, disabled, cannotSubmit,
+    setShowReasoningSummaries: (value: boolean) => edit('showReasoningSummaries', value),
     setWindow: (value: number | null) => edit('window', value),
     setLimit: (value: number | null) => edit('limit', value),
     setBudget: (value: number | null) => edit('budget', value),

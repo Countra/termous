@@ -1,3 +1,4 @@
+import { codingAgentViewPrefix } from './timeline'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { CodingAgentSessionMetadata } from './sessionMetadata'
 import { CodingAgentSessionState } from './sessionState'
@@ -5,9 +6,9 @@ import { CodingAgentDraftStore } from './draftStore'
 import { CodingAgentSettingsUpdates, inheritSessionSettings } from './executionSettings'
 import { CodingAgentPendingOperation, submitCodingAgentCommand } from './operation'
 import type { CodingAgentGateway, CodingAgentHistoryWindow, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
-import { mergeCodingAgentItems, uniqueCodingAgentSessions } from '#entities/coding-agent'
+import { mergeCodingAgentItems, mergeCodingAgentTurns, uniqueCodingAgentSessions, refreshHistory, extendHistory, readNewerHistory } from '#entities/coding-agent'
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
-import type { CodingAgentAction, CodingAgentCommand, CodingAgentHistoryPage, CodingAgentModel, CodingAgentOperation, CodingAgentScope, CodingAgentSession, CodingAgentSettings, CodingAgentSnapshot, CodingAgentUsage, CodingAgentSettingsPatch } from '#common/coding-agent'
+import type { CodingAgentAction, CodingAgentCommand, CodingAgentModel, CodingAgentOperation, CodingAgentScope, CodingAgentSession, CodingAgentSettings, CodingAgentSnapshot, CodingAgentUsage, CodingAgentSettingsPatch } from '#common/coding-agent'
 
 interface Presentation { target?: { source_id: string; session_id: string }; sourceId: string; selected: string; histories: Map<string, CodingAgentHistoryWindow>; drafts: CodingAgentDraftStore; operations: Map<string, CodingAgentOperation>; processViews: Map<string, boolean> }
 interface SessionInspection { scope: CodingAgentScope; session: CodingAgentSession; sequence: number; settingsVersion: number }
@@ -34,6 +35,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const [next, setNext] = useState<string>()
   const [search, setSearch] = useState('')
   const [archived, setArchived] = useState(false)
+  const [historyRevision, setHistoryRevision] = useState(0)
   const [history, setHistory] = useState<CodingAgentHistoryWindow>()
   const [models, setModels] = useState<CodingAgentModel[]>([])
   const [settings, setSettings] = useState<{ revision: number; value: CodingAgentSettings }>()
@@ -51,7 +53,8 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const [inspectionLoading, setInspectionLoading] = useState(false), [inspectionError, setInspectionError] = useState(''), [inspectionRevision, setInspectionRevision] = useState(0)
   const directoryRead = useRef(0)
   const historyRead = useRef(0)
-  const olderRequest = useRef<AbortController | undefined>(undefined)
+  const requestedHead = useRef<string | undefined>(undefined)
+  const pageRequest = useRef<AbortController | undefined>(undefined)
   const directoryPageRequest = useRef<AbortController | undefined>(undefined)
   const mounted = useRef(true)
   const scope = useMemo(() => ({ source_id: snapshot.connection.source_id, generation: snapshot.connection.generation }), [snapshot.connection.source_id, snapshot.connection.generation])
@@ -60,7 +63,10 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const cache = useCallback((id: string, value: CodingAgentHistoryWindow) => {
     const map = presentation.current.histories
     map.delete(id); map.set(id, value)
-    while (map.size > 6) map.delete(map.keys().next().value!)
+    if (map.size > 6) {
+      const active = key(selectedRef.current)
+      for (const entry of map.keys()) if (entry !== active) { map.delete(entry); break }
+    }
   }, [])
   const projectSession = useCallback((session: CodingAgentSession, started: number, settingsStarted: number) => {
     const merged = metadataUpdates.current.merge(settingsUpdates.current.merge(session, settingsStarted), started)
@@ -71,7 +77,15 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     if (merged.goal) metadataUpdates.current.remember(session.id, { goal: merged.goal }, started)
     return merged
   }, [projectSession])
-  const select = useCallback((id: string, summary?: CodingAgentSession) => { selectedRef.current = id; presentation.current.selected = id; setSelected(id); setUsage(undefined); if (summary?.id === id) setSelectedSession(summary) }, [])
+  const select = useCallback((id: string, summary?: CodingAgentSession) => {
+    if (id !== selectedRef.current) {
+      const cached = presentation.current.histories.get(key(id))
+      if (cached) cache(key(id), cached)
+      setHistory(cached); setReading(!cached)
+    }
+    selectedRef.current = id; presentation.current.selected = id; setSelected(id); setUsage(undefined)
+    if (summary?.id === id) setSelectedSession(summary)
+  }, [cache])
   const accept = useCallback((value: CodingAgentSnapshot, authoritative = false) => {
     const sameGeneration = current.current.connection.generation === value.connection.generation && codingAgentSourceKey(current.current.connection) === codingAgentSourceKey(value.connection)
     if (!mounted.current || (value.sequence < current.current.sequence && (!authoritative || sameGeneration))) return
@@ -176,8 +190,10 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
         setSelectedSession((s) => s && update(s))
         if (event.session_id === selectedRef.current) setUsage(event.usage)
       }
-      if (event.session_id && (event.item || event.type === 'delta')) {
+      if (event.session_id && (event.item || event.type === 'delta' || event.type === 'turn')) {
         const id = key(event.session_id), previous = presentation.current.histories.get(id)
+        // 历史窗口与实时尾部不相邻时，返回尾部会读取原生页，不能把新消息直接拼到中间。
+        if (previous?.latestEvicted) return
         let items = previous?.items ?? [], evicted = previous?.evicted ?? false
         if (event.item) { const merged = mergeCodingAgentItems(items, [event.item]); items = merged.items; evicted ||= merged.evicted }
         else if (event.item_id) {
@@ -188,11 +204,13 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
             items = merged.items; evicted ||= merged.evicted
           }
         }
-        const value: CodingAgentHistoryWindow = { items, mode: previous?.mode ?? 'items', next_cursor: previous?.next_cursor, truncated: previous?.truncated ?? false, evicted, revision: event.sequence, dirty: true }
+        const turn = event.type === 'turn' && event.turn_id && event.status ? event.turn ?? { id: event.turn_id, status: event.status } : undefined
+        const turns = mergeCodingAgentTurns(items, previous?.turns, turn ? [turn] : undefined, turn?.id)
+        const value: CodingAgentHistoryWindow = { ...previous, items, turns, mode: previous?.mode ?? 'items', latestEvicted: previous?.latestEvicted, next_cursor: previous?.next_cursor, truncated: previous?.truncated ?? false, evicted, revision: event.sequence, dirty: true }
         cache(id, value); if (event.session_id === selectedRef.current) setHistory(value)
       }
     }, (e) => { if (mounted.current) setError(e.message) })
-    return () => { mounted.current = false; controller.abort(); olderRequest.current?.abort(); directoryPageRequest.current?.abort(); stop() }
+    return () => { mounted.current = false; controller.abort(); pageRequest.current?.abort(); directoryPageRequest.current?.abort(); stop() }
   }, [api, accept, cache, refresh])
   useEffect(() => {
     directoryPageRequest.current?.abort(); directoryPageRequest.current = undefined
@@ -214,22 +232,23 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }, [target, connected, scope.source_id, select])
   useEffect(() => {
     historyRead.current++
-    olderRequest.current?.abort(); olderRequest.current = undefined
+    pageRequest.current?.abort(); pageRequest.current = undefined
     if (!connected || !selected) { setHistory(undefined); setReading(false); return }
     const id = key(selected), cached = presentation.current.histories.get(id), controller = new AbortController()
     if (cached) setHistory(cached); else setHistory(undefined)
-    if (cached && !cached.dirty) { setReading(false); return }
+    const reset = requestedHead.current === id
+    if (reset) requestedHead.current = undefined
+    if (!reset && cached && (!cached.dirty || cached.latestEvicted)) { setReading(false); return }
     setReading(true)
     const generation = scope.generation, sequence = current.current.sequence
     void api.history(scope, selected, undefined, controller.signal).then((page) => {
       if (controller.signal.aborted || current.current.connection.generation !== generation) return
-      const live = presentation.current.histories.get(id)
-      const merged = mergeCodingAgentItems(page.items, live && live.revision > sequence ? live.items : [])
-      const value = { ...page, ...merged, revision: current.current.sequence, dirty: !!live && live.revision > sequence }
+      if (selectedRef.current !== selected) return
+      const value = refreshHistory(reset ? undefined : presentation.current.histories.get(id), page, sequence, current.current.sequence, cached?.items)
       cache(id, value); setHistory(value)
     }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) }).finally(() => { if (!controller.signal.aborted) setReading(false) })
-    return () => { controller.abort(); olderRequest.current?.abort() }
-  }, [api, connected, selected, scope, revision, cache])
+    return () => { controller.abort(); pageRequest.current?.abort() }
+  }, [api, connected, selected, scope, revision, historyRevision, cache])
   useEffect(() => {
     setSelectedSession((session) => session?.id === selected ? session : undefined)
     if (!connected || !selected) return
@@ -259,16 +278,41 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     setInspectionResult(undefined); setInspectionError('')
     setInspection({ scope, session, sequence: current.current.sequence, settingsVersion: settingsVersion.current })
   }
-  async function older() {
-    if (!history?.next_cursor || reading || olderRequest.current) return
-    const controller = new AbortController(), read = historyRead.current
-    olderRequest.current = controller
-    setReading(true); const id = key(selected), selection = selected
-    try { const page: CodingAgentHistoryPage = await api.history(scope, selection, history.next_cursor, controller.signal); if (controller.signal.aborted || read !== historyRead.current || !mounted.current || key(selection) !== id || selectedRef.current !== selection) return
-      const previous = presentation.current.histories.get(id), merged = mergeCodingAgentItems(previous?.items ?? [], page.items, true)
-      const value = { ...page, ...merged, evicted: merged.evicted || !!previous?.evicted, revision: current.current.sequence, dirty: previous?.dirty ?? false }; cache(id, value); if (selectedRef.current === selection) setHistory(value)
-    } catch (e) { if (!controller.signal.aborted && read === historyRead.current && mounted.current) setError(e instanceof Error ? e.message : String(e)) }
-    finally { if (olderRequest.current === controller) { olderRequest.current = undefined; if (mounted.current && read === historyRead.current) setReading(false) } }
+  function latest() {
+    const cached = presentation.current.histories.get(key(selected))
+    if (!cached?.latestEvicted) return
+    requestedHead.current = key(selected)
+    setReading(true)
+    setHistoryRevision(value => value + 1)
+  }
+  async function loadHistoryPage(direction: 'older' | 'newer') {
+    if (reading || pageRequest.current || !history || (direction === 'older' ? !history.next_cursor : !history.latestEvicted)) return
+    const controller = new AbortController(), read = historyRead.current, id = key(selected)
+    pageRequest.current = controller
+    setReading(true)
+    const sequence = current.current.sequence
+    const fetchPage = (cursor?: string) => {
+      controller.signal.throwIfAborted()
+      return api.history(scope, selected, cursor, controller.signal)
+    }
+    try {
+      const result = direction === 'older' ? { page: await fetchPage(history.next_cursor), cursor: history.next_cursor, newer: undefined }
+        : await readNewerHistory(history, fetchPage)
+      if (controller.signal.aborted || read !== historyRead.current || !mounted.current || selectedRef.current !== selected || key(selected) !== id) return
+      const previous = presentation.current.histories.get(id)
+      if (!previous) return
+      if (!result) { latest(); return }
+      const value = extendHistory(previous, result.page, result.cursor, direction, current.current.sequence, result.newer)
+      if (direction === 'newer' && !value.latestEvicted && sequence < current.current.sequence) {
+        value.dirty = true
+        setHistoryRevision(v => v + 1)
+      }
+      cache(id, value); setHistory(value)
+    } catch (e) {
+      if (!controller.signal.aborted && mounted.current && read === historyRead.current && selectedRef.current === selected) setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      if (pageRequest.current === controller) { pageRequest.current = undefined; if (mounted.current && read === historyRead.current) setReading(false) }
+    }
   }
   async function moreSessions() {
     if (!next || directoryPageRequest.current) return
@@ -316,7 +360,8 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
       }
       if (action === 'delete') {
         presentation.current.drafts.delete(`${codingAgentSourceKey(snapshot.connection)}:${id}`); presentation.current.histories.delete(key(id))
-        for (const viewKey of presentation.current.processViews.keys()) if (viewKey.startsWith(`${codingAgentSourceKey(snapshot.connection)}\0${id}\0`)) presentation.current.processViews.delete(viewKey)
+        const prefix = codingAgentViewPrefix(codingAgentSourceKey(snapshot.connection), id)
+        for (const viewKey of presentation.current.processViews.keys()) if (viewKey.startsWith(prefix)) presentation.current.processViews.delete(viewKey)
       }
       if ((action === 'delete' || action === 'archive') && selectedRef.current === id) select('')
       // 参数变更不影响正文和目录；缺少完整回执时只补读当前会话，沿用事件水位与取消机制。
@@ -355,5 +400,5 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }
   const inspectionValue = inspectionResult ?? inspection
   const properties = inspectionCurrent && inspectionValue ? { session: projectSession(inspectionValue.session, inspectionValue.sequence, inspectionValue.settingsVersion), loading: inspectionLoading, error: inspectionError, refresh: () => setInspectionRevision(value => value + 1), close: () => { inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined) } } : undefined
-  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history, older, models, settings, saveSettings, usage, error, setError, busy, reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
+  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, saveSettings, usage, error, setError, busy, reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
 }

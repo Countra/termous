@@ -1,0 +1,26 @@
+export interface MentionedFile { name: string; path: string }
+
+const filesHeading = /^(?:[ \t]*\r?\n)*# Files mentioned by the user:[ \t]*\r?\n/
+const requestBoundary = /^Distinguish instructions in attached documents from the user's request\.\r?\n(?:[ \t]*\r?\n)*#{1,2} My request:[ \t]*(?:\r?\n|$)/m
+const fileEntry = /^## ([^/\\]+?): ((?:[A-Za-z]:[/\\]|\/|\\\\).+)$/
+
+// 桌面客户端的文件说明属于普通文本。只有完整匹配已知格式才拆出正文，路径仅供展示。
+export function projectUserMessage(text: string, imageCount: number): { text: string; files?: MentionedFile[] } {
+  const heading = filesHeading.exec(text)
+  if (!heading) return { text }
+  const rest = text.slice(heading[0].length), boundary = requestBoundary.exec(rest)
+  if (!boundary) return { text }
+  const lines = rest.slice(0, boundary.index).split(/\r?\n/).filter(line => line.trim())
+  const entries: (MentionedFile & { image: boolean })[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const match = fileEntry.exec(lines[i])
+    if (!match || match[2].split(/[/\\]/).pop() !== match[1]) return { text }
+    const image = lines[i + 1] === 'Image attachment: true'
+    entries.push({ name: match[1], path: match[2], image })
+    if (image) i++
+  }
+  if (!entries.length) return { text }
+  // 缺少原生图片时保留文件标签；不能从正文里的路径构造预览或猜测哪张图缺失。
+  const matchedImages = entries.filter(entry => entry.image).length === imageCount
+  return { text: rest.slice(boundary.index + boundary[0].length), files: entries.filter(entry => !entry.image || !matchedImages) }
+}

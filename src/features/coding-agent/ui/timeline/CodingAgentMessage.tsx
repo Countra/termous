@@ -1,34 +1,31 @@
-import { useCallback } from 'react'
-import { App, Button } from 'antd'
-import { Copy } from 'lucide-react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CodingAgentGateway } from '#entities/coding-agent'
-import type { CodingAgentItem, CodingAgentScope } from '#common/coding-agent'
-import { writeClipboardText } from '#shared/clipboard'
-import { CodingAgentImage } from '../CodingAgentImage'
+import type { CodingAgentItem } from '#common/coding-agent'
+import { CodingAgentCopyButton } from './CodingAgentCopyButton'
+import type { CodingAgentMessageContext } from './messageContext'
+import { projectUserMessage } from '../../model/userMessage'
+import { CodingAgentMarkdown } from './CodingAgentMarkdown'
+import { CodingAgentAttachments } from './CodingAgentAttachments'
 import { CodingAgentPlan } from './CodingAgentPlan'
 import styles from './CodingAgentTimeline.module.scss'
 
-export interface CodingAgentMessageContext { api: CodingAgentGateway; scope: CodingAgentScope; session: string }
-
-export function CodingAgentMessage({ item, api, scope, session }: CodingAgentMessageContext & { item: CodingAgentItem }) {
-  const { message } = App.useApp(), { t } = useTranslation()
-  const body = <div className={styles.markdown}><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
-      img: ({ alt }) => <span>{alt || '[图片]'}</span>,
-      a: ({ href, children }) => <a href={/^https?:\/\//i.test(href ?? '') ? href : undefined} target="_blank" rel="noreferrer">{children}</a>,
-    }}>{item.text}</ReactMarkdown></div>
-  return <article className={styles.message} data-kind={item.kind}>
-    {item.kind === 'plan' ? <CodingAgentPlan text={item.text}>{body}</CodingAgentPlan> : body}
-    {item.images?.map(index => <MessageImage key={index} api={api} scope={scope} session={session} item={item} index={index} />)}
+export function CodingAgentMessage({ item, api, scope, session, finalAnswer = false }: CodingAgentMessageContext & { item: CodingAgentItem; finalAnswer?: boolean }) {
+  const { t, i18n } = useTranslation()
+  const user = item.kind === 'userMessage'
+  const timestamp = user ? item.started_at_ms : item.completed_at_ms
+  const date = timestamp ? new Date(timestamp) : undefined
+  const completed = date && Number.isFinite(date.getTime()) ? date : undefined
+  const imageCount = item.images?.length ?? 0
+  const display = useMemo(() => item.kind === 'userMessage' ? projectUserMessage(item.text, imageCount) : { text: item.text }, [item.kind, item.text, imageCount])
+  const context = { api, scope, session, item }
+  const body = <div className={styles.markdown}><CodingAgentMarkdown {...context} text={display.text} /></div>
+  return <article data-history-row={JSON.stringify([item.turn_id, item.id])} className={styles.message} data-kind={item.kind}>
+    {item.kind === 'reasoning' && <small>{t('codingAgent.reasoning')}</small>}
+    <CodingAgentAttachments {...context} files={display.files} />
+    {display.text.trim() && (item.kind === 'plan' ? <CodingAgentPlan text={item.text}>{body}</CodingAgentPlan> : body)}
     {item.truncated && <small className={styles.notice}>{t('codingAgent.trimmed')}</small>}
-    {item.kind === 'agentMessage' && !!item.text && <div className={styles['message-actions']}><Button type="text" size="small" aria-label={t('codingAgent.copy')} icon={<Copy size={14} />} onClick={() => { void writeClipboardText(item.text).then(() => message.success(t('codingAgent.copied'))).catch((error: Error) => message.error(error.message)) }} /></div>}
+    {(user || finalAnswer) && (completed || !!display.text.trim()) && <div className={styles['message-actions']}>
+      {completed && <time dateTime={completed.toISOString()}>{completed.toLocaleString(i18n?.language, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>}
+      {!!display.text.trim() && <CodingAgentCopyButton text={display.text} label={t('codingAgent.copy')} />}</div>}
   </article>
-}
-
-export function MessageImage({ api, scope, session, item, index }: CodingAgentMessageContext & { item: CodingAgentItem; index: number }) {
-  const { source_id, generation } = scope
-  const load = useCallback((signal: AbortSignal) => api.image({ source_id, generation }, session, item.turn_id, item.id, index, signal), [api, source_id, generation, session, item.turn_id, item.id, index])
-  return <CodingAgentImage load={load} />
 }

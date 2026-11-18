@@ -1,17 +1,24 @@
-import { useEffect, useState } from 'react'
-import { Alert, Button } from 'antd'
+import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ImagePreview, ImageThumbnail } from '#shared/ui'
+import type { CodingAgentItem } from '#common/coding-agent'
+import type { CodingAgentMessageContext } from './timeline/messageContext'
+import styles from './timeline/CodingAgentActivity.module.scss'
 
-export function CodingAgentImage({ load }: { load: (signal: AbortSignal) => Promise<{ mime: string; data: string }> }) {
-  const { t } = useTranslation()
-  const [requested, setRequested] = useState(false), [data, setData] = useState(''), [error, setError] = useState('')
-  useEffect(() => {
-    if (!requested) return
-    const controller = new AbortController()
-    void load(controller.signal).then((value) => {
-      if (!controller.signal.aborted && /^(image\/png|image\/jpeg)$/.test(value.mime)) setData(`data:${value.mime};base64,${value.data}`)
-    }).catch((e: Error) => { if (!controller.signal.aborted) { setError(e.message); setRequested(false) } })
-    return () => controller.abort()
-  }, [load, requested])
-  return <div>{error && <Alert type="info" title={error} />}{data ? <img src={data} alt={t('codingAgent.viewImage')} style={{ maxWidth: '100%', maxHeight: 400 }} /> : <Button loading={requested} onClick={() => { setError(''); setRequested(true) }}>{t('codingAgent.viewImage')}</Button>}</div>
+export function CodingAgentImage({ api, scope: { source_id, generation }, session, item, index, title, inline = false }: CodingAgentMessageContext & {
+  item: CodingAgentItem; index: number; title?: string; inline?: boolean
+}) {
+  const { t } = useTranslation(), [open, setOpen] = useState(false)
+  const { id, turn_id } = item
+  const identity = JSON.stringify([source_id, generation, session, turn_id, id, index])
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const image = await api.image({ source_id, generation }, session, turn_id, id, index, signal)
+    signal?.throwIfAborted()
+    const bytes = Uint8Array.from(atob(image.data), c => c.charCodeAt(0))
+    return new Blob([bytes], { type: image.mime })
+  }, [api, source_id, generation, session, turn_id, id, index])
+  const label = title || t('codingAgent.viewImage')
+  return <><button type="button" className={styles.image} data-inline={inline} aria-label={label} onClick={() => setOpen(true)}>
+    <ImageThumbnail source={{ kind: 'remote', key: identity, load }} alt={label} />
+  </button><ImagePreview source={open ? { id: identity, title: label, load } : undefined} onClose={() => setOpen(false)} /></>
 }

@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react'
-import { Alert, Button, Modal, theme } from 'antd'
+import { Alert, Button, Modal, Switch, theme } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentConnection, CodingAgentOptions, CodingAgentSession, CodingAgentSettings, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 import { modalSurfaceStyles } from '#shared/ui'
@@ -16,7 +16,7 @@ import formStyles from './CodingAgentSettingsForms.module.scss'
 
 export type { CodingAgentSettingsTab } from './useCodingAgentSettingsEditor'
 
-const headings = { general: 'generalSettings', session: 'currentSession', defaults: 'newSessionDefaults', advanced: 'contextSettings' } as const
+const headings = { general: 'generalSettings', session: 'currentSession', defaults: 'newSessionDefaults', advanced: 'contextSettings', display: 'chatDisplay' } as const
 const scopes = { general: 'settingsGeneralScope', session: 'currentPermissionHint', defaults: 'defaultsHint', advanced: 'contextSettingsHint' } as const
 
 export function CodingAgentSettingsDialog(props: {
@@ -44,11 +44,15 @@ export function CodingAgentSettingsDialog(props: {
         <div ref={scroll} className={styles['settings-section']} id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0}>
           <div key={`${tab}-heading`} className={styles['page-heading']}>
             <h2>{t(`codingAgent.${headings[tab]}`)}</h2>
-            <p>{t(`codingAgent.${scopes[tab]}`)}</p>
+            {tab !== 'display' && <p>{t(`codingAgent.${scopes[tab]}`)}</p>}
           </div>
-          {contextError && <Alert type="warning" showIcon title={contextError} action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
-          {loading && !context && <span className={styles['read-status']} role="status">{t('codingAgent.loading')}</span>}
+          {tab !== 'display' && contextError && <Alert type="warning" showIcon title={contextError} action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
+          {tab !== 'display' && loading && !context && <span className={styles['read-status']} role="status">{t('codingAgent.loading')}</span>}
           <div key={tab} className={styles.pane}>
+            {tab === 'display' && <div className={formStyles.panel}><div className={formStyles.row}>
+                  <label htmlFor={`${id}-reasoning`}>{t('codingAgent.showReasoningSummaries')}</label>
+                  <Switch id={`${id}-reasoning`} checked={editor.showReasoningSummaries} disabled={disabled} onChange={editor.setShowReasoningSummaries} />
+                </div></div>}
             {tab === 'general' && <>
               <CodingAgentPermissionAvailability enabled={editor.fullAccessEnabled} context={context} disabled={disabled} change={editor.setFullAccessEnabled} />
               <CodingAgentGoalSettings budget={editor.budget} disabled={disabled} change={editor.setBudget} />

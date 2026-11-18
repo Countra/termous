@@ -56,7 +56,33 @@ function executionSettings(value: unknown) {
   if (settings.access !== undefined) { const access = record(settings.access); for (const key of ['profile', 'sandbox', 'approval', 'reviewer', 'preset']) text(access[key], 256) }
   for (const key of ['model', 'effort', 'mode', 'sandbox', 'approval']) if (settings[key] !== undefined) text(settings[key], 256)
 }
-function item(value: unknown) { const r = record(value); text(r.id, 256); text(r.turn_id, 256); text(r.kind, 128); text(r.text); optionalTexts(r, ['status', 'phase', 'title']); if (r.truncated !== undefined) boolean(r.truncated); if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }; if (r.files !== undefined) { array(r.files); for (const file of r.files) { const f = record(file); text(f.path); text(f.diff); text(f.kind) } } }
+function turnSummary(value: unknown) {
+  const r = record(value)
+  text(r.id, 256); text(r.status, 128)
+  if (r.duration_ms !== undefined) integer(r.duration_ms)
+  return r
+}
+function item(value: unknown) {
+  const r = record(value)
+  text(r.id, 256); text(r.turn_id, 256); text(r.kind, 128); text(r.text)
+  optionalTexts(r, ['status', 'phase', 'title', 'activity', 'subject'])
+  if (r.started_at_ms !== undefined) integer(r.started_at_ms)
+  if (r.completed_at_ms !== undefined) integer(r.completed_at_ms)
+  if (r.attachments !== undefined) {
+    array(r.attachments)
+    for (const value of r.attachments) {
+      const attachment = record(value)
+      text(attachment.kind, 64); text(attachment.name, 2048)
+      if (attachment.index !== undefined) integer(attachment.index)
+    }
+  }
+  if (r.truncated !== undefined) boolean(r.truncated)
+  if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }
+  if (r.files !== undefined) {
+    array(r.files)
+    for (const file of r.files) { const f = record(file); text(f.path); text(f.diff); text(f.kind) }
+  }
+}
 function interaction(value: unknown) { const r = record(value); text(r.id); text(r.session_id); text(r.kind); text(r.title); text(r.state); array(r.questions); array(r.decisions); r.decisions.forEach((v) => text(v)); optionalTexts(r, ['turn_id', 'url']); if (typeof r.supported !== 'boolean' || typeof r.blocking !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID'); for (const q of r.questions) { const question = record(q); text(question.id); text(question.title); text(question.kind); boolean(question.required); boolean(question.is_secret); optionalTexts(question, ['description']); if (question.choices !== undefined) { array(question.choices); for (const c of question.choices) { const choice = record(c); text(choice.label); optionalTexts(choice, ['value', 'description']) } } } }
 export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
   const r = record(value), c = record(r.connection)
@@ -89,6 +115,10 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (['item', 'delta', 'turn', 'status', 'usage', 'session-name'].includes(r.type)) text(r.session_id, 256)
   if (['item', 'delta', 'turn'].includes(r.type)) text(r.turn_id, 256)
   if (r.type === 'delta') { text(r.item_id, 256); text(r.delta) }
+  if (r.turn !== undefined) {
+    const turn = turnSummary(r.turn)
+    if (r.type !== 'turn' || turn.id !== r.turn_id || turn.status !== r.status) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+  }
   if (r.type === 'turn' || r.type === 'status') text(r.status)
   if (r.type === 'interaction-resolved') text(r.interaction_id)
   if (r.session !== undefined) session(r.session)
@@ -104,14 +134,20 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
 
 export function decodeCodingAgentImage(value: unknown): { mime: string; data: string } {
   const r = record(value)
-  if (r.mime !== 'image/png' && r.mime !== 'image/jpeg') throw new Error('CODING_AGENT_IMAGE_INVALID')
+  if (typeof r.mime !== 'string' || !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(r.mime)) throw new Error('CODING_AGENT_IMAGE_INVALID')
   text(r.data, 14 * 1024 * 1024)
   if (!r.data || !/^[A-Za-z0-9+/]+={0,2}$/.test(r.data)) throw new Error('CODING_AGENT_IMAGE_INVALID')
   return { mime: r.mime, data: r.data }
 }
 export function decodeCodingAgentSession(value: unknown): CodingAgentSession { session(value); return value as CodingAgentSession }
 export function decodeCodingAgentSessions(value: unknown): CodingAgentSessionPage { const r = record(value); array(r.items); r.items.forEach(session); if (r.next_cursor !== undefined) text(r.next_cursor); return value as CodingAgentSessionPage }
-export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage { const r = record(value); array(r.items); r.items.forEach(item); text(r.mode); if (typeof r.truncated !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID'); if (r.next_cursor !== undefined) text(r.next_cursor); return value as CodingAgentHistoryPage }
+export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage {
+  const r = record(value)
+  if (r.turns !== undefined) { array(r.turns); r.turns.forEach(turnSummary) }
+  array(r.items); r.items.forEach(item); text(r.mode); boolean(r.truncated)
+  if (r.next_cursor !== undefined) text(r.next_cursor)
+  return value as CodingAgentHistoryPage
+}
 
 export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.default_effort); boolean(r.default); array(r.efforts); r.efforts.forEach((v) => text(v)) }; return value as CodingAgentModel[] }
 export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status']) }; return value as CodingAgentCatalogEntry[] }
@@ -123,6 +159,7 @@ export function decodeCodingAgentResource(value: unknown): CodingAgentResource {
 export function decodeCodingAgentSettings(value: unknown): { revision: number; value: CodingAgentSettings } {
   const r = record(value), s = record(r.value)
   integer(r.revision); text(s.installation_id); text(s.executable); array(s.recent_directories); s.recent_directories.forEach((v) => text(v, 4096))
+  if (s.show_reasoning_summaries !== undefined) boolean(s.show_reasoning_summaries)
   if (s.codex !== undefined) {
     const c = record(s.codex)
     contextConfig(c.context); options(c.defaults)

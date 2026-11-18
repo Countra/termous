@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type KeyboardEvent } from 'react'
-import { Gauge, Settings2, ShieldCheck, SlidersHorizontal } from 'lucide-react'
+import { Gauge, Monitor, Settings2, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentSettingsTab } from './useCodingAgentSettingsEditor'
 import { CodexMark } from '../primitives/CodexMark'
@@ -10,6 +10,7 @@ const tabs = [
   { key: 'session', label: 'currentSession', icon: SlidersHorizontal },
   { key: 'defaults', label: 'newSessionDefaults', icon: ShieldCheck },
   { key: 'advanced', label: 'contextSettings', icon: Gauge },
+  { key: 'display', label: 'chatDisplay', icon: Monitor },
 ] as const
 
 const breakpoint = '(max-width: 640px)'

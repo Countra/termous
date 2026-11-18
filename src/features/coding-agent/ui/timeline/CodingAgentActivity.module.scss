@@ -1,0 +1,48 @@
+.branch, .step, .detail { min-width: 0; }
+.row { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 28px; padding: 3px 2px; border: 0; border-radius: 4px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 13px; line-height: 1.5; text-align: start; cursor: pointer; }
+.row > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.summary { flex: 1; }
+.row > svg { flex-shrink: 0; }
+.arrow { margin-inline-start: auto; opacity: 0; }
+.row:hover .arrow, .row:focus-visible .arrow { opacity: 1; }
+.row:hover, .row[aria-expanded='true'] { color: var(--text-primary); }
+.row:focus-visible, .image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.branch { margin: 4px 0 0 8px; padding-inline-start: 14px; border-inline-start: 1px solid var(--border); }
+.step + .step { margin-block-start: 2px; }
+.detail { padding: 4px 0 8px 21px; }
+.detail small, .missing { color: var(--text-secondary); }
+.output { overflow: clip; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
+.output + .output { margin-top: 6px; }
+.caption, .status { display: flex; align-items: center; gap: 6px; padding: 6px 10px; color: var(--text-secondary); font-size: 12px; }
+.caption > span:first-child { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.output-section { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: start; }
+.output-section + .output-section { border-block-start: 1px solid var(--border); }
+.output-section .copy-output { justify-self: center; inline-size: 24px; block-size: 24px; padding: 0; margin-block-start: 4px; opacity: 0; pointer-events: none; }
+.output-section:hover .copy-output, .output-section:focus-within .copy-output { opacity: 1; pointer-events: auto; }
+
+@media (hover: none) { .output-section .copy-output { opacity: 1; pointer-events: auto; } }
+.output-section pre[data-wrap='true'] { white-space: pre-wrap; overflow-wrap: anywhere; }
+.output pre { max-height: 240px; margin: 0; padding: 8px 11px; overflow: auto; overscroll-behavior: contain; font: 12px/1.65 var(--font-mono, monospace); color: var(--text-secondary); }
+.prompt { color: var(--text-primary); font: inherit; }
+.status { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.failure, .status[data-failed='true'] { color: var(--danger); }
+.patch { max-height: 240px; border: 0; border-radius: 0; }
+.gutter { display: inline-block; min-width: 3ch; margin-inline-end: 10px; color: var(--text-muted); font: 11px var(--font-mono, monospace); text-align: end; user-select: none; }
+.attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 4px 8px; }
+.attachment { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); font-size: 12px; }
+.attachment > svg { flex-shrink: 0; }
+.attachment > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.image { display: inline-flex; max-width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; vertical-align: middle; --image-thumbnail-width: 80px; --image-thumbnail-height: 76px; }
+.image:hover > span { border-color: var(--border-strong); }
+.image[data-inline='true'] { --image-thumbnail-width: min(298px, 100%); --image-thumbnail-height: 158px; width: min(298px, 100%); }
+.spinner { animation: activity-spin 1.2s linear infinite; }
+
+@keyframes activity-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.work > .row { width: fit-content; min-height: 26px; gap: 4px; padding-inline: 0; color: var(--text-secondary); font-weight: 500; font-variant-numeric: tabular-nums; }
+.work > .row .arrow { margin: 0; opacity: 1; }
+.work > .row:hover { color: var(--text-primary); }
+.work > div:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.work > button + div:not([hidden]) { padding-block-start: 10px; }

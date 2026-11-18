@@ -17,7 +17,11 @@ export interface CodingAgentSession {
   created_at: number; updated_at: number; status: string; loaded: boolean; model?: string; turn_id?: string
 }
 export interface CodingAgentItem {
+  started_at_ms?: number
+  completed_at_ms?: number
   id: string; turn_id: string; kind: string; status?: string; phase?: string; text: string; title?: string; truncated?: boolean
+  activity?: string; subject?: string
+  attachments?: { kind: string; name: string; index?: number }[]
   images?: number[]
   files?: { path: string; kind: string; diff: string }[]
 }
@@ -27,6 +31,7 @@ export interface CodingAgentUsage { last?: CodingAgentTokenBreakdown; reasoning_
 export interface CodingAgentFailure { turn_id: string; message: string; code?: string; http_status?: number; details?: string; will_retry: boolean }
 export interface CodingAgentSnapshot { connection: CodingAgentConnection; sequence: number; sessions: CodingAgentSession[]; interactions: CodingAgentInteraction[]; closing: boolean }
 export interface CodingAgentEvent extends CodingAgentScope {
+  turn?: CodingAgentTurnSummary
   engine_id?: string
   reason?: string
   goal?: CodingAgentGoalState
@@ -46,9 +51,10 @@ export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archiv
 export interface CodingAgentOperation extends CodingAgentScope { id: string; action: string; session_id?: string; turn_id?: string; state: string; created_at: string; error?: string }
 export interface CodingAgentResult { operation: CodingAgentOperation; session?: CodingAgentSession; goal?: CodingAgentGoalState }
 export interface CodingAgentSessionPage { items: CodingAgentSession[]; next_cursor?: string }
-export interface CodingAgentHistoryPage { items: CodingAgentItem[]; next_cursor?: string; mode: string; truncated: boolean }
+export interface CodingAgentTurnSummary { id: string; status: string; duration_ms?: number }
+export interface CodingAgentHistoryPage { turns?: CodingAgentTurnSummary[]; items: CodingAgentItem[]; next_cursor?: string; mode: string; truncated: boolean }
 export interface CodingAgentQueuePage { items: { id: string; text: string; status: string; editable: boolean }[]; next_cursor?: string }
-export interface CodingAgentSettings { installation_id: string; executable: string; recent_directories: string[]; codex?: CodingAgentCodexSettings }
+export interface CodingAgentSettings { show_reasoning_summaries?: boolean; installation_id: string; executable: string; recent_directories: string[]; codex?: CodingAgentCodexSettings }
 export interface CodingAgentResource { id: string; source_id: string; name: string; mime: string; size: number; state: string }
 
 // 目标事实由原生引擎保存；未知状态保留展示，不能推断为已完成或自动恢复。
@@ -61,7 +67,7 @@ export interface CodingAgentContextConfig { window?: number; compact_limit?: num
 export interface CodingAgentModeAvailability { full_access?: boolean }
 export interface CodingAgentGoalSettings { token_budget?: number }
 export interface CodingAgentCodexSettings { context: CodingAgentContextConfig; defaults: CodingAgentOptions; mode_availability?: CodingAgentModeAvailability; goal?: CodingAgentGoalSettings }
-export interface CodingAgentSettingsPatch { installation_id?: string; executable?: string; recent_directories?: string[]; codex?: Partial<CodingAgentCodexSettings> }
+export interface CodingAgentSettingsPatch { show_reasoning_summaries?: boolean; installation_id?: string; executable?: string; recent_directories?: string[]; codex?: Partial<CodingAgentCodexSettings> }
 export interface CodingAgentAccessSettings { profile: string; sandbox: string; approval: string; reviewer: string; preset: string }
 export interface CodingAgentTokenBreakdown { input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null; total_tokens: number | null; reasoning_output_tokens: number | null; cache_write_input_tokens: number | null }
 export interface CodingAgentApprovalPreset { id: string; available: boolean; reason?: string; options: CodingAgentOptions }
