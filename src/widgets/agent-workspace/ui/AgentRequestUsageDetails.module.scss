@@ -35,15 +35,6 @@
   outline-offset: 2px;
 }
 
-.chevron {
-  flex: none;
-  transition: transform 0.14s ease;
-}
-
-.root[open] .chevron {
-  transform: rotate(90deg);
-}
-
 .count {
   padding-left: 2px;
   font-size: 10px;
@@ -147,8 +138,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .summary,
-  .chevron {
+  .summary {
     transition: none;
   }
 }

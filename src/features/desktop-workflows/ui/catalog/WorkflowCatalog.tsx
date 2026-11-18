@@ -1,5 +1,6 @@
 import { Button, Input, Segmented, Tooltip } from 'antd'
-import { FileCode2, History, PanelLeftClose, PanelLeftOpen, Plus, RefreshCw, Search, Workflow } from 'lucide-react'
+import { FileCode2, History, Plus, RefreshCw, Search, Workflow } from 'lucide-react'
+import { PanelToggleButton } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { Run, Script } from '#entities/desktop-workflow'
 import { isRunActive } from '../../model/messages'
@@ -39,7 +40,7 @@ export function WorkflowCatalog(props: Props) {
 
   return <aside className={styles.catalog} data-tour="automation-library" data-collapsed={props.collapsed || undefined} aria-label={t(history ? 'desktopWorkflow.runs' : 'desktopWorkflow.library')}>
     <div className={styles.rail} hidden={!props.collapsed}>
-      <Tooltip title={t('desktopWorkflow.expandLibrary')} placement="right"><Button type="text" aria-label={t('desktopWorkflow.expandLibrary')} aria-expanded={false} icon={<PanelLeftOpen size={18} />} onClick={props.onToggle} /></Tooltip>
+      <Tooltip title={t('desktopWorkflow.expandLibrary')} placement="right"><PanelToggleButton side="left" expanded={false} aria-label={t('desktopWorkflow.expandLibrary')} onClick={props.onToggle} /></Tooltip>
       <span className={styles['rail-divider']} />
       <Tooltip title={t('desktopWorkflow.createWorkflow')} placement="right"><Button type="text" aria-label={t('desktopWorkflow.createWorkflow')} disabled={props.busy} icon={<Plus size={18} />} onClick={props.onCreate} /></Tooltip>
     </div>
@@ -50,7 +51,7 @@ export function WorkflowCatalog(props: Props) {
           <strong>{t(history ? 'desktopWorkflow.runs' : 'desktopWorkflow.library')}</strong>
           <span className={styles.count}>{history ? props.runs.length : props.scripts.length}</span>
         </div>
-        <Tooltip title={t('desktopWorkflow.collapseLibrary')}><Button type="text" size="small" aria-label={t('desktopWorkflow.collapseLibrary')} aria-expanded={true} icon={<PanelLeftClose size={16} />} onClick={props.onToggle} /></Tooltip>
+        <Tooltip title={t('desktopWorkflow.collapseLibrary')}><PanelToggleButton side="left" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseLibrary')} onClick={props.onToggle} /></Tooltip>
       </header>
       <div className={styles.tools}>
         {!history && <Button type="primary" block icon={<Plus size={16} />} disabled={props.busy} onClick={props.onCreate}>{t('desktopWorkflow.createWorkflow')}</Button>}

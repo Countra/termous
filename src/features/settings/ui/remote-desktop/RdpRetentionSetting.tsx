@@ -18,6 +18,7 @@ export function RdpRetentionSetting({ value, disabled, onChange }: {
   const [saveFailed, setSaveFailed] = useState(false)
   const pending = useRef(false)
   const dirty = useRef(false)
+  const submittedInFocus = useRef(false)
   const confirmed = useRef({ minutes: value.rdp_unattended_timeout_minutes })
   const valid = minutes !== null && Number.isInteger(minutes) && minutes >= 1 && minutes <= 30
 
@@ -29,7 +30,9 @@ export function RdpRetentionSetting({ value, disabled, onChange }: {
     setSaveFailed(false)
   }, [value.rdp_unattended_timeout_minutes])
 
-  const save = async () => {
+  const save = async (trigger: 'enter' | 'blur') => {
+    // 禁用输入框引起的迟到失焦不能自动重试失败保存；重新聚焦、编辑或回车才能再次提交。
+    if (trigger === 'blur' && submittedInFocus.current) return
     // 成功回执与父级确认值可能分批生效，迟到失焦不能重复提交已保存草稿。
     if (!valid || disabled || pending.current || !dirty.current) return
     if (minutes === value.rdp_unattended_timeout_minutes) {
@@ -37,6 +40,7 @@ export function RdpRetentionSetting({ value, disabled, onChange }: {
       setSaveFailed(false)
       return
     }
+    submittedInFocus.current = true
     pending.current = true
     const confirmedAtSave = confirmed.current
     setSaving(true)
@@ -70,9 +74,10 @@ export function RdpRetentionSetting({ value, disabled, onChange }: {
         unit={t('settings.rdpUnattendedMinutes')}
         disabled={disabled || saving}
         status={!valid || saveFailed ? 'error' : undefined}
-        onChange={(next) => { dirty.current = next !== value.rdp_unattended_timeout_minutes; setMinutes(next); setSaveFailed(false) }}
-        onBlur={() => void save()}
-        onPressEnter={() => void save()}
+        onChange={(next) => { submittedInFocus.current = false; dirty.current = next !== value.rdp_unattended_timeout_minutes; setMinutes(next); setSaveFailed(false) }}
+        onFocus={() => { if (!pending.current) submittedInFocus.current = false }}
+        onBlur={() => void save('blur')}
+        onPressEnter={() => void save('enter')}
       />
       <p id={`${id}-range`} className={styles.range}>{t('settings.rdpUnattendedRange')}</p>
     </div>}>

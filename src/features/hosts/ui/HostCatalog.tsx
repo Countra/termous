@@ -1,5 +1,5 @@
 import { Button, Input, Select, Tag, Tooltip } from 'antd'
-import { ChevronDown, ChevronRight, Filter, FolderCog, Images, Network, Plus, Search, Server, X } from 'lucide-react'
+import { Filter, FolderCog, Images, Network, Plus, Search, Server, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -12,6 +12,7 @@ import styles from './HostManagement.module.scss'
 import {
   ConnectionActionButton,
   customSelectStyles,
+  DisclosureIcon,
   EmptyState,
   FilterPopover,
   ManagementPanel,
@@ -229,7 +230,7 @@ export function HostCatalog({
           return (
             <section className="host-group-section" key={section.id || 'ungrouped'}>
               <button type="button" className="host-group-heading" onClick={() => toggleGroup(section.id)} aria-expanded={!collapsed}>
-                {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                <DisclosureIcon expanded={!collapsed} />
                 <span>{section.name}</span><small>{section.items.length}</small>
               </button>
               {!collapsed ? section.items.map((item) => (

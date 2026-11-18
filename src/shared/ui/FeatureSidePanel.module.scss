@@ -24,15 +24,6 @@
   white-space: nowrap;
 }
 
-.details-collapsed-rail {
-  display: grid;
-  justify-items: center;
-  gap: 9px;
-  margin-top: 16px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
 .details-collapsed-rail span {
   max-width: 58px;
   overflow: hidden;
@@ -50,8 +41,10 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: calc(var(--side-panel-toggle-size) + 6px);
   padding: 8px 0 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -164,7 +157,11 @@
 
 .details-tabs :global(.ant-tabs-nav) {
   flex: 0 0 auto;
+  min-height: var(--side-panel-toggle-size);
   margin: 0 0 12px;
+
+  // 为顶部折叠入口预留空间，避免遮住标签、溢出菜单和正文。
+  padding-inline-end: calc(var(--side-panel-toggle-size) + 6px);
 }
 
 .details-tabs :global(.ant-tabs-nav-list) {

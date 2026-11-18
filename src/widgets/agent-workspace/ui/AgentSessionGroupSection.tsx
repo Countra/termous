@@ -1,9 +1,9 @@
 import { Button, Dropdown, type MenuProps } from 'antd'
-import { ArrowDown, ArrowUp, ChevronRight, MessageSquarePlus, MoreHorizontal, Pencil, Pin, FolderMinus } from 'lucide-react'
+import { ArrowDown, ArrowUp, MessageSquarePlus, MoreHorizontal, Pencil, Pin, FolderMinus } from 'lucide-react'
 import { useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentSessionGroup } from '#entities/agent'
-import { ContextActionMenu, contextActionMenuPopupClassName } from '#shared/ui'
+import { ContextActionMenu, contextActionMenuPopupClassName, DisclosureIcon } from '#shared/ui'
 import type { SessionSidebarExecute, SessionSidebarPlacement } from '../model/sessionSidebar.ts'
 import { AgentSessionNameEditor } from './AgentSessionNameEditor.tsx'
 import type { SessionSidebarDragProps, SessionSidebarPointerProps } from './AgentSessionRow.tsx'
@@ -94,7 +94,7 @@ export function AgentSessionGroupSection({ title, group, pinned, count, collapse
                   pointerProps?.onClick?.(event)
                   if (!event.defaultPrevented) onToggle()
                 }}>
-                <ChevronRight size={12} className={styles['section-chevron']} aria-hidden="true" />
+                <DisclosureIcon expanded={!collapsed} />
                 {pinned ? <Pin size={12} aria-hidden="true" /> : null}
                 <strong>{title}</strong><small>{count}</small>
               </button>

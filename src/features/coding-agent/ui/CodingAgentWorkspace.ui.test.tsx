@@ -153,7 +153,7 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'codingAgent.confirm' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('断开请求失败，请重试')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(screen.getByText('codingAgent.connected')).toBeVisible()
+  expect(screen.getByRole('img', { name: 'codingAgent.connected' })).toBeVisible()
 
   await user.click(screen.getByRole('button', { name: 'codingAgent.disconnect' }))
   const dialog = await screen.findByRole('dialog')
@@ -165,6 +165,6 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
   expect(api.disconnect).toHaveBeenLastCalledWith({ source_id: 'source', generation: 'one' })
   finish()
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(await screen.findByText('codingAgent.disconnected')).toBeVisible()
+  expect(await screen.findByRole('img', { name: 'codingAgent.disconnected' })).toBeVisible()
   expect(await screen.findByRole('button', { name: 'codingAgent.connect' })).toBeVisible()
 })

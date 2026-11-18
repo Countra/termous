@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Button } from 'antd'
 import type { GetRef } from 'antd'
-import { ChevronDown } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentAccessSettings, CodingAgentOptions, CodingAgentSettingsContext } from '#common/coding-agent'
 import { CodingAgentPermissionIcon, CodingAgentPermissionPresets } from './CodingAgentPermissionPresets'
@@ -39,6 +39,6 @@ export function CodingAgentApprovalMenu({ access, context, disabled, fullAccessE
     {selected === 'full' && !fullAccessEnabled && <p className={styles.notice}>{t('codingAgent.fullAccessStillActive')}</p>}
     {(!context || !context.presets.length) && <p className={styles.notice}>{t('codingAgent.permissionsUnavailable')}</p>}
   </div>}>
-    <Button ref={trigger} type="text" className={styles.trigger} data-full-access={selected === 'full'} loading={saving ? { delay: 200 } : false} aria-label={t('codingAgent.approvalMenu')} aria-expanded={open} aria-haspopup="dialog"><CodingAgentPermissionIcon preset={selected} size={15} /><span>{t(`codingAgent.preset_${selected}`, { defaultValue: t('codingAgent.preset_custom') })}</span><ChevronDown size={12} aria-hidden="true" /></Button>
+    <Button ref={trigger} type="text" className={styles.trigger} data-full-access={selected === 'full'} loading={saving ? { delay: 200 } : false} aria-label={t('codingAgent.approvalMenu')} aria-expanded={open} aria-haspopup="dialog"><CodingAgentPermissionIcon preset={selected} size={15} /><span>{t(`codingAgent.preset_${selected}`, { defaultValue: t('codingAgent.preset_custom') })}</span><DisclosureIcon direction="down" expanded={open} /></Button>
   </CodingAgentPopover>
 }

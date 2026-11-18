@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DisclosureSummary } from '#shared/ui'
 import type { CodingAgentAccessSettings, CodingAgentNativePermissionDefaults, CodingAgentOptions, CodingAgentSettingsContext } from '#common/coding-agent'
 import { permissionDraftPreset, replacePermissionDraft } from '../../model/permissionPresets'
 import { CodingAgentPermissionPresets } from '../CodingAgentPermissionPresets'
@@ -25,7 +26,7 @@ export function CodingAgentPermissionSettings({ value, context, native, scope, d
       }}
       onInherit={scope === 'defaults' ? () => change(replacePermissionDraft(value, {})) : undefined} />}
     <details className={styles.advanced} open={advancedOpen} onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}>
-      <summary>{t('codingAgent.advancedPermissions')}</summary>
+      <DisclosureSummary>{t('codingAgent.advancedPermissions')}</DisclosureSummary>
       <div className={styles.fields}>
         <CodingAgentPermissionFields value={value} context={context} native={native} scope={scope} disabled={disabled} fullAccessEnabled={fullAccessEnabled} change={change} />
       </div>

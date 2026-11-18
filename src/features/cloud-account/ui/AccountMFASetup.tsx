@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, QRCode } from 'antd'
-import { Check, ChevronRight, ClipboardCopy } from 'lucide-react'
+import { Check, ClipboardCopy } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { CloudMFASetup } from '#common/contracts'
 import styles from './AccountMFA.module.scss'
@@ -36,7 +37,7 @@ export function AccountMFASetup({ setup, disabled, onCopyError }: Props) {
       </div>
     </div>
     <details className={styles['manual-key']}>
-      <summary><ChevronRight size={16} aria-hidden="true" /><span>{t('cloud.mfa.manualKey')}</span></summary>
+      <summary><DisclosureIcon /><span>{t('cloud.mfa.manualKey')}</span></summary>
       <div className={styles['manual-content']}>
         <p>{t('cloud.mfa.manualHint')}</p>
         <div className={styles['secret-box']}>

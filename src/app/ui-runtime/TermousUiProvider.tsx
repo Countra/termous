@@ -1,11 +1,12 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { App as AntdApp, ConfigProvider } from 'antd'
+import type { CollapseProps } from 'antd'
 import enUS from 'antd/locale/en_US'
 import zhCN from 'antd/locale/zh_CN'
 import 'antd/dist/reset.css'
 import { i18n, type Language } from '#shared/i18n'
 import { createAntdTheme, type ThemeMode } from '#shared/theme'
-import { termousPopconfirmProps, termousPopupProps } from '#shared/ui'
+import { DisclosureIcon, termousPopconfirmProps, termousPopupProps } from '#shared/ui'
 
 interface TermousUiProviderProps {
   children: ReactNode
@@ -21,6 +22,10 @@ const notificationConfig = {
   showProgress: true,
   pauseOnHover: true,
 } as const
+
+const collapseConfig: Pick<CollapseProps, 'expandIcon'> = {
+  expandIcon: ({ isActive }) => <DisclosureIcon expanded={!!isActive} />,
+}
 
 export function TermousUiProvider({ children, language, theme }: TermousUiProviderProps) {
   const antdTheme = useMemo(() => createAntdTheme(theme), [theme])
@@ -39,6 +44,7 @@ export function TermousUiProvider({ children, language, theme }: TermousUiProvid
       locale={antdLocale}
       theme={antdTheme}
       button={{ autoInsertSpace: false }}
+      collapse={collapseConfig}
       popconfirm={termousPopconfirmProps}
       popover={termousPopupProps}
       tooltip={termousPopupProps}

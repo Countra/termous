@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { Button, Empty, Tag, Tooltip } from 'antd'
-import { ArrowUpRight, ChevronDown, ChevronRight, Folder, Monitor, Terminal } from 'lucide-react'
+import { ArrowUpRight, Folder, Monitor, Terminal } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import type { Host, RemoteHostIcons } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { RemoteHostIcon } from './RemoteHostIcon'
@@ -32,7 +33,7 @@ export function RemoteHostList({ hosts, icons, filter, disabled, copy, create }:
         const next = new Set(previous)
         if (next.has(host.id)) next.delete(host.id); else next.add(host.id)
         return next
-      })}><RemoteHostIcon hostId={host.id} iconId={host.iconId} icons={icons} /><strong title={host.name}>{host.name}</strong><small>{host.connections.length}</small>{!query && collapsed.has(host.id) ? <ChevronRight className={styles['host-arrow']} size={13} /> : <ChevronDown className={styles['host-arrow']} size={13} />}</button>
+      })}><RemoteHostIcon hostId={host.id} iconId={host.iconId} icons={icons} /><strong title={host.name}>{host.name}</strong><small>{host.connections.length}</small><DisclosureIcon expanded={!!query || !collapsed.has(host.id)} className={styles['host-arrow']} /></button>
       <div id={`${listId}-${host.id}`} className={styles['host-connections']} hidden={!query && collapsed.has(host.id)}>{host.connections.map(profile => {
         const kind = profile.kind === 'desktop' ? 'desktop' : profile.kind === 'ssh' ? 'ssh' : 'files'
         const action = kind === 'desktop' ? copy.newDesktop : kind === 'ssh' ? copy.newTerminal : copy.newFiles

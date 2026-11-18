@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { App, Button, Space, Tabs, Tooltip } from 'antd'
-import { ChevronRight, FileInput, Plus, RefreshCw, Settings2 } from 'lucide-react'
+import { FileInput, Plus, RefreshCw, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
-import { FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
+import { DisclosureIcon, FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
 import type { AgentIntegrationSource, AgentIntegrationsGateway } from '#entities/agent-integrations'
 import { MCPSourceEditor } from './MCPSourceEditor'
 import { IntegrationImport } from './IntegrationImport'
@@ -140,7 +140,7 @@ export function AssistantExtensions({gateway,active = true, installationSettings
     </div>
     {error && <FeedbackMessage type="error" title={error} onClose={() => setError('')} />}
     {gateway ? <IntegrationSourceList key={kind} sources={sources.filter(source => source.kind === kind)} connections={connections} kind={kind} loading={loading} busy={busy?.id ?? ''} toggling={busy?.operation === 'toggle'} onInspect={setDetails} onToggle={toggle} onAction={action} /> : <IntegrationEmptyState kind={kind} title={t('extensions.unavailable')} description={t('extensions.unavailableHint')} />}
-    {kind === 'mcp' && installationSettings && <details className={styles.runtime}><summary data-tour="extensions-installation"><Settings2 size={15} /><span>{t('extensions.installationTitle')}</span><small>{t('extensions.installationHint')}</small><ChevronRight size={14} /></summary><div>{installationSettings}</div></details>}
+    {kind === 'mcp' && installationSettings && <details className={styles.runtime}><summary data-tour="extensions-installation"><Settings2 size={15} /><span>{t('extensions.installationTitle')}</span><small>{t('extensions.installationHint')}</small><DisclosureIcon /></summary><div>{installationSettings}</div></details>}
     </>}</div>
   return <FeedbackMessageScope active={active} scope="settings:extensions"><section className={styles.root} data-editing={Boolean(editor) || undefined}>
     {busy && busy.operation !== 'toggle' && <FeedbackMessage type="loading" title={t(busy.cancelling ? 'extensions.cancelling' : `extensions.operation.${busy.operation}`)} description={sources.find(source => source.id === busy.id)?.name}

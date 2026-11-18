@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Button, ConfigProvider, Dropdown } from 'antd'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { contextActionMenuPopupClassName, SettingsNumberInput } from '#shared/ui'
+import { contextActionMenuPopupClassName, DisclosureIcon, SettingsNumberInput } from '#shared/ui'
 import styles from './CodingAgentTokenInput.module.scss'
 
 // 快捷值使用十进制 tokens，不代表原生模型支持的容量或默认预算。
@@ -32,7 +32,7 @@ export function CodingAgentTokenInput({ kind, value, onChange, disabled, ...prop
           onClick: ({ key }) => { const choice = choices.find(item => item.key === key); if (choice && !disabled) { onChange(choice.value); setOpen(false) } },
         }}>
         <Button className={styles.trigger} disabled={disabled} aria-label={`${props['aria-label']} — ${t('codingAgent.tokenPresets')}`}
-          aria-haspopup="menu" aria-expanded={open && !disabled} icon={<ChevronDown size={13} aria-hidden="true" />} />
+          aria-haspopup="menu" aria-expanded={open && !disabled} icon={<DisclosureIcon direction="down" expanded={open && !disabled} />} />
       </Dropdown>
     </ConfigProvider>
   </div>

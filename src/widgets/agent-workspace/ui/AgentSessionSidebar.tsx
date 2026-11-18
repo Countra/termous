@@ -1,10 +1,10 @@
-import { Archive, FolderPlus, GripVertical, MessageSquarePlus, PanelLeftClose, Pin, Search } from 'lucide-react'
+import { Archive, FolderPlus, GripVertical, MessageSquarePlus, Pin, Search } from 'lucide-react'
 import { Button, Input, Tooltip } from 'antd'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentSessionGroup } from '#entities/agent'
 import { usePersistentJsonState } from '#shared/hooks'
-import { ConfirmDialog } from '#shared/ui'
+import { ConfirmDialog, PanelToggleButton } from '#shared/ui'
 import {
   parseSessionSidebarCollapsed, partitionSidebarSessions, sessionSidebarPinSection, sessionSidebarStorageKey,
   sessionSidebarUngroupedSection,
@@ -156,7 +156,7 @@ const AgentSessionSidebarContent = memo(function AgentSessionSidebarContent(prop
           <strong>{t('agent.sessions.title')}</strong>
           <span>
             {props.onCreateGroup ? <Tooltip title={t('agent.sessions.createGroup')}><Button type="text" disabled={disabled || pending.has('group-create')} aria-label={t('agent.sessions.createGroup')} icon={<FolderPlus size={15} />} onClick={() => setCreatingGroup(true)} /></Tooltip> : null}
-            {props.onClose ? <Tooltip title={t('app.close')}><Button type="text" aria-label={t('app.close')} icon={<PanelLeftClose size={16} />} onClick={props.onClose} /></Tooltip> : null}
+            {props.onClose ? <Tooltip title={t('app.close')}><PanelToggleButton side="left" expanded iconSize={16} aria-label={t('app.close')} onClick={props.onClose} /></Tooltip> : null}
           </span>
         </div>
         <Button className={styles['new-session']} block disabled={disabled || props.createDisabled} icon={<MessageSquarePlus size={15} />} onClick={() => props.onCreate()}>{t('agent.sessions.new')}</Button>

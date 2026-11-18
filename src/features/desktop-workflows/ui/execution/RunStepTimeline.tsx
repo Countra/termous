@@ -1,10 +1,11 @@
 import { Button } from 'antd'
-import { Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Definition, Parameter, Step, StepResult } from '#entities/desktop-workflow'
 import type { WorkflowMediaGateway, WorkflowReportExpansion } from '../../model/workspace/types'
 import type { ImagePreviewSource } from '#shared/ui'
+import { DisclosureIcon } from '#shared/ui'
 import { workflowError } from '../../model/messages'
 import { stepIcons, stepLabel } from '../shared/stepPresentation'
 import { runDuration, runTime, runTone } from '../shared/runPresentation'
@@ -42,7 +43,7 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
             {step.asset_id && <Image size={12} aria-label={t('desktopWorkflow.evidence')} />}
           </span>
         </span>
-        <ChevronDown className={styles.chevron} size={14} />
+        <DisclosureIcon expanded={expanded} />
       </button>
       {failed && step.error_code && <p className={styles.error}>{workflowError({ code: step.error_code }, t)}</p>}
       {expanded && <div className={styles.details}>

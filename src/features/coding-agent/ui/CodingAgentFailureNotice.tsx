@@ -1,6 +1,7 @@
 import { Alert } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentFailure } from '#common/coding-agent'
+import { DisclosureSummary } from '#shared/ui'
 import styles from './CodingAgent.module.scss'
 
 export function CodingAgentFailureNotice({ failure, status }: { failure?: CodingAgentFailure; status?: string }) {
@@ -16,7 +17,7 @@ export function CodingAgentFailureNotice({ failure, status }: { failure?: Coding
       <p>{failure?.message || t('codingAgent.failureUnknown')}</p>
       {failure?.http_status === 403 && <p>{t('codingAgent.providerForbidden')}</p>}
       {(failure?.details || failure?.code) && <details>
-        <summary>{t('codingAgent.errorDetails')}</summary>
+        <DisclosureSummary>{t('codingAgent.errorDetails')}</DisclosureSummary>
         {failure.code && <div>{failure.code}</div>}
         {failure.details && <p>{failure.details}</p>}
       </details>}

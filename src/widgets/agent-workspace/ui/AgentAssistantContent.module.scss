@@ -34,11 +34,6 @@
 }
 .toggle { margin-left: -5px; }
 
-.toggle > svg {
-  flex: 0 0 auto;
-  transition: transform 120ms ease;
-}
-.toggle > svg.open { transform: rotate(90deg); }
 .duration { color: var(--text-muted); }
 
 .body {
@@ -67,6 +62,6 @@
 @keyframes process-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle, .page, .toggle > svg { transition: none; }
+  .toggle, .page { transition: none; }
   .loading > svg { animation: none; }
 }

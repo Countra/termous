@@ -23,7 +23,6 @@ import {
   Info,
   ListRestart,
   MoreHorizontal,
-  PanelRight,
   Pencil,
   RefreshCw,
   Scissors,
@@ -53,7 +52,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
 import { writeClipboardText } from '#shared/clipboard'
-import { confirmDialogStyles, modalSurfaceStyles, ConnectionEmptyState, EmptyState, uiStyles, termousNotificationClassName } from '#shared/ui'
+import { confirmDialogStyles, modalSurfaceStyles, ConnectionEmptyState, EmptyState, PanelToggleButton, uiStyles, termousNotificationClassName } from '#shared/ui'
 import { usePersistentJsonState } from '#shared/hooks'
 import type { TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
@@ -3707,13 +3706,14 @@ function FilesWorkspaceContent({
             ) : null}
             <div className={styles['files-view-actions']} role="group" aria-label={t('files.workspacePanels')}>
               <Tooltip title={t('files.details')}>
-                <Button
+                <PanelToggleButton
                   ref={inspectorToggleRef}
-                  type="text"
-                  className={`${styles['files-workspace-toggle']} ${inspectorOpen ? styles['is-active'] : ''}`}
+                  side="right"
+                  expanded={inspectorOpen}
+                  iconSize={16}
+                  className={styles['files-panel-toggle']}
                   aria-label={t('files.details')}
                   aria-pressed={inspectorOpen}
-                  icon={<PanelRight size={15} aria-hidden="true" />}
                   onClick={() => {
                     if (inspectorOpen) {
                       closeInspector()
@@ -3723,7 +3723,7 @@ function FilesWorkspaceContent({
                   }}
                 >
                   <span className={styles['files-workspace-toggle-label']}>{t('files.details')}</span>
-                </Button>
+                </PanelToggleButton>
               </Tooltip>
               <Tooltip title={t('files.transfers')}>
                 <Button

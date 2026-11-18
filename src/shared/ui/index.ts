@@ -21,6 +21,9 @@ export type { SelectOption } from './CustomSelect'
 export { default as customSelectStyles } from './CustomSelect.module.scss'
 export { DateTimePicker, type DateTimePickerProps } from './DateTimePicker'
 export { EmptyState } from './EmptyState'
+export { DisclosureIcon, PanelToggleIcon } from './ExpansionIcons'
+export { PanelToggleButton } from './PanelToggleButton'
+export { DisclosureSummary } from './DisclosureSummary'
 export {
   EditorModeContext,
   type EditorMode,

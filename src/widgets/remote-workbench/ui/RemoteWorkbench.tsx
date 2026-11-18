@@ -2,12 +2,12 @@ import type { RemoteDesktopMediaDetails } from '#entities/remote-desktop'
 import { RemoteConnectionStatus } from './RemoteConnectionStatus'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfigProvider, Input, Popconfirm, Spin, Tooltip } from 'antd'
-import { ArrowDown, ArrowUp, Bot, Circle, CircleAlert, Folder, LayoutDashboard, Monitor, PanelLeftClose, PanelLeftOpen, RefreshCw, Search, ShieldCheck, Terminal, Unplug, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Circle, CircleAlert, Folder, LayoutDashboard, Monitor, RefreshCw, Search, ShieldCheck, Terminal, Unplug, X } from 'lucide-react'
 import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteWindowBridge, RemoteLocalTask } from '#common/contracts'
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
 import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, remoteCopy, remoteErrorText } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
-import { customSelectStyles, uiStyles } from '#shared/ui'
+import { customSelectStyles, PanelToggleButton, uiStyles } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
 import resourceStyles from './RemoteResources.module.scss'
 import { RemoteSessionPanels } from './RemoteSessionPanels'
@@ -186,9 +186,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
 
   return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><div className={styles.workbench}>
     <header className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
-      <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar}><Button type="text" className={styles['sidebar-toggle']}
-        aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-expanded={!sidebarCollapsed} aria-controls="remote-resources"
-        icon={sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />} onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
+      <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar}><PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
+        aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
+        onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
       <div className={styles.identity}><span className={styles['device-icon']}><Monitor size={19} /></span><div><strong title={bootstrap.deviceName}>{bootstrap.deviceName}</strong><small>{copy.title}</small></div></div>
       <div className={styles['header-actions']}>
         {client && ready ? <RemoteRetainedFiles client={client} copy={copy} localTasks={localTasks} changed={() => void refresh()} getContainer={() => content.current ?? document.body} /> : null}

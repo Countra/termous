@@ -1,10 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import type { CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import type { CodingAgentDirectoryEntry, CodingAgentDirectoryPage, CodingAgentWorkspaceEvent } from '#common/coding-workspace'
 import { useCodingAgentDirectory } from './useCodingAgentDirectory'
 
 const scope = { source_id: 'source', generation: 'one' }
+const expansionStorageKey = 'termous.coding-agent.directory-expanded.v1'
+beforeEach(() => window.localStorage.removeItem(expansionStorageKey))
 const entry: CodingAgentDirectoryEntry = { session: { id: 'one', title: 'Task', preview: '', directory: '/project', created_at: 1, updated_at: 2, status: 'idle', loaded: false }, availability: 'available' }
 function fixture() {
   let emit: (event: CodingAgentWorkspaceEvent) => void = () => undefined
@@ -16,6 +18,118 @@ function fixture() {
   }
   return { mocks, api: mocks as unknown as CodingAgentWorkspaceGateway, emit: (value: CodingAgentWorkspaceEvent) => emit(value) }
 }
+
+test('断开时保留本机项目和展开偏好，但事件、刷新和展开不读取原生会话目录', async () => {
+  const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, false, '', false))
+  await waitFor(() => expect(view.result.current.state.projects).toHaveLength(1))
+  expect([...view.result.current.expanded]).toEqual(['pinned', 'other'])
+  expect(f.mocks.directory).not.toHaveBeenCalled()
+  act(() => { view.result.current.toggle('project:project'); view.result.current.refresh(); f.emit({ type: 'directory', revision: 1, source_id: scope.source_id }) })
+  await act(async () => { await view.result.current.load('other', false, true) })
+  expect(view.result.current.expanded.has('project:project')).toBe(true)
+  expect(f.mocks.directory).not.toHaveBeenCalled()
+  expect(view.result.current.error).toBe('')
+})
+
+test('保留连接身份的断开取消在途目录，丢弃迟到页，重连后正常补读', async () => {
+  const f = fixture()
+  let finish!: (value: CodingAgentDirectoryPage) => void, signal!: AbortSignal, reads = 0
+  f.mocks.directory.mockImplementation(async (_scope, query, abort) => {
+    if (query.view !== 'other') return { revision: 1, items: [] }
+    if (++reads === 1) { signal = abort!; return new Promise(resolve => { finish = resolve }) }
+    return { revision: 1, items: [{ ...entry, session: { ...entry.session, id: 'reconnected' } }] }
+  })
+  const view = renderHook(({ connected }) => useCodingAgentDirectory(f.api, scope, connected, '', false), { initialProps: { connected: true } })
+  await waitFor(() => expect(finish).toBeDefined())
+  const calls = f.mocks.directory.mock.calls.length
+  view.rerender({ connected: false })
+  expect(signal.aborted).toBe(true)
+  expect(f.mocks.directory).toHaveBeenCalledTimes(calls)
+  await act(async () => finish({ revision: 1, items: [entry] }))
+  expect(view.result.current.find('one')).toBeUndefined()
+  expect(view.result.current.window('other')).toBeUndefined()
+  view.rerender({ connected: true })
+  await waitFor(() => expect(view.result.current.window('other')?.items[0].session.id).toBe('reconnected'))
+  expect(reads).toBe(2)
+  expect(view.result.current.error).toBe('')
+})
+
+test('重新创建前端网关后恢复项目展开及内置分组折叠，关闭分组不请求目录', async () => {
+  const first = fixture(), view = renderHook(() => useCodingAgentDirectory(first.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.state.projects).toHaveLength(1))
+  act(() => { view.result.current.toggle('project:project'); view.result.current.toggle('pinned'); view.result.current.toggle('other') })
+  await waitFor(() => expect(view.result.current.window('project:project')).toBeDefined())
+  view.unmount()
+  const second = fixture(), restored = renderHook(() => useCodingAgentDirectory(second.api, { ...scope, generation: 'two' }, true, '', false))
+  await waitFor(() => expect(restored.result.current.state.projects).toHaveLength(1))
+  expect([...restored.result.current.expanded]).toEqual(['project:project'])
+  await waitFor(() => expect(second.mocks.directory).toHaveBeenCalledTimes(1))
+  expect(second.mocks.directory.mock.calls[0][1]).toMatchObject({ view: 'project', project_id: 'project' })
+  expect(second.mocks.organize).not.toHaveBeenCalled()
+  expect(second.mocks.saveProject).not.toHaveBeenCalled()
+  expect(second.mocks.placeProject).not.toHaveBeenCalled()
+})
+
+test('全部折叠的空数组可恢复，搜索和归档切换不改写分组偏好', async () => {
+  window.localStorage.setItem(expansionStorageKey, '[]')
+  const f = fixture(), view = renderHook(({ search, archived }) => useCodingAgentDirectory(f.api, scope, true, search, archived), { initialProps: { search: '', archived: false } })
+  await waitFor(() => expect(view.result.current.state.revision).toBe(1))
+  expect(view.result.current.expanded.size).toBe(0)
+  expect(f.mocks.directory).not.toHaveBeenCalled()
+  view.rerender({ search: 'Task', archived: true })
+  await waitFor(() => expect(f.mocks.directory).toHaveBeenCalledTimes(1))
+  expect(f.mocks.directory.mock.calls[0][1].view).toBe('search')
+  view.rerender({ search: '', archived: false })
+  expect(view.result.current.expanded.size).toBe(0)
+  expect(f.mocks.directory).toHaveBeenCalledTimes(1)
+  expect(window.localStorage.getItem(expansionStorageKey)).toBe('[]')
+})
+
+test('权威项目列表读取失败不清除偏好，恢复后清理已删除项目且不读取其目录', async () => {
+  const saved = '["project:missing","project:project","other"]'
+  window.localStorage.setItem(expansionStorageKey, saved)
+  const f = fixture()
+  const confirmed = await f.api.state()
+  f.mocks.state.mockRejectedValue(new Error('state unavailable'))
+  const view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.error).toBe('state unavailable'))
+  expect(window.localStorage.getItem(expansionStorageKey)).toBe(saved)
+  expect(f.mocks.directory.mock.calls.every(([, query]) => query.view !== 'project')).toBe(true)
+  f.mocks.state.mockResolvedValue(confirmed)
+  act(() => f.emit({ type: 'snapshot', revision: 1 }))
+  await waitFor(() => expect(view.result.current.state.projects).toHaveLength(1))
+  expect([...view.result.current.expanded]).toEqual(['project:project', 'other'])
+  expect(JSON.parse(window.localStorage.getItem(expansionStorageKey)!)).toEqual(['project:project', 'other'])
+  await waitFor(() => expect(f.mocks.directory.mock.calls.some(([, query]) => query.project_id === 'project')).toBe(true))
+  expect(f.mocks.directory.mock.calls.some(([, query]) => query.project_id === 'missing')).toBe(false)
+})
+
+test.each(['{broken', '{}'])('折叠偏好损坏时回退原布局且不影响会话读取：%s', async saved => {
+  window.localStorage.setItem(expansionStorageKey, saved)
+  const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.window('other')?.items).toHaveLength(1))
+  expect([...view.result.current.expanded]).toEqual(['pinned', 'other'])
+  expect(view.result.current.error).toBe('')
+})
+
+test('本机存储不可用时保留内存折叠与目录取消行为', async () => {
+  const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('storage blocked') })
+  const write = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('storage full') })
+  try {
+    const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+    await waitFor(() => expect(view.result.current.window('other')?.items).toHaveLength(1))
+    act(() => view.result.current.toggle('other'))
+    expect(view.result.current.expanded.has('other')).toBe(false)
+    let signal: AbortSignal | undefined
+    f.mocks.directory.mockImplementation((_scope, _query, abort) => { signal = abort; return new Promise(() => undefined) })
+    act(() => view.result.current.toggle('project:project'))
+    expect(view.result.current.expanded.has('project:project')).toBe(true)
+    act(() => view.result.current.toggle('project:project'))
+    expect(signal?.aborted).toBe(true)
+    expect(view.result.current.expanded.has('project:project')).toBe(false)
+    expect(view.result.current.error).toBe('')
+  } finally { read.mockRestore(); write.mockRestore() }
+})
 
 test('项目预览按需读取并复用短缓存，事件失效和过期后才补读', async () => {
   const f = fixture(), view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
@@ -191,6 +305,26 @@ test.each(['failed', 'cancelled'] as const)('连续 %s 读取仍执行目录缓�
   view.rerender({ search: 'initial' })
   await waitFor(() => expect(f.mocks.directory.mock.calls.filter(([, query]) => query.search === 'initial')).toHaveLength(2))
   expect(view.result.current.window('search')?.items).toHaveLength(1)
+})
+
+test('多个展开项目超出缓存预算后保留折叠偏好，可按需恢复被回收的会话', async () => {
+  const f = fixture()
+  const project = (await f.api.state()).projects[0]
+  const projects = Array.from({ length: 21 }, (_, index) => ({ ...project, id: `project-${index}` }))
+  window.localStorage.setItem(expansionStorageKey, JSON.stringify(projects.map(value => `project:${value.id}`)))
+  f.mocks.state.mockResolvedValue({ revision: 1, projects })
+  f.mocks.directory.mockImplementation(async (_scope, query) => ({ revision: 1, items: [{ ...entry,
+    session: { ...entry.session, id: query.project_id! },
+    organization: { engine_id: 'codex', source_id: scope.source_id, session_id: query.project_id!, project_id: query.project_id, revision: 1, summary: entry.session },
+  }] }))
+  const view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, '', false))
+  await waitFor(() => expect(view.result.current.window('project:project-20')?.items).toHaveLength(1))
+  expect(f.mocks.directory).toHaveBeenCalledTimes(21)
+  expect(view.result.current.expanded.size).toBe(21)
+  expect(view.result.current.window('project:project-0')).toBeUndefined()
+  await act(async () => view.result.current.load('project:project-0'))
+  expect(view.result.current.window('project:project-0')?.items[0].session.id).toBe('project-0')
+  expect(f.mocks.directory).toHaveBeenCalledTimes(22)
 })
 
 test('删除项目回收展开状态与缓存，旧分页不能恢复已移除的归属', async () => {

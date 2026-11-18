@@ -1,5 +1,6 @@
 import { Empty } from 'antd'
-import { ChevronDown, ChevronRight, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import type { KeyboardEventHandler } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -67,7 +68,6 @@ export function HostLauncherHostList({
         groups.map((group) => {
           const flat = filter === 'recent'
           const collapsed = !flat && collapsedGroupIds.has(group.id)
-          const GroupIcon = collapsed ? ChevronRight : ChevronDown
           return (
             <section className={`host-launcher-group ${flat ? 'is-flat' : ''} ${collapsed ? 'is-collapsed' : ''}`} key={group.id}>
               {!flat ? (
@@ -78,7 +78,7 @@ export function HostLauncherHostList({
                   onClick={() => onToggleGroup(group.id)}
                 >
                   <span>
-                    <GroupIcon size={14} aria-hidden="true" />
+                    <DisclosureIcon expanded={!collapsed} />
                     {group.name}
                   </span>
                   <small>{group.hosts.length}</small>

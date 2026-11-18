@@ -3,6 +3,7 @@ import { HardDrive, Layers, Link2, Network, Tag, Trash2, Unplug } from 'lucide-r
 import { useTranslation } from 'react-i18next'
 import type { DockerResourceDetail } from '#entities/docker'
 import { formatBytes, formatDate } from '#shared/format'
+import { DisclosureSummary } from '#shared/ui'
 import type { DockerResourceIntent } from './DockerResourceDialog'
 import styles from './DockerResources.module.scss'
 
@@ -30,7 +31,7 @@ export function DockerResourceDetails({ detail, busy, onAction }: {
       </header>
       <dl className={styles.facts}>
         {item.kind !== 'volumes' && <div><dt>{text('id')}</dt><dd>
-          <details className={styles.identifier}><summary title={item.id}>{item.id.replace(/^sha256:/, '').slice(0, 12)}<span>{text('fullId')}</span></summary><code>{item.id}</code></details>
+          <details className={styles.identifier}><DisclosureSummary title={item.id}>{item.id.replace(/^sha256:/, '').slice(0, 12)}<span>{text('fullId')}</span></DisclosureSummary><code>{item.id}</code></details>
         </dd></div>}
         {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}
       </dl>

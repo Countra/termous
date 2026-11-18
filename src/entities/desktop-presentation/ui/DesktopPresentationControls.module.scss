@@ -135,11 +135,6 @@
 
 .details > summary > svg {
   flex-shrink: 0;
-  transition: transform 150ms;
-}
-
-.details[open] > summary > svg {
-  transform: rotate(90deg);
 }
 
 .details-body {
@@ -268,11 +263,5 @@
   .parameters,
   .section-hint {
     padding-inline: 14px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .details > summary > svg {
-    transition: none;
   }
 }

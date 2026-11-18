@@ -4,7 +4,6 @@ import {
   ArrowUp,
   CaseUpper,
   ChevronDown,
-  ChevronRight,
   CopyPlus,
   Eraser,
   FilePenLine,
@@ -39,6 +38,7 @@ import type {
 import {
   contextActionMenuPopupClassName,
   customSelectStyles,
+  DisclosureIcon,
 } from '#shared/ui'
 import {
   advancedRenameRuleChoice,
@@ -435,7 +435,7 @@ export function AdvancedRenameRulePane({
                     </Tooltip>
                   ) : null}
                   <span className={styles['rule-chevron']}>
-                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                    <DisclosureIcon expanded={expanded} />
                   </span>
                 </button>
                 <div className={styles['rule-controls']} data-advanced-rename-drag-block="true">

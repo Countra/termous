@@ -1,5 +1,6 @@
 import { Button, Tooltip } from 'antd'
-import { AlertTriangle, ChevronRight, Container, RefreshCw } from 'lucide-react'
+import { AlertTriangle, Container, RefreshCw } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DockerCapability, DockerCapabilityStatus } from '#entities/docker'
@@ -44,7 +45,7 @@ export function DockerUnavailableState({ capability, error, failed, loading, dis
         {t('workbench.docker.detectAgain')}
       </Button>
       {diagnostic && diagnostic !== title && diagnostic !== hint && <details className={styles.diagnostic}>
-        <summary>{t('workbench.docker.detectionDetails')}<ChevronRight size={13} aria-hidden="true" /></summary>
+        <summary>{t('workbench.docker.detectionDetails')}<DisclosureIcon /></summary>
         <pre>{diagnostic}</pre>
       </details>}
     </div>

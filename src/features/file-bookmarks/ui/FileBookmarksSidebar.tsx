@@ -15,8 +15,6 @@ import {
   Bookmark,
   BookmarkPlus,
   Check,
-  ChevronDown,
-  ChevronRight,
   Folder,
   GripVertical,
   LoaderCircle,
@@ -48,7 +46,7 @@ import type {
   FileBookmarkReorderItem,
 } from '#entities/file'
 import { normalizeRemotePosixPath } from '#shared/path'
-import { contextActionMenuPopupClassName, customSelectStyles, EditorModeContext, uiStyles } from '#shared/ui'
+import { contextActionMenuPopupClassName, customSelectStyles, DisclosureIcon, EditorModeContext, uiStyles } from '#shared/ui'
 import {
   buildBookmarkGroups,
   buildBookmarkReorderItems,
@@ -980,11 +978,7 @@ export function FileBookmarksSidebar({
               disabled={mutationBlocked}
               onClick={() => toggleGroup(group.id)}
             >
-              {collapsed ? (
-                <ChevronRight size={14} aria-hidden="true" />
-              ) : (
-                <ChevronDown size={14} aria-hidden="true" />
-              )}
+              <DisclosureIcon expanded={!collapsed} />
               <span>{group.name}</span>
               <small>{group.items.length}</small>
             </button>

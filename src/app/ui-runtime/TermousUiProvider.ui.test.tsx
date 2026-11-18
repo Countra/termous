@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { App, Button, ConfigProvider, Popconfirm, Popover, Tooltip } from 'antd'
+import { App, Button, Collapse, ConfigProvider, Popconfirm, Popover, Tooltip } from 'antd'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
@@ -16,6 +16,26 @@ async function findVisiblePopup() {
   await waitFor(() => expect(popup).toBeVisible())
   return popup
 }
+
+test('折叠组件继承公共图标并跟随键盘展开，业务显式图标仍可覆盖', async () => {
+  const user = userEvent.setup()
+  render(<TermousUiProvider theme="dark" language="zh-CN">
+    <ConfigProvider wave={{ disabled: true }}>
+      <Collapse items={[{ key: 'advanced', label: '高级选项', children: '高级内容' }]} />
+      <Collapse expandIcon={() => <span aria-hidden="true">业务图标</span>} items={[{ key: 'custom', label: '自定义选项', children: '自定义内容' }]} />
+    </ConfigProvider>
+  </TermousUiProvider>, { wrapper: WithoutMotion })
+  const trigger = screen.getByRole('button', { name: '高级选项' })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(trigger.querySelector('svg')).toHaveAttribute('data-expanded', 'false')
+  trigger.focus()
+  await user.keyboard('{Enter}')
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(trigger.querySelector('svg')).toHaveAttribute('data-expanded', 'true')
+  expect(screen.getByText('高级内容')).toBeVisible()
+  expect(screen.getByText('业务图标')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '自定义选项' }).querySelector('svg')).toBeNull()
+})
 
 test.each(['dark', 'light'] as const)('%s 主题下二次确认自动使用公共 Portal 样式，并保留调用方样式和取消行为', async (theme) => {
   const user = userEvent.setup()

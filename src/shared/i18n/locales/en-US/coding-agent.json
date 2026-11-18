@@ -23,6 +23,7 @@
   "history": "Conversations",
   "archived": "Archived",
   "more": "Load more",
+  "loadSessions": "Load conversations",
   "empty": "Select a conversation or start a task in a working directory.",
   "noSessions": "No matching conversations",
   "untitled": "Untitled conversation",

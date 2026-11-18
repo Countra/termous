@@ -4,7 +4,10 @@ import type { Definition, StepResult, WorkflowGateway } from '#entities/desktop-
 import { RunStepTimeline } from './RunStepTimeline'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
-vi.mock('#shared/ui', () => ({ ImageThumbnail: () => <span>证据缩略图</span> }))
+vi.mock('#shared/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#shared/ui')>(),
+  ImageThumbnail: () => <span>证据缩略图</span>,
+}))
 const base: StepResult = { run_id: 'run', index: 1, step_id: 'repeat-step', occurrence: '1.2', kind: 'capture', state: 'completed', started_at: '2026-10-17T00:00:00Z', finished_at: '2026-10-17T00:00:01Z' }
 
 it('展开执行结果可查看路径和证据，不触发控制请求', () => {

@@ -2,6 +2,7 @@ import { Alert, Button, Descriptions, Drawer, Spin } from 'antd'
 import { ListTree } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { DisclosureSummary } from '#shared/ui'
 import type { AuditEvent } from '#entities/audit'
 import type { AuditGateway } from '../api/auditGateway.ts'
 import { decodeAuditDetails } from '../model/auditProtocol.ts'
@@ -89,7 +90,7 @@ export function AuditDetailsPanel({ api, id, onClose, onSelect }: { api: AuditGa
               <dl className={styles.fields}>{Object.entries(details[key]).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{typeof value === 'string' ? value : JSON.stringify(value, null, 2)}</dd></div>)}</dl>
             </section>
           ) : null) : null}
-          <details><summary>{t('audit.json')}</summary><pre className={styles.json}>{JSON.stringify(event.details ?? {}, null, 2)}</pre></details>
+          <details><DisclosureSummary>{t('audit.json')}</DisclosureSummary><pre className={styles.json}>{JSON.stringify(event.details ?? {}, null, 2)}</pre></details>
         </div>
       ) : null}
       </div>

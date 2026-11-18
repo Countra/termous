@@ -1,11 +1,10 @@
 import {
   CornerUpLeft,
-  PanelLeftOpen,
-  PanelRightOpen,
   Square,
 } from 'lucide-react'
 import { Button, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { PanelToggleButton } from '#shared/ui'
 import type {
   AgentWorkspaceProps,
   AgentWorkspaceRunStatus,
@@ -50,11 +49,10 @@ export function AgentWorkspaceHeader({
       <div className={styles['header-title']}>
         {sessionsOverlay ? (
           <Tooltip title={t('agent.sessions.title')}>
-            <Button
-              type="text"
-              className={styles['header-icon-button']}
+            <PanelToggleButton
+              side="left"
+              expanded={false}
               aria-label={t('agent.sessions.title')}
-              icon={<PanelLeftOpen size={17} />}
               onClick={onOpenSessions}
             />
           </Tooltip>
@@ -112,11 +110,10 @@ export function AgentWorkspaceHeader({
         ) : null}
         {!inspectorOpen ? (
           <Tooltip title={t('agent.inspector.title')}>
-            <Button
-              type="text"
-              className={styles['header-icon-button']}
+            <PanelToggleButton
+              side="right"
+              expanded={false}
               aria-label={t('agent.inspector.title')}
-              icon={<PanelRightOpen size={17} />}
               onClick={onToggleInspector}
             />
           </Tooltip>

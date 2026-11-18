@@ -1,0 +1,79 @@
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.summary::-webkit-details-marker {
+  display: none;
+}
+
+.summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+.disclosure,
+.panel {
+  display: inline-block;
+  flex-shrink: 0;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+.chevron {
+  // 旋转内部路径，避免组件库覆盖根 SVG 的过渡及减少动画规则。
+  transform-box: view-box;
+  transform-origin: center;
+  transform: rotate(0deg);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.disclosure[data-direction='up'] .chevron {
+  transform: rotate(-90deg);
+}
+
+.disclosure[data-direction='down'] .chevron {
+  transform: rotate(90deg);
+}
+
+.disclosure[data-expanded='true'] .chevron,
+:where(details[open] > summary) .disclosure:not([data-expanded]) .chevron {
+  transform: rotate(90deg);
+}
+
+.disclosure[data-direction='down'][data-expanded='true'] .chevron,
+:where(details[open] > summary) .disclosure[data-direction='down']:not([data-expanded]) .chevron {
+  transform: rotate(270deg);
+}
+
+.panel-divider {
+  transform: translateX(-4px);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.panel-lines {
+  opacity: 0;
+  transform: translateX(-2px);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 120ms ease;
+}
+
+.panel[data-expanded='true'] .panel-divider,
+.panel[data-expanded='true'] .panel-lines {
+  transform: none;
+}
+
+.panel[data-expanded='true'] .panel-lines {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .panel-divider,
+  .panel-lines {
+    transition: none;
+  }
+}

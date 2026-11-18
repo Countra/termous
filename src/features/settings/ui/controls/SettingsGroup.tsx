@@ -1,4 +1,4 @@
-import { ChevronRight } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useId, type ReactNode } from 'react'
 import styles from './SettingsGroup.module.scss'
 
@@ -30,7 +30,7 @@ export function SettingsField({ label, htmlFor, description, descriptionId, cont
 
 export function SettingsDetails({ summary, children }: { summary: string; children: ReactNode }) {
   return <details className={styles.details}>
-    <summary><ChevronRight size={13} aria-hidden="true" />{summary}</summary>
+    <summary><DisclosureIcon />{summary}</summary>
     <div>{children}</div>
   </details>
 }

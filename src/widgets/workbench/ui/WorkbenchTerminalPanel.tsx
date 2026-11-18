@@ -1,5 +1,5 @@
 import { Drawer } from 'antd'
-import { ChevronDown, ChevronUp, SquareTerminal } from 'lucide-react'
+import { SquareTerminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { ComponentProps, ReactNode, RefObject } from 'react'
 import {
@@ -12,6 +12,7 @@ import {
 } from '#features/terminal'
 import {
   ConnectionEmptyState,
+  DisclosureIcon,
   StatusBadge,
 } from '#shared/ui'
 import type { AppTheme as ThemeMode } from '#common/contracts'
@@ -252,9 +253,7 @@ export function WorkbenchTerminalPanel({
             <SquareTerminal size={13} aria-hidden="true" />
             <span>{t('commandDispatch.title')}</span>
             {commandTargetCount > 0 ? <strong>{commandTargetCount}</strong> : null}
-            {commandDockOpen
-              ? <ChevronDown size={13} aria-hidden="true" />
-              : <ChevronUp size={13} aria-hidden="true" />}
+            <DisclosureIcon expanded={commandDockOpen} direction="up" />
           </button>
         </div>
       </div>

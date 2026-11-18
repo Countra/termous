@@ -189,7 +189,8 @@ vi.mock('../features/snippets/ui/SnippetCatalog', () => ({
   ),
 }))
 
-vi.mock('#shared/ui', () => ({
+vi.mock('#shared/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#shared/ui')>(),
   customSelectStyles: {
     select: 'select',
     'select-popup': 'select-popup',

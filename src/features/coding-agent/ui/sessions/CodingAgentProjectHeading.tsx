@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Dropdown } from 'antd'
-import { ArrowDown, ArrowUp, ChevronDown, Folder, GripVertical, MoreHorizontal, Pin, PinOff, Plus, SquarePen, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Folder, LoaderCircle, MoreHorizontal, Pin, PinOff, Plus, SquarePen, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentProject } from '#common/coding-workspace'
-import { contextActionMenuPopupClassName } from '#shared/ui'
+import { contextActionMenuPopupClassName, DisclosureIcon } from '#shared/ui'
 import type { CodingAgentDirectoryState } from '../../model/useCodingAgentDirectory'
 import type { useCodingAgentProjectDrag } from '../../model/useCodingAgentProjectDrag'
 import { CodingAgentPopover } from '../primitives/CodingAgentPopover'
 import { CodingAgentProjectPreview } from './CodingAgentProjectPreview'
 import styles from './CodingAgentProject.module.scss'
+import listStyles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentProjectHeading({ project, directory, expanded, toggle, create, edit, remove, sort, draggingSession, hintId, dropOnly }: {
+export function CodingAgentProjectHeading({ project, directory, expanded, toggle, create, edit, remove, sort, draggingSession, movingSession, hintId, dropOnly }: {
   project: CodingAgentProject; directory: CodingAgentDirectoryState; expanded: boolean; toggle: () => void
   create: () => void; edit: () => void; remove: () => void; sort: ReturnType<typeof useCodingAgentProjectDrag>
-  draggingSession: boolean; hintId: string; dropOnly: boolean
+  draggingSession: boolean; movingSession?: boolean; hintId: string; dropOnly: boolean
 }) {
   const { t } = useTranslation(), trigger = useRef<HTMLButtonElement>(null)
   const [preview, setPreview] = useState(false), [menu, setMenu] = useState(false)
@@ -43,7 +44,7 @@ export function CodingAgentProjectHeading({ project, directory, expanded, toggle
   const place = (value: Parameters<CodingAgentDirectoryState['placeProject']>[1]) => { void directory.placeProject(project, value).catch(() => undefined) }
   const pin = () => place({ pinned: !project.pinned_at })
   const editProject = () => { setPreview(false); edit() }
-  return <CodingAgentPopover trigger={['hover', 'focus']} placement="rightTop" mouseEnterDelay={0.45} mouseLeaveDelay={0.15} autoAdjustOverflow destroyOnHidden
+  return <CodingAgentPopover trigger={['hover', 'focus']} placement="right" align={{ offset: [0, 0] }} mouseEnterDelay={0.45} mouseLeaveDelay={0.15} autoAdjustOverflow destroyOnHidden
     open={preview && !suppressed} onOpenChange={open => { if (!open) dismissed.current = false; setPreview(open && !suppressed && !dismissed.current) }}
     content={<div onKeyDown={event => { if (event.key === 'Escape') trigger.current?.focus() }}>{preview && !suppressed && <CodingAgentProjectPreview project={project} read={directory.summary} busy={directory.busy} pin={pin} edit={editProject} />}</div>}>
     <div className={styles.heading} data-dragging={sort.dragging === project.id || undefined} data-sort-edge={sort.target?.id === project.id ? sort.target.edge : undefined}
@@ -52,10 +53,11 @@ export function CodingAgentProjectHeading({ project, directory, expanded, toggle
         draggable={!directory.busy && !draggingSession && !dropOnly} aria-describedby={dropOnly ? undefined : hintId}
         onDragStart={event => { setPreview(false); sort.start(event, project) }} onDragEnd={sort.end}
         onFocus={() => { if (!suppressed && !dismissed.current) setPreview(true) }}>
-        {!dropOnly && <ChevronDown size={12} className={expanded ? undefined : styles.collapsed} aria-hidden="true" />}
-        <span className={styles.icon}><Folder size={15} aria-hidden="true" /><GripVertical size={15} aria-hidden="true" /></span>
+        {!dropOnly && <DisclosureIcon expanded={expanded} />}
+        <span className={styles.icon}><Folder size={15} aria-hidden="true" /></span>
         <span className={styles.name}>{project.name}</span>{!!project.pinned_at && <Pin size={11} className={styles.pinned} aria-hidden="true" />}
       </button>
+      {movingSession && <span className={styles.feedback} role="status"><LoaderCircle size={12} className={listStyles.active} aria-hidden="true" />{t('codingAgent.movingSession')}</span>}
       {!draggingSession && !sort.dragging && !dropOnly && <div className={styles.actions} data-open={menu || undefined}>
         <Button type="text" size="small" disabled={directory.busy} aria-label={t('codingAgent.newProjectSession', { name: project.name })} icon={<Plus size={14} />} onClick={() => { dismissed.current = true; setPreview(false); create() }} />
         <Dropdown trigger={['click']} open={menu} onOpenChange={open => { setMenu(open); setPreview(false) }} classNames={{ root: contextActionMenuPopupClassName }}

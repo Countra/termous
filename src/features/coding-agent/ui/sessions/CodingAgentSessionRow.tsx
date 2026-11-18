@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { DragEventHandler } from 'react'
 import { Dropdown } from 'antd'
-import { Archive, Info, Infinity as InfinityIcon, LoaderCircle, MessageSquare, SquarePen, Pin, PinOff, FolderInput, CircleHelp, GripVertical } from 'lucide-react'
+import { Archive, Info, Infinity as InfinityIcon, LoaderCircle, MessageSquare, SquarePen, Pin, PinOff, FolderInput, CircleHelp } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentSession } from '#common/coding-agent'
 import type { CodingAgentOrganization } from '#common/coding-workspace'
@@ -51,8 +51,7 @@ export function CodingAgentSessionRow({ session, selected, formatter, select, re
         }
       }}>
       <span className={styles.title}><span className={styles['session-icon']}>{organization?.origin === 'termous'
-        ? <span title={t('codingAgent.createdInTermous')} className={styles.origin}><InfinityIcon size={14} aria-hidden="true" /></span> : <MessageSquare size={14} aria-hidden="true" />}
-        {drag && <GripVertical size={14} aria-hidden="true" className={styles['drag-indicator']} />}</span>
+        ? <span title={t('codingAgent.createdInTermous')} className={styles.origin}><InfinityIcon size={14} aria-hidden="true" /></span> : <MessageSquare size={14} aria-hidden="true" />}</span>
         <strong>{session.title || session.preview || t('codingAgent.untitled')}</strong></span>
       {projectName && <span className={styles['project-label']}>{projectName}</span>}
       <time className={styles['visually-hidden']} dateTime={validDate ? updated.toISOString() : undefined}>{validDate ? formatter.format(updated) : t('codingAgent.unknown')}</time>

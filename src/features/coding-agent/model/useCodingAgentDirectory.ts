@@ -4,6 +4,7 @@ import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
 import type { CodingAgentWorkspaceScope } from '#common/coding-workspace'
 import type { CodingAgentDirectoryEntry, CodingAgentDirectoryQuery, CodingAgentOrganization, CodingAgentOrganizationMutation, CodingAgentProject, CodingAgentProjectMutation, CodingAgentProjectPlacement, CodingAgentWorkspaceState } from '#common/coding-workspace'
 import { useCodingAgentProjectSummaries } from './useCodingAgentProjectSummaries'
+import { readCodingAgentDirectoryExpanded, saveCodingAgentDirectoryExpanded } from './codingAgentDirectoryPreferences'
 
 export interface CodingAgentDirectoryWindow { items: CodingAgentDirectoryEntry[]; next?: string; loading: boolean; error: string; at: number; dirty: boolean }
 interface Presentation { windows: Map<string, CodingAgentDirectoryWindow>; expanded: Set<string>; organizations: Map<string, CodingAgentOrganization>; state?: CodingAgentWorkspaceState }
@@ -26,7 +27,8 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   const { engine_id, source_id, generation } = connection
   const scope = useMemo(() => ({ engine_id: codingAgentEngineId({ engine_id }), source_id, generation }), [engine_id, source_id, generation])
   const sourceKey = codingAgentSourceKey(scope)
-  const presentation = useRef<Presentation>({ windows: new Map(), expanded: new Set(['pinned', 'other']), organizations: new Map() })
+  const [initialExpanded] = useState(readCodingAgentDirectoryExpanded)
+  const presentation = useRef<Presentation>({ windows: new Map(), expanded: new Set(initialExpanded), organizations: new Map() })
   if (api && presentations.has(api) && !presentation.current.state) presentation.current = presentations.get(api)!
   const [state, setState] = useState<CodingAgentWorkspaceState>(presentation.current.state ?? { revision: 0, projects: [] })
   const [, setVersion] = useState(0), [error, setError] = useState(''), [busy, setBusy] = useState(false)
@@ -49,8 +51,10 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   const accept = useCallback((value: CodingAgentWorkspaceState) => {
     if (!current.current.alive || value.revision < (presentation.current.state?.revision ?? 0)) return
     const projects = new Set(value.projects.map(project => `project:${project.id}`))
+    const expandedCount = presentation.current.expanded.size
     let removed = false
     for (const group of presentation.current.expanded) if (group.startsWith('project:') && !projects.has(group)) { presentation.current.expanded.delete(group); removed = true }
+    if (presentation.current.expanded.size !== expandedCount) saveCodingAgentDirectoryExpanded(presentation.current.expanded)
     for (const [id] of presentation.current.windows) {
       const group = id.slice(id.lastIndexOf('\0') + 1)
       if (!group.startsWith('project:') || projects.has(group)) continue
@@ -64,7 +68,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     void api.state(signal).then(value => { if (!signal.aborted) accept(value) }).catch(e => { if (!signal.aborted && current.current.alive) setError(e instanceof Error ? e.message : String(e)) })
   }, [api, accept])
   const load = useCallback(async (group: string, more = false, force = false): Promise<void> => {
-    if (!api || !scope.source_id || !current.current.alive || !sameScope(current.current.scope, scope)) return
+    if (!api || !scope.source_id || !current.current.connected || !current.current.alive || !sameScope(current.current.scope, scope)) return
     const id = key(group), previous = presentation.current.windows.get(id)
     if (requests.current.has(id) || more && !previous?.next) return
     if (!force && !more && previous && !previous.dirty && Date.now() - previous.at < 30_000) return
@@ -90,7 +94,9 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
       if (!controller.signal.aborted && current.current.alive && started !== invalidations.current && (search ? group === 'search' : presentation.current.expanded.has(group))) void load(group, false, true)
     }
   }, [api, scope, key, search, archived, notify, readState, remember])
-  const visibleGroups = useCallback(() => search ? ['search'] : [...presentation.current.expanded], [search])
+  // 恢复偏好不代表项目仍存在；权威列表就绪后才读取对应目录。
+  const visibleGroups = useCallback(() => search ? ['search'] : [...presentation.current.expanded].filter(group => !group.startsWith('project:')
+    || presentation.current.state?.projects.some(project => group === `project:${project.id}`)), [search])
   const invalidate = useCallback(() => {
     invalidations.current++
     notify()
@@ -120,8 +126,10 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   useEffect(() => { for (const group of visibleGroups()) void load(group) }, [state.revision, load, visibleGroups])
   useEffect(() => () => { current.current.alive = false }, [])
   function toggle(group: string) {
+    if (group !== 'pinned' && group !== 'other' && !presentation.current.state?.projects.some(project => group === `project:${project.id}`)) return
     if (presentation.current.expanded.has(group)) { presentation.current.expanded.delete(group); requests.current.get(key(group))?.abort(); requests.current.delete(key(group)); const value = presentation.current.windows.get(key(group)); if (value) value.loading = false }
     else { presentation.current.expanded.add(group); void load(group) }
+    saveCodingAgentDirectoryExpanded(presentation.current.expanded)
     notify()
   }
   async function mutate<T>(identity: string, write: (revision: number, operation: string) => Promise<T>, apply?: (result: T) => void, refreshDirectory = true): Promise<T> {

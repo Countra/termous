@@ -1,8 +1,8 @@
-import { Cable, ChevronDown, ChevronUp, Play, Plus } from 'lucide-react'
+import { Cable, Play, Plus } from 'lucide-react'
 import { App as AntdApp, Button } from 'antd'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ConnectionActionButton, StatusBadge, WorkspaceEmptyState, termousNotificationClassName } from '#shared/ui'
+import { ConnectionActionButton, DisclosureIcon, StatusBadge, WorkspaceEmptyState, termousNotificationClassName } from '#shared/ui'
 import type { ForwardInstance, ForwardMode, ForwardStartRequest } from '#entities/forward'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import type { ForwardSessionContext } from '../model/types'
@@ -182,7 +182,7 @@ export function ForwardSessionPanel({
           onClick={() => setComposerVisibility(!composerOpen)}
         >
           <span className={scopedClassName('forward-session-composer-label')}>{t('forwards.newForward')}</span>
-          {composerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          <DisclosureIcon expanded={composerOpen} direction="down" />
         </Button>
       </header>
 

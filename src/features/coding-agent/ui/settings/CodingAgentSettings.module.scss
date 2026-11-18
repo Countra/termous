@@ -21,12 +21,12 @@
 .settings-section:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .page-heading { display: grid; gap: 8px; }
 .page-heading h2 { margin: 0; color: var(--text-primary); font-size: 20px; font-weight: 600; line-height: 1.4; letter-spacing: -0.4px; }
-.page-heading p { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.65; text-wrap: pretty; }
+.page-heading p { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.65; text-wrap: pretty; }
 .pane, .warnings { display: grid; gap: 20px; }
-.read-status { color: var(--text-muted); font-size: 12px; }
+.read-status { color: var(--text-secondary); font-size: 12px; }
 .footer { display: grid; flex-shrink: 0; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; max-height: 40%; padding: 14px 28px; border-top: 1px solid var(--border); background: var(--termous-modal-bg); overflow-y: auto; }
 .feedback { min-width: 0; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-.draft-status { color: var(--text-muted); font-size: 11px; }
+.draft-status { color: var(--text-secondary); font-size: 11px; }
 .error { display: block; max-height: 72px; color: var(--danger); overflow: auto; overscroll-behavior: contain; }
 .footer-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .layout[data-motion='true'] .navigation button { transition: color 140ms ease, background-color 140ms ease, border-color 140ms ease; }

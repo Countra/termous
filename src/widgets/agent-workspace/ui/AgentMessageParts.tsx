@@ -1,4 +1,5 @@
-import { BrainCircuit, ChevronRight } from 'lucide-react'
+import { BrainCircuit } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { AgentImageCatalog } from '../model/agentImageResources.ts'
 import type { AgentImageLoader, AgentWorkspaceMessagePart } from '../model/types.ts'
@@ -29,7 +30,7 @@ export function AgentMessageParts({ parts, images, onLoadToolImage, onLoadFileRe
     if (part.kind === 'retry') return <AgentRetryActivity activity={part.activity} hideError={part.activity.purpose === 'response' && parts.some(candidate => candidate.kind === 'response_failure' && candidate.failure.error_message === part.activity.error_message)} />
     if (!part.text.trim()) return null
     return <details className={styles.reasoning} open={part.streaming || undefined}>
-      <summary><ChevronRight className={styles['reasoning-chevron']} size={13} aria-hidden="true" /><BrainCircuit size={14} aria-hidden="true" />{t(part.streaming ? 'agent.reasoning.running' : 'agent.reasoning.completed')}</summary>
+      <summary><DisclosureIcon /><BrainCircuit size={14} aria-hidden="true" />{t(part.streaming ? 'agent.reasoning.running' : 'agent.reasoning.completed')}</summary>
       <div>{part.text}</div>
     </details>
   })()}</AgentVirtualPart>)}</>

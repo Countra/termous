@@ -83,6 +83,16 @@ function sidebar(props: ReturnType<typeof fixture>['props']) {
 }
 function projectGroup(name = 'Second') { return screen.getByRole('button', { name }).closest('section')! }
 
+test('展开项目的目录缓存被回收后可按需重新读取，不将未加载误报为空会话', async () => {
+  const f = fixture(), user = userEvent.setup()
+  f.props.directory.window = () => undefined
+  render(sidebar(f.props))
+  const group = within(projectGroup('Project'))
+  expect(group.queryByText('codingAgent.noSessions')).not.toBeInTheDocument()
+  await user.click(group.getByRole('button', { name: 'codingAgent.loadSessions' }))
+  expect(f.props.directory.load).toHaveBeenCalledExactlyOnceWith('project:project')
+})
+
 test('拖到折叠项目时局部高亮并只提交一次，保持当前会话和置顶状态', async () => {
   const f = dragFixture(), dataTransfer = transfer()
   f.entry.organization!.pinned_at = 100

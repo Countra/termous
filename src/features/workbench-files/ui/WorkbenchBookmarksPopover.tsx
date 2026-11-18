@@ -4,7 +4,6 @@ import {
   BookmarkCheck,
   CircleAlert,
   LoaderCircle,
-  PanelRightOpen,
   Search,
 } from 'lucide-react'
 import {
@@ -18,7 +17,7 @@ import {
 } from 'react'
 import { useTranslation } from 'react-i18next'
 import { normalizeRemotePosixPath } from '#shared/path'
-import { uiStyles } from '#shared/ui'
+import { PanelToggleIcon, uiStyles } from '#shared/ui'
 import type {
   FileBookmark,
   FileBookmarkGroup,
@@ -546,7 +545,7 @@ export function WorkbenchBookmarksPopover({
             void onManageBookmarks()
           }}
         >
-          <PanelRightOpen size={14} aria-hidden="true" />
+          <PanelToggleIcon side="right" expanded={false} size={16} />
           <span>{t('files.manageBookmarks')}</span>
         </button>
       </footer>

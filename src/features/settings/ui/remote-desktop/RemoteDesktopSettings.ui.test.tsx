@@ -88,6 +88,24 @@ test('保存失败保留草稿并允许重试，外部更新同步确认值', as
   expect(input).toBeDisabled()
 })
 
+test('回车保存失败后的迟到失焦不自动重试，显式回车仍可重试', async () => {
+  const user = userEvent.setup()
+  const onChange = vi.fn().mockRejectedValueOnce(new Error('fixture')).mockResolvedValue(undefined)
+  render(<RemoteDesktopSettings value={defaultConnectionSettings} disabled={false} onChange={onChange} />)
+  const input = screen.getByRole('spinbutton', { name: 'settings.rdpUnattendedTimeout' })
+  await user.clear(input)
+  await user.type(input, '1')
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' }) })
+  expect(screen.getByText('settings.rdpUnattendedSaveFailed')).toBeVisible()
+  fireEvent.blur(input)
+  expect(onChange).toHaveBeenCalledExactlyOnceWith({ rdp_unattended_timeout_minutes: 1 })
+  expect(screen.getByText('settings.rdpUnattendedSaveFailed')).toBeVisible()
+  await user.click(input)
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(onChange).toHaveBeenCalledTimes(2))
+  expect(screen.queryByText('settings.rdpUnattendedSaveFailed')).not.toBeInTheDocument()
+})
+
 test('并发保存冲突刷新确认值时保留当前草稿', async () => {
   const user = userEvent.setup()
   let rejectSave!: (error: Error) => void

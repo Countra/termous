@@ -2,7 +2,8 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Button } from 'antd'
 import type { GetRef } from 'antd'
-import { ArrowLeft, Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, RotateCcw } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentModel, CodingAgentOptions } from '#common/coding-agent'
 import { CodingAgentPopover } from '../primitives/CodingAgentPopover'
@@ -91,6 +92,6 @@ export function CodingAgentModelPicker({ models, value, disabled, open, onOpenCh
       </>}</CodingAgentModelView>
     </div>
   }>
-    <Button ref={trigger} type="text" disabled={disabled} className={styles.trigger} loading={saving ? { delay: 200 } : false} aria-label={t('codingAgent.model')} aria-expanded={open} aria-haspopup="dialog"><span>{current?.name || value.model || t('codingAgent.inherit')}{value.effort ? ` · ${effortName(value.effort)}` : ''}</span><ChevronDown size={12} /></Button>
+    <Button ref={trigger} type="text" disabled={disabled} className={styles.trigger} loading={saving ? { delay: 200 } : false} aria-label={t('codingAgent.model')} aria-expanded={open} aria-haspopup="dialog"><span>{current?.name || value.model || t('codingAgent.inherit')}{value.effort ? ` · ${effortName(value.effort)}` : ''}</span><DisclosureIcon direction="down" expanded={open} /></Button>
   </CodingAgentPopover>
 }

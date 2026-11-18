@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, LoaderCircle, RotateCcw } from 'lucide-react'
+import { LoaderCircle, RotateCcw } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import type { AgentWorkspaceMessage, AgentWorkspacePresentation } from '../model/types.ts'
 import { AgentMessageParts, type AgentMessagePartsProps } from './AgentMessageParts.tsx'
@@ -94,7 +95,7 @@ function CompletedContent({ message, presentation, sessionKey, onBeforeLayout, o
   return <>
     {process.hasProcess ? <section className={styles.process}>
       <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={id} onClick={toggle} data-agent-process-entry={message.id}>
-        <ChevronRight className={open ? styles.open : undefined} size={14} aria-hidden="true" />
+        <DisclosureIcon expanded={open} />
         <span>{t(process.incomplete ? 'agent.process.ended' : 'agent.process.completed')}</span>
         {duration ? <span className={styles.duration}>· {duration}</span> : null}
       </button>

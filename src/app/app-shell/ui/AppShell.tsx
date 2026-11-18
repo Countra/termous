@@ -12,8 +12,6 @@ import {
   Monitor,
   MonitorCog,
   MonitorPlay,
-  PanelLeftClose,
-  PanelLeftOpen,
   PlugZap,
   Route,
   Server,
@@ -28,7 +26,7 @@ import { getTermousBridge } from '#shared/bridge'
 import type { CloudTab, WindowCloseBehavior } from '#common/contracts'
 import type { LocalShell } from '#entities/session'
 import type { NavigationTarget, PageKey } from '#shared/model'
-import { contextActionMenuPopupClassName } from '#shared/ui'
+import { contextActionMenuPopupClassName, PanelToggleButton } from '#shared/ui'
 import { BrandVersionControl, useOpenUpdateWindow } from '#features/update'
 import { WindowControls } from './WindowControls'
 import { SidebarAccountMenu, type SidebarAccountIdentity } from './SidebarAccountMenu'
@@ -247,12 +245,11 @@ export function AppShell({
         <header className={styles['window-chrome']}>
           <div className={styles['chrome-drag-region']}>
             <Tooltip title={sidebarCollapsed ? t('app.expand') : t('app.collapse')}>
-              <Button
-                type="text"
-                className={styles['icon-button']}
+              <PanelToggleButton
+                side="left"
+                expanded={!sidebarCollapsed}
                 onClick={onToggleSidebar}
                 aria-label={sidebarCollapsed ? t('app.expand') : t('app.collapse')}
-                icon={sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               />
             </Tooltip>
             <div className={styles['chrome-title']}>

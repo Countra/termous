@@ -1,5 +1,6 @@
 import { Button, Dropdown, Tooltip } from 'antd'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
+import { DisclosureIcon, PanelToggleButton } from '#shared/ui'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Step, StepKind } from '#entities/desktop-workflow'
@@ -55,7 +56,7 @@ export function StepTree(props: Props) {
           ] }}><Button type="text" size="small" className={styles.more} aria-label={t('desktopWorkflow.stepActions', { name: step.name || stepLabel(step.kind, t) })} icon={<MoreHorizontal size={15} />} /></Dropdown>
         </div>
         {branching && <>
-          <button type="button" className={styles['branch-toggle']} aria-expanded={!collapsed} onClick={() => toggleBranch(step.id)}>{collapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}{t(step.kind === 'if' ? 'desktopWorkflow.condition' : 'desktopWorkflow.loopBody')}<span>{(step.steps?.length ?? 0) + (step.else?.length ?? 0)}</span></button>
+          <button type="button" className={styles['branch-toggle']} aria-expanded={!collapsed} onClick={() => toggleBranch(step.id)}><DisclosureIcon expanded={!collapsed} />{t(step.kind === 'if' ? 'desktopWorkflow.condition' : 'desktopWorkflow.loopBody')}<span>{(step.steps?.length ?? 0) + (step.else?.length ?? 0)}</span></button>
           <div className={styles.branch} hidden={collapsed}>
             <div className={styles['branch-header']}><span>{t(step.kind === 'if' ? 'desktopWorkflow.whenMatched' : 'desktopWorkflow.loopBody')}</span><AddStepMenu compact onAdd={(kind) => props.onAdd(kind, step.id, 'steps')} /></div>
             {list(step.steps ?? [], depth + 1)}
@@ -66,7 +67,7 @@ export function StepTree(props: Props) {
     })}
   </ol>
   return <section className={styles['step-panel']} aria-label={t('desktopWorkflow.steps')}>
-    <header className={styles['panel-header']}><div><Workflow size={15} /><strong>{t('desktopWorkflow.executionChain')}</strong><span>{props.steps.length}</span></div><div><AddStepMenu compact={!!props.onCollapse} onAdd={(kind) => props.onAdd(kind)} />{props.onCollapse && <Tooltip title={t('desktopWorkflow.collapseChain')}><Button type="text" size="small" aria-label={t('desktopWorkflow.collapseChain')} aria-expanded icon={<ChevronLeft size={15} />} onClick={props.onCollapse} /></Tooltip>}</div></header>
+    <header className={styles['panel-header']}><div><Workflow size={15} /><strong>{t('desktopWorkflow.executionChain')}</strong><span>{props.steps.length}</span></div><div><AddStepMenu compact={!!props.onCollapse} onAdd={(kind) => props.onAdd(kind)} />{props.onCollapse && <Tooltip title={t('desktopWorkflow.collapseChain')}><PanelToggleButton side="left" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseChain')} onClick={props.onCollapse} /></Tooltip>}</div></header>
     <div className={styles.scroll}>{props.steps.length ? list(props.steps, 1) : <div className={styles.empty}><Workflow size={28} strokeWidth={1.3} /><strong>{t('desktopWorkflow.addFirstStep')}</strong><p>{t('desktopWorkflow.chainHint')}</p></div>}</div>
     <Tooltip title={t('desktopWorkflow.chainHint')}><footer className={styles.footer}>{t('desktopWorkflow.chainFooter')}</footer></Tooltip>
   </section>

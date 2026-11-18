@@ -1,4 +1,5 @@
-import { Check, ChevronRight, CircleAlert, Clock3, LoaderCircle, ShieldAlert } from 'lucide-react'
+import { Check, CircleAlert, Clock3, LoaderCircle, ShieldAlert } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import { memo, useState } from 'react'
 import { Button } from 'antd'
@@ -33,7 +34,7 @@ export const AgentToolTimeline = memo(function AgentToolTimeline({ tool, onLoadT
       <details className={`${styles['tool-row']} ${styles[`is-${preparingControl ? 'waiting-approval' : tool.status.replace('_', '-')}`]}`}
         onToggle={(event) => setExpanded(event.currentTarget.open)}>
         <summary>
-          <span className={styles['tool-disclosure']}><ChevronRight size={13} aria-hidden="true" /></span>
+          <span className={styles['tool-disclosure']}><DisclosureIcon /></span>
           <span className={styles['tool-status-icon']}><StatusIcon size={14} aria-hidden="true" /></span>
           <strong title={tool.name}>{tool.runtime_wait ? t('localTools.waitTitle', { seconds: tool.runtime_wait.seconds }) : fileTitle ?? (preparingControl ? t('agent.tool.controlApproval') : tool.name)}</strong>
           <span className={styles['tool-state']}>{tool.runtime_wait && (tool.runtime_wait.wakeReason || tool.status === 'running')
@@ -59,7 +60,7 @@ export const AgentToolTimeline = memo(function AgentToolTimeline({ tool, onLoadT
           ))}
         </div> : null}
         {expanded && (tool.local_file || tool.web_search) && tool.detail ? <Button className={styles['raw-details']} type="text" size="small"
-          icon={<ChevronRight size={13} aria-hidden />}
+          icon={<DisclosureIcon expanded={rawDetails} />}
           onClick={() => setRawDetails(value => !value)} aria-expanded={rawDetails}>{t('localTools.rawDetails')}</Button> : null}
         {expanded && tool.detail && (!(tool.local_file || tool.web_search) || rawDetails) ? <pre>{tool.detail}</pre> : null}
       </details>

@@ -1,10 +1,10 @@
 import { Tooltip } from 'antd'
-import { ChevronRight, Info } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { maxAgentMessageRequestUsage } from '#common/contracts'
 import type { AgentRequestUsage } from '#entities/agent'
-import { uiStyles } from '#shared/ui'
+import { DisclosureIcon, uiStyles } from '#shared/ui'
 import { formatAgentTokenCount } from './agentTokenUsageFormat.ts'
 import styles from './AgentRequestUsageDetails.module.scss'
 
@@ -15,7 +15,7 @@ export function AgentRequestUsageDetails({ requests }: { requests: AgentRequestU
   const language = i18n.resolvedLanguage
   return <details className={styles.root} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary className={styles.summary}>
-      <ChevronRight className={styles.chevron} size={12} aria-hidden="true" />
+      <DisclosureIcon />
       <span>{t(`${key}.title`)}</span>
       <span className={styles.count}>{formatAgentTokenCount(requests.length, language)}</span>
     </summary>

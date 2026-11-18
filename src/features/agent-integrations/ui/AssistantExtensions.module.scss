@@ -79,14 +79,6 @@
   font-size: 11px;
 }
 
-.runtime > summary > svg:last-child {
-  transition: transform 160ms;
-}
-
-.runtime[open] > summary > svg:last-child {
-  transform: rotate(90deg);
-}
-
 .runtime > summary:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
