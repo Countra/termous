@@ -277,7 +277,7 @@ test('进度按传输字节加权且速度求和', () => {
   assert.equal(summary.eta, 9)
 })
 
-test('传输汇总清洗越界字节并在瞬时速度为空时使用平均速度', () => {
+test('传输汇总清洗越界字节，瞬时速度归零时不回退到平均速度', () => {
   const summary = summarizeWorkbenchTransfers([
     task({
       total_bytes: 100,
@@ -289,7 +289,7 @@ test('传输汇总清洗越界字节并在瞬时速度为空时使用平均速�
   ], 'file-1')
 
   assert.equal(summary.progress, 100)
-  assert.equal(summary.speed, 16)
+  assert.equal(summary.speed, 0)
   assert.equal(summary.activeTransferredBytes, 100)
   assert.equal(summary.activeTotalBytes, 100)
 })
