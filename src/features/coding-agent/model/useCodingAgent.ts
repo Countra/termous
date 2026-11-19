@@ -15,11 +15,18 @@ interface Presentation { target?: { source_id: string; session_id: string }; sou
 interface SessionInspection { scope: CodingAgentScope; session: CodingAgentSession; sequence: number; settingsVersion: number }
 const presentations = new WeakMap<CodingAgentGateway, Presentation>()
 const empty: CodingAgentSnapshot = { connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 0, sessions: [], interactions: [], closing: false }
+
+function sameScope(a: CodingAgentScope, b: CodingAgentScope) {
+  return a.generation === b.generation && codingAgentSourceKey(a) === codingAgentSourceKey(b)
+}
+
 export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: string; session_id: string }, workspaceApi?: CodingAgentWorkspaceGateway, preferencesVersion = 0) {
   const presentation = useRef<Presentation>(presentations.get(api) ?? { sourceId: '', selected: '', histories: new Map(), drafts: new CodingAgentDraftStore(), operations: new Map(), processViews: new Map() })
   const [operations, setOperations] = useState([...presentation.current.operations.values()])
   const [snapshot, setSnapshot] = useState(empty)
   const [initialized, setInitialized] = useState(false)
+  const [startupError, setStartupError] = useState<string>()
+  const [snapshotAttempt, setSnapshotAttempt] = useState(0)
   const current = useRef(snapshot)
   const metadataUpdates = useRef(new CodingAgentSessionMetadata())
   const settingsUpdates = useRef(new CodingAgentSettingsUpdates())
@@ -48,6 +55,12 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const [settingsRead, setSettingsRead] = useState<{ request: typeof settingsRequest; error?: string }>()
   const latestSettingsRead = settingsRead?.request === settingsRequest ? settingsRead : undefined
   const retrySettings = () => setSettingsAttempt(value => value + 1)
+  const retryStartup = () => {
+    setStartupError(undefined)
+    setError('')
+    setSnapshotAttempt(value => value + 1)
+    retrySettings()
+  }
   const [usage, setUsage] = useState<CodingAgentUsage>()
   const [error, setError] = useState('')
   const [occupiedSession, setOccupiedSession] = useState<string>()
@@ -55,6 +68,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const [disconnecting, setDisconnecting] = useState(false)
   const [reading, setReading] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [queueRevision, setQueueRevision] = useState(0)
   const [sessionRevision, setSessionRevision] = useState(0)
   const [directoryRevision, setDirectoryRevision] = useState(0)
   const [inspection, setInspection] = useState<SessionInspection>()
@@ -98,7 +112,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     setSelectedSession(summary?.id === id ? summary : undefined)
   }, [cache])
   const accept = useCallback((value: CodingAgentSnapshot, authoritative = false) => {
-    const sameGeneration = current.current.connection.generation === value.connection.generation && codingAgentSourceKey(current.current.connection) === codingAgentSourceKey(value.connection)
+    const sameGeneration = sameScope(current.current.connection, value.connection)
     if (!mounted.current || (value.sequence < current.current.sequence && (!authoritative || sameGeneration))) return
     if (!sameGeneration) {
       activeResumes.current.clear()
@@ -117,7 +131,30 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     value = { ...value, sessions: uniqueCodingAgentSessions(value.sessions) }
     current.current = value; setSnapshot(value); setUsage(value.sessions.find((session) => session.id === selectedRef.current)?.usage); setInitialized(true)
   }, [select])
+  const readSnapshot = useCallback(async (signal?: AbortSignal) => {
+    const started = current.current.connection
+    try {
+      const value = await api.snapshot(signal)
+      if (signal?.aborted || !mounted.current) return false
+      const active = current.current.connection
+      // 重连后序号可能重置，旧 HTTP 快照不能覆盖订阅已确认的新连接。
+      if (!sameScope(started, active) && !sameScope(value.connection, active)) return false
+      accept(value)
+      return true
+    } catch (cause) {
+      if (!signal?.aborted && mounted.current && sameScope(started, current.current.connection)) throw cause
+      return false
+    }
+  }, [api, accept])
   const refresh = useCallback(() => { for (const value of presentation.current.histories.values()) value.dirty = true; setRevision((v) => v + 1) }, [])
+  const refreshQueue = useCallback(() => setQueueRevision(value => value + 1), [])
+  const refreshWorkspace = useCallback(() => {
+    refresh()
+    refreshQueue()
+  }, [refresh, refreshQueue])
+  const refreshSelectedSession = useCallback(() => {
+    if (selectedRef.current) setSessionRevision(value => value + 1)
+  }, [])
   useEffect(() => {
     let current = true
     void settingsRequest.api.settings().then(value => {
@@ -130,7 +167,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     return () => { current = false }
   }, [settingsRequest])
   async function reload() {
-    try { const value = await api.snapshot(); if (mounted.current) { accept(value); setError(''); refresh(); retrySettings() } }
+    try { if (await readSnapshot() && mounted.current) { setError(''); refreshWorkspace(); retrySettings() } }
     catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : String(e)) }
   }
   async function disconnect() {
@@ -148,13 +185,12 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   useEffect(() => {
     mounted.current = true; presentations.set(api, presentation.current)
     const controller = new AbortController()
-    void api.snapshot(controller.signal).then((value) => { if (!controller.signal.aborted) accept(value) }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) })
     const stop = api.subscribe((event) => {
       if (!mounted.current) return
-      if ((event.type === 'snapshot' || event.type === 'connection') && event.snapshot) { accept(event.snapshot, true); refresh(); return }
+      if ((event.type === 'snapshot' || event.type === 'connection') && event.snapshot) { accept(event.snapshot, true); refreshWorkspace(); return }
       if (event.generation !== current.current.connection.generation || codingAgentSourceKey(event) !== codingAgentSourceKey(current.current.connection) || event.sequence <= current.current.sequence) return
       current.current = { ...current.current, sequence: event.sequence }
-      if (event.type === 'connection') { void api.snapshot(controller.signal).then(accept).catch((e: Error) => setError(e.message)); return }
+      if (event.type === 'connection') { void readSnapshot(controller.signal).catch((e: Error) => setError(e.message)); return }
       if (event.session) {
         statusUpdates.current.remember(event.session.id, { ...event.session, turn_id: event.session.turn_id, failure: event.session.failure }, event.sequence)
         metadataUpdates.current.remember(event.session.id, { usage: event.session.usage, compacting: event.session.compacting ?? false, goal: event.session.goal }, event.sequence)
@@ -184,7 +220,10 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
         const update = (s: CodingAgentSession) => s.id === event.session_id ? { ...s, ...state, status: event.status ?? s.status } : s
         current.current = { ...current.current, sessions: current.current.sessions.map(update) }
         setSessions((items) => items.map(update)); setSelectedSession((s) => s && update(s))
-        if (event.type === 'turn' && event.status !== 'inProgress') refresh()
+        if (event.type === 'turn' && event.status !== 'inProgress') {
+          refresh()
+          if (event.session_id === selectedRef.current) refreshQueue()
+        }
       }
       if (event.type === 'compaction' || event.type === 'turn' && event.status !== 'inProgress') {
         const compacting = event.type === 'compaction' && event.status === 'inProgress'
@@ -204,7 +243,8 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
       setSnapshot(current.current)
       if (event.interaction) { current.current = { ...current.current, interactions: [...current.current.interactions.filter((i) => i.id !== event.interaction!.id), event.interaction] }; setSnapshot(current.current) }
       if (event.type === 'interaction-resolved') { current.current = { ...current.current, interactions: current.current.interactions.filter((i) => i.id !== event.interaction_id) }; setSnapshot(current.current) }
-      if (event.type === 'invalidate' || event.type === 'queue') refresh()
+      if (event.type === 'invalidate') refreshWorkspace()
+      if (event.type === 'queue' && event.session_id === selectedRef.current) refreshQueue()
       if (event.type === 'session-name') {
         setDirectoryRevision(value => value + 1)
         if (event.session_id === selectedRef.current) setSessionRevision(value => value + 1)
@@ -240,7 +280,14 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
       }
     }, (e) => { if (mounted.current) setError(e.message) })
     return () => { mounted.current = false; controller.abort(); pageRequest.current?.abort(); directoryPageRequest.current?.abort(); stop() }
-  }, [api, accept, cache, refresh])
+  }, [api, accept, cache, readSnapshot, refresh, refreshQueue, refreshWorkspace])
+  useEffect(() => {
+    const controller = new AbortController()
+    void readSnapshot(controller.signal).catch((cause: unknown) => {
+      if (!controller.signal.aborted) setStartupError(cause instanceof Error ? cause.message : String(cause))
+    })
+    return () => controller.abort()
+  }, [readSnapshot, snapshotAttempt])
   useEffect(() => {
     directoryPageRequest.current?.abort(); directoryPageRequest.current = undefined
     if (!connected || workspaceApi) return
@@ -289,14 +336,14 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     }).catch((e: Error) => { if (!controller.signal.aborted) setError(e.message) })
     return () => controller.abort()
   }, [api, connected, scope, selected, revision, sessionRevision, reconcileSession])
-  const inspectionCurrent = inspection?.scope.source_id === scope.source_id && inspection?.scope.generation === scope.generation
+  const inspectionCurrent = !!inspection && sameScope(inspection.scope, scope)
   useEffect(() => {
     if (!inspection || !inspectionCurrent || !connected) { setInspectionLoading(false); return }
     const controller = new AbortController(), started = current.current.sequence, settingsStarted = settingsVersion.current
     setInspectionLoading(true); setInspectionError('')
     // 属性只补读元数据；沿用已有订阅及水位合并，绝不恢复会话或读取正文。
     void api.session(scope, inspection.session.id, controller.signal).then(session => {
-      if (controller.signal.aborted || current.current.connection.source_id !== scope.source_id || current.current.connection.generation !== scope.generation) return
+      if (controller.signal.aborted || !sameScope(current.current.connection, scope)) return
       setInspectionResult({ scope, session: reconcileSession(session, started, settingsStarted), sequence: started, settingsVersion: settingsStarted })
     }).catch((e: unknown) => { if (!controller.signal.aborted) setInspectionError(e instanceof Error ? e.message : String(e)) })
       .finally(() => { if (!controller.signal.aborted) setInspectionLoading(false) })
@@ -357,6 +404,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectionVersion.current
     const sourceKey = codingAgentSourceKey(snapshot.connection), sessionKey = key(id)
     const resume = action === 'resume'
+    const queueAction = action.startsWith('queue-')
     if (action !== 'interrupt' && (commandBusy.current || (resume ? activeResumes.current.has(sessionKey) : activeResumes.current.size > 0))) {
       throw new Error('CODING_AGENT_BUSY')
     }
@@ -429,7 +477,12 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
           setSessionRevision(value => value + 1)
         }
       }
-      else refresh()
+      else if (queueAction && action !== 'queue-start') {
+        if (selectedRef.current === id) refreshQueue()
+      } else {
+        refresh()
+        if (action === 'queue-start' && selectedRef.current === id) refreshQueue()
+      }
       return result
     } catch (e) {
       if (e instanceof CodingAgentPendingOperation) {
@@ -442,7 +495,8 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
           if (selectedRef.current === id) setOccupiedSession(sessionKey)
         } else {
           if (action === 'resume') setOccupiedSession(value => value === sessionKey ? undefined : value)
-          if ((action !== 'settings' && action !== 'resume') || selectedRef.current === id) {
+          const queuePanelHandlesError = queueAction && action !== 'queue-add'
+          if (!queuePanelHandlesError && ((action !== 'settings' && action !== 'resume') || selectedRef.current === id)) {
             setError(e instanceof Error ? e.message : String(e))
           }
         }
@@ -461,7 +515,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     try {
       const value = await api.operation(operation, operation.id)
       presentation.current.operations.set(value.id, value)
-      if (mounted.current) { setOperations([...presentation.current.operations.values()]); refresh() }
+      if (mounted.current) { setOperations([...presentation.current.operations.values()]); refreshWorkspace() }
     } catch (e) { if (mounted.current) setError(e instanceof Error ? e.message : String(e)) }
   }
   async function saveSettings(value: CodingAgentSettingsPatch) {
@@ -476,5 +530,5 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }
   const inspectionValue = inspectionResult ?? inspection
   const properties = inspectionCurrent && inspectionValue ? { session: projectSession(inspectionValue.session, inspectionValue.sequence, inspectionValue.settingsVersion), loading: inspectionLoading, error: inspectionError, refresh: () => setInspectionRevision(value => value + 1), close: () => { inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined) } } : undefined
-  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, sessionInUse: occupiedSession === key(selected), select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, launcherSettings: latestSettingsRead && latestSettingsRead.error === undefined ? settings?.value : undefined, settingsError: latestSettingsRead?.error, retrySettings, saveSettings, usage, error, setError, busy: !!pendingCommand || resuming.length > 0, pendingCommand, isResuming: (id: string) => resuming.includes(key(id)), reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
+  return { snapshot, initialized, startupError, retryStartup, accept, connected, disconnect, disconnecting, selected, selectedSession, sessionInUse: occupiedSession === key(selected), select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, launcherSettings: latestSettingsRead && latestSettingsRead.error === undefined ? settings?.value : undefined, settingsError: latestSettingsRead?.error, retrySettings, saveSettings, usage, error, setError, busy: !!pendingCommand || resuming.length > 0, pendingCommand, isResuming: (id: string) => resuming.includes(key(id)), reading, command, operations, reconcile, refresh: refreshWorkspace, refreshSelectedSession, reload, queueRevision, presentation: presentation.current, inspect, properties }
 }

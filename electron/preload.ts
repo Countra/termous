@@ -109,6 +109,7 @@ window.addEventListener('drop', cacheDroppedFilePaths, true)
 const bridge = {
   codingAgentFiles: {
     openReference: (action, path) => ipcRenderer.invoke(codingAgentFileReferenceChannel, action, path),
+    pathForFile: file => webUtils.getPathForFile(file),
   },
   debugMode: process.argv.includes(appDebugModeArgument),
   systemClipboard: createSystemClipboardCapabilitiesBridge(),

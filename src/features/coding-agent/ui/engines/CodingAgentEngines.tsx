@@ -32,6 +32,7 @@ export function CodingAgentEngines({ api, settings, settingsError, retrySettings
   const connecting = useRef(false)
   const busy = starting || connection.state === 'connecting' || stopping
   const checking = (!settings && settingsError === undefined) || discovery.loading
+  const showProgress = busy || checking
   const available = !!installation?.available
   const state = stopping ? 'disconnecting' : busy ? 'connecting' : checking ? 'checkingEngine' : available ? 'engineAvailable' : 'engineUnavailable'
   const unavailableReason = installation?.error || t(settings?.installation_id || executable ? 'codingAgent.installationUnavailable' : 'codingAgent.notFound')
@@ -60,17 +61,18 @@ export function CodingAgentEngines({ api, settings, settingsError, retrySettings
       </header>
       <section className={styles.launcher} aria-label={t('codingAgent.engines')}>
         <button type="button" className={styles.engine} disabled={!available || busy || checking}
-          aria-label={engine.name} aria-describedby={statusId} onClick={() => void connect()}>
+          aria-label={engine.name} aria-describedby={statusId} aria-busy={showProgress || undefined}
+          onClick={() => void connect()}>
           <span className={styles.mark}><engine.Icon size={27} /></span>
           <span className={styles.label}>
             <strong>{engine.name}</strong>
             <span id={statusId} className={styles.status} aria-live="polite">
-              <span className={styles.dot} data-state={state} aria-hidden="true" />{t(`codingAgent.${state}`)}
-              {available && !busy && installation?.version && <span className={styles.version}>{installation.version.replace(/^codex-cli\s+/i, '')}</span>}
+              {!showProgress && <span className={styles.dot} data-state={state} aria-hidden="true" />}{t(`codingAgent.${state}`)}
+              {available && !showProgress && installation?.version && <span className={styles.version}>{installation.version.replace(/^codex-cli\s+/i, '')}</span>}
             </span>
           </span>
-          {(busy || checking) && <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />}
-          {available && !busy && !checking && <span className={styles.enter} aria-hidden="true">
+          {showProgress && <LoaderCircle size={14} className={styles.spinner} aria-hidden="true" />}
+          {available && !showProgress && <span className={styles.enter} aria-hidden="true">
             <span>{t('codingAgent.connect')}</span><ArrowRight size={16} className={styles.arrow} />
           </span>}
         </button>

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { resolveCodingAgentFileReference, type CodingAgentItem } from '#common/coding-agent'
 import { CodingAgentImage } from '../CodingAgentImage'
 import { CodingAgentCopyButton } from './CodingAgentCopyButton'
-import { CodingAgentFileLink } from './CodingAgentFileLink'
+import { CodingAgentFileLink } from '../attachments/CodingAgentFileLink'
 import styles from './CodingAgentTimeline.module.scss'
 import type { CodingAgentMessageContext } from './messageContext'
 

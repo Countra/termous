@@ -31,7 +31,7 @@ test('项目行单行呈现并保留原生运行状态，右键与项目新建�
   await user.click(screen.getByRole('button', { name: 'codingAgent.newProjectSession' }))
   expect(f.props.create).toHaveBeenCalledExactlyOnceWith(f.project)
   fireEvent.contextMenu(row)
-  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.properties' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.details' }))
   expect(f.props.properties).toHaveBeenCalledWith(expect.objectContaining({ id: 'one', status: 'inProgress' }))
   expect(f.props.select).not.toHaveBeenCalled()
 })

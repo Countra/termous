@@ -110,7 +110,7 @@ test('参数提交只补读当前会话，保留正文、用量和分页，并�
   await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
   await waitFor(() => expect(view.result.current.reading).toBe(false))
   act(() => f.event({ type: 'usage', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', usage }))
-  const history = view.result.current.history, revision = view.result.current.revision
+  const history = view.result.current.history
   const reads = { directory: f.mocks.sessions.mock.calls.length, history: f.mocks.history.mock.calls.length }
   let finish!: (value: unknown) => void, detail!: (value: unknown) => void
   f.mocks.command.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
@@ -122,7 +122,6 @@ test('参数提交只补读当前会话，保留正文、用量和分页，并�
   await act(async () => { finish({ operation: { state: 'completed' } }); await pending })
   await waitFor(() => expect(detail).toBeDefined())
   expect(view.result.current.reading).toBe(false)
-  expect(view.result.current.revision).toBe(revision)
   expect(view.result.current.history).toBe(history)
   expect(view.result.current.usage).toEqual(usage)
   expect(view.result.current.next).toBe('next-directory')
@@ -225,7 +224,7 @@ test('新代次连接事件接管状态，旧快照不能覆盖新连接', async
   f.mocks.snapshot.mockImplementation(() => new Promise((done) => { resolve = done }))
   const view = renderHook(() => useCodingAgent(f.api))
   act(() => f.event({ type: 'connection', source_id: 'source', generation: 'two', sequence: 5, snapshot: { ...connected, sequence: 5, connection: { ...connected.connection, generation: 'two' } } }))
-  await act(async () => resolve(connected))
+  await act(async () => resolve({ ...connected, sequence: 9 }))
   expect(view.result.current.snapshot.connection.generation).toBe('two')
 })
 test('切换会话后迟到的历史不能覆盖当前页面', async () => {

@@ -3,11 +3,37 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
-import type { CodingAgentEvent, CodingAgentResult } from '#common/coding-agent'
+import type { CodingAgentEvent, CodingAgentResult, CodingAgentSnapshot } from '#common/coding-agent'
 import { TermousApiError } from '#shared/api'
 import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
+
+test('工作区连接读取失败后结束等待，重试恢复正常入口', async () => {
+  const user = userEvent.setup()
+  const snapshot: CodingAgentSnapshot = { connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }
+  let fail!: (cause: Error) => void
+  let finish!: (value: CodingAgentSnapshot) => void
+  const api = {
+    snapshot: vi.fn().mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject }))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve })),
+    settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+    subscribe: vi.fn(() => () => undefined), discover: vi.fn().mockResolvedValue([]),
+  }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} /></App></ConfigProvider>)
+  expect(screen.getByRole('status')).toHaveTextContent('codingAgent.openingWorkspace')
+  expect(api.discover).not.toHaveBeenCalled()
+  await act(async () => fail(new Error('connection status unavailable')))
+  expect(screen.getByRole('alert')).toHaveTextContent('connection status unavailable')
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.retry' }))
+  expect(screen.getByRole('status')).toHaveTextContent('codingAgent.openingWorkspace')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  await act(async () => finish(snapshot))
+  expect(await screen.findByRole('button', { name: 'Codex' })).toBeVisible()
+  expect(screen.queryByText('codingAgent.openingWorkspace')).not.toBeInTheDocument()
+  expect(api.subscribe).toHaveBeenCalledTimes(1)
+})
 
 test('未连接时隐藏会话侧栏及所有入口，不读取会话或修改项目', async () => {
   const api = {
@@ -47,20 +73,22 @@ test('首次读取安装设置失败时在首页重试，成功前不探测默�
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
-test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组件身份冲突', async () => {
+test('切换会话保留各自草稿和队列，标题菜单打开会话详情', async () => {
   const user = userEvent.setup()
   const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const scope = { source_id: 'source', generation: 'one' }
+  let emit!: (event: CodingAgentEvent) => void
   const sessions = ['Alpha', 'Beta'].map((title) => ({ id: title, title, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }))
   const api = {
     snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: {} }, sequence: 1, sessions, interactions: [], closing: false }),
     settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
     settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
-    subscribe: vi.fn(() => () => undefined), discover: vi.fn(), command: vi.fn(),
+    subscribe: vi.fn((listener: (event: CodingAgentEvent) => void) => { emit = listener; return () => undefined }), discover: vi.fn(), command: vi.fn(),
     sessions: vi.fn().mockResolvedValue({ items: sessions }),
     session: vi.fn(async (_scope, id) => sessions.find((s) => s.id === id)),
     history: vi.fn(async (_scope, id) => ({ items: [{ id: 'answer', turn_id: 'turn', kind: 'agentMessage', text: `${id} answer` }], mode: 'items', truncated: false })),
-    models: vi.fn().mockResolvedValue([]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
+    models: vi.fn().mockResolvedValue([]), catalog: vi.fn().mockResolvedValue([]),
+    queue: vi.fn(async (_scope, id) => ({ items: id === 'Alpha' ? [{ id: 'queued', text: 'Alpha queued', status: 'queued', editable: true }] : [] })),
   }
   try {
     render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} /></App></ConfigProvider>)
@@ -75,6 +103,14 @@ test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组�
     await waitFor(() => expect(creation).not.toBeInTheDocument())
     await user.click(await screen.findByRole('button', { name: /^Alpha/ }))
     await screen.findByText('Alpha answer')
+    const queued = await screen.findByText('Alpha queued')
+    api.queue.mockClear()
+    await act(async () => emit({ ...scope, type: 'turn', sequence: 2, session_id: 'Beta', turn_id: 'beta-turn', status: 'completed' }))
+    expect(api.queue).not.toHaveBeenCalled()
+    await act(async () => emit({ ...scope, type: 'queue', sequence: 3, session_id: 'Alpha' }))
+    expect(api.queue).toHaveBeenCalledTimes(1)
+    const composer = screen.getByPlaceholderText('codingAgent.placeholder')
+    expect(queued.compareDocumentPosition(composer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'codingAgent.sessionHomeTitle' })).not.toBeInTheDocument()
     await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'alpha draft')
     await user.click(screen.getByRole('button', { name: 'codingAgent.hideSessions' }))
@@ -86,12 +122,41 @@ test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组�
     await user.click(screen.getByRole('button', { name: /^Beta/ }))
     await screen.findByText('Beta answer')
     expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('')
+    expect(screen.queryByText('Alpha queued')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /^Alpha/ }))
     expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('alpha draft')
-    fireEvent.click(screen.getAllByRole('button', { name: 'codingAgent.details' })[0])
-    await screen.findByRole('dialog')
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('button', { name: 'codingAgent.details' })).not.toBeInTheDocument()
+    const titleMenu = screen.getByRole('button', { name: 'Alpha · codingAgent.sessionActions' })
+    expect(titleMenu.parentElement).toHaveTextContent(/^Alpha$/)
+    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
+    await user.click(titleMenu)
+    expect(titleMenu).toHaveAttribute('aria-expanded', 'true')
+    const menu = await screen.findByRole('menu')
+    expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+      'codingAgent.rename', 'codingAgent.fork', 'codingAgent.details', 'codingAgent.sessionSettings', 'codingAgent.archive', 'codingAgent.delete',
+    ])
+    expect(within(menu).queryByRole('separator')).not.toBeInTheDocument()
+    fireEvent.keyDown(menu, { key: 'Escape' })
+    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
+    expect(titleMenu).toHaveFocus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.details' }))
+    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
+    const details = await screen.findByRole('dialog', { name: 'codingAgent.details' })
+    expect(within(details).getByRole('tab', { name: 'codingAgent.sessionOverview' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => {
+      expect(within(details).getByRole('tab', { name: 'codingAgent.skills' })).toBeVisible()
+      expect(within(details).getByRole('tab', { name: 'codingAgent.mcp' })).toBeVisible()
+    })
+    expect(within(details).queryByText('Alpha queued')).not.toBeInTheDocument()
+    await user.click(within(details).getByRole('button', { name: 'codingAgent.close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const input = screen.getByPlaceholderText('codingAgent.placeholder')
+    await user.clear(input)
+    await user.type(input, '/mcp{Enter}')
+    const mcpDetails = await screen.findByRole('dialog', { name: 'codingAgent.details' })
+    expect(within(mcpDetails).getByRole('tab', { name: 'codingAgent.mcp' })).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(api.catalog).toHaveBeenCalledWith(scope, 'mcp', 'Alpha', expect.any(AbortSignal)))
     expect(api.command).not.toHaveBeenCalled()
     expect(api.discover).not.toHaveBeenCalled()
     expect(errors.mock.calls).toEqual([])
@@ -124,7 +189,7 @@ test('历史会话显示最新失败原因，不被列表摘要覆盖，也不�
   expect(api.command).not.toHaveBeenCalled()
 })
 
-test('右键其他会话查看属性并重命名，当前对话和草稿保持原位', async () => {
+test('右键其他会话查看详情并重命名，当前对话和草稿保持原位', async () => {
   const user = userEvent.setup(), scope = { source_id: 'source', generation: 'one' }
   let sessions = ['Alpha', 'Beta'].map(id => ({ id, title: id, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 2 }))
   const api = {
@@ -145,8 +210,8 @@ test('右键其他会话查看属性并重命名，当前对话和草稿保持�
   const draft = screen.getByPlaceholderText('codingAgent.placeholder')
   await user.type(draft, 'keep alpha draft')
   fireEvent.contextMenu(screen.getByRole('button', { name: /^Beta/ }))
-  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.properties' }))
-  const properties = await screen.findByRole('dialog', { name: 'codingAgent.properties' })
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.details' }))
+  const properties = await screen.findByRole('dialog', { name: 'codingAgent.details' })
   await waitFor(() => expect(properties).toBeVisible())
   expect(api.session).toHaveBeenLastCalledWith(scope, 'Beta', expect.any(AbortSignal))
   expect(within(properties).getByText('Beta', { selector: 'strong' })).toBeVisible()
@@ -164,7 +229,7 @@ test('右键其他会话查看属性并重命名，当前对话和草稿保持�
   await waitFor(() => expect(rename).not.toBeInTheDocument())
   expect(api.command).toHaveBeenCalledExactlyOnceWith('rename', 'Beta', expect.objectContaining({ ...scope, title: 'Renamed Beta' }))
   expect(screen.getByRole('button', { name: /^Renamed Beta/ })).toBeVisible()
-  expect(screen.getByRole('button', { name: /^Alpha/ })).toHaveAttribute('aria-current', 'true')
+  expect(within(screen.getByRole('navigation', { name: 'codingAgent.history' })).getByRole('button', { name: /^Alpha/ })).toHaveAttribute('aria-current', 'true')
   expect(screen.getByText('Alpha answer')).toBeVisible()
   expect(draft).toHaveValue('keep alpha draft')
 })
@@ -238,7 +303,7 @@ test('项目点击直接继续，写入占用保留历史并可以重试或在�
   expect(api.command).not.toHaveBeenCalled()
   const group = await screen.findByRole('button', { name: 'Project' })
   if (group.getAttribute('aria-expanded') === 'false') await user.click(group)
-  const row = await screen.findByRole('button', { name: /^Project session/ })
+  const row = await within(screen.getByRole('navigation', { name: 'codingAgent.history' })).findByRole('button', { name: /^Project session/ })
   let finishResume!: (error: Error) => void
   api.command.mockImplementationOnce(() => new Promise((_resolve, reject) => { finishResume = reject }))
   await user.click(row)
@@ -256,6 +321,45 @@ test('项目点击直接继续，写入占用保留历史并可以重试或在�
   expect(workspace.create).toHaveBeenCalledExactlyOnceWith('fork', session.id, expect.objectContaining({ project_id: project.id }))
   expect(await screen.findByText('Branched session')).toBeVisible()
   expect(screen.queryByText('codingAgent.sessionInUse')).not.toBeInTheDocument()
+})
+
+test('重新聚焦后同步外部写入的项目会话名称，不重读正文或恢复执行', async () => {
+  const user = userEvent.setup()
+  const scope = { source_id: 'source', generation: 'one' }
+  const project = { id: 'title-project', name: 'Title project', directories: [], revision: 1, created_at: 1, updated_at: 1 }
+  let session = { id: 'title-thread', title: '', preview: 'First prompt', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }
+  const api = {
+    snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }),
+    settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
+    subscribe: vi.fn(() => () => undefined), models: vi.fn().mockResolvedValue([]), catalog: vi.fn().mockResolvedValue([]),
+    queue: vi.fn().mockResolvedValue({ items: [] }),
+    session: vi.fn(async () => session),
+    history: vi.fn().mockResolvedValue({ items: [], mode: 'items', truncated: false }),
+    command: vi.fn(),
+  }
+  const workspace = {
+    state: vi.fn().mockResolvedValue({ revision: 1, projects: [project] }),
+    directory: vi.fn(async (_scope, query) => ({ revision: 1, items: query.project_id === project.id ? [{ session, availability: 'available', organization: { engine_id: 'codex', source_id: scope.source_id, session_id: session.id, project_id: project.id, revision: 1, summary: session } }] : [] })),
+    subscribe: vi.fn(() => () => undefined),
+  }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} workspaceApi={workspace as unknown as CodingAgentWorkspaceGateway} target={{ source_id: scope.source_id, session_id: session.id }} /></App></ConfigProvider>)
+  const group = await screen.findByRole('button', { name: project.name })
+  if (group.getAttribute('aria-expanded') === 'false') await user.click(group)
+  const sidebar = within(screen.getByRole('navigation', { name: 'codingAgent.history' }))
+  expect(await sidebar.findByRole('button', { name: /^First prompt/ })).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'First prompt · codingAgent.sessionActions' })).toBeVisible()
+  const historyReads = api.history.mock.calls.length
+  const queueReads = api.queue.mock.calls.length
+
+  session = { ...session, title: 'Native saved title' }
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  expect(await sidebar.findByRole('button', { name: /^Native saved title/ })).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Native saved title · codingAgent.sessionActions' })).toBeVisible()
+  expect(screen.queryByText('First prompt')).not.toBeInTheDocument()
+  expect(api.history).toHaveBeenCalledTimes(historyReads)
+  expect(api.queue).toHaveBeenCalledTimes(queueReads)
+  expect(api.command).not.toHaveBeenCalled()
 })
 
 test('快速切换项目会话分别继续，重复点击不重发，迟到回执不会改变当前会话', async () => {

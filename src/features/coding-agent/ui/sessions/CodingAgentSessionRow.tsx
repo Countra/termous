@@ -30,7 +30,7 @@ export function CodingAgentSessionRow({ session, selected, formatter, select, re
       ...(pin ? [{ key: 'pin', icon: organization?.pinned_at ? <PinOff size={15} /> : <Pin size={15} />, label: t(organization?.pinned_at ? 'codingAgent.unpin' : 'codingAgent.pin') }] : []),
       ...(move ? [{ key: 'move', icon: <FolderInput size={15} />, label: t('codingAgent.moveToProject') }] : []),
       { key: 'rename', icon: <SquarePen size={15} aria-hidden="true" />, label: t('codingAgent.rename'), disabled: renameDisabled },
-      { key: 'properties', icon: <Info size={15} aria-hidden="true" />, label: t('codingAgent.properties') },
+      { key: 'properties', icon: <Info size={15} aria-hidden="true" />, label: t('codingAgent.details') },
     ], onClick: ({ key, domEvent }) => {
       domEvent.stopPropagation(); setOpen(false); setKeyboard(false)
       trigger.current?.focus()

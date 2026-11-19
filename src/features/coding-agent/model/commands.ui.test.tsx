@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { parseCodingAgentCommand, suggestedCodingAgentCommands } from './commands'
-import { codingAgentContextUsage, formatContextTokens } from './contextUsage'
+import { codingAgentContextUsage, formatCodingAgentTokens } from './contextUsage'
 
 test('命令只识别输入起始的完整命令，路径与代码保持普通文本', () => {
   for (const text of ['/tmp/file', ' /plan', 'explain /plan', '```\n/plan\n```', '/model\nhello', 'D:/plan']) expect(parseCodingAgentCommand(text)).toBeUndefined()
@@ -20,6 +20,16 @@ test('圆环只使用当前上下文，不减缓存也不累加推理 token', ()
   expect(codingAgentContextUsage({ ...value, last: undefined })).toBeUndefined()
   expect(codingAgentContextUsage({ ...value, context_window: 0 })).toBeUndefined()
   expect(codingAgentContextUsage({ ...value, context_window: 100000 })).toMatchObject({ percent: 172, ratio: 1 })
-  expect(formatContextTokens(172000)).toBe('172K')
-  expect(formatContextTokens(9500)).toBe('9.5K')
+})
+
+test('Token 用量以千为单位进位并保留两位小数', () => {
+  expect(formatCodingAgentTokens(0)).toBe('0')
+  expect(formatCodingAgentTokens(999)).toBe('999')
+  expect(formatCodingAgentTokens(1_000)).toBe('1.00K')
+  expect(formatCodingAgentTokens(9_505)).toBe('9.51K')
+  expect(formatCodingAgentTokens(999_994)).toBe('999.99K')
+  expect(formatCodingAgentTokens(999_995)).toBe('1.00M')
+  expect(formatCodingAgentTokens(1_235_000)).toBe('1.24M')
+  expect(formatCodingAgentTokens(999_995_000)).toBe('1.00B')
+  expect(formatCodingAgentTokens(2_346_000_000)).toBe('2.35B')
 })

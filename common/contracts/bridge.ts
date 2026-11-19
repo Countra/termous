@@ -55,6 +55,7 @@ export interface OpenLocalDirectoryResult {
 export interface TermousBridge {
   codingAgentFiles?: {
     openReference: (action: CodingAgentFileReferenceAction, path: string) => Promise<CodingAgentFileReferenceResult>
+    pathForFile: (file: File) => string
   }
   workflowFiles?: import('./workflow-exchange').WorkflowFileBridge
   debugMode?: boolean

@@ -165,7 +165,25 @@ export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage
 
 export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.default_effort); boolean(r.default); array(r.efforts); r.efforts.forEach((v) => text(v)) }; return value as CodingAgentModel[] }
 export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status']) }; return value as CodingAgentCatalogEntry[] }
-export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage { const r = record(value); array(r.items); for (const item of r.items) { const q = record(item); text(q.id); text(q.text); text(q.status); boolean(q.editable) }; optionalTexts(r, ['next_cursor']); return value as CodingAgentQueuePage }
+export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage {
+  const result = record(value)
+  array(result.items)
+  for (const item of result.items) {
+    const entry = record(item)
+    text(entry.id); text(entry.text); text(entry.status); boolean(entry.editable)
+    optionalTexts(entry, ['image_cursor'])
+    if (entry.image_count !== undefined) integer(entry.image_count)
+    if (entry.attachments !== undefined) {
+      array(entry.attachments)
+      for (const value of entry.attachments) {
+        const attachment = record(value)
+        text(attachment.kind); text(attachment.name)
+      }
+    }
+  }
+  optionalTexts(result, ['next_cursor'])
+  return value as CodingAgentQueuePage
+}
 export function decodeCodingAgentOperation(value: unknown): CodingAgentOperation { const r = record(value); for (const key of ['id', 'source_id', 'generation', 'action', 'state', 'created_at']) text(r[key]); optionalTexts(r, ['session_id', 'turn_id', 'error']); return value as CodingAgentOperation }
 export function decodeCodingAgentResult(value: unknown): CodingAgentResult { const r = record(value); decodeCodingAgentOperation(r.operation); if (r.session !== undefined) session(r.session); if (r.goal !== undefined) goal(r.goal); return value as CodingAgentResult }
 export function decodeCodingAgentInstallations(value: unknown): CodingAgentInstallation[] { array(value); for (const item of value) { const r = record(item); for (const key of ['id', 'kind', 'path', 'version']) text(r[key]); boolean(r.available); optionalTexts(r, ['error']) }; return value as CodingAgentInstallation[] }

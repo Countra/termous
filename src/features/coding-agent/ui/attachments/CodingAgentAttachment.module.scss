@@ -1,0 +1,73 @@
+.image, .file {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.image:hover, .file:hover { border-color: var(--border-strong); background: var(--row-hover-bg); }
+.image:focus-visible, .file:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.image {
+  display: block;
+  width: 58px;
+  height: 58px;
+  flex: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 9px;
+}
+
+.image > span { width: 100%; height: 100%; border-radius: inherit; }
+.image img { object-fit: cover; }
+.image[data-compact] { width: 24px; height: 24px; border-radius: 5px; }
+.image[data-compact] svg { width: 12px; height: 12px; }
+.image[data-named] { height: auto; text-align: start; }
+.image[data-named] > span:first-child { display: flex; height: 56px; border-end-start-radius: 0; border-end-end-radius: 0; }
+
+.image > .image-name {
+  display: block;
+  height: auto;
+  padding: 2px 4px 3px;
+  overflow: hidden;
+  border-radius: 0;
+  color: var(--text-secondary);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.file {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 35px;
+  max-width: min(100%, 216px);
+  padding: 5px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  text-align: start;
+}
+
+.file > svg { flex: none; color: var(--text-secondary); }
+.file > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.file-link {
+  display: inline;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.file-link:is(:hover, [aria-expanded='true']) { background: var(--row-hover-bg); }
+.file-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

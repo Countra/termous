@@ -8,6 +8,7 @@
 .surface :global(textarea.ant-input)::placeholder { color: var(--text-secondary); }
 .surface :global(.ant-btn-text) { min-height: 30px; border-radius: 8px; }
 .composer-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
+.queue-edit-label { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 4px; color: var(--text-secondary); font-size: 12px; }
 .add:global(.ant-btn) { width: 30px; padding-inline: 0; color: var(--text-secondary); }
 .send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; margin-left: 4px; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
 .send:global(.ant-btn):not(:disabled):hover { background: var(--text-secondary); color: var(--surface-strong); }
@@ -15,6 +16,25 @@
 .attachments { display: flex; flex-wrap: wrap; gap: 4px; }
 .attachments:empty { display: none; }
 .attachments :global(.ant-tag) { margin-block: 0 6px; }
+.draft-attachment { position: relative; display: grid; align-content: start; min-width: 0; max-width: 100%; margin: 0 8px 8px 0; padding-inline-end: 13px; }
+
+.remove-attachment {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  display: grid;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-strong);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.remove-attachment:is(:hover, :focus-visible) { border-color: var(--border-strong); color: var(--text-primary); }
 .recent { width: 100%; }
 
 @container (max-width: 780px) { .composer { padding: 8px 12px 12px; } }

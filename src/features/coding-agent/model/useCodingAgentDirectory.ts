@@ -67,36 +67,55 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     if (!api || signal.aborted) return
     void api.state(signal).then(value => { if (!signal.aborted) accept(value) }).catch(e => { if (!signal.aborted && current.current.alive) setError(e instanceof Error ? e.message : String(e)) })
   }, [api, accept])
-  const load = useCallback(async (group: string, more = false, force = false): Promise<void> => {
+  const load = useCallback(async (group: string, more = false, force = false, silent = false): Promise<void> => {
     if (!api || !scope.source_id || !current.current.connected || !current.current.alive || !sameScope(current.current.scope, scope)) return
     const id = key(group), previous = presentation.current.windows.get(id)
     if (requests.current.has(id) || more && !previous?.next) return
     if (!force && !more && previous && !previous.dirty && Date.now() - previous.at < 30_000) return
     const controller = new AbortController(), started = invalidations.current; requests.current.set(id, controller)
-    presentation.current.windows.set(id, { items: previous?.items ?? [], next: previous?.next, at: previous?.at ?? 0, dirty: true, loading: true, error: '' }); notify()
+    presentation.current.windows.set(id, { items: previous?.items ?? [], next: previous?.next, at: previous?.at ?? 0, dirty: true, loading: !silent, error: '' }); notify()
     trimWindows(presentation.current.windows, requests.current, id)
     const query: CodingAgentDirectoryQuery = { view: group.startsWith('project:') ? 'project' : group as CodingAgentDirectoryQuery['view'], project_id: group.startsWith('project:') ? group.slice(8) : undefined, search, archived, cursor: more ? previous?.next : undefined }
     try {
-      const page = await api.directory(scope, query, controller.signal)
+      const count = !more && force ? previous?.items.length ?? 0 : 0
+      let page = await api.directory(scope, count > 30 ? { ...query, limit: Math.min(count, 100) } : query, controller.signal)
+      const pages = [page]
+      let refreshed = uniqueDirectoryEntries(page.items)
+      // 刷新名称时补读已展开的范围，避免用户翻过的旧页突然消失。
+      for (let reads = 1; reads < 4 && !controller.signal.aborted && page.next_cursor && refreshed.length < count; reads++) {
+        const cursor = page.next_cursor
+        const next = await api.directory(scope, { ...query, cursor, limit: Math.min(count - refreshed.length, 100) }, controller.signal)
+        refreshed = uniqueDirectoryEntries([...refreshed, ...next.items])
+        pages.push(next)
+        page = next
+        if (page.next_cursor === cursor) break
+      }
       if (controller.signal.aborted || !current.current.alive) return
-      for (const entry of page.items) remember(scope, entry, page.revision)
-      const items = uniqueDirectoryEntries([...(more ? previous?.items ?? [] : []), ...page.items])
+      for (const result of pages) {
+        for (const entry of result.items) remember(scope, entry, result.revision)
+      }
+      const items = uniqueDirectoryEntries([...(more ? previous?.items ?? [] : []), ...refreshed])
       // 每个目录窗口最多驻留 200 条摘要；继续翻页时释放最早的显示页，正文缓存独立管理。
       presentation.current.windows.delete(id); presentation.current.windows.set(id, { items: items.slice(-200), next: page.next_cursor, loading: false, error: '', at: Date.now(), dirty: started !== invalidations.current })
       // 目录请求结束后仍可能补读状态，取消范围必须跟随订阅而非已释放的分页请求。
       if (page.revision > (presentation.current.state?.revision ?? 0) && stateRequest.current) readState(stateRequest.current.signal)
     } catch (e) {
-      if (!controller.signal.aborted && current.current.alive) presentation.current.windows.set(id, { items: previous?.items ?? [], next: previous?.next, at: previous?.at ?? 0, dirty: true, loading: false, error: e instanceof Error ? e.message : String(e) })
+      if (!controller.signal.aborted && current.current.alive) presentation.current.windows.set(id, { items: previous?.items ?? [], next: previous?.next, at: previous?.at ?? 0, dirty: true, loading: false, error: silent ? previous?.error ?? '' : e instanceof Error ? e.message : String(e) })
     } finally {
       if (requests.current.get(id) === controller) requests.current.delete(id)
       trimWindows(presentation.current.windows, requests.current, id)
       notify()
-      if (!controller.signal.aborted && current.current.alive && started !== invalidations.current && (search ? group === 'search' : presentation.current.expanded.has(group))) void load(group, false, true)
+      if (!controller.signal.aborted && current.current.alive && started !== invalidations.current && (search ? group === 'search' : presentation.current.expanded.has(group))) void load(group, false, true, silent)
     }
   }, [api, scope, key, search, archived, notify, readState, remember])
   // 恢复偏好不代表项目仍存在；权威列表就绪后才读取对应目录。
   const visibleGroups = useCallback(() => search ? ['search'] : [...presentation.current.expanded].filter(group => !group.startsWith('project:')
     || presentation.current.state?.projects.some(project => group === `project:${project.id}`)), [search])
+  const refreshVisible = useCallback(() => {
+    for (const group of visibleGroups()) {
+      if (presentation.current.windows.get(key(group))?.items.length) void load(group, false, true, true)
+    }
+  }, [visibleGroups, key, load])
   const invalidate = useCallback(() => {
     invalidations.current++
     notify()
@@ -181,6 +200,6 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
       return !organization?.pinned_at && organization?.project_id === group.slice(8)
     }) }
   }
-  return { state, error, setError, busy, window, expanded: presentation.current.expanded, toggle, load, refresh: invalidate, organize, saveProject, deleteProject, placeProject, summary, find: (id: string) => known.get(id) }
+  return { state, error, setError, busy, window, expanded: presentation.current.expanded, toggle, load, refresh: invalidate, refreshVisible, organize, saveProject, deleteProject, placeProject, summary, find: (id: string) => known.get(id) }
 }
 export type CodingAgentDirectoryState = ReturnType<typeof useCodingAgentDirectory>

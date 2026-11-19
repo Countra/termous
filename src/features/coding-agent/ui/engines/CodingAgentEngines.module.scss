@@ -5,7 +5,17 @@
   min-height: 0;
   overflow: auto;
   padding: 32px clamp(16px, 5vi, 52px);
-  background: radial-gradient(ellipse at 50% 46%, color-mix(in srgb, var(--accent) 4%, transparent), transparent 64%);
+  background:
+    radial-gradient(
+      ellipse 115% 130% at 28% -32%,
+      color-mix(in srgb, var(--surface-strong) 63%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      180deg,
+      var(--surface) 18%,
+      color-mix(in srgb, var(--app-bg-elevated) 72%, var(--app-bg))
+    );
 }
 
 .catalog {
@@ -95,14 +105,25 @@
 }
 .arrow { transition: transform 160ms ease; }
 .engine:not(:disabled):hover .arrow { transform: translateX(2px); }
-.spinner { margin-inline: 10px; color: var(--text-secondary); animation: engine-spin 900ms linear infinite; }
+
+.spinner {
+  margin-inline: 10px;
+  color: var(--text-secondary);
+  animation: engine-spin 900ms linear infinite, engine-progress 140ms ease-out 160ms both;
+}
+
 .hint { margin: 0; padding-inline: 4px; color: var(--text-secondary); font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
 .actions button { min-height: 28px; color: var(--text-secondary); font-size: 12px; }
 
 @keyframes engine-spin { to { transform: rotate(360deg); } }
 
+@keyframes engine-progress {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .engine, .arrow { transition: none; }
-  .spinner { animation: none; }
+  .spinner { animation: engine-progress 1ms step-end 160ms both; }
 }

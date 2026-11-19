@@ -4,6 +4,7 @@ import { ChevronDown, Pause, Pencil, Play, Target, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentAction, CodingAgentCommand, CodingAgentGoal, CodingAgentGoalState } from '#common/coding-agent'
 import { modalSurfaceStyles } from '#shared/ui'
+import { formatCodingAgentTokens } from '../model/contextUsage'
 import { formatWorkDuration } from '../model/turnPresentation'
 import { CodingAgentGoalEditor } from './CodingAgentGoalEditor'
 import styles from './CodingAgentGoalPanel.module.scss'
@@ -95,8 +96,11 @@ export function CodingAgentGoalPanel({ state, activeTurnId, disabled, send, retr
       <div id={detailId} hidden={!expanded} className={styles.details}>
         {expanded && <>
           <div className={styles.footer}>
-            <span>{t('codingAgent.goalUsage', { tokens: goal.tokens_used.toLocaleString(i18n?.language) })}
-              {goal.token_budget !== null && ` · ${t('codingAgent.goalBudgetValue', { tokens: goal.token_budget.toLocaleString(i18n?.language) })}`}</span>
+            <span><span title={goal.tokens_used >= 1_000 ? goal.tokens_used.toLocaleString(i18n?.language) : undefined}>
+              {t('codingAgent.goalUsage', { tokens: formatCodingAgentTokens(goal.tokens_used) })}
+            </span>{goal.token_budget !== null && <> · <span title={goal.token_budget >= 1_000 ? goal.token_budget.toLocaleString(i18n?.language) : undefined}>
+              {t('codingAgent.goalBudgetValue', { tokens: formatCodingAgentTokens(goal.token_budget) })}
+            </span></>}</span>
             <Button type="text" size="small" icon={<Pencil size={13} />} disabled={locked} onClick={() => setEditing(true)}>{t('codingAgent.goalEdit')}</Button>
           </div>
         </>}

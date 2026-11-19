@@ -1,0 +1,23 @@
+.trigger {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 7px;
+  padding: 4px 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+}
+
+.trigger:hover,
+.trigger[aria-expanded='true'] { background: var(--row-hover-bg); }
+.trigger:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.trigger > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trigger > svg { flex-shrink: 0; color: var(--text-secondary); }

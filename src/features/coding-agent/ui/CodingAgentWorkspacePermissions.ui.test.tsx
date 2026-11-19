@@ -45,10 +45,11 @@ test('全局权限刷新后同步菜单，独立会话设置随连接代次切�
   await waitFor(() => expect(within(popup).getByRole('button', { name: 'codingAgent.preset_full' })).toBeDisabled())
   expect(within(popup).getByRole('button', { name: 'codingAgent.preset_auto' })).toHaveAttribute('aria-pressed', 'true')
   fireEvent.keyDown(popup, { key: 'Escape' })
-  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.sessionActions' }))
+  fireEvent.click(screen.getByRole('button', { name: / · codingAgent\.sessionActions$/ }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'codingAgent.sessionSettings' }))
   const dialogName = 'codingAgent.sessionSettings'
   const dialog = await screen.findByRole('dialog', { name: dialogName })
+  await waitFor(() => expect(dialog).toBeVisible())
   expect(screen.getByRole('button', { name: 'codingAgent.approvalMenu' })).toBe(menu)
   expect(within(dialog).getByText('Codex')).toBeInTheDocument()
   expect(within(dialog).getByRole('tablist')).toHaveAttribute('aria-orientation', 'vertical')
@@ -67,10 +68,10 @@ test('全局权限刷新后同步菜单，独立会话设置随连接代次切�
   const usage = { input_tokens: 390000, output_tokens: 10000, cached_input_tokens: null, total_tokens: 400000, context_window: 258000,
     last: { input_tokens: 128000, output_tokens: 1000, cached_input_tokens: null, total_tokens: 129000, reasoning_output_tokens: null, cache_write_input_tokens: null } }
   act(() => onEvent({ ...initial.connection, type: 'usage', session_id: session.id, sequence: 2, usage }))
-  expect(within(contextPanel).getByText(`${(258000).toLocaleString()} tokens`)).toBeVisible()
-  expect(within(contextPanel).getByText(`${(129000).toLocaleString()} tokens`)).toBeVisible()
+  expect(within(contextPanel).getByText('258.00K tokens')).toHaveAttribute('title', `${(258000).toLocaleString()} tokens`)
+  expect(within(contextPanel).getByText('129.00K tokens')).toHaveAttribute('title', `${(129000).toLocaleString()} tokens`)
   expect(within(contextPanel).getByText('50%')).toBeVisible()
-  expect(within(contextPanel).queryByText(`${(400000).toLocaleString()} tokens`)).not.toBeInTheDocument()
+  expect(within(contextPanel).queryByText('400.00K tokens')).not.toBeInTheDocument()
   fireEvent.click(parameters)
   fireEvent.keyDown(parameters, { key: 'ArrowDown' })
   const permissions = within(dialog).getByRole('tab', { name: 'codingAgent.sessionPermissions', selected: true })

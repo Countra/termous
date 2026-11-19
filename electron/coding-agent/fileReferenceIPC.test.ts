@@ -20,12 +20,14 @@ test('文件动作验证实际目标，并通过系统打开器打开文件或�
   const edit = async (target: string) => { edited.push(target) }
   assert.deepEqual(await openCodingAgentFileReference('open', file, desktop, edit), { ok: true })
   assert.deepEqual(await openCodingAgentFileReference('directory', missing, desktop, edit), { ok: true })
+  assert.deepEqual(await openCodingAgentFileReference('folder', workspace, desktop, edit), { ok: true })
+  assert.deepEqual(await openCodingAgentFileReference('folder', file, desktop, edit), { ok: false, error: 'invalid' })
   assert.deepEqual(await openCodingAgentFileReference('open', source, desktop, edit), { ok: true })
   assert.deepEqual(await openCodingAgentFileReference('open', shortcut, desktop, edit), { ok: false, error: 'unsupported' })
   assert.deepEqual(await openCodingAgentFileReference('open', missing, desktop, edit), { ok: false, error: 'missing' })
   assert.deepEqual(await openCodingAgentFileReference('open', '//host/share/notes.md', desktop, edit), { ok: false, error: 'invalid' })
   assert.deepEqual(await openCodingAgentFileReference('open', file, { openPath: async () => 'no handler' }, edit), { ok: false, error: 'failed' })
-  assert.deepEqual(opened.map(target => path.basename(target)), process.platform === 'win32' ? ['notes.md', 'project folder'] : ['notes.md', 'project folder', 'main.js'])
+  assert.deepEqual(opened.map(target => path.basename(target)), process.platform === 'win32' ? ['notes.md', 'project folder', 'project folder'] : ['notes.md', 'project folder', 'project folder', 'main.js'])
   assert.deepEqual(edited.map(target => path.basename(target)), process.platform === 'win32' ? ['main.js'] : [])
 })
 

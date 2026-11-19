@@ -47,7 +47,9 @@ export interface CodingAgentCatalogEntry { id: string; name: string; description
 export interface CodingAgentOptions { model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string; permissions?: string; reviewer?: string }
 // 原生设置仅用于展示；权限类别不包含完整原生策略，不能整体作为命令回传。
 export interface CodingAgentExecutionSettings { access?: CodingAgentAccessSettings; model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string }
-export interface CodingAgentInput { text: string; resource_ids?: string[]; skill_ids?: string[] }
+export interface CodingAgentAttachedText { content: string; truncated: boolean }
+export interface CodingAgentFileReference { path: string; kind: 'file' | 'directory'; text?: CodingAgentAttachedText }
+export interface CodingAgentInput { text: string; resource_ids?: string[]; skill_ids?: string[]; file_refs?: CodingAgentFileReference[] }
 export interface CodingAgentCommand extends CodingAgentScope { operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; goal?: CodingAgentGoalUpdate; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
 export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archive' | 'unarchive' | 'delete' | 'send' | 'steer' | 'interrupt' | 'settings' | 'compact' | 'goal-set' | 'goal-clear' | 'queue-add' | 'queue-update' | 'queue-delete' | 'queue-reorder' | 'queue-start'
 export interface CodingAgentOperation extends CodingAgentScope { id: string; action: string; session_id?: string; turn_id?: string; state: string; created_at: string; error?: string }
@@ -55,7 +57,10 @@ export interface CodingAgentResult { operation: CodingAgentOperation; session?: 
 export interface CodingAgentSessionPage { items: CodingAgentSession[]; next_cursor?: string }
 export interface CodingAgentTurnSummary { id: string; status: string; duration_ms?: number }
 export interface CodingAgentHistoryPage { turns?: CodingAgentTurnSummary[]; items: CodingAgentItem[]; next_cursor?: string; mode: string; truncated: boolean }
-export interface CodingAgentQueuePage { items: { id: string; text: string; status: string; editable: boolean }[]; next_cursor?: string }
+export interface CodingAgentQueuePage {
+  items: { id: string; text: string; status: string; editable: boolean; image_cursor?: string; image_count?: number; attachments?: { kind: string; name: string }[] }[]
+  next_cursor?: string
+}
 export interface CodingAgentSettings { show_reasoning_summaries?: boolean; installation_id: string; executable: string; recent_directories: string[]; codex?: CodingAgentCodexSettings }
 export interface CodingAgentResource { id: string; source_id: string; name: string; mime: string; size: number; state: string }
 

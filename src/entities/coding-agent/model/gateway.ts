@@ -13,6 +13,7 @@ export interface CodingAgentGateway {
   models(scope: CodingAgentScope, signal?: AbortSignal): Promise<CodingAgentModel[]>
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal): Promise<CodingAgentCatalogEntry[]>
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal): Promise<CodingAgentQueuePage>
+  queueImage(scope: CodingAgentScope, session: string, item: string, cursor: string, signal?: AbortSignal): Promise<{ mime: string; data: string }>
   command(action: CodingAgentAction, sessionId: string, command: CodingAgentCommand): Promise<CodingAgentResult>
   answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>): Promise<void>
   operation(scope: CodingAgentScope, id: string): Promise<CodingAgentOperation>

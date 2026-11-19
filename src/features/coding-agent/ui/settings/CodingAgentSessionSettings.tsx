@@ -13,7 +13,7 @@ export function CodingAgentSessionSummary({ session }: { session: CodingAgentSes
   return <section className={styles['session-card']} aria-label={t('codingAgent.sessionParameters')}>
     <div className={styles['session-identity']}>
       <span className={styles['session-icon']}><MessageSquare size={17} aria-hidden="true" /></span>
-      <div><strong>{session.title || t('codingAgent.untitled')}</strong><span title={session.directory}>{session.directory}</span></div>
+      <div><strong>{session.title || session.preview || t('codingAgent.untitled')}</strong><span title={session.directory}>{session.directory}</span></div>
     </div>
     <dl className={styles['session-summary']}>
       <div><dt>{t('codingAgent.model')}</dt><dd>{settings?.model || session.model || unknown}</dd></div>

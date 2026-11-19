@@ -4,7 +4,7 @@ import path from 'node:path'
 import type { IpcMain, IpcMainInvokeEvent, Shell } from 'electron'
 import { codingAgentFileReferenceChannel, localFilePathStyle, type CodingAgentFileReferenceResult } from '#common/coding-agent'
 
-const documentExtensions = new Set('txt md markdown rst log csv tsv json jsonl toml yaml yml xml ini conf cfg lock pdf png jpg jpeg gif webp bmp ico svg docx xlsx pptx odt ods odp'.split(' '))
+const documentExtensions = new Set('txt md markdown rst log csv tsv json jsonl toml yaml yml xml ini conf cfg lock pdf png jpg jpeg gif webp bmp ico svg doc docx xls xlsx ppt pptx odt ods odp rtf mp3 m4a wav flac ogg mp4 mov mkv webm zip tar gz 7z'.split(' '))
 const sourceExtensions = new Set('c cc cpp cxx cu h hh hpp m mm cs go rs java kt kts swift dart ts tsx jsx js mjs cjs css scss less html htm vue svelte sql proto graphql prisma py pyw rb php pl pm lua r jl sh bash zsh fish ps1 psm1 bat cmd'.split(' '))
 const sourceNames = /^(?:makefile|dockerfile|gemfile|rakefile|cmakelists\.txt|go\.(?:mod|sum)|readme|license|notice|authors|changelog|\.?(?:gitignore|gitattributes|editorconfig|npmignore|prettierrc|eslintrc))$/i
 
@@ -28,13 +28,14 @@ export async function openCodingAgentFileReference(
   desktop: Pick<Shell, 'openPath'>,
   editWindowsSource = openWindowsSource,
 ): Promise<CodingAgentFileReferenceResult> {
-  if ((action !== 'open' && action !== 'directory') || !isNativePath(value)) return { ok: false, error: 'invalid' }
+  if ((action !== 'open' && action !== 'directory' && action !== 'folder') || !isNativePath(value)) return { ok: false, error: 'invalid' }
   try {
     const target = await realpath(action === 'directory' ? path.dirname(value) : value)
     if (!isNativePath(target)) return { ok: false, error: 'invalid' }
     const info = await stat(target)
-    if (action === 'directory') {
+    if (action === 'directory' || action === 'folder') {
       if (!info.isDirectory()) return { ok: false, error: 'invalid' }
+      if (process.platform === 'darwin' && /\.(?:app|bundle|plugin|pkg)$/i.test(target)) return { ok: false, error: 'unsupported' }
     } else {
       if (!info.isFile()) return { ok: false, error: 'unsupported' }
       const name = path.basename(target)

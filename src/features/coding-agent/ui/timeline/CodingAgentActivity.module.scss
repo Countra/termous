@@ -29,6 +29,9 @@
 .patch { max-height: 240px; border: 0; border-radius: 0; }
 .gutter { display: inline-block; min-width: 3ch; margin-inline-end: 10px; color: var(--text-muted); font: 11px var(--font-mono, monospace); text-align: end; user-select: none; }
 .attachments { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 4px 8px; }
+.attachment-row { display: contents; }
+.attachments[data-user-attachments] { flex-direction: column; align-items: flex-end; max-width: 100%; }
+.attachments[data-user-attachments] > .attachment-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
 .attachment { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 3px 7px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-secondary); font-size: 12px; }
 .attachment > svg { flex-shrink: 0; }
 .attachment > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

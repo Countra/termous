@@ -1,21 +1,55 @@
-import { Button, Dropdown } from 'antd'
-import { MoreHorizontal } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { Dropdown } from 'antd'
+import { Archive, ArchiveRestore, Folder, GitFork, Info, Settings2, SquarePen, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { contextActionMenuPopupClassName } from '#shared/ui'
+import { contextActionMenuPopupClassName, DisclosureIcon } from '#shared/ui'
 import type { CodingAgentAction } from '#common/coding-agent'
+import styles from './CodingAgentSessionMenu.module.scss'
 
 type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' | 'archive' | 'delete'> | 'settings' | 'properties'
 
-export function CodingAgentSessionMenu({ archived, onAction }: { archived: boolean; onAction: (action: SessionAction) => void }) {
+const actionIcons = { settings: Settings2, rename: SquarePen, properties: Info, fork: GitFork, archive: Archive, unarchive: ArchiveRestore, delete: Trash2 }
+
+export function CodingAgentSessionMenu({ title, archived, onAction }: { title: string; archived: boolean; onAction: (action: SessionAction) => void }) {
   const { t } = useTranslation()
-  const keys: readonly SessionAction[] = ['settings', 'rename', 'properties', 'fork', archived ? 'unarchive' : 'archive', 'delete']
-  const items = keys.map(key => ({
-    key,
-    label: t(key === 'settings' ? 'codingAgent.sessionSettings' : `codingAgent.${key}`),
-    danger: key === 'delete',
-  }))
-  return <Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }}
-    menu={{ items, onClick: ({ key }) => { const action = keys.find(value => value === key); if (action) onAction(action) } }}>
-    <Button type="text" aria-label={t('codingAgent.sessionActions')} aria-haspopup="menu" icon={<MoreHorizontal size={18} />} />
+  const trigger = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  function actionItem(key: SessionAction) {
+    const Icon = actionIcons[key]
+    return {
+      key,
+      icon: <Icon size={15} aria-hidden="true" />,
+      label: t(key === 'settings' ? 'codingAgent.sessionSettings' : key === 'properties' ? 'codingAgent.details' : `codingAgent.${key}`),
+      danger: key === 'delete',
+      onClick: () => {
+        trigger.current?.focus()
+        onAction(key)
+      },
+    }
+  }
+  return <Dropdown open={open} onOpenChange={setOpen} trigger={['click']} placement="bottomLeft" autoFocus destroyOnHidden
+    classNames={{ root: contextActionMenuPopupClassName }} menu={{
+      items: [
+        actionItem('rename'),
+        actionItem('fork'),
+        actionItem('properties'),
+        actionItem('settings'),
+        actionItem(archived ? 'unarchive' : 'archive'),
+        actionItem('delete'),
+      ],
+      onKeyDown: event => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        setOpen(false)
+        trigger.current?.focus()
+      },
+    }}>
+    <button ref={trigger} type="button" className={styles.trigger} aria-label={`${title} · ${t('codingAgent.sessionActions')}`}
+      aria-haspopup="menu" aria-expanded={open}>
+      <Folder size={15} aria-hidden="true" />
+      <span>{title}</span>
+      <DisclosureIcon direction={open ? 'up' : 'down'} size={15} />
+    </button>
   </Dropdown>
 }

@@ -60,6 +60,61 @@ test('Enter 发送，Shift+Enter 在光标处换行，输入法确认不触发�
   expect(input).toHaveValue('')
 })
 
+test('选择普通文件和目录可在输入区打开，并且随消息提交本机路径', async () => {
+  const user = userEvent.setup()
+  const openReference = vi.fn().mockResolvedValue({ ok: true })
+  const pickDirectory = vi.fn().mockResolvedValue(['/fixture/assets'])
+  vi.stubGlobal('termous', { files: { pickDirectory }, codingAgentFiles: {
+    pathForFile: () => '/fixture/report.pdf', openReference,
+  } })
+  try {
+    const f = fixture()
+    await screen.findByPlaceholderText('codingAgent.placeholder')
+    await user.upload(f.view.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['fixture'], 'report.pdf', { type: 'application/pdf' }))
+    await user.click(await screen.findByRole('button', { name: 'report.pdf' }))
+    expect(openReference).toHaveBeenCalledWith('open', '/fixture/report.pdf')
+    await user.click(screen.getByRole('button', { name: 'codingAgent.addContent' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.addFolder' }))
+    await user.click(await screen.findByRole('button', { name: 'assets' }))
+    expect(openReference).toHaveBeenCalledWith('folder', '/fixture/assets')
+    await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+    expect(f.api.upload).not.toHaveBeenCalled()
+    expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({
+      file_refs: [{ path: '/fixture/report.pdf', kind: 'file' }, { path: '/fixture/assets', kind: 'directory' }],
+    }) }))
+    await act(async () => f.finish())
+    expect(screen.queryByRole('button', { name: 'report.pdf' })).not.toBeInTheDocument()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('一起选择两张图片和启动日志时，消息保留两张原图及独立的文本附件', async () => {
+  const user = userEvent.setup()
+  vi.stubGlobal('termous', { codingAgentFiles: { pathForFile: () => '/fixture/startup log.txt' } })
+  try {
+    const f = fixture()
+    await screen.findByPlaceholderText('codingAgent.placeholder')
+    const bytes = 'Virtual disk mounted.\nFile open failed: error 3.'
+    const images = ['one', 'two'].map(id => new File([id], `${id}.png`, { type: 'image/png' }))
+    for (const [index, id] of ['one', 'two'].entries()) {
+      f.api.upload.mockResolvedValueOnce({ id, name: images[index].name, source_id: 'source', mime: 'image/png', size: 3, state: 'retained' })
+    }
+    await user.upload(f.view.container.querySelector<HTMLInputElement>('input[type="file"]')!, [
+      images[0], new File([bytes], 'startup log.txt', { type: 'text/plain' }), images[1],
+    ])
+    expect(await screen.findByRole('button', { name: 'startup log.txt' })).toBeVisible()
+    await user.type(screen.getByPlaceholderText('codingAgent.placeholder'), 'Identify the three attachments.{Enter}')
+    expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({ input: {
+      text: 'Identify the three attachments.', resource_ids: ['one', 'two'], skill_ids: [],
+      file_refs: [{ path: '/fixture/startup log.txt', kind: 'file', text: { content: bytes, truncated: false } }],
+    } }))
+    await act(async () => f.finish())
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 test('发送等待原生状态时立即显示 Thinking，并且不会跨会话或在轮次结束后残留', async () => {
   const user = userEvent.setup(), f = fixture()
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
@@ -212,13 +267,19 @@ test('批量图片上传部分失败时保留已经成功的图片', async () =>
   const user = userEvent.setup(), f = fixture()
   const image = { id: 'image', name: 'first.png', source_id: 'source', mime: 'image/png', size: 10, state: 'retained' }
   f.api.upload.mockResolvedValueOnce(image).mockRejectedValueOnce(new Error('second upload failed'))
+    .mockResolvedValueOnce({ ...image, id: 'third', name: 'third.png' })
   await screen.findByPlaceholderText('codingAgent.placeholder')
   const picker = f.view.container.querySelector<HTMLInputElement>('input[type="file"]')!
-  await user.upload(picker, [new File(['first'], 'first.png', { type: 'image/png' }), new File(['second'], 'second.png', { type: 'image/png' })])
+  await user.upload(picker, ['first', 'second', 'third'].map(name => new File([name], `${name}.png`, { type: 'image/png' })))
   expect(await screen.findByText('second upload failed')).toBeVisible()
-  expect(screen.getByText('first.png')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'third.png' })).toBeVisible()
+  await user.click(screen.getByText('first.png'))
+  const preview = await screen.findByRole('dialog', { name: 'first.png' })
+  await waitFor(() => expect(preview).toBeVisible())
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(preview).not.toBeVisible())
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
-  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({ resource_ids: ['image'] }) })))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledWith('send', 'Alpha', expect.objectContaining({ input: expect.objectContaining({ resource_ids: ['image', 'third'] }) })))
   await act(async () => f.finish())
 })
 

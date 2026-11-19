@@ -1,23 +1,2 @@
 .rename { display: grid; gap: 12px; padding-block: 8px; }
 .rename label { color: var(--text-secondary); font-size: 12px; }
-.properties-body { max-height: min(65dvh, 700px); overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.identity { display: flex; align-items: center; gap: 12px; padding-block: 8px 20px; }
-.session-icon { display: grid; flex: 0 0 40px; height: 40px; place-items: center; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); color: var(--text-secondary); }
-.identity > div { display: grid; gap: 5px; min-width: 0; }
-.identity strong { color: var(--text-primary); font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
-.identity div > span, .read-status { color: var(--text-secondary); font-size: 11px; }
-.read-status { flex-shrink: 0; margin-left: auto; }
-.section { padding-block: 18px 8px; }
-.section + .section { border-top: 1px solid var(--border); }
-.section h3 { margin: 0 0 10px; color: var(--text-secondary); font-size: 12px; font-weight: 550; }
-.section dl { display: grid; gap: 4px; margin: 0; }
-.property { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 16px; align-items: baseline; padding-block: 6px; font-size: 12px; line-height: 20px; }
-.property dt { color: var(--text-secondary); }
-.property dd { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin: 0; color: var(--text-primary); font-variant-numeric: tabular-nums; }
-.property dd > span { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-.property dd > button { flex-shrink: 0; align-self: flex-start; color: var(--text-muted); }
-.identifier { font-family: var(--font-mono); font-size: 11px; }
-
-@media (width <= 480px) {
-  .property { grid-template-columns: minmax(0, 1fr); gap: 3px; padding-block: 8px; }
-}

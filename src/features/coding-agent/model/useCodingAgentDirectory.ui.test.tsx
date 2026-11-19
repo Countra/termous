@@ -362,6 +362,23 @@ test('较旧来源的整理失败不覆盖当前区域错误', async () => {
   expect(view.result.current.error).toBe('')
 })
 
+test('目录补读按每页版本合并项目归属，前一页旧摘要不能覆盖新归属', async () => {
+  const f = fixture()
+  const organization = { engine_id: 'codex', source_id: 'source', session_id: 'one', project_id: 'project', revision: 3, summary: entry.session }
+  const second = { ...entry, session: { ...entry.session, id: 'two' } }
+  let refreshing = false
+  f.mocks.directory.mockImplementation(async (_scope, query) => query.cursor
+    ? { revision: refreshing ? 4 : 3, items: [second] }
+    : { revision: refreshing ? 2 : 3, items: [refreshing ? entry : { ...entry, organization }], next_cursor: 'next' })
+  const view = renderHook(() => useCodingAgentDirectory(f.api, scope, true, 'Task', false))
+  await waitFor(() => expect(view.result.current.find('one')?.organization?.project_id).toBe('project'))
+  await act(async () => view.result.current.load('search', true))
+  refreshing = true
+  await act(async () => view.result.current.load('search', false, true))
+  expect(view.result.current.window('search')?.items).toHaveLength(2)
+  expect(view.result.current.find('one')?.organization).toMatchObject({ project_id: 'project', revision: 3 })
+})
+
 test('分页触发的状态补读随所属订阅取消，迟到失败不覆盖新来源错误', async () => {
   const f = fixture()
   let fail!: (error: Error) => void, signal!: AbortSignal

@@ -19,6 +19,9 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   models(scope: CodingAgentScope, signal?: AbortSignal) { return this.request<CodingAgentModel[]>(`${root}/models?${params(scope)}`, { signal }).then(decodeCodingAgentModels) }
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal) { return this.request<CodingAgentCatalogEntry[]>(`${root}/catalog/${kind}?${params(scope, { scope: value })}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentCatalog) }
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) { return this.request<CodingAgentQueuePage>(`${root}/sessions/${part(id)}/queue?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentQueue) }
+  queueImage(scope: CodingAgentScope, session: string, item: string, cursor: string, signal?: AbortSignal) {
+    return this.request(`${root}/sessions/${part(session)}/queue/${part(item)}/image?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentImage)
+  }
   command(action: CodingAgentAction, id: string, command: CodingAgentCommand) { return this.request<CodingAgentResult>(action === 'start' ? `${root}/sessions` : `${root}/sessions/${part(id)}/actions/${action}`, { method: 'POST', body: command, timeoutMs: 125_000 }).then(decodeCodingAgentResult) }
   answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>) { return this.request<void>(`${root}/interactions/${part(id)}`, { method: 'POST', body: { ...requestScope(scope), decision, answers } }) }
   operation(scope: CodingAgentScope, id: string) { return this.request<CodingAgentOperation>(`${root}/operations/${part(id)}?${params(scope)}`).then(decodeCodingAgentOperation) }

@@ -1,6 +1,6 @@
 export const codingAgentFileReferenceChannel = 'coding-agent:open-file-reference'
 
-export type CodingAgentFileReferenceAction = 'open' | 'directory'
+export type CodingAgentFileReferenceAction = 'open' | 'directory' | 'folder'
 export type CodingAgentFileReferenceResult = { ok: true } | {
   ok: false
   error: 'invalid' | 'missing' | 'unsupported' | 'failed'

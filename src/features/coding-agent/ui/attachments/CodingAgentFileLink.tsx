@@ -6,15 +6,18 @@ import type { CodingAgentFileReferenceAction } from '#common/coding-agent'
 import { getTermousBridge } from '#shared/bridge'
 import { writeClipboardText } from '#shared/clipboard'
 import { contextActionMenuPopupClassName } from '#shared/ui'
-import styles from './CodingAgentTimeline.module.scss'
+import styles from './CodingAgentAttachment.module.scss'
 
-export function CodingAgentFileLink({ path, children }: { path: string; children: ReactNode }) {
+export function CodingAgentFileLink({ path, children, className, kind, title }: {
+  path: string; children: ReactNode; className?: string; kind?: 'directory'; title?: string
+}) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [keyboard, setKeyboard] = useState(false)
   const { message } = App.useApp()
   const { t } = useTranslation()
   const files = getTermousBridge()?.codingAgentFiles
+  const openAction = kind === 'directory' ? 'folder' : 'open'
 
   function closeMenu() {
     setOpen(false)
@@ -40,7 +43,7 @@ export function CodingAgentFileLink({ path, children }: { path: string; children
     classNames={{ root: contextActionMenuPopupClassName }}
     onOpenChange={value => { setOpen(value); if (!value) setKeyboard(false) }}
     menu={{ rootClassName: contextActionMenuPopupClassName, items: [
-      { key: 'open', icon: <FileText size={15} aria-hidden="true" />, label: t('codingAgent.openFileReference'), disabled: !files },
+      { key: 'open', icon: kind === 'directory' ? <FolderOpen size={15} aria-hidden="true" /> : <FileText size={15} aria-hidden="true" />, label: t(kind === 'directory' ? 'codingAgent.openFolderAttachment' : 'codingAgent.openFileReference'), disabled: !files },
       { key: 'directory', icon: <FolderOpen size={15} aria-hidden="true" />, label: t('codingAgent.openFileReferenceDirectory'), disabled: !files },
       { key: 'copy', icon: <Copy size={15} aria-hidden="true" />, label: t('codingAgent.copyFileReferencePath') },
     ], onKeyDown: event => {
@@ -53,10 +56,11 @@ export function CodingAgentFileLink({ path, children }: { path: string; children
       domEvent.stopPropagation()
       closeMenu()
       if (key === 'copy') void copyPath()
-      else if (key === 'open' || key === 'directory') void openReference(key)
+      else if (key === 'open') void openReference(openAction)
+      else if (key === 'directory') void openReference(key)
     } }}>
-    <button ref={trigger} type="button" className={styles['file-link']} aria-haspopup="menu" aria-expanded={open}
-      onClick={() => { if (!open && files) void openReference('open'); else if (!open) { setKeyboard(true); setOpen(true) } }}
+    <button ref={trigger} type="button" className={className ?? styles['file-link']} title={title} aria-haspopup="menu" aria-expanded={open}
+      onClick={() => { if (!open && files) void openReference(openAction); else if (!open) { setKeyboard(true); setOpen(true) } }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return
         if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
