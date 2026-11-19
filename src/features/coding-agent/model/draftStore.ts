@@ -53,7 +53,7 @@ export class CodingAgentDraftStore {
         text: draft.text === submitted.text ? '' : draft.text,
         images: draft.images.filter((image) => !submitted.images.some((sent) => sent.id === image.id)),
         fileRefs: draft.fileRefs.filter(file => !submitted.fileRefs.includes(file)),
-        skillIds: draft.skillIds === submitted.skillIds ? [] : draft.skillIds,
+        skillIds: draft.skillIds.filter(id => !submitted.skillIds.includes(id)),
       }
     }
     this.save(key, { draft, submitting: false })

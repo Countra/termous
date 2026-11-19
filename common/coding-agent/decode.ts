@@ -164,7 +164,7 @@ export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage
 }
 
 export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.default_effort); boolean(r.default); array(r.efforts); r.efforts.forEach((v) => text(v)) }; return value as CodingAgentModel[] }
-export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status']) }; return value as CodingAgentCatalogEntry[] }
+export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status', 'path']) }; return value as CodingAgentCatalogEntry[] }
 export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage {
   const result = record(value)
   array(result.items)

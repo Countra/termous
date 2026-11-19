@@ -31,7 +31,8 @@ export function SettingsDialog({ open, onClose, onDirtyChange, onBusyChange, gui
     if (boundary.current.dirty) setConfirmClose(true)
     else onClose()
   }
-  return <Modal open={open} centered width={1100} title={t('settings.title')} footer={null} transitionName=""
+  return <Modal open={open} centered width="calc(var(--settings-dialog-base-width) + var(--settings-navigation-extra-width))"
+    title={t('settings.title')} footer={null} transitionName=""
     zIndex={guided ? 2970 : undefined}
     focusable={{ trap: !guided }}
     destroyOnHidden mask={{ closable: false }} keyboard={!busy && !confirmClose && !guided}

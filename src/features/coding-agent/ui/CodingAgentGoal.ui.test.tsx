@@ -238,13 +238,13 @@ test('目标耗时只在活动轮次增长，原生更新校准估计，结束�
   }
 })
 
-test('旧版本不伪装启用 Goal，移除设置类命令但保留其他入口', async () => {
+test('旧版本选择 Goal 时提示不可用，并仅展示当前支持的命令入口', async () => {
   const user = userEvent.setup(), f = fixture(undefined, false)
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
   await user.type(input, '/')
   const commands = screen.getByRole('listbox', { name: 'codingAgent.commands' })
-  for (const command of ['settings', 'permissions', 'model']) expect(within(commands).queryByText(`/${command}`)).not.toBeInTheDocument()
-  for (const command of ['plan', 'goal', 'skills', 'mcp', 'compact']) expect(within(commands).getByText(`/${command}`)).toBeVisible()
+  for (const command of ['settings', 'permissions', 'model', 'skills']) expect(within(commands).queryByText(`/${command}`)).not.toBeInTheDocument()
+  for (const command of ['plan', 'goal', 'mcp', 'compact']) expect(within(commands).getByText(`/${command}`)).toBeVisible()
   await user.click(within(commands).getByRole('option', { name: /\/goal/ }))
   expect(await screen.findByText('codingAgent.goalUnavailable')).toBeVisible()
   expect(input).toHaveValue('/')

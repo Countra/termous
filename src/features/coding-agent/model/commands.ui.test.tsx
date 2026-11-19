@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { parseCodingAgentCommand, suggestedCodingAgentCommands } from './commands'
+import { codingAgentTriggerAt, parseCodingAgentCommand, removeCodingAgentTrigger, suggestedCodingAgentCommands } from './commands'
 import { codingAgentContextUsage, formatCodingAgentTokens } from './contextUsage'
 
 test('命令只识别输入起始的完整命令，路径与代码保持普通文本', () => {
@@ -7,11 +7,24 @@ test('命令只识别输入起始的完整命令，路径与代码保持普通�
   expect(parseCodingAgentCommand('/plan fix it\nand test')).toEqual({ name: 'plan', argument: 'fix it\nand test', known: true })
   expect(parseCodingAgentCommand('/plan')).toEqual({ name: 'plan', argument: '', known: true })
   expect(parseCodingAgentCommand('/unknown')?.known).toBe(false)
-  expect(suggestedCodingAgentCommands('/p')).toEqual(['plan'])
-  expect(suggestedCodingAgentCommands('/plan hello')).toEqual([])
-  for (const command of ['settings', 'model', 'permissions']) expect(parseCodingAgentCommand(`/${command}`)?.known).toBe(false)
-  expect(suggestedCodingAgentCommands('/')).toEqual(['plan', 'goal', 'skills', 'mcp', 'compact'])
+  expect(suggestedCodingAgentCommands('p')).toEqual(['plan'])
+  expect(suggestedCodingAgentCommands('plan hello')).toEqual([])
+  for (const command of ['settings', 'model', 'permissions', 'skills']) expect(parseCodingAgentCommand(`/${command}`)?.known).toBe(false)
+  expect(suggestedCodingAgentCommands('')).toEqual(['plan', 'goal', 'mcp', 'compact'])
   expect(parseCodingAgentCommand('/goal finish\nand test')).toMatchObject({ name: 'goal', argument: 'finish\nand test', known: true })
+})
+
+test('光标处支持行内命令和 Skill，确认后保留片段前后的文本', () => {
+  const command = codingAgentTriggerAt('先 /plan 后续', '先 /pl'.length)!
+  expect(command).toMatchObject({ kind: 'command', query: 'pl', fragment: '/plan' })
+  expect(removeCodingAgentTrigger('先 /plan 后续', command)).toEqual({ text: '先 后续', caret: 2 })
+  const skill = codingAgentTriggerAt('说明\n请用 @测试文档 检查', '说明\n请用 @测试'.length)!
+  expect(skill).toMatchObject({ kind: 'skill', query: '测试', fragment: '@测试文档' })
+  expect(removeCodingAgentTrigger('说明\n请用 @测试文档 检查', skill).text).toBe('说明\n请用 检查')
+  for (const text of ['a/plan', 'https://example.test/plan', '读 /tmp/file', '邮箱 hello@example', '~~~md\n/run', '示例 \x60 /plan']) {
+    expect(codingAgentTriggerAt(text, text.length)).toBeUndefined()
+  }
+  expect(codingAgentTriggerAt('a /pl', 3, 5)).toBeUndefined()
 })
 
 test('圆环只使用当前上下文，不减缓存也不累加推理 token', () => {

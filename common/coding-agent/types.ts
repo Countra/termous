@@ -43,7 +43,7 @@ export interface CodingAgentEvent extends CodingAgentScope {
   session?: CodingAgentSession; interaction?: CodingAgentInteraction; interaction_id?: string; usage?: CodingAgentUsage; snapshot?: CodingAgentSnapshot; message?: string
 }
 export interface CodingAgentModel { id: string; name: string; efforts: string[]; default_effort: string; default: boolean }
-export interface CodingAgentCatalogEntry { id: string; name: string; description: string; enabled: boolean; status?: string }
+export interface CodingAgentCatalogEntry { id: string; name: string; description: string; enabled: boolean; status?: string; path?: string }
 export interface CodingAgentOptions { model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string; permissions?: string; reviewer?: string }
 // 原生设置仅用于展示；权限类别不包含完整原生策略，不能整体作为命令回传。
 export interface CodingAgentExecutionSettings { access?: CodingAgentAccessSettings; model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string }

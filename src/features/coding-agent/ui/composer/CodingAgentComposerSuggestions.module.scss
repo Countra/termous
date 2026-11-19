@@ -1,0 +1,36 @@
+.menu {
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 calc(100% + 8px);
+  max-height: 232px;
+  padding: 5px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--termous-dropdown-bg);
+  box-shadow: var(--shadow-soft);
+}
+
+.menu button {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 7px;
+  padding: 6px 9px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+}
+
+.menu button[aria-selected='true'] { background: var(--row-hover-bg); }
+.menu button > svg { flex: none; color: var(--text-secondary); }
+.menu strong { flex-shrink: 0; max-width: 57%; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.menu small { min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.status { padding: 9px 14px; color: var(--text-secondary); font-size: 12px; }

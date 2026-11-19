@@ -32,7 +32,7 @@ function fixture(read = vi.fn().mockResolvedValue({ items: [first, second] }), s
     return <ConfigProvider theme={{ token: { motion: false } }}><App>
       <CodingAgentComposer api={api} scope={scope} sessionId="session" directory="/fixture" models={[]} running={running} loaded busy={false}
         turnId="turn" drafts={drafts} draftKey="session" send={command} upload={vi.fn()} onError={onError}
-        planAvailable={true} openDetails={vi.fn()} queueVersion={version + mutations} queuePending={false} />
+        planAvailable={true} openMcpDetails={vi.fn()} queueVersion={version + mutations} queuePending={false} />
     </App></ConfigProvider>
   }
   const { rerender } = render(<View version={0} />)

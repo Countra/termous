@@ -1,5 +1,5 @@
 import { App, ConfigProvider } from 'antd'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
@@ -74,7 +74,9 @@ test('选择普通文件和目录可在输入区打开，并且随消息提交�
     await user.click(await screen.findByRole('button', { name: 'report.pdf' }))
     expect(openReference).toHaveBeenCalledWith('open', '/fixture/report.pdf')
     await user.click(screen.getByRole('button', { name: 'codingAgent.addContent' }))
-    await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.addFolder' }))
+    const attachmentMenu = within(await screen.findByRole('menu'))
+    expect(attachmentMenu.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['codingAgent.addFiles', 'codingAgent.addFolder'])
+    await user.click(attachmentMenu.getByRole('menuitem', { name: 'codingAgent.addFolder' }))
     await user.click(await screen.findByRole('button', { name: 'assets' }))
     expect(openReference).toHaveBeenCalledWith('folder', '/fixture/assets')
     await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
@@ -183,6 +185,98 @@ test('/plan 单独使用只更新设置，保留图片与等待期间的新草�
   await act(async () => f.finish())
   expect(input).toHaveValue('next draft')
   expect(screen.getByText('one.png')).toBeVisible()
+})
+
+test('在正文中间选中 Plan 只移除命令并恢复光标', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
+  const input = await screen.findByPlaceholderText<HTMLTextAreaElement>('codingAgent.placeholder')
+  await user.type(input, 'Review first and second')
+  input.setSelectionRange(13, 13)
+  await user.keyboard('/pl')
+  expect(await screen.findByRole('option', { name: /\/plan/ })).toBeVisible()
+  await user.keyboard('{Enter}')
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith('settings', 'Alpha', expect.objectContaining({ options: { mode: 'plan', model: 'native', effort: 'high' } }))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('Review first and second')
+  expect(input.selectionStart).toBe(13)
+})
+
+test('@ 只列出启用的 Skill，回车关联文件，消息携带原生 Skill ID', async () => {
+  const user = userEvent.setup()
+  const openReference = vi.fn().mockResolvedValue({ ok: true })
+  vi.stubGlobal('termous', { codingAgentFiles: { openReference } })
+  try {
+    const f = fixture()
+    f.api.catalog.mockResolvedValue([
+      { id: 'play', name: 'Playwright CLI', description: 'Browser testing', path: '/fixture/playwright/SKILL.md', enabled: true },
+      { id: 'other', name: 'Play disabled', description: '', enabled: false },
+    ])
+    const input = await screen.findByPlaceholderText<HTMLTextAreaElement>('codingAgent.placeholder')
+    await user.type(input, 'Run the checks.')
+    input.setSelectionRange(8, 8)
+    await user.keyboard('@play')
+    const option = await screen.findByRole('option', { name: /Playwright CLI/ })
+    expect(option).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('option', { name: /Play disabled/ })).not.toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(f.api.command).not.toHaveBeenCalled()
+    expect(input).toHaveValue('Run the checks.')
+    expect(input.selectionStart).toBe(8)
+    const chip = screen.getByRole('button', { name: 'Playwright CLI' })
+    await user.click(chip)
+    expect(openReference).toHaveBeenCalledExactlyOnceWith('open', '/fixture/playwright/SKILL.md')
+    await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+    expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({
+      input: expect.objectContaining({ text: 'Run the checks.', skill_ids: ['play'] }),
+    }))
+    await act(async () => f.finish())
+    expect(chip).not.toBeInTheDocument()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('Skills 按需读取，目录返回前按 Enter 不会发送消息', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  expect(f.api.catalog).not.toHaveBeenCalled()
+  let resolveCatalog!: (entries: { id: string; name: string; description: string; enabled: boolean }[]) => void
+  f.api.catalog.mockImplementationOnce(() => new Promise(resolve => { resolveCatalog = resolve }))
+  await user.type(input, 'Inspect @fixture{Enter}')
+  expect(f.api.command).not.toHaveBeenCalled()
+  expect(input).toHaveValue('Inspect @fixture')
+  expect(screen.getByText('codingAgent.loading')).toBeVisible()
+  await act(async () => resolveCatalog([{ id: 'fixture', name: 'Fixture', description: '', enabled: true }]))
+  await user.keyboard('{Enter}')
+  expect(input).toHaveValue('Inspect')
+  expect(f.api.command).not.toHaveBeenCalled()
+})
+
+test('Skills 读取失败在候选处提示，重开候选可以重试', async () => {
+  const user = userEvent.setup(), f = fixture()
+  f.api.catalog.mockRejectedValueOnce(new Error('fixture catalog failed'))
+  f.api.catalog.mockResolvedValueOnce([{ id: 'fixture', name: 'Fixture', description: '', enabled: true }])
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, '@')
+  expect(await screen.findByText('codingAgent.skillSuggestionsFailed')).toBeVisible()
+  expect(screen.queryByText('fixture catalog failed')).not.toBeInTheDocument()
+  await user.keyboard('{Backspace}@')
+  expect(await screen.findByRole('option', { name: 'Fixture' })).toBeVisible()
+  expect(f.api.catalog).toHaveBeenCalledTimes(2)
+})
+
+test('输入法组词期间保留 Skill 查询，确认组词不会选择候选或发送', async () => {
+  const user = userEvent.setup(), f = fixture()
+  f.api.catalog.mockResolvedValue([{ id: 'fixture', name: '测试文档', description: '', enabled: true }])
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, '检查 @')
+  fireEvent.input(input, { target: { value: '检查 @测试' }, data: '测试', inputType: 'insertCompositionText', isComposing: true })
+  expect(await screen.findByRole('option', { name: '测试文档' })).toBeVisible()
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(input).toHaveValue('检查 @测试')
+  await user.keyboard('{Enter}')
+  expect(input).toHaveValue('检查')
+  expect(f.api.command).not.toHaveBeenCalled()
 })
 
 test('选择原生强度独立提交，会话显示只接受原生确认', async () => {

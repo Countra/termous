@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
 import { codingAgentEngineId, codingAgentSourceKey } from './identity.ts'
+
+test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
+  const entry = { id: 'fixture', name: 'Fixture', description: '', enabled: true }
+  assert.deepEqual(decodeCodingAgentCatalog([entry]), [entry])
+  const withPath = { ...entry, path: '/fixture/SKILL.md' }
+  assert.deepEqual(decodeCodingAgentCatalog([withPath]), [withPath])
+  assert.throws(() => decodeCodingAgentCatalog([{ ...entry, path: 1 }]))
+})
 
 test('连接显式声明引擎，旧合同保持兼容，不同引擎的相同来源不共享缓存身份', () => {
   const connection = { source_id: 'source', generation: 'one', state: 'connected', capabilities: {} }

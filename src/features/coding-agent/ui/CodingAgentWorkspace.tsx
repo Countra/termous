@@ -124,7 +124,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       && (operation.state === 'submitted' || operation.state === 'uncertain'))}
     settings={{ model: session.model, ...session.execution_settings }} context={configuration.data} usage={state.usage ?? session.usage}
     compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh}
-    fullAccessEnabled={fullAccessEnabled} openDetails={tab => openSessionDetails(session, tab)}
+    fullAccessEnabled={fullAccessEnabled} openMcpDetails={() => openSessionDetails(session, 'mcp')}
     running={!!running} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
     turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} drafts={state.presentation.drafts}
     draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={file => api.upload(scope, file)} onError={state.setError} /> : null

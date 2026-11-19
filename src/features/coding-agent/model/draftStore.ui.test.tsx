@@ -22,3 +22,12 @@ test('失败、立即补充及排队不清除尚未应用的参数', () => {
   store.finish('thread', submitted)
   expect(store.get('thread').draft.options).toEqual({ effort: 'high', mode: 'plan' })
 })
+
+test('发送成功后释放已提交的 Skill，保留等待期间加入的 Skill', () => {
+  const store = new CodingAgentDraftStore()
+  store.update('thread', draft => ({ ...draft, skillIds: ['first', 'second'] }))
+  const submitted = store.begin('thread')!
+  store.update('thread', draft => ({ ...draft, skillIds: ['second', 'third'] }))
+  store.finish('thread', submitted)
+  expect(store.get('thread').draft.skillIds).toEqual(['third'])
+})

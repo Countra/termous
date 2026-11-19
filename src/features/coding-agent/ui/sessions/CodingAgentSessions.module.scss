@@ -22,7 +22,7 @@
 .row[data-selected] .session-icon { color: var(--accent); }
 .title { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
 .title svg { flex-shrink: 0; }
-.title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 500; }
+.title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .row[data-selected] .title strong { font-weight: 550; }
 .origin { display: inline-flex; color: var(--accent); }
 .origin > svg { transform: rotate(-30deg); }

@@ -13,9 +13,15 @@
 .send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; margin-left: 4px; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
 .send:global(.ant-btn):not(:disabled):hover { background: var(--text-secondary); color: var(--surface-strong); }
 .send:global(.ant-btn):disabled { background: var(--row-hover-bg); color: var(--text-muted); }
-.attachments { display: flex; flex-wrap: wrap; gap: 4px; }
-.attachments:empty { display: none; }
-.attachments :global(.ant-tag) { margin-block: 0 6px; }
+.draft-skills { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; margin: 0 4px 8px; }
+.draft-skill { display: inline-flex; max-width: 100%; min-width: 0; align-items: center; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-subtle); }
+.draft-skill-label, .remove-skill { display: inline-flex; min-width: 0; min-height: 25px; align-items: center; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; }
+.draft-skill-label { gap: 5px; padding: 2px 5px 2px 6px; }
+.draft-skill-label > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.draft-skill-label > svg { flex: none; }
+.remove-skill { flex: none; padding: 2px 5px; }
+button.draft-skill-label, .remove-skill { cursor: pointer; }
+button.draft-skill-label:hover, .remove-skill:hover { background: var(--row-hover-bg); color: var(--text-primary); }
 .draft-attachment { position: relative; display: grid; align-content: start; min-width: 0; max-width: 100%; margin: 0 8px 8px 0; padding-inline-end: 13px; }
 
 .remove-attachment {
@@ -35,7 +41,6 @@
 }
 
 .remove-attachment:is(:hover, :focus-visible) { border-color: var(--border-strong); color: var(--text-primary); }
-.recent { width: 100%; }
 
 @container (max-width: 780px) { .composer { padding: 8px 12px 12px; } }
 

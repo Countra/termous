@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Dropdown, Input, Modal, Tag } from 'antd'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Alert, Button, Dropdown, Input } from 'antd'
 import type { GetRef } from 'antd'
 import { ArrowUp, Pencil, Plus, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { contextActionMenuPopupClassName, modalSurfaceStyles, SelectControl } from '#shared/ui'
+import { contextActionMenuPopupClassName } from '#shared/ui'
 import { localFilePathStyle, type CodingAgentFileReference, type CodingAgentExecutionSettings, type CodingAgentModel, type CodingAgentOptions, type CodingAgentResource, type CodingAgentAction, type CodingAgentCommand, type CodingAgentSettingsContext, type CodingAgentUsage, type CodingAgentGoalState, type CodingAgentConnection } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { getTermousBridge } from '#shared/bridge'
-import type { CodingAgentScope, CodingAgentCatalogEntry } from '#common/coding-agent'
+import type { CodingAgentScope } from '#common/coding-agent'
 import type { CodingAgentDraftStore } from '../../model/draftStore'
 import { displayExecutionOptions, submissionExecutionOptions } from '../../model/executionOptions'
 import { CodingAgentPendingOperation } from '../../model/operation'
 import { useCodingAgentQueue } from '../../model/useCodingAgentQueue'
+import { useCodingAgentSkillCatalog } from '../../model/useCodingAgentSkillCatalog'
 import { CodingAgentQueue } from './queue/CodingAgentQueue'
 import { CodingAgentPlanDecision } from './CodingAgentPlanDecision'
 import { CodingAgentDraftAttachments } from './CodingAgentDraftAttachments'
+import { CodingAgentDraftSkills } from './CodingAgentDraftSkills'
+import { CodingAgentComposerSuggestions, CodingAgentComposerSuggestionStatus, type CodingAgentComposerOption } from './CodingAgentComposerSuggestions'
 import { codingAgentImageBlob } from '../../model/imageData'
 import { attachedTextBytes, attachedTextTotalLimit, readCodingAgentAttachedText } from '../../model/attachedText'
 import { CodingAgentModelPicker } from '../model-picker/CodingAgentModelPicker'
@@ -22,21 +25,22 @@ import { CodingAgentApprovalMenu } from '../CodingAgentApprovalMenu'
 import { CodingAgentContextUsage } from '../CodingAgentContextUsage'
 import { CodingAgentGoalPanel } from '../CodingAgentGoalPanel'
 import { CodingAgentModeChip } from '../CodingAgentModeChip'
-import { parseCodingAgentCommand, suggestedCodingAgentCommands, type CodingAgentSlashCommand } from '../../model/commands'
+import { codingAgentTriggerAt, parseCodingAgentCommand, removeCodingAgentTrigger, suggestedCodingAgentCommands, type CodingAgentInputTrigger, type CodingAgentSlashCommand } from '../../model/commands'
 import controls from '../CodingAgentControls.module.scss'
 import styles from './CodingAgentComposer.module.scss'
 
 const messageByteLimit = 128 * 1024
 const attachmentLimit = 8
+const skillLimit = 16
 const encoder = new TextEncoder()
 const imageSelection = /\.(?:png|jpe?g|webp|gif)$/i
 const rasterImage = /^image\/(?:png|jpeg|webp|gif)$/i
 
-export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openDetails, queueVersion, queuePending }: {
+export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openMcpDetails, queueVersion, queuePending }: {
   queueVersion: number; queuePending: boolean
   goal?: CodingAgentGoalState; goalCapability?: CodingAgentConnection['capabilities'][string]; retry?: () => void
   settings?: CodingAgentExecutionSettings
-  context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openDetails: (tab: 'mcp' | 'skills') => void
+  context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openMcpDetails: () => void
   api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
   send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string
 }) {
@@ -45,13 +49,14 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const { text, options, images, fileRefs, skillIds, goalMode, dismissedPlan } = entry.draft
   const setGoalMode = (value: boolean) => drafts.update(draftKey, (draft) => ({ ...draft, goalMode: value }))
   const setOptions = (update: (options: CodingAgentOptions) => CodingAgentOptions) => drafts.update(draftKey, (draft) => ({ ...draft, options: update(draft.options) }))
-  const setSkillIds = (value: string[]) => drafts.update(draftKey, (draft) => ({ ...draft, skillIds: value }))
-  const [modelOpen, setModelOpen] = useState(false), [skillsOpen, setSkillsOpen] = useState(false), [menuHidden, setMenuHidden] = useState(false), [commandIndex, setCommandIndex] = useState(0)
+  const [modelOpen, setModelOpen] = useState(false)
+  const [trigger, setTrigger] = useState<CodingAgentInputTrigger>()
+  const [activeSuggestion, setActiveSuggestion] = useState(0)
+  const suggestionId = useId()
   const [literal, setLiteral] = useState(false)
   const [planSubmission, setPlanSubmission] = useState<'implement' | 'refine'>()
-  const [skills, setSkills] = useState<CodingAgentCatalogEntry[]>([])
   const { source_id, generation } = scope
-  useEffect(() => { const controller = new AbortController(); void api.catalog({ source_id, generation }, 'skills', directory, controller.signal).then((items) => { if (!controller.signal.aborted) setSkills(items) }).catch((e: Error) => { if (!controller.signal.aborted) onError(e.message) }); return () => controller.abort() }, [api, source_id, generation, directory, onError])
+  const { skills, loading: skillsLoading, failed: skillsFailed, retry: retrySkills } = useCodingAgentSkillCatalog(api, scope, directory, trigger?.kind === 'skill' || skillIds.length > 0)
   const queue = useCodingAgentQueue(api, scope, sessionId, loaded, queueVersion)
   const loadQueueImage = useCallback(async (id: string, cursor: string, signal?: AbortSignal) => {
     const image = await api.queueImage({ source_id, generation }, sessionId, id, cursor, signal)
@@ -63,8 +68,9 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const queueEditSubmitting = useRef(false)
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<GetRef<typeof Input.TextArea>>(null)
+  const restoreCaret = useRef<{ caret: number; text: string } | undefined>(undefined)
   const focusPlanInput = useRef(false)
-  const updateText = (value: string) => { setMenuHidden(false); setCommandIndex(0); setLiteral(false); drafts.update(draftKey, (draft) => ({ ...draft, text: value })) }
+  const updateText = (value: string) => { setLiteral(false); drafts.update(draftKey, draft => ({ ...draft, text: value })) }
   const uploadBusy = useRef(false)
   const localFiles = getTermousBridge()?.files
 
@@ -118,8 +124,30 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }
   const displayed = displayExecutionOptions(settings, options)
   const parsed = parseCodingAgentCommand(text)
-  const suggestions = menuHidden || queueEdit ? [] : suggestedCodingAgentCommands(text)
   const disabled = !loaded || busy || !!compacting || entry.submitting
+  const suggestions = useMemo<CodingAgentComposerOption[]>(() => {
+    if (!trigger || queueEdit || disabled || uploading) return []
+    if (trigger.kind === 'command') return suggestedCodingAgentCommands(trigger.query).map(key => ({ kind: 'command', key }))
+    if (skillIds.length >= skillLimit) return []
+    const query = trigger.query.toLowerCase()
+    const ranked = skills.filter(skill => skill.enabled && !skillIds.includes(skill.id)).flatMap(skill => {
+      const name = skill.name.toLowerCase()
+      const rank = name.startsWith(query) ? 0 : name.includes(query) ? 1 : skill.description.toLowerCase().includes(query) ? 2 : -1
+      return rank < 0 ? [] : [{ skill, rank }]
+    })
+    return ranked.sort((a, b) => a.rank - b.rank).map(({ skill }) => ({ kind: 'skill', key: skill.id, entry: skill }))
+  }, [trigger, queueEdit, disabled, uploading, skills, skillIds])
+  const activeIndex = Math.min(activeSuggestion, Math.max(0, suggestions.length - 1))
+  const suggestion = suggestions[activeIndex]
+  const showSkillFeedback = trigger?.kind === 'skill' && !disabled && !uploading && skillIds.length < skillLimit
+  useLayoutEffect(() => {
+    const pending = restoreCaret.current
+    restoreCaret.current = undefined
+    const textarea = input.current?.resizableTextArea?.textArea
+    if (pending?.text === text && textarea && document.activeElement === textarea) {
+      textarea.setSelectionRange(pending.caret, pending.caret)
+    }
+  }, [text])
   const showPlanDecision = !!planReview && planReview !== dismissedPlan && loaded && !running && !compacting && !goalMode && !queueEdit
   const queuedItem = queueEdit && queue.page?.items.find(item => item.id === queueEdit.id)
   const queueItemChanged = !!queueEdit && (!queuedItem?.editable || queuedItem.text !== queueEdit.original && queuedItem.text !== queueEdit.text)
@@ -131,9 +159,9 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }, [queueEditId])
 
   function editQueuedMessage(item: { id: string; text: string }) {
+    setTrigger(undefined)
     setQueueEdit({ ...item, original: item.text })
     setQueueEditError('')
-    setSkillsOpen(false)
     setModelOpen(false)
   }
 
@@ -202,16 +230,29 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     // 原生设置通知驱动显示；只清除已经提交的同名旧草稿选项。
     setOptions((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in value))))
   }
-  function choose(name: CodingAgentSlashCommand) { void submit(running ? 'steer' : 'send', false, name) }
+  function choose(option: CodingAgentComposerOption) {
+    if (!trigger || disabled || uploading || text.slice(trigger.start, trigger.end) !== trigger.fragment) return
+    if (option.kind === 'command') {
+      void submit(running ? 'steer' : 'send', false, { name: option.key, trigger })
+      return
+    }
+    const next = removeCodingAgentTrigger(text, trigger)
+    restoreCaret.current = next
+    drafts.update(draftKey, draft => {
+      if (draft.text !== text || draft.skillIds.length >= skillLimit || draft.skillIds.includes(option.key)) return draft
+      return { ...draft, text: next.text, skillIds: [...draft.skillIds, option.key] }
+    })
+    setTrigger(undefined)
+  }
   async function exitPlan() {
     if (disabled || running || !drafts.begin(draftKey)) return
     try { await applyOptions({ mode: 'default' }) }
     catch { /* 失败由命令入口展示，保留原生模式。 */ }
     finally { drafts.finish(draftKey) }
   }
-  async function submit(action: CodingAgentAction, sendLiteral = false, selectedCommand?: CodingAgentSlashCommand) {
+  async function submit(action: CodingAgentAction, sendLiteral = false, selectedCommand?: { name: CodingAgentSlashCommand; trigger: CodingAgentInputTrigger }) {
     if (disabled) return
-    const command = selectedCommand ? { name: selectedCommand, argument: '', known: true } : !sendLiteral ? parseCodingAgentCommand(text) : undefined
+    const command = selectedCommand ? { name: selectedCommand.name, argument: '', known: true } : !sendLiteral ? parseCodingAgentCommand(text) : undefined
     const creatingGoal = command?.name === 'goal' && !!command.argument || !command && !sendLiteral && goalMode
     if (command && !command.known) { setLiteral(true); return }
     if (command && ((!['plan', 'goal'].includes(command.name) && !!command.argument) || action === 'queue-add')) { onError(t('codingAgent.commandArguments')); return }
@@ -238,11 +279,16 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
             setGoalMode(true)
             break
           case 'compact': await send('compact', {}); break
-          case 'skills': setSkillsOpen(true); break
-          case 'mcp': openDetails('mcp'); break
+          case 'mcp': openMcpDetails(); break
         }
         // 命令不消费图片或 Skill，也不清除等待期间的新编辑。
-        drafts.update(draftKey, (draft) => ({ ...draft, text: draft.text === submitted.text ? '' : draft.text }))
+        drafts.update(draftKey, draft => {
+          if (draft.text !== submitted.text) return draft
+          if (!selectedCommand) return { ...draft, text: '' }
+          const next = removeCodingAgentTrigger(draft.text, selectedCommand.trigger)
+          restoreCaret.current = next
+          return { ...draft, text: next.text }
+        })
         drafts.finish(draftKey)
       } else {
         await send(action, { input: {
@@ -253,7 +299,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         if (command?.name === 'plan') setGoalMode(false)
         drafts.finish(draftKey, submitted, action === 'send')
       }
-      setLiteral(false); setMenuHidden(true)
+      setLiteral(false); setTrigger(undefined)
     } catch { drafts.finish(draftKey) }
   }
   const hasAttachments = images.length + fileRefs.length > 0
@@ -269,21 +315,47 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     {showPlanDecision ? <CodingAgentPlanDecision disabled={disabled || uploading} submitting={planSubmission} canImplement={!!displayed.model}
       text={text} onTextChange={updateText} implement={() => void submitPlanDecision('implement')} refine={() => void submitPlanDecision('refine')}
       dismiss={() => { focusPlanInput.current = true; dismissPlan() }} /> : <div className={styles.surface}>
-    {!!suggestions.length && <div className={controls['slash-menu']} role="listbox" id="coding-agent-commands" aria-label={t('codingAgent.commands')}>
-      {suggestions.map((name, index) => <button type="button" disabled={disabled} id={`coding-command-${name}`} role="option" aria-selected={index === commandIndex} key={name} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(name)}><strong>/{name}</strong><small>{t(`codingAgent.command_${name}`)}</small></button>)}
-    </div>}
+    {trigger && suggestion && <CodingAgentComposerSuggestions id={suggestionId} kind={trigger.kind} options={suggestions}
+      active={activeIndex} select={choose} highlight={setActiveSuggestion} />}
+    {showSkillFeedback && (skillsLoading || skillsFailed) && <CodingAgentComposerSuggestionStatus>
+      {t(skillsLoading ? 'codingAgent.loading' : 'codingAgent.skillSuggestionsFailed')}
+    </CodingAgentComposerSuggestionStatus>}
     {!queueEdit && <CodingAgentDraftAttachments images={images} files={fileRefs}
       removeImage={id => drafts.update(draftKey, draft => ({ ...draft, images: draft.images.filter(image => image.id !== id) }))}
       removeFile={file => drafts.update(draftKey, draft => ({ ...draft, fileRefs: draft.fileRefs.filter(ref => ref !== file) }))} />}
+    {!queueEdit && <CodingAgentDraftSkills ids={skillIds} skills={skills}
+      remove={id => drafts.update(draftKey, draft => ({ ...draft, skillIds: draft.skillIds.filter(value => value !== id) }))} />}
     <Input.TextArea ref={input} variant="borderless" value={queueEdit?.text ?? text}
       aria-label={queueEdit ? t('codingAgent.queueEdit') : undefined}
       onChange={event => {
         if (queueEdit) setQueueEdit({ ...queueEdit, text: event.target.value })
-        else updateText(event.target.value)
+        else {
+          const field = event.target, native = event.nativeEvent as InputEvent
+          updateText(field.value)
+          setActiveSuggestion(0)
+          if (native.inputType === 'insertFromPaste' || native.inputType === 'insertFromDrop') {
+            setTrigger(undefined)
+            return
+          }
+          // 在旧正文前插入触发词时，已有后缀仍属于正文，不能一起吃掉。
+          const insertedSymbol = native.data === '/' || native.data === '@'
+          const end = insertedSymbol ? field.selectionStart : trigger ? trigger.end + field.value.length - text.length : undefined
+          const next = codingAgentTriggerAt(field.value, field.selectionStart, field.selectionEnd, end)
+          if (skillsFailed && next?.kind === 'skill' && insertedSymbol) retrySkills()
+          setTrigger(next)
+        }
       }} placeholder={t(queueEdit ? 'codingAgent.queueEdit' : goalMode ? 'codingAgent.goalPlaceholder' : settings.mode === 'plan' ? 'codingAgent.planPlaceholder' : 'codingAgent.placeholder')}
       autoSize={{ minRows: 3, maxRows: 10 }} maxLength={messageByteLimit} disabled={!loaded} readOnly={savingQueueEdit}
-      aria-controls={suggestions.length ? 'coding-agent-commands' : undefined} aria-activedescendant={suggestions[commandIndex] ? `coding-command-${suggestions[commandIndex]}` : undefined}
-      onPaste={queueEdit ? undefined : (e) => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void add(files) } }}
+      aria-controls={suggestion ? suggestionId : undefined} aria-activedescendant={suggestion ? `${suggestionId}-${activeIndex}` : undefined}
+      onSelect={event => {
+        if (!trigger) return
+        const field = event.currentTarget
+        const next = codingAgentTriggerAt(field.value, field.selectionStart, field.selectionEnd, trigger.end)
+        if (next?.start !== trigger.start) setTrigger(undefined)
+        else if (next.caret !== trigger.caret) { setTrigger(next); setActiveSuggestion(0) }
+      }}
+      onBlur={() => setTrigger(undefined)}
+      onPaste={queueEdit ? undefined : (e) => { setTrigger(undefined); const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void add(files) } }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.keyCode === 229) return
         if (queueEdit) {
@@ -297,19 +369,29 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
           }
           return
         }
-        if (e.key === 'Escape') { setMenuHidden(true); return }
-        if (suggestions.length && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); setCommandIndex((index) => (index + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length); return }
-        const suggestion = suggestions[commandIndex]
+        if (e.key === 'Escape') {
+          if (suggestion || showSkillFeedback && (skillsLoading || skillsFailed)) { e.preventDefault(); e.stopPropagation() }
+          setTrigger(undefined)
+          return
+        }
+        if (suggestion && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+          e.preventDefault()
+          setActiveSuggestion((activeIndex + (e.key === 'ArrowDown' ? 1 : suggestions.length - 1)) % suggestions.length)
+          return
+        }
         if (suggestion && e.key === 'Tab' && !e.shiftKey) {
           e.preventDefault()
-          if (enabled) choose(suggestion)
+          choose(suggestion)
           return
         }
         if (e.key !== 'Enter' || e.shiftKey) return
         e.preventDefault()
         if (!enabled || e.repeat) return
-        if (suggestion && !e.ctrlKey && !e.metaKey) choose(suggestion)
-        else void submit(running ? 'steer' : 'send')
+        if (!e.ctrlKey && !e.metaKey) {
+          if (suggestion) { choose(suggestion); return }
+          if (showSkillFeedback && skillsLoading) return
+        }
+        void submit(running ? 'steer' : 'send')
       }} />
     {queueEdit ? <>
       {queueEditError && <Alert type="error" title={queueEditError} />}
@@ -326,22 +408,16 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     </> : <>
     {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!enabled} onClick={() => void submit(running ? 'steer' : 'send', true)}>{t('codingAgent.sendLiteral')}</Button>} />}
     {goalMode && (hasAttachments || skillIds.length > 0) && <small className={controls['goal-input-hint']}>{t('codingAgent.goalTextOnlyHint')}</small>}
-    <div className={styles.attachments}>{skillIds.map(id => <Tag key={id} closable onClose={() => setSkillIds(skillIds.filter(value => value !== id))}>
-      {skills.find(skill => skill.id === id)?.name ?? 'Skill'}
-    </Tag>)}</div>
     <div className={styles['composer-actions']}>
       <input ref={picker} type="file" accept={getTermousBridge()?.codingAgentFiles?.pathForFile ? undefined : 'image/png,image/jpeg,image/gif,image/webp'}
         multiple hidden onChange={(e) => { void add([...e.target.files ?? []]); e.target.value = '' }} />
       <div className={controls['footer-side']}>
-        <Modal open={skillsOpen} rootClassName={modalSurfaceStyles.root} onCancel={() => setSkillsOpen(false)} title="Skills" onOk={() => setSkillsOpen(false)}><SelectControl mode="multiple" aria-label="Skills" className={styles.recent} value={skillIds} options={skills.filter((s) => s.enabled).map((s) => ({ value: s.id, label: s.name }))} onChange={(ids) => setSkillIds(ids.slice(0, 16))} /></Modal>
         <Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items: [
           { key: 'files', label: t('codingAgent.addFiles'), disabled: attachmentPickerDisabled },
           { key: 'directory', label: t('codingAgent.addFolder'), disabled: attachmentPickerDisabled || !localFiles },
-          { key: 'skills', label: 'Skills', disabled },
         ], onClick: ({ key }) => {
           if (key === 'files') picker.current?.click()
           else if (key === 'directory') void chooseFolder()
-          else setSkillsOpen(true)
         } }}><Button type="text" className={styles.add} aria-label={t('codingAgent.addContent')} loading={uploading} icon={<Plus size={18} />} /></Dropdown>
         <CodingAgentApprovalMenu access={settings.access} context={context} disabled={disabled} fullAccessEnabled={fullAccessEnabled} apply={applyOptions} />
         {(goalMode || settings.mode === 'plan') && <CodingAgentModeChip mode={goalMode ? 'goal' : 'plan'} disabled={disabled || !goalMode && running} clear={() => { if (goalMode) setGoalMode(false); else void exitPlan(); input.current?.focus({ preventScroll: true }) }} />}

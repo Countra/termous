@@ -10,14 +10,7 @@
 .footer-side { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .footer-side:last-child { justify-content: flex-end; margin-left: auto; }
 .goal-input-hint { display: block; padding-block: 6px; color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
-.slash-menu { position: absolute; z-index: 5; right: 0; bottom: calc(100% + 8px); left: 0; max-height: 230px; overflow: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid color-mix(in srgb, var(--border-strong) 72%, transparent); border-radius: 12px; background: var(--termous-dropdown-bg); box-shadow: var(--shadow-soft), var(--inner-highlight); animation: coding-commands-in 140ms ease-out both; }
-.slash-menu button { display: flex; gap: 14px; align-items: center; width: 100%; border: 0; border-radius: 8px; padding: 9px 12px; color: var(--text-primary); background: transparent; cursor: pointer; text-align: left; transition: background-color 120ms ease; }
-.slash-menu button[aria-selected='true'], .slash-menu button:hover { background: var(--row-hover-bg); }
-.slash-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
-.slash-menu small { color: var(--text-secondary); }
 
 @keyframes coding-context-spin { to { transform: rotate(270deg); } }
 
-@keyframes coding-commands-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-
-@media (prefers-reduced-motion: reduce) { .ring[data-busy='true'], .slash-menu { animation: none; } .slash-menu button { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ring[data-busy='true'] { animation: none; } }
