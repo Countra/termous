@@ -9,33 +9,34 @@ import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentScope, CodingAgentCatalogEntry } from '#common/coding-agent'
 import type { CodingAgentDraftStore } from '../../model/draftStore'
 import { displayExecutionOptions, submissionExecutionOptions } from '../../model/executionOptions'
+import { CodingAgentPendingOperation } from '../../model/operation'
+import { CodingAgentPlanDecision } from './CodingAgentPlanDecision'
 import { CodingAgentModelPicker } from '../model-picker/CodingAgentModelPicker'
 import { CodingAgentApprovalMenu } from '../CodingAgentApprovalMenu'
 import { CodingAgentContextUsage } from '../CodingAgentContextUsage'
 import { CodingAgentGoalPanel } from '../CodingAgentGoalPanel'
-import { CodingAgentGoalEditor } from '../CodingAgentGoalEditor'
 import { CodingAgentModeChip } from '../CodingAgentModeChip'
 import { parseCodingAgentCommand, suggestedCodingAgentCommands, type CodingAgentSlashCommand } from '../../model/commands'
 import controls from '../CodingAgentControls.module.scss'
 import styles from './CodingAgentComposer.module.scss'
 
-export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openDetails }: {
+export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openDetails }: {
   goal?: CodingAgentGoalState; goalCapability?: CodingAgentConnection['capabilities'][string]; retry?: () => void
   settings?: CodingAgentExecutionSettings
   context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openDetails: (tab: 'mcp' | 'skills') => void
   api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
-  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean
+  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string
 }) {
   const { t } = useTranslation(), [uploading, setUploading] = useState(false)
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftKey))
-  const { text, options, images, skillIds, goalMode } = entry.draft
+  const { text, options, images, skillIds, goalMode, dismissedPlan } = entry.draft
   const setGoalMode = (value: boolean) => drafts.update(draftKey, (draft) => ({ ...draft, goalMode: value }))
   const setOptions = (update: (options: CodingAgentOptions) => CodingAgentOptions) => drafts.update(draftKey, (draft) => ({ ...draft, options: update(draft.options) }))
   const setImages = (update: (images: CodingAgentResource[]) => CodingAgentResource[]) => drafts.update(draftKey, (draft) => ({ ...draft, images: update(draft.images) }))
   const setSkillIds = (value: string[]) => drafts.update(draftKey, (draft) => ({ ...draft, skillIds: value }))
   const [modelOpen, setModelOpen] = useState(false), [skillsOpen, setSkillsOpen] = useState(false), [menuHidden, setMenuHidden] = useState(false), [commandIndex, setCommandIndex] = useState(0)
   const [literal, setLiteral] = useState(false)
-  const [goalEditor, setGoalEditor] = useState(false)
+  const [planSubmission, setPlanSubmission] = useState<'implement' | 'refine'>()
   const [skills, setSkills] = useState<CodingAgentCatalogEntry[]>([])
   const { source_id, generation } = scope
   useEffect(() => { const controller = new AbortController(); void api.catalog({ source_id, generation }, 'skills', directory, controller.signal).then((items) => { if (!controller.signal.aborted) setSkills(items) }).catch((e: Error) => { if (!controller.signal.aborted) onError(e.message) }); return () => controller.abort() }, [api, source_id, generation, directory, onError])
@@ -49,6 +50,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }, [api, source_id, generation, sessionId, loaded])
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<GetRef<typeof Input.TextArea>>(null)
+  const focusPlanInput = useRef(false)
   const updateText = (value: string) => { setMenuHidden(false); setCommandIndex(0); setLiteral(false); drafts.update(draftKey, (draft) => ({ ...draft, text: value })) }
   const uploadBusy = useRef(false)
   async function add(files: File[]) {
@@ -66,6 +68,41 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const parsed = parseCodingAgentCommand(text)
   const suggestions = menuHidden ? [] : suggestedCodingAgentCommands(text)
   const disabled = !loaded || busy || !!compacting || entry.submitting
+  const showPlanDecision = !!planReview && planReview !== dismissedPlan && loaded && !running && !compacting && !goalMode
+  useEffect(() => {
+    if (showPlanDecision || !focusPlanInput.current) return
+    focusPlanInput.current = false
+    input.current?.focus({ preventScroll: true })
+  }, [showPlanDecision])
+  function dismissPlan() {
+    drafts.update(draftKey, draft => ({ ...draft, dismissedPlan: planReview }))
+  }
+  async function submitPlanDecision(action: 'implement' | 'refine') {
+    if (!showPlanDecision || disabled || uploading) return
+    const implementing = action === 'implement'
+    if (implementing ? !displayed.model : !text.trim()) return
+    const submitted = drafts.begin(draftKey)
+    if (!submitted) return
+    setPlanSubmission(action)
+    try {
+      // 确认实施在同一个请求中切换模式；修订只发送可见文字并继承当前的 Plan 设置。
+      await send('send', {
+        input: { text: implementing ? 'Please implement the plan.' : submitted.text },
+        options: implementing ? { mode: 'default', model: displayed.model, effort: displayed.effort } : {},
+      })
+      drafts.update(draftKey, draft => ({
+        ...draft,
+        dismissedPlan: planReview,
+        text: !implementing && draft.text === submitted.text ? '' : draft.text,
+      }))
+    } catch (error) {
+      // 回执不确定时交给已有的操作对账，保留用户文字，并撤下旧方案的确认卡。
+      if (error instanceof CodingAgentPendingOperation) dismissPlan()
+    } finally {
+      setPlanSubmission(undefined)
+      drafts.finish(draftKey)
+    }
+  }
   async function applyOptions(value: CodingAgentOptions) {
     await send('settings', { options: submissionExecutionOptions(settings, value) })
     // 原生设置通知驱动显示；只清除已经提交的同名旧草稿选项。
@@ -123,9 +160,10 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }
   const enabled = !disabled && !uploading && (text.trim().length > 0 || !goalMode && images.length > 0)
   return <div className={styles.composer}>
-    <CodingAgentGoalPanel state={goal} disabled={disabled} send={send} edit={() => setGoalEditor(true)} retry={retry} />
-    {goalEditor && <CodingAgentGoalEditor goal={goal?.value} disabled={disabled || !goalCapability?.available || goal?.available === false || !!goal?.error} save={async (value) => { await send('goal-set', { goal: value }) }} close={() => setGoalEditor(false)} />}
-    <div className={styles.surface}>
+    <CodingAgentGoalPanel state={goal} activeTurnId={running && settings.mode !== 'plan' ? turnId : undefined} disabled={disabled || !goalCapability?.available} send={send} retry={retry} />
+    {showPlanDecision ? <CodingAgentPlanDecision disabled={disabled || uploading} submitting={planSubmission} canImplement={!!displayed.model}
+      text={text} onTextChange={updateText} implement={() => void submitPlanDecision('implement')} refine={() => void submitPlanDecision('refine')}
+      dismiss={() => { focusPlanInput.current = true; dismissPlan() }} /> : <div className={styles.surface}>
     {!!suggestions.length && <div className={controls['slash-menu']} role="listbox" id="coding-agent-commands" aria-label={t('codingAgent.commands')}>
       {suggestions.map((name, index) => <button type="button" disabled={disabled} id={`coding-command-${name}`} role="option" aria-selected={index === commandIndex} key={name} onMouseDown={(e) => e.preventDefault()} onClick={() => choose(name)}><strong>/{name}</strong><small>{t(`codingAgent.command_${name}`)}</small></button>)}
     </div>}
@@ -167,6 +205,6 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         <Button type="primary" shape="circle" className={styles.send} aria-label={t(running ? 'codingAgent.steer' : 'codingAgent.send')} icon={<ArrowUp size={18} />} loading={entry.submitting} disabled={!enabled} onClick={() => void submit(running ? 'steer' : 'send')} />
       </div>
     </div>
-    </div>
+    </div>}
   </div>
 }

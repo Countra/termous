@@ -2,9 +2,10 @@ import { createContext, useContext, useMemo } from 'react'
 import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { useTranslation } from 'react-i18next'
-import type { CodingAgentItem } from '#common/coding-agent'
+import { resolveCodingAgentFileReference, type CodingAgentItem } from '#common/coding-agent'
 import { CodingAgentImage } from '../CodingAgentImage'
 import { CodingAgentCopyButton } from './CodingAgentCopyButton'
+import { CodingAgentFileLink } from './CodingAgentFileLink'
 import styles from './CodingAgentTimeline.module.scss'
 import type { CodingAgentMessageContext } from './messageContext'
 
@@ -35,17 +36,29 @@ const MarkdownCodeBlock: NonNullable<Components['pre']> = ({ node, children }) =
   </div>
 }
 
+function fileReference(href: string, context?: Pick<MediaContext, 'item' | 'directory'>) {
+  if (context?.item.kind === 'agentMessage' || context?.item.kind === 'plan') {
+    return resolveCodingAgentFileReference(href, context.directory)
+  }
+}
+
+const MarkdownLink: NonNullable<Components['a']> = ({ href, children, node }) => {
+  const context = useContext(Media)
+  if (node?.children.some(child => child.type === 'element' && child.tagName === 'img')) return <span>{children}</span>
+  if (/^https?:\/\//i.test(href ?? '')) return <a href={href} target="_blank" rel="noreferrer">{children}</a>
+  const path = href ? fileReference(href, context) : undefined
+  return path ? <CodingAgentFileLink path={path}>{children}</CodingAgentFileLink> : <span>{children}</span>
+}
+
 // 保持渲染器身份稳定，流式消息到达时不卸载正在查看的图片或丢失缩放状态。
 const components: Components = {
   img: MarkdownImage,
   pre: MarkdownCodeBlock,
-  a: ({ href, children, node }) => node?.children.some(child => child.type === 'element' && child.tagName === 'img')
-    ? <span>{children}</span>
-    : <a href={/^https?:\/\//i.test(href ?? '') ? href : undefined} target="_blank" rel="noreferrer">{children}</a>,
+  a: MarkdownLink,
 }
 
 export function CodingAgentMarkdown({ item, text, ...context }: CodingAgentMessageContext & { item: CodingAgentItem; text: string }) {
   const indices = useMemo(() => new Map(item.attachments?.filter(value => value.kind === 'inlineImage').map(value => [value.name, value.index])), [item.attachments])
   return <Media.Provider value={{ ...context, item, indices }}><ReactMarkdown remarkPlugins={[remarkGfm]} components={components}
-    urlTransform={(url, key) => key === 'src' ? url : defaultUrlTransform(url)}>{text}</ReactMarkdown></Media.Provider>
+    urlTransform={(url, key) => key === 'src' || (key === 'href' && fileReference(url, { item, directory: context.directory })) ? url : defaultUrlTransform(url)}>{text}</ReactMarkdown></Media.Provider>
 }

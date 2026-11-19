@@ -6,7 +6,7 @@ import type { CodingAgentItem } from '#common/coding-agent'
 import type { CodingAgentGateway, CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { CodingAgentTimeline } from './CodingAgentTimeline'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string; detail?: string; duration?: string }) => options?.defaultValue ?? (options?.detail ? `${key} ${options.detail}` : options?.duration ? `${key} ${options.duration}` : key) }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string; detail?: string; duration?: string; attempt?: string }) => options?.defaultValue ?? (options?.detail ? `${key} ${options.detail}` : options?.duration ? `${key} ${options.duration}` : options?.attempt ? `${key} ${options.attempt}` : key) }) }))
 
 const items: CodingAgentItem[] = [
   { id: 'user', turn_id: 'turn', kind: 'userMessage', text: 'Please inspect' },
@@ -22,6 +22,50 @@ function fixture(values = items) {
   const view = (changes = {}) => <ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentTimeline {...props} {...changes} /></App></ConfigProvider>
   return { ...render(view()), props, view }
 }
+
+test('原生重试在所属轮次就地更新，保留展开状态并在恢复后清除', async () => {
+  const user = userEvent.setup()
+  const later: CodingAgentItem = { id: 'later', turn_id: 'next', kind: 'userMessage', text: 'Later message' }
+  const f = fixture([...items.slice(0, 3), later])
+  const failure = { turn_id: 'turn', message: 'Reconnecting... 1/5', code: 'responseStreamDisconnected', http_status: 502, details: 'Upstream temporarily unavailable', will_retry: true }
+  const display = { activeTurnId: 'turn', failure }
+  f.rerender(f.view(display))
+  const node = screen.getByRole('button', { name: 'codingAgent.nativeReconnecting 1/5 · HTTP 502' })
+  const before = screen.getByRole('button', { name: /codingAgent.activity.command/ })
+  const after = screen.getByText(later.text)
+  expect(before.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(node.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(node).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText(failure.details)).not.toBeInTheDocument()
+  expect(screen.queryByText('codingAgent.thinking')).not.toBeInTheDocument()
+  await user.click(node)
+  f.rerender(f.view({ ...display, failure: { ...failure, message: 'Reconnecting... 2/5' } }))
+  expect(screen.getByRole('button', { name: 'codingAgent.nativeReconnecting 2/5 · HTTP 502' })).toBe(node)
+  expect(node).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByText(failure.details)).toBeVisible()
+  expect(screen.getByText(failure.code)).toBeVisible()
+
+  const failed = { ...failure, message: 'Bad Gateway', will_retry: false }
+  f.rerender(f.view({ failure: failed }))
+  expect(screen.getByRole('button', { name: 'codingAgent.turnFailed · HTTP 502' })).toBe(node)
+  expect(screen.getByText('Bad Gateway')).toBeVisible()
+  f.rerender(f.view({ failure: failed, awaitingTurn: true }))
+  expect(screen.getByText('codingAgent.thinking')).toBeVisible()
+  expect(node).not.toBeInTheDocument()
+  f.rerender(f.view({ activeTurnId: 'next', failure: failed }))
+  expect(screen.getByText('codingAgent.thinking')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /codingAgent.turnFailed/ })).not.toBeInTheDocument()
+  f.rerender(f.view())
+  expect(node).not.toBeInTheDocument()
+})
+
+test('只有失败状态且没有正文时，时间线仍能展开查看提示', async () => {
+  const user = userEvent.setup(), f = fixture([])
+  f.rerender(f.view({ failed: true }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.turnFailed' }))
+  expect(screen.getByText('codingAgent.failureUnknown')).toBeVisible()
+  expect(screen.queryByText('codingAgent.empty')).not.toBeInTheDocument()
+})
 
 test('正文可直接阅读，连续工具及其详情分别默认折叠', async () => {
   const user = userEvent.setup(), f = fixture()
@@ -93,7 +137,7 @@ test('相邻的历史压缩各占一行，区分有完成时间与状态未知�
   expect(screen.queryByRole('button')).toBeNull()
 })
 
-test('工具组原位显示当前步骤，最后一个步骤完成后恢复摘要', async () => {
+test('工具组原位切换当前步骤、思考中和摘要，保留展开状态与焦点', async () => {
   const user = userEvent.setup()
   const first = { ...items[2], title: 'First command', status: 'inProgress' }
   const second = { ...first, id: 'second', title: 'Second command' }
@@ -101,12 +145,25 @@ test('工具组原位显示当前步骤，最后一个步骤完成后恢复摘�
   const group = screen.getByRole('button', { name: 'codingAgent.activityRunning First command' })
   expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
   await user.click(group)
-  const update = (values: CodingAgentItem[]) => f.rerender(f.view({ history: { ...f.props.history, items: values } }))
+  const update = (values: CodingAgentItem[], status = 'inProgress') => f.rerender(f.view({
+    activeTurnId: 'turn', history: { ...f.props.history, items: values, turns: [{ id: 'turn', status }] },
+  }))
   update([first, second])
   expect(group).toHaveTextContent('codingAgent.activityRunning Second command')
   update([first, { ...second, status: 'completed' }])
   expect(group).toHaveTextContent('codingAgent.activityRunning First command')
-  update([{ ...first, status: 'completed' }, { ...second, status: 'failed' }])
+  const finished = [{ ...first, status: 'completed' }, { ...second, status: 'failed' }]
+  update(finished)
+  expect(group).toHaveAccessibleName('codingAgent.thinking')
+  expect(screen.getAllByText('codingAgent.thinking')).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
+  expect(group).toHaveAttribute('aria-expanded', 'true')
+  expect(group).toHaveFocus()
+  const third = { ...first, id: 'third', title: 'Third command' }
+  update([...finished, third])
+  expect(group).toHaveTextContent('codingAgent.activityRunning Third command')
+  expect(screen.queryByText('codingAgent.thinking')).toBeNull()
+  update([...finished, { ...third, status: 'completed' }], 'failed')
   expect(group).toHaveTextContent('codingAgent.activity.command')
   expect(group).toHaveAccessibleName(/codingAgent.failed/)
   expect(group).toHaveAttribute('aria-expanded', 'true')
@@ -123,14 +180,16 @@ test('活动轮次在可见输出之间显示 Thinking，不占用旧历史窗�
   expect(screen.queryByText('Hidden summary')).toBeNull()
   activity([{ ...items[2], status: 'inProgress' }])
   expect(thinking()).toBeNull()
-  activity([items[2]])
-  expect(thinking()).toBeVisible()
+  activity([items[2], { ...items[1], text: ' ' }])
+  expect(screen.getByRole('button', { name: 'codingAgent.thinking' })).toContainElement(thinking())
+  expect(screen.queryByRole('status')).toBeNull()
   activity([items[2]], true)
   expect(thinking()).toBeNull()
   activity([items[2], items[1]])
   expect(thinking()).toBeNull()
   activity([items[2], { ...items[1], completed_at_ms: 1700000000000 }])
-  expect(thinking()).toBeVisible()
+  expect(screen.getByRole('button', { name: 'codingAgent.activity.command' })).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('codingAgent.thinking')
   activity([items[2], items[4]])
   expect(thinking()).toBeNull()
 })
@@ -233,12 +292,15 @@ test('无阶段正文、工具和执行中追加提问保留原生顺序', () =>
 
 test('计划独立展示，展开阅读不改变消息历史', async () => {
   const user = userEvent.setup(), plan: CodingAgentItem = { id: 'plan', turn_id: 'turn', kind: 'plan', text: '# Native plan\n\nKeep the native steps' }
-  const f = fixture([items[0], plan])
-  expect(screen.getByRole('region', { name: 'Plan' })).toBeVisible()
+  const f = fixture([items[0], items[2], plan, items[4]])
+  expect(screen.getByRole('button', { name: 'codingAgent.workDetails' })).toHaveAttribute('aria-expanded', 'false')
+  const inline = screen.getByRole('region', { name: 'Plan' })
+  expect(within(inline).getByRole('heading', { name: 'Native plan' })).toBeVisible()
+  expect(inline.compareDocumentPosition(screen.getByText('Final response')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'codingAgent.expandPlan' }))
   const dialog = screen.getByRole('dialog', { name: 'Plan' })
   await waitFor(() => expect(within(dialog).getByRole('heading', { name: 'Native plan' })).toBeVisible())
-  expect(f.props.history.items).toEqual([items[0], plan])
+  expect(f.props.history.items).toEqual([items[0], items[2], plan, items[4]])
 })
 
 test('被裁剪的原生差异明确提示，不展示不完整的精确行数', () => {
@@ -397,4 +459,30 @@ test('旧历史仅在完成且轮次末尾可见时认定无阶段的最终回�
   expect(screen.getByText('Final response')).toBeVisible()
   expect(screen.getByRole('button', { name: 'codingAgent.copy' })).toBeVisible()
   expect(screen.queryByText('I am inspecting')).toBeNull()
+})
+
+
+test('提问在同轮工具步骤之间就地更新，结束后随工作过程收起', async () => {
+  const user = userEvent.setup()
+  const question: CodingAgentItem = { id: 'question', turn_id: 'turn', kind: 'userQuestion', status: 'inProgress', text: '', questions: [{ text: 'Which option?', state: 'pending' }] }
+  const sequence = [...items.slice(0, 3), question, items[3]]
+  const fixtureView = fixture(sequence)
+  const node = screen.getByRole('button', { name: /codingAgent.questionStep.pending/ })
+  const command = screen.getByRole('button', { name: /codingAgent.activity.command/ })
+  const fileChange = screen.getByRole('button', { name: /codingAgent.activity.edit/ })
+  expect(command.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(node.compareDocumentPosition(fileChange) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(screen.queryByText('Which option?')).not.toBeInTheDocument()
+  await user.click(node)
+  expect(screen.getByText('Which option?')).toBeVisible()
+  const resolved = { ...question, status: 'answered', questions: [{ text: 'Which option?', state: 'hidden' }] }
+  fixtureView.rerender(fixtureView.view({ history: { ...fixtureView.props.history, items: sequence.map(item => item === question ? resolved : item) } }))
+  expect(screen.getByRole('button', { name: /codingAgent.questionStep.answeredCount/ })).toBe(node)
+  expect(screen.getByText('codingAgent.questionStep.hidden')).toBeVisible()
+  screen.getByRole('region', { name: 'codingAgent.history' }).focus()
+  fixtureView.rerender(fixtureView.view({ history: { ...fixtureView.props.history, items: [...sequence.map(item => item === question ? resolved : item), items[4]], turns: [{ id: 'turn', status: 'completed' }] } }))
+  expect(screen.getByText('Final response')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /codingAgent.questionStep.label/ })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.workDetails' }))
+  expect(screen.getByRole('button', { name: /codingAgent.questionStep.answeredCount/ })).toBeVisible()
 })

@@ -9,7 +9,7 @@ import { CodingAgentAttachments } from './CodingAgentAttachments'
 import { CodingAgentPlan } from './CodingAgentPlan'
 import styles from './CodingAgentTimeline.module.scss'
 
-export function CodingAgentMessage({ item, api, scope, session, finalAnswer = false }: CodingAgentMessageContext & { item: CodingAgentItem; finalAnswer?: boolean }) {
+export function CodingAgentMessage({ item, api, scope, session, directory, finalAnswer = false }: CodingAgentMessageContext & { item: CodingAgentItem; finalAnswer?: boolean }) {
   const { t, i18n } = useTranslation()
   const user = item.kind === 'userMessage'
   const timestamp = user ? item.started_at_ms : item.completed_at_ms
@@ -18,7 +18,7 @@ export function CodingAgentMessage({ item, api, scope, session, finalAnswer = fa
   const imageCount = item.images?.length ?? 0
   const display = useMemo(() => item.kind === 'userMessage' ? projectUserMessage(item.text, imageCount) : { text: item.text }, [item.kind, item.text, imageCount])
   const context = { api, scope, session, item }
-  const body = <div className={styles.markdown}><CodingAgentMarkdown {...context} text={display.text} /></div>
+  const body = <div className={styles.markdown}><CodingAgentMarkdown {...context} directory={directory} text={display.text} /></div>
   return <article data-history-row={JSON.stringify([item.turn_id, item.id])} className={styles.message} data-kind={item.kind}>
     {item.kind === 'reasoning' && <small>{t('codingAgent.reasoning')}</small>}
     <CodingAgentAttachments {...context} files={display.files} />

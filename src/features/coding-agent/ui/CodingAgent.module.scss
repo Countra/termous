@@ -36,8 +36,6 @@
 .resume { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--text-secondary); font-size: 12px; }
 .loading { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 18px; color: var(--text-secondary); font-size: 12px; }
 .error { margin: 10px 14px 0; }
-.failure-notice { flex-shrink: 0; max-height: 30%; margin: 8px 20px 0; overflow: auto; overflow-wrap: anywhere; }
-.failure-notice p { margin: 0 0 6px; white-space: pre-wrap; }
 .connection { width: min(500px, 100%); margin: auto; padding: 40px 28px; overflow: auto; }
 .connection h2 { margin: 22px 0 10px; color: var(--text-primary); font-size: 25px; font-weight: 600; letter-spacing: -0.5px; }
 .connection p { margin-bottom: 28px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }

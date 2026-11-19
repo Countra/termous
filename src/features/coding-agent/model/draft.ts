@@ -7,5 +7,6 @@ export interface CodingAgentDraft {
   skillIds: string[]
   // Goal 输入意图属于本机草稿，不伪装成原生 collaboration mode。
   goalMode?: boolean
+  dismissedPlan?: string
 }
 export const emptyCodingAgentDraft: CodingAgentDraft = { text: '', images: [], options: {}, skillIds: [] }

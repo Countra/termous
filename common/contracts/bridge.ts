@@ -1,3 +1,4 @@
+import type { CodingAgentFileReferenceAction, CodingAgentFileReferenceResult } from '#common/coding-agent'
 import type {
   AgentRuntimeCommandResult,
   AgentQueuedTurnSteerRequest,
@@ -52,6 +53,9 @@ export interface OpenLocalDirectoryResult {
 }
 
 export interface TermousBridge {
+  codingAgentFiles?: {
+    openReference: (action: CodingAgentFileReferenceAction, path: string) => Promise<CodingAgentFileReferenceResult>
+  }
   workflowFiles?: import('./workflow-exchange').WorkflowFileBridge
   debugMode?: boolean
   systemClipboard?: import('./system-clipboard').SystemClipboardCapabilitiesBridge

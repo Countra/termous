@@ -24,6 +24,7 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
     history: vi.fn().mockResolvedValue({ items: [], mode: 'items', truncated: false }),
     models: vi.fn().mockResolvedValue([{ id: 'native', name: 'Native model', efforts: ['low', 'high'], default_effort: 'low', default: true }]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
     upload: vi.fn(),
+    answer: vi.fn().mockResolvedValue(undefined),
     command: vi.fn(() => new Promise((resolve) => { finish = () => resolve({ operation: { state: 'completed' } }) })),
   }
   const element = <ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} target={{ source_id: 'source', session_id: 'Alpha' }} /></App></ConfigProvider>
@@ -257,4 +258,133 @@ test('运行中的 Plan 命令保留正文并提示，选中失败保留命令�
   expect(await screen.findByText('codingAgent.commandIdleOnly')).toBeVisible()
   expect(input).toHaveValue('/plan keep my task')
   expect(f.api.command).toHaveBeenCalledTimes(1)
+})
+
+test('只有最新的原生方案完成后才出现确认，采用方案在同一轮切换到默认模式', async () => {
+  const user = userEvent.setup(), f = fixture({ mode: 'plan', model: 'native', effort: 'high' })
+  await user.type(await screen.findByPlaceholderText('codingAgent.planPlaceholder'), 'keep my draft')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'plan-turn' }
+  const plan = { id: 'plan', turn_id: scope.turn_id, kind: 'plan', text: '# Native proposal', status: 'completed' }
+  const confirm = () => screen.queryByRole('button', { name: 'Yes, implement this plan' })
+  act(() => {
+    f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' })
+    f.event({ ...scope, type: 'item', sequence: 3, item: plan })
+  })
+  expect(confirm()).not.toBeInTheDocument()
+  f.api.history.mockResolvedValue({ items: [plan], turns: [{ id: scope.turn_id, status: 'completed' }], mode: 'items', truncated: false })
+  act(() => f.event({ ...scope, type: 'turn', sequence: 4, status: 'completed' }))
+  const button = await screen.findByRole('button', { name: 'Yes, implement this plan' })
+  expect(screen.getByRole('heading', { name: 'Native proposal' })).toBeVisible()
+  expect(screen.queryByPlaceholderText('codingAgent.planPlaceholder')).not.toBeInTheDocument()
+  await user.dblClick(button)
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({
+    input: { text: 'Please implement the plan.' }, options: { mode: 'default', model: 'native', effort: 'high' },
+  }))
+  await act(async () => f.finish())
+  expect(confirm()).not.toBeInTheDocument()
+  expect(screen.getByPlaceholderText('codingAgent.planPlaceholder')).toHaveValue('keep my draft')
+})
+
+test('方案补充在确认卡内编辑，Enter 仅发送可见文字并沿用 Plan，附件保留', async () => {
+  const user = userEvent.setup(), f = fixture({ mode: 'plan', model: 'native' })
+  await user.type(await screen.findByPlaceholderText('codingAgent.planPlaceholder'), '/compact 作为备选')
+  f.api.upload.mockResolvedValueOnce({ id: 'image', name: 'one.png', source_id: 'source', mime: 'image/png', size: 1, state: 'retained' })
+  await user.upload(f.view.container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['x'], 'one.png', { type: 'image/png' }))
+  expect(await screen.findByText('one.png')).toBeVisible()
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'plan-turn' }
+  const plan = { id: 'plan', turn_id: scope.turn_id, kind: 'plan', text: '# Native proposal', status: 'completed' }
+  f.api.history.mockResolvedValue({ items: [plan], turns: [{ id: scope.turn_id, status: 'completed' }], mode: 'items', truncated: false })
+  act(() => {
+    f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' })
+    f.event({ ...scope, type: 'item', sequence: 3, item: plan })
+    f.event({ ...scope, type: 'turn', sequence: 4, status: 'completed' })
+  })
+  const input = await screen.findByRole('textbox', { name: 'codingAgent.refinePlan' })
+  expect(input).toHaveValue('/compact 作为备选')
+  expect(screen.queryByPlaceholderText('codingAgent.planPlaceholder')).not.toBeInTheDocument()
+  await user.click(input)
+  await user.keyboard('{End}{Shift>}{Enter}{/Shift}')
+  await user.type(input, 'Use fewer dependencies')
+  expect(input).toHaveValue('/compact 作为备选\nUse fewer dependencies')
+  fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  expect(f.api.command).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}{Enter}')
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({
+    input: { text: '/compact 作为备选\nUse fewer dependencies' }, options: {},
+  }))
+  expect(input).toHaveAttribute('readonly')
+  await act(async () => f.finish())
+  expect(screen.queryByRole('textbox', { name: 'codingAgent.refinePlan' })).not.toBeInTheDocument()
+  expect(screen.getByPlaceholderText('codingAgent.planPlaceholder')).toHaveValue('')
+  expect(screen.getByText('one.png')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: /^Beta/ }))
+  await user.click(screen.getByRole('button', { name: /^Alpha/ }))
+  expect(screen.queryByRole('button', { name: 'Yes, implement this plan' })).not.toBeInTheDocument()
+})
+
+test('补充方案提交失败保留输入，关闭确认卡后文字留在会话草稿', async () => {
+  const user = userEvent.setup(), f = fixture({ mode: 'plan', model: 'native' })
+  await screen.findByPlaceholderText('codingAgent.planPlaceholder')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'plan-turn' }
+  const plan = { id: 'plan', turn_id: scope.turn_id, kind: 'plan', text: '# Native proposal', status: 'completed' }
+  f.api.history.mockResolvedValue({ items: [plan], turns: [{ id: scope.turn_id, status: 'completed' }], mode: 'items', truncated: false })
+  act(() => {
+    f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' })
+    f.event({ ...scope, type: 'item', sequence: 3, item: plan })
+    f.event({ ...scope, type: 'turn', sequence: 4, status: 'completed' })
+  })
+  f.api.command.mockRejectedValueOnce(new TermousApiError('fixture failure', 'CODING_AGENT_CONFLICT', 409))
+  const input = await screen.findByRole('textbox', { name: 'codingAgent.refinePlan' })
+  const send = screen.getByRole('button', { name: 'codingAgent.send' })
+  expect(send).toBeDisabled()
+  await user.type(input, 'try a simpler design')
+  await user.click(send)
+  expect(await screen.findByText('fixture failure')).toBeVisible()
+  expect(input).toHaveValue('try a simpler design')
+  expect(send).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.close' }))
+  const composer = screen.getByPlaceholderText('codingAgent.planPlaceholder')
+  expect(composer).toHaveFocus()
+  expect(composer).toHaveValue('try a simpler design')
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+})
+
+test('Plan 提问接管输入区，原生解决后恢复草稿', async () => {
+  const user = userEvent.setup(), f = fixture({ mode: 'plan' })
+  await user.type(await screen.findByPlaceholderText('codingAgent.planPlaceholder'), 'keep my draft')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'turn' }
+  act(() => f.event({ ...scope, type: 'interaction', sequence: 2, interaction: {
+    id: 'question', session_id: 'Alpha', turn_id: 'turn', kind: 'questions', title: 'requestUserInput', blocking: true, state: 'pending', supported: true, decisions: ['submit'],
+    questions: [{ id: 'choice', title: 'Approach', description: 'Which approach?', kind: 'string', required: true, is_secret: false, choices: [{ label: 'Reuse', value: 'reuse', description: 'Keep the current base' }] }],
+  } }))
+  expect(screen.getByRole('region', { name: 'Which approach?' })).toBeVisible()
+  expect(screen.queryByPlaceholderText('codingAgent.planPlaceholder')).toBeNull()
+  await user.click(screen.getByRole('button', { name: /Reuse/ }))
+  expect(f.api.answer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ generation: 'one' }), 'question', 'submit', { choice: ['reuse'] })
+  expect(screen.getByText('codingAgent.submitted')).toBeVisible()
+  expect(screen.queryByPlaceholderText('codingAgent.planPlaceholder')).toBeNull()
+  act(() => f.event({ ...scope, type: 'interaction-resolved', sequence: 3, interaction_id: 'question' }))
+  expect(await screen.findByPlaceholderText('codingAgent.planPlaceholder')).toHaveValue('keep my draft')
+})
+
+test('非阻塞提问收起后可继续输入，待答请求优先于已提交请求', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  await user.type(input, 'keep my draft')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'turn' }
+  const question = { id: 'choice', title: 'Approach', kind: 'string', required: true, is_secret: false }
+  const request = { id: 'first', session_id: 'Alpha', turn_id: 'turn', kind: 'questions', title: 'requestUserInput', blocking: false, state: 'pending', supported: true, decisions: ['submit'], questions: [question] }
+  act(() => f.event({ ...scope, type: 'interaction', sequence: 2, interaction: request }))
+  expect(screen.queryByPlaceholderText('codingAgent.placeholder')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.deferQuestion' }))
+  expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('keep my draft')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.reopenQuestion' }))
+  expect(screen.queryByPlaceholderText('codingAgent.placeholder')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.skipQuestion' }))
+  act(() => f.event({ ...scope, type: 'interaction', sequence: 3, interaction: { ...request, state: 'submitted' } }))
+  expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('keep my draft')
+  act(() => f.event({ ...scope, type: 'interaction', sequence: 4, interaction: { ...request, id: 'second', questions: [{ ...question, title: 'Follow-up' }] } }))
+  expect(screen.getByRole('region', { name: 'Follow-up' })).toBeVisible()
+  expect(screen.queryByPlaceholderText('codingAgent.placeholder')).not.toBeInTheDocument()
+  expect(f.api.answer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ generation: 'one' }), 'first', 'submit', { choice: [] })
 })

@@ -4,6 +4,7 @@ const MAX_ITEMS = 300
 const MAX_TEXT = 2 * 1024 * 1024
 function itemSize(item: CodingAgentItem) {
   return item.text.length + (item.title?.length ?? 0) + (item.subject?.length ?? 0)
+    + (item.questions?.reduce((n, question) => n + question.text.length + (question.answers?.reduce((size, answer) => size + answer.length, 0) ?? 0), 0) ?? 0)
     + (item.files?.reduce((n, file) => n + file.path.length + file.diff.length, 0) ?? 0)
     + (item.attachments?.reduce((n, attachment) => n + attachment.kind.length + attachment.name.length, 0) ?? 0)
 }

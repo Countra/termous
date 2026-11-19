@@ -7,7 +7,7 @@ import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentEvent, CodingAgentGoalState, CodingAgentCommand, CodingAgentSession } from '#common/coding-agent'
 import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
 
 const activeGoal: CodingAgentGoalState = { available: true, value: { objective: 'Finish fixture', status: 'active', token_budget: 1000, tokens_used: 12, time_used_seconds: 3, created_at: 1, updated_at: 2 } }
 function fixture(initial?: CodingAgentGoalState, available = true, mode: 'default' | 'plan' = 'default') {
@@ -36,7 +36,14 @@ function fixture(initial?: CodingAgentGoalState, available = true, mode: 'defaul
     }),
   }
   const view = render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} target={{ source_id: 'source', session_id: 'Alpha' }} /></App></ConfigProvider>)
-  return { api, view, update: (value: CodingAgentGoalState) => { goal = value; event({ ...scope, sequence: ++sequence, type: 'goal', session_id: 'Alpha', goal }) } }
+  return {
+    api, view,
+    update: (value: CodingAgentGoalState) => { goal = value; event({ ...scope, sequence: ++sequence, type: 'goal', session_id: 'Alpha', goal }) },
+    turn: (status: string, turnId: string) => {
+      sessions[0] = { ...sessions[0], status, turn_id: turnId }
+      event({ ...scope, sequence: ++sequence, type: 'turn', session_id: 'Alpha', turn_id: turnId, status })
+    },
+  }
 }
 
 test('选择 Goal 切换输入提示和底部标识，发送目标才调用原生接口', async () => {
@@ -53,7 +60,7 @@ test('选择 Goal 切换输入提示和底部标识，发送目标才调用原�
   await user.type(input, 'Finish fixture')
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
   await waitFor(() => expect(f.api.command).toHaveBeenCalledExactlyOnceWith('goal-set', 'Alpha', expect.objectContaining({ goal: { objective: 'Finish fixture', status: 'active' } })))
-  expect(await screen.findByRole('region', { name: 'Goal' })).toHaveTextContent('codingAgent.goalStatus_active')
+  expect(await screen.findByRole('region', { name: 'Goal' })).toHaveTextContent('codingAgent.goalPursuing')
   expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('')
   expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: /^Beta/ }))
@@ -125,14 +132,29 @@ test('原生目标支持暂停、继续和清除，原生通知与回执共同�
   await waitFor(() => expect(panel).toHaveTextContent('codingAgent.goalStatus_paused'))
   expect(f.api.command).toHaveBeenLastCalledWith('goal-set', 'Alpha', expect.objectContaining({ goal: { status: 'paused' } }))
   await user.click(within(panel).getByRole('button', { name: 'codingAgent.goalResume' }))
-  await waitFor(() => expect(panel).toHaveTextContent('codingAgent.goalStatus_active'))
+  await waitFor(() => expect(panel).toHaveTextContent('codingAgent.goalPursuing'))
   act(() => f.update({ ...activeGoal, value: { ...activeGoal.value!, status: 'complete' } }))
   panel = screen.getByRole('region', { name: 'Goal' })
   expect(panel).toHaveTextContent('codingAgent.goalStatus_complete')
   expect(within(panel).queryByRole('button', { name: 'codingAgent.goalResume' })).not.toBeInTheDocument()
-  await user.click(within(panel).getByRole('button', { name: 'codingAgent.goalClear' }))
+  await user.click(within(panel).getByRole('button', { name: 'codingAgent.goalDelete' }))
+  const confirm = await screen.findByRole('dialog', { name: 'codingAgent.goalDelete' })
+  expect(f.api.command).toHaveBeenCalledTimes(2)
+  await user.click(within(confirm).getByRole('button', { name: 'codingAgent.goalDelete' }))
   await waitFor(() => expect(screen.queryByRole('region', { name: 'Goal' })).not.toBeInTheDocument())
   expect(f.api.command).toHaveBeenLastCalledWith('goal-clear', 'Alpha', expect.not.objectContaining({ input: expect.anything() }))
+})
+
+test('删除确认期间目标被原生替换时，不删除新目标', async () => {
+  const user = userEvent.setup(), f = fixture(activeGoal)
+  await user.click(await screen.findByRole('button', { name: 'codingAgent.goalDelete' }))
+  const dialog = await screen.findByRole('dialog', { name: 'codingAgent.goalDelete' })
+  act(() => f.update({ ...activeGoal, value: { ...activeGoal.value!, objective: 'Replacement objective', created_at: 5 } }))
+  await waitFor(() => expect(within(dialog).getByText('codingAgent.goalDeleteStale')).toBeVisible())
+  expect(within(dialog).getByRole('button', { name: 'codingAgent.goalDelete' })).toBeDisabled()
+  await user.click(within(dialog).getByRole('button', { name: 'codingAgent.cancel' }))
+  expect(f.api.command).not.toHaveBeenCalled()
+  expect(screen.getByRole('region', { name: 'Goal' })).toHaveTextContent('Replacement objective')
 })
 
 test('/goal 带目标直接启用，不额外提交消息或轮次', async () => {
@@ -148,9 +170,20 @@ test('/goal 带目标直接启用，不额外提交消息或轮次', async () =>
 
 test('目标写入失败保留编辑，原生清除使旧编辑失效而不复活目标', async () => {
   const user = userEvent.setup(), f = fixture(activeGoal)
-  await user.click(await screen.findByRole('button', { name: 'codingAgent.goalEdit' }))
+  const panel = await screen.findByRole('region', { name: 'Goal' })
+  const details = within(panel).getByRole('button', { name: 'codingAgent.goalDetails' })
+  expect(details).toHaveAttribute('aria-expanded', 'false')
+  expect(within(panel).queryByRole('button', { name: 'codingAgent.goalEdit' })).not.toBeInTheDocument()
+  details.focus()
+  await user.keyboard('{Enter}')
+  expect(details).toHaveAttribute('aria-expanded', 'true')
+  expect(within(panel).getByText(/codingAgent.goalUsage/)).toBeVisible()
+  expect(within(panel).getAllByText('Finish fixture')).toHaveLength(1)
+  await user.click(within(panel).getByRole('button', { name: 'codingAgent.goalEdit' }))
   const dialog = await screen.findByRole('dialog', { name: 'codingAgent.goalEdit' })
   const input = within(dialog).getByRole('textbox', { name: 'codingAgent.goalObjective' })
+  await waitFor(() => expect(within(dialog).getByText('14 / 4000')).toBeVisible())
+  expect(within(dialog).getByRole('button', { name: 'codingAgent.save' })).toBeDisabled()
   await user.type(input, ' changed')
   f.api.command.mockRejectedValueOnce(new TermousApiError('fixture failure', 'CODING_AGENT_CONFLICT', 409))
   await user.click(within(dialog).getByRole('button', { name: 'codingAgent.save' }))
@@ -159,6 +192,50 @@ test('目标写入失败保留编辑，原生清除使旧编辑失效而不复�
   act(() => f.update({ available: true, value: null }))
   expect(within(dialog).getByText('codingAgent.goalChanged')).toBeVisible()
   expect(within(dialog).getByRole('button', { name: 'codingAgent.save' })).toBeDisabled()
+})
+
+test('目标耗时只在活动轮次增长，原生更新校准估计，结束后显示结算值', async () => {
+  const f = fixture(activeGoal)
+  const details = within(await screen.findByRole('region', { name: 'Goal' })).getByRole('button', { name: 'codingAgent.goalDetails' })
+  vi.useFakeTimers({ toFake: ['performance', 'setInterval', 'clearInterval'] })
+  const advance = (ms: number) => act(() => { vi.advanceTimersByTime(ms) })
+  try {
+    advance(4000)
+    expect(within(details).getByText('3s')).toBeVisible()
+    act(() => f.turn('inProgress', 'turn-1'))
+    advance(4000)
+    expect(within(details).getByText('7s')).toBeVisible()
+
+    act(() => f.update({ ...activeGoal, value: { ...activeGoal.value!, tokens_used: 21, updated_at: 2 } }))
+    advance(1000)
+    expect(within(details).getByText('8s')).toBeVisible()
+
+    const checkpoint = { ...activeGoal.value!, time_used_seconds: 9, updated_at: 3 }
+    act(() => f.update({ ...activeGoal, value: checkpoint }))
+    expect(within(details).getByText('9s')).toBeVisible()
+    advance(3000)
+    expect(within(details).getByText('12s')).toBeVisible()
+
+    act(() => f.update({ ...activeGoal, value: { ...checkpoint, status: 'paused', time_used_seconds: 11 } }))
+    advance(4000)
+    expect(within(details).getByText('11s')).toBeVisible()
+
+    act(() => f.update({ ...activeGoal, value: { ...checkpoint, time_used_seconds: 11 } }))
+    advance(1000)
+    expect(within(details).getByText('12s')).toBeVisible()
+    await act(async () => f.turn('completed', 'turn-1'))
+    advance(5000)
+    expect(within(details).getByText('11s')).toBeVisible()
+    act(() => f.turn('inProgress', 'turn-2'))
+    advance(2000)
+    expect(within(details).getByText('13s')).toBeVisible()
+    act(() => f.update({ ...activeGoal, value: { ...checkpoint, status: 'complete', time_used_seconds: 13 } }))
+    advance(4000)
+    expect(within(details).getByText('13s')).toBeVisible()
+  } finally {
+    f.view.unmount()
+    vi.useRealTimers()
+  }
 })
 
 test('旧版本不伪装启用 Goal，移除设置类命令但保留其他入口', async () => {

@@ -1,3 +1,4 @@
+import { codingAgentFileReferenceChannel } from '#common/coding-agent'
 import { createWorkflowFileBridge } from './workflow-exchange/preload'
 import { appDebugModeArgument, decodeAppBuildInfo, notificationIPCChannels as notificationChannels } from '#common/contracts'
 import { createSystemClipboardCapabilitiesBridge } from './system-clipboard/preload'
@@ -106,6 +107,9 @@ window.addEventListener('dragover', preventFileDropNavigation, true)
 window.addEventListener('drop', cacheDroppedFilePaths, true)
 
 const bridge = {
+  codingAgentFiles: {
+    openReference: (action, path) => ipcRenderer.invoke(codingAgentFileReferenceChannel, action, path),
+  },
   debugMode: process.argv.includes(appDebugModeArgument),
   systemClipboard: createSystemClipboardCapabilitiesBridge(),
   detachedWindows: createDetachedOwnerBridge(),

@@ -2,8 +2,11 @@ import type { CodingAgentHistoryPage, CodingAgentItem } from '#common/coding-age
 import { mergeCodingAgentItems, mergeCodingAgentTurns, retainItemMetadata, type CodingAgentHistoryWindow, type HistoryPaging, type PageMark } from './history.ts'
 
 const historyItemKey = (item: CodingAgentItem) => JSON.stringify([item.turn_id, item.id])
+const nativeHistoryItem = (item: CodingAgentItem) => item.kind !== 'userQuestion'
 function mark(page: CodingAgentHistoryPage, cursor?: string): PageMark {
-  return { cursor, first: page.items.length ? historyItemKey(page.items[0]) : undefined }
+  // 分页游标来自原生历史，补充提问的位置可在后续读取时改变。
+  const first = page.items.find(nativeHistoryItem) ?? page.items[0]
+  return { cursor, first: first && historyItemKey(first) }
 }
 function headPaging(page: CodingAgentHistoryPage): HistoryPaging {
   const head = mark(page)
@@ -15,13 +18,19 @@ export async function readNewerHistory(current: CodingAgentHistoryWindow, read: 
   const newer = [...(current.paging?.newer ?? [])]
   const target = newer.pop()
   let cursor = target?.cursor
-  const tail = historyItemKey(current.items[current.items.length - 1])
+  let last = current.items[current.items.length - 1]
+  for (let index = current.items.length - 1; index >= 0; index--) {
+    if (!nativeHistoryItem(current.items[index])) continue
+    last = current.items[index]
+    break
+  }
+  const tail = last && historyItemKey(last)
   const seen = new Set<string | undefined>()
   while (!seen.has(cursor)) {
     seen.add(cursor)
     const page = await read(cursor)
     const keys = page.items.map(historyItemKey)
-    if (keys.includes(tail) || (target?.first && keys.includes(target.first))) return { page, cursor, newer }
+    if ((tail && keys.includes(tail)) || (target?.first && keys.includes(target.first))) return { page, cursor, newer }
     if (!page.next_cursor) break
     newer.push(mark(page, cursor))
     cursor = page.next_cursor
@@ -65,7 +74,12 @@ export function extendHistory(current: CodingAgentHistoryWindow, page: CodingAge
 // 最新页与已读历史有交集时保留较早的连续区段。失去交集表示阅读窗口需要重新定位。
 export function refreshHistory(current: CodingAgentHistoryWindow | undefined, page: CodingAgentHistoryPage, sequence: number, revision: number, initialItems: CodingAgentItem[] = []): CodingAgentHistoryWindow {
   const first = page.items[0]
-  const overlap = current && first ? current.items.findIndex(item => historyItemKey(item) === historyItemKey(first)) : -1
+  const firstNative = first?.kind === 'userQuestion' ? page.items.find(item => item.kind !== 'userQuestion') : first
+  let overlap = current && first ? current.items.findIndex(item => historyItemKey(item) === historyItemKey(first)) : -1
+  // 补充记录可晚于原生页首次读取，允许用同页首条原生消息接续，保留已读的较旧历史。
+  if (overlap < 0 && current && firstNative && first !== firstNative) {
+    overlap = current.items.findIndex(item => historyItemKey(item) === historyItemKey(firstNative))
+  }
   const prefix = overlap > 0 ? current!.items.slice(0, overlap) : []
   const live = current && current.revision > sequence ? current.items : []
   const initial = new Set(initialItems)

@@ -67,6 +67,7 @@ test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组�
 })
 
 test('历史会话显示最新失败原因，不被列表摘要覆盖，也不自动继续执行', async () => {
+  const user = userEvent.setup()
   const session = { id: 'failed', title: 'Failed turn', preview: '', directory: '/fixture', status: 'notLoaded', loaded: false, created_at: 1, updated_at: 1 }
   const failure = { turn_id: 'turn', message: 'This account only allows Codex official clients', http_status: 403, will_retry: false }
   const api = {
@@ -80,8 +81,14 @@ test('历史会话显示最新失败原因，不被列表摘要覆盖，也不�
     models: vi.fn().mockResolvedValue([]), catalog: vi.fn().mockResolvedValue([]),
   }
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} target={{ source_id: 'source', session_id: 'failed' }} /></App></ConfigProvider>)
-  expect(await screen.findByText(failure.message)).toBeVisible()
-  expect(screen.getByText('codingAgent.turnFailed · HTTP 403')).toBeVisible()
+  const timeline = await screen.findByRole('region', { name: 'codingAgent.history' })
+  const node = await within(timeline).findByRole('button', { name: 'codingAgent.turnFailed · HTTP 403' })
+  expect(node).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText(failure.message)).not.toBeInTheDocument()
+  await user.click(node)
+  expect(within(timeline).getByText(failure.message)).toBeVisible()
+  expect(within(timeline).getByText('codingAgent.providerForbidden')).toBeVisible()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(api.command).not.toHaveBeenCalled()
 })
 

@@ -165,9 +165,10 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
         current.current = { ...current.current, sessions: current.current.sessions.map(update) }
         setSessions((items) => items.map(update)); setSelectedSession((session) => session && update(session))
       }
-      if (event.type === 'error' && event.failure) {
-        statusUpdates.current.remember(event.session_id!, { failure: event.failure }, event.sequence)
-        const update = (s: CodingAgentSession) => s.id === event.session_id ? { ...s, failure: event.failure } : s
+      if ((event.type === 'error' && event.failure) || event.type === 'retry-recovered') {
+        const failure = event.type === 'error' ? event.failure : undefined
+        statusUpdates.current.remember(event.session_id!, { failure }, event.sequence)
+        const update = (s: CodingAgentSession) => s.id === event.session_id ? { ...s, failure } : s
         current.current = { ...current.current, sessions: current.current.sessions.map(update) }
         setSessions((items) => items.map(update)); setSelectedSession((s) => s && update(s))
       }

@@ -114,3 +114,10 @@ test('Goal 默认预算兼容旧设置，空覆盖保留原生默认值并严格
     assert.throws(() => decodeCodingAgentSettings({ revision: 1, value: { ...saved, codex: { ...saved.codex, goal } } }))
   }
 })
+
+test('重试恢复事件必须携带会话和轮次', () => {
+  const event = { type: 'retry-recovered', source_id: 'source', generation: 'generation', session_id: 'thread', turn_id: 'turn', sequence: 2 }
+  assert.deepEqual(decodeCodingAgentEvent(event), event)
+  assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
+  assert.throws(() => decodeCodingAgentEvent({ ...event, turn_id: undefined }))
+})

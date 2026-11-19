@@ -7,23 +7,25 @@ import { activityKind, activityIcons, activitySubject } from './activityPresenta
 import { CodingAgentToolStep } from './CodingAgentToolStep'
 import styles from './CodingAgentActivity.module.scss'
 
-export function CodingAgentProcess({ items, turnStatus, expanded, onExpand, ...context }: CodingAgentMessageContext & {
-  items: CodingAgentItem[]; turnStatus?: string; expanded?: boolean; onExpand: (expanded: boolean) => void
+export function CodingAgentProcess({ items, turnStatus, thinking, expanded, onExpand, ...context }: CodingAgentMessageContext & {
+  items: CodingAgentItem[]; turnStatus?: string; thinking: boolean; expanded?: boolean; onExpand: (expanded: boolean) => void
 }) {
   const { t } = useTranslation()
-  const kinds = [...new Set(items.map(activityKind))]
   const terminal = turnStatus === 'completed' || turnStatus === 'failed' || turnStatus === 'interrupted'
   // 计划进度是持续更新的合成项，不参与原生工具的开始与完成判断。
   const isRunning = (item: CodingAgentItem) => !terminal && item.kind !== 'planProgress' && item.status === 'inProgress'
   let active: CodingAgentItem | undefined
   for (const item of items) if (isRunning(item)) active = item
-  const Icon = activityIcons[active ? activityKind(active) : kinds[0]]
-  const title = active
-    ? t('codingAgent.activityRunning', { detail: activitySubject(active) || t(`codingAgent.activity.${activityKind(active)}`) })
-    : kinds.map(kind => t(`codingAgent.activity.${kind}`)).join(t('codingAgent.activitySeparator'))
-  const failed = !active && items.some(item => ['failed', 'error', 'declined'].includes(item.status ?? ''))
+  const kind = active ? activityKind(active) : thinking ? 'reasoning' : activityKind(items[0])
+  const Icon = activityIcons[kind]
+  let title: string
+  if (active) title = t('codingAgent.activityRunning', { detail: activitySubject(active) || t(`codingAgent.activity.${kind}`) })
+  else if (thinking) title = t('codingAgent.thinking')
+  else title = [...new Set(items.map(activityKind))].map(kind => t(`codingAgent.activity.${kind}`)).join(t('codingAgent.activitySeparator'))
+  const failed = !active && !thinking && items.some(item => ['failed', 'error', 'declined'].includes(item.status ?? ''))
   return <CodingAgentDisclosure anchor={JSON.stringify([items[0].turn_id, items[0].id])} expanded={expanded} onExpand={onExpand} detailClass={styles.branch} label={<>
-    <Icon size={14} /><span className={styles.summary}>{title}</span>
+    <Icon size={14} aria-hidden="true" />
+    <span className={thinking ? `${styles.summary} ${styles.thinking}` : styles.summary} aria-live="polite">{title}</span>
     {failed && <CircleAlert size={13} className={styles.failure} aria-label={t('codingAgent.failed')} />}
     {active && <LoaderCircle size={13} className={styles.spinner} aria-hidden="true" />}
   </>}>

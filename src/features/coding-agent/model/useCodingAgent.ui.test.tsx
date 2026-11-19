@@ -331,6 +331,27 @@ test('迟到摘要不能覆盖实时失败，下一轮开始后清除上一轮�
   expect(f.mocks.command).not.toHaveBeenCalled()
 })
 
+test('同一轮恢复输出会清除重试状态，迟到的详情无法恢复旧提示', async () => {
+  const f = fixture()
+  const turn_id = 'turn', scope = { source_id: 'source', generation: 'one', session_id: 'a', turn_id }
+  const failure = { turn_id, message: 'Reconnecting... 1/5', will_retry: true }
+  const session = { ...await f.mocks.session(), status: 'inProgress', loaded: true, turn_id, failure }
+  f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session] })
+  let resolve!: (value: unknown) => void
+  f.mocks.session.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(resolve).toBeDefined())
+  expect(view.result.current.snapshot.sessions[0].failure).toEqual(failure)
+  act(() => f.event({ ...scope, sequence: 2, type: 'retry-recovered' }))
+  expect(view.result.current.snapshot.sessions[0].failure).toBeUndefined()
+  expect(view.result.current.snapshot.sessions[0].status).toBe('inProgress')
+  await act(async () => resolve(session))
+  expect(view.result.current.selectedSession?.failure).toBeUndefined()
+  expect(view.result.current.selectedSession?.status).toBe('inProgress')
+})
+
 test('原生加载状态即时启用输入，卸载后恢复只读', async () => {
   const f = fixture()
   const session = await f.mocks.session()

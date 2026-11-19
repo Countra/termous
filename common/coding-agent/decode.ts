@@ -76,6 +76,19 @@ function item(value: unknown) {
       if (attachment.index !== undefined) integer(attachment.index)
     }
   }
+  if (r.kind === 'userQuestion' || r.questions !== undefined) {
+    array(r.questions)
+    if (r.questions.length < 1 || r.questions.length > 8) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+    for (const value of r.questions) {
+      const q = record(value)
+      text(q.text, 1027); text(q.state, 32)
+      if (q.answers !== undefined) {
+        array(q.answers)
+        if (q.state !== 'answered' || q.answers.length > 2) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+        q.answers.forEach(answer => text(answer, 515))
+      }
+    }
+  }
   if (r.truncated !== undefined) boolean(r.truncated)
   if (r.images !== undefined) { array(r.images); r.images.forEach(integer) }
   if (r.files !== undefined) {
@@ -111,7 +124,8 @@ export function decodeCodingAgentEvent(value: unknown): CodingAgentEvent {
   if (r.type === 'settings') { text(r.session_id, 256); executionSettings(r.execution_settings) }
   if (r.type === 'goal') { text(r.session_id, 256); goal(r.goal) }
   if (r.type === 'usage') usage(r.usage)
-  if (r.type === 'error') { text(r.session_id, 256); text(r.turn_id, 256); failure(r.failure) }
+  if (r.type === 'error' || r.type === 'retry-recovered') { text(r.session_id, 256); text(r.turn_id, 256) }
+  if (r.type === 'error') failure(r.failure)
   if (['item', 'delta', 'turn', 'status', 'usage', 'session-name'].includes(r.type)) text(r.session_id, 256)
   if (['item', 'delta', 'turn'].includes(r.type)) text(r.turn_id, 256)
   if (r.type === 'delta') { text(r.item_id, 256); text(r.delta) }

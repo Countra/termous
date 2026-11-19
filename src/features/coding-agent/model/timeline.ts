@@ -15,11 +15,14 @@ export function codingAgentTimelineBlocks(items: CodingAgentItem[]): CodingAgent
 }
 
 export function codingAgentResponseParts(items: CodingAgentItem[], showReasoningSummaries: boolean) {
-  const segments: { key: string; kind: 'message' | 'process' | 'image' | 'compaction'; items: CodingAgentItem[] }[] = []
+  const segments: { key: string; kind: 'message' | 'process' | 'image' | 'compaction' | 'question'; items: CodingAgentItem[] }[] = []
   // 仅合并连续过程，不跨越普通正文或计划重排；阶段缺失时维持原生顺序。
   for (const item of items) {
     if (item.kind === 'reasoning' && (!showReasoningSummaries || !item.text.trim())) continue
+    // 正文启动事件可能先于首段文字，空项不应提前切断工具组。
+    if ((item.kind === 'agentMessage' || item.kind === 'plan') && !item.text.trim() && !item.images?.length && !item.attachments?.length && !item.truncated) continue
     const kind = item.kind === 'contextCompaction' ? 'compaction'
+      : item.kind === 'userQuestion' ? 'question'
       : item.kind === 'imageView' ? 'image'
       : ['plan', 'agentMessage', 'reasoning'].includes(item.kind) ? 'message' : 'process'
     const previous = segments[segments.length - 1]

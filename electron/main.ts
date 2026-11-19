@@ -1,4 +1,5 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
+import { registerCodingAgentFileReferenceIPC } from './coding-agent/fileReferenceIPC'
 import { prepareCodingAgentShutdown } from './coding-agent/shutdown'
 import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelopmentLease } from './platform/environment'
 import { prepareNativeNotifications } from './platform/nativeNotifications'
@@ -1890,6 +1891,7 @@ async function initializeApplication() {
   })
   registerExternalNavigationControls()
   registerFilePickers()
+  registerCodingAgentFileReferenceIPC({ ipc: ipcMain, trusted: isTrustedMainIPCEvent, shell })
   registerSSHKeyFileControls()
   registerDataPortabilityControls()
   try {

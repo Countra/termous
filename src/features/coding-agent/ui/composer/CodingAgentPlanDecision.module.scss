@@ -1,0 +1,77 @@
+.panel {
+  --control-size: 28px;
+  --action-gutter-start: 10px;
+  --action-gutter-end: 4px;
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface-strong);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding-inline: var(--action-gutter-start) var(--action-gutter-end);
+  color: var(--text-secondary);
+}
+.heading svg { flex: none; }
+.heading h2 { min-width: 0; margin: 0; color: var(--text-primary); font-size: 14px; font-weight: 600; line-height: 1.4; }
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.implement {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 8px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+.implement:disabled { color: var(--text-muted); cursor: default; }
+.implement > svg { flex: none; margin-inline-start: auto; color: var(--text-secondary); }
+.arrow { opacity: 0; }
+.implement:hover:not(:disabled) .arrow, .implement:focus-visible .arrow { opacity: 1; }
+.spinner { animation: plan-decision-spin 1s linear infinite; }
+.feedback { display: flex; align-items: flex-end; gap: 6px; min-width: 0; }
+.send:global(.ant-btn) { margin-block-end: 5px; }
+
+@keyframes plan-decision-spin { to { transform: rotate(1turn); } }
+
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.dismiss:global(.ant-btn), .send:global(.ant-btn) {
+  flex: none;
+  width: var(--control-size);
+  height: var(--control-size);
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  color: var(--text-secondary);
+}
+
+.dismiss:global(.ant-btn) { margin-inline-start: auto; }
+
+.dismiss:global(.ant-btn):not(:disabled):hover,
+.send:global(.ant-btn):not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
+
+.dismiss:global(.ant-btn):focus-visible,
+.send:global(.ant-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.dismiss:global(.ant-btn):disabled,
+.send:global(.ant-btn):disabled { color: var(--text-muted); }

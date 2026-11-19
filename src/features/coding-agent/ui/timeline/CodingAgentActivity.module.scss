@@ -22,7 +22,7 @@
 
 @media (hover: none) { .output-section .copy-output { opacity: 1; pointer-events: auto; } }
 .output-section pre[data-wrap='true'] { white-space: pre-wrap; overflow-wrap: anywhere; }
-.output pre { max-height: 240px; margin: 0; padding: 8px 11px; overflow: auto; overscroll-behavior: contain; font: 12px/1.65 var(--font-mono, monospace); color: var(--text-secondary); }
+.output pre { max-height: 240px; margin: 0; padding: 8px 11px; overflow: auto; overscroll-behavior-x: contain; font: 12px/1.65 var(--font-mono, monospace); color: var(--text-secondary); }
 .prompt { color: var(--text-primary); font: inherit; }
 .status { justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .failure, .status[data-failed='true'] { color: var(--danger); }
@@ -36,13 +36,31 @@
 .image:hover > span { border-color: var(--border-strong); }
 .image[data-inline='true'] { --image-thumbnail-width: min(298px, 100%); --image-thumbnail-height: 158px; width: min(298px, 100%); }
 .spinner { animation: activity-spin 1.2s linear infinite; }
+.thinking { animation: activity-thinking-pulse 1.8s ease-in-out infinite alternate; }
 
 @keyframes activity-spin { to { transform: rotate(360deg); } }
 
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@keyframes activity-thinking-pulse { from { opacity: 0.74; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) { .spinner, .thinking { animation: none; } }
 
 .work > .row { width: fit-content; min-height: 26px; gap: 4px; padding-inline: 0; color: var(--text-secondary); font-weight: 500; font-variant-numeric: tabular-nums; }
 .work > .row .arrow { margin: 0; opacity: 1; }
 .work > .row:hover { color: var(--text-primary); }
 .work > div:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .work > button + div:not([hidden]) { padding-block-start: 10px; }
+
+.recovery { min-width: 0; margin-block: 0 22px; }
+.recovery > .row { width: fit-content; max-width: 100%; font-variant-numeric: tabular-nums; }
+.recovery > .row .arrow { margin-inline-start: 0; opacity: 1; }
+.recovery-detail { padding: 4px 2px 0 23px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.recovery-detail p { margin: 0; white-space: pre-wrap; }
+.recovery-detail > * + * { margin-block-start: 4px; }
+.recovery-detail small { display: block; color: var(--text-muted); }
+
+.question-status { color: var(--text-muted); font-size: 12px; }
+.question-detail { min-width: 0; padding: 4px 2px 2px 23px; color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
+.question-detail ol { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.question-detail p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.question-detail li p:first-child { color: var(--text-primary); }
+.question-detail small { color: var(--text-muted); }

@@ -16,7 +16,9 @@ export interface CodingAgentSession {
   compacting?: boolean
   created_at: number; updated_at: number; status: string; loaded: boolean; model?: string; turn_id?: string
 }
+export interface CodingAgentQuestionDetail { text: string; state: string; answers?: string[] }
 export interface CodingAgentItem {
+  questions?: CodingAgentQuestionDetail[]
   started_at_ms?: number
   completed_at_ms?: number
   id: string; turn_id: string; kind: string; status?: string; phase?: string; text: string; title?: string; truncated?: boolean

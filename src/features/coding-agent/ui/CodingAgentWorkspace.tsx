@@ -16,14 +16,15 @@ import { CodingAgentSettingsDialog } from './settings/CodingAgentSettingsDialog'
 import { fullAccessModeEnabled } from '../model/permissionPresets'
 import { CodingAgentConnection } from './CodingAgentConnection'
 import { CodingAgentComposer } from './composer/CodingAgentComposer'
+import { latestCompletedPlan } from '../model/turnPresentation'
 import { CodingAgentDetails } from './CodingAgentDetails'
 import { CodingAgentInteraction } from './CodingAgentInteraction'
+import { CodingAgentQuestions } from './interactions/CodingAgentQuestions'
 import { CodingAgentTimeline } from './timeline/CodingAgentTimeline'
 import { CodingAgentSessionList } from './sessions/CodingAgentSessionList'
 import { CodingAgentDirectorySidebar } from './sessions/CodingAgentDirectorySidebar'
 import { CodingAgentSessionRenameDialog } from './sessions/CodingAgentSessionRenameDialog'
 import { CodingAgentSessionPropertiesDialog } from './sessions/CodingAgentSessionPropertiesDialog'
-import { CodingAgentFailureNotice } from './CodingAgentFailureNotice'
 import { CodexMark } from './primitives/CodexMark'
 import styles from './CodingAgent.module.scss'
 
@@ -45,6 +46,14 @@ export function CodingAgentWorkspace({ api, workspaceApi, target }: { api: Codin
   function openSettings() { configuration.refresh(); setSettingsOpen(true) }
   const running = session?.status === 'inProgress' || session?.status === 'active'
   const interactions = state.snapshot.interactions.filter(item => item.session_id === state.selected)
+  const isQuestionnaire = (item: typeof interactions[number]) => item.kind === 'questions' && item.supported && item.questions.length > 0 && item.decisions.includes('submit')
+  const questionnaires = interactions.filter(isQuestionnaire)
+  const questionnaire = questionnaires.find(item => item.blocking && item.state === 'pending')
+    ?? questionnaires.find(item => item.state === 'pending')
+    ?? questionnaires[0]
+  const planAvailable = scope.capabilities.plan?.available ?? false
+  const planReview = planAvailable && session?.loaded && session.execution_settings?.mode === 'plan' && !state.archived && !session.failure
+    && session.input_allowed !== false && !interactions.some(item => item.blocking) ? latestCompletedPlan(state.history, session.turn_id) : undefined
   const pending = state.pendingCommand
   const awaitingTurn = pending?.action === 'send' && pending.sessionId === state.selected && pending.generation === scope.generation
     && pending.previousTurnId === session?.turn_id
@@ -53,6 +62,14 @@ export function CodingAgentWorkspace({ api, workspaceApi, target }: { api: Codin
   const openRename = (value: CodingAgentSession) => { setListOpen(false); setRename({ scope, session: value }) }
   const openProperties = (value: CodingAgentSession) => { setListOpen(false); state.inspect(value) }
   const command = (action: CodingAgentAction, body?: Partial<CodingAgentCommand>) => state.command(action, body)
+  const composer = session ? <CodingAgentComposer key={`composer:${scope.generation}:${session.id}`}
+    api={api} scope={scope} sessionId={session.id} directory={session.directory} models={state.models}
+    settings={{ model: session.model, ...session.execution_settings }} context={configuration.data} usage={state.usage ?? session.usage}
+    compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh}
+    fullAccessEnabled={fullAccessEnabled} openDetails={tab => { setDetailTab(tab); setDetails(true) }}
+    running={!!running} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
+    turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} drafts={state.presentation.drafts}
+    draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={file => api.upload(scope, file)} onError={state.setError} /> : null
   const guarded = (action: CodingAgentAction) => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t(`codingAgent.${action}`, { defaultValue: action }), content: t(action === 'resume' ? 'codingAgent.confirmResume' : 'codingAgent.confirmShared'), okButtonProps: { danger: action === 'delete' }, onOk: () => command(action, { confirmed: true }) })
   function openCreate(project?: CodingAgentProject) { setCreateProject(project?.id ?? ''); if (project) setDirectory(project.directories.length === 1 ? project.directories[0].path : ''); setListOpen(false); setCreate(true) }
   async function start() { try { const result = await state.command('start', { directory, project_id: createProject || undefined }); setCreate(false); organization.refresh(); if ('organization_pending' in result && result.organization_pending) organization.setError(t('codingAgent.organizationPending')); if (state.settings) await state.saveSettings({ recent_directories: [directory, ...state.settings.value.recent_directories.filter((d) => d !== directory)].slice(0, 20) }) } catch { /* 保留目录及错误，用户可修正后重试。 */ } }
@@ -74,12 +91,15 @@ export function CodingAgentWorkspace({ api, workspaceApi, target }: { api: Codin
       {state.connected && <nav id={sidebarId} aria-label={t('codingAgent.history')} className={styles.sidebar} data-collapsed={sidebarCollapsed || undefined} aria-hidden={sidebarCollapsed || undefined} inert={sidebarCollapsed}><div className={styles['sidebar-content']}>{sessionList()}</div></nav>}
       {!state.connected ? <CodingAgentConnection api={api} settings={state.settings?.value} onConnected={state.accept} onSave={state.saveSettings} onError={state.setError} /> : <main className={styles.conversation}>
         <div className={styles['conversation-header']}><div><strong>{session?.title || t('codingAgent.untitled')}</strong><small>{session?.directory || t('codingAgent.nativeHistory')}</small></div><div className={styles.actions}>{session && <><PanelToggleButton side="right" expanded={details} aria-label={t('codingAgent.details')} onClick={() => { setDetailTab('queue'); setDetails((v) => !v) }} /><Dropdown trigger={['click']} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items: [{ key: 'resume', label: t('codingAgent.resume') }, { key: 'rename', label: t('codingAgent.rename') }, { key: 'properties', label: t('codingAgent.properties') }, { key: 'fork', label: t('codingAgent.fork') }, { key: state.archived ? 'unarchive' : 'archive', label: t(state.archived ? 'codingAgent.unarchive' : 'codingAgent.archive') }, { key: 'delete', label: t('codingAgent.delete'), danger: true }], onClick: ({ key }) => { if (key === 'rename') openRename(session); else if (key === 'properties') openProperties(session); else if (key === 'resume' || key === 'archive' || key === 'delete') guarded(key); else void command(key as CodingAgentAction).catch(() => undefined) } }}><Button type="text" aria-label={t('codingAgent.details')} icon={<MoreHorizontal size={18} />} /></Dropdown></>}</div></div>
-        <CodingAgentFailureNotice failure={session?.failure} status={session?.status} />
-        <CodingAgentTimeline awaitingTurn={showTurnActivity && awaitingTurn} activeTurnId={showTurnActivity && running && !session?.failure ? session?.turn_id : undefined}
-          showReasoningSummaries={state.settings?.value.show_reasoning_summaries} api={api} scope={scope} session={state.selected} key={`timeline:${scope.generation}:${state.selected}`} history={state.history} reading={state.reading} older={state.older} newer={state.newer} latest={state.latest} processViews={state.presentation.processViews} />
-        {interactions.map((i) => <CodingAgentInteraction key={`${scope.generation}:${i.id}`} value={i} answer={(decision, fields) => api.answer(scope, i.id, decision, fields)} onError={state.setError} />)}
-        {session && !session.loaded && <div className={styles.resume}><span>{t('codingAgent.nativeHistory')}</span><Button onClick={() => guarded('resume')}>{t('codingAgent.resume')}</Button></div>}
-        {session ? <CodingAgentComposer api={api} scope={scope} sessionId={session.id} directory={session.directory} key={`composer:${scope.generation}:${session.id}`} models={state.models} settings={{ model: session.model, ...session.execution_settings }} context={configuration.data} usage={state.usage ?? session.usage} compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh} fullAccessEnabled={fullAccessEnabled} openDetails={(tab) => { setDetailTab(tab); setDetails(true) }} running={!!running} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy} turnId={session.turn_id} planAvailable={scope.capabilities.plan?.available ?? false} drafts={state.presentation.drafts} draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={(file) => api.upload(scope, file)} onError={state.setError} /> : <div className={styles.resume}><Button type="primary" icon={<Plus size={15} />} onClick={() => openCreate()}>{t('codingAgent.newSession')}</Button></div>}
+        <CodingAgentTimeline awaitingTurn={showTurnActivity && awaitingTurn} activeTurnId={showTurnActivity && running ? session?.turn_id : undefined}
+          failure={session?.failure} failed={session?.status === 'failed' || session?.status === 'systemError'}
+          showReasoningSummaries={state.settings?.value.show_reasoning_summaries} api={api} scope={scope} session={state.selected} directory={session?.directory} key={`timeline:${scope.generation}:${state.selected}`} history={state.history} reading={state.reading} older={state.older} newer={state.newer} latest={state.latest} processViews={state.presentation.processViews} />
+        {interactions.filter(item => !isQuestionnaire(item)).map((i) => <CodingAgentInteraction key={`${scope.generation}:${i.id}`} value={i} answer={(decision, fields) => api.answer(scope, i.id, decision, fields)} onError={state.setError} />)}
+        {!questionnaire && session && !session.loaded && <div className={styles.resume}><span>{t('codingAgent.nativeHistory')}</span><Button onClick={() => guarded('resume')}>{t('codingAgent.resume')}</Button></div>}
+        {questionnaire ? <CodingAgentQuestions key={JSON.stringify([scope.generation, state.selected, questionnaire.id])}
+          value={questionnaire} disabled={state.snapshot.closing} answer={fields => api.answer(scope, questionnaire.id, 'submit', fields)} onError={state.setError}
+          deferredContent={questionnaires.some(item => item.blocking) ? undefined : composer} />
+          : composer ?? <div className={styles.resume}><Button type="primary" icon={<Plus size={15} />} onClick={() => openCreate()}>{t('codingAgent.newSession')}</Button></div>}
       </main>}
       {state.connected && session && <Drawer open={details} onClose={() => setDetails(false)} title={t('codingAgent.details')} size={340} destroyOnHidden><CodingAgentDetails initialTab={detailTab} version={state.revision} key={`${scope.generation}:${session.id}:${detailTab}`} api={api} scope={scope} session={session} usage={state.usage ?? session.usage} command={command} onError={state.setError} /></Drawer>}
     </div>}

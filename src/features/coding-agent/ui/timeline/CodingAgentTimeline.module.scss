@@ -4,7 +4,7 @@
 .turn { margin-bottom: 28px; min-width: 0; }
 .compaction { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 2px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .compaction > svg { flex: none; }
-.thinking { min-height: 28px; padding-block: 3px; color: var(--text-secondary); font-size: 14px; line-height: 1.5; animation: thinking-pulse 1.8s ease-in-out infinite alternate; }
+.thinking { min-height: 28px; padding-block: 3px; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
 .turn[data-user='true'] { display: flex; justify-content: flex-end; }
 .message { min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); }
 .message[data-kind='userMessage'] { display: flex; flex-direction: column; align-items: flex-end; max-width: min(88%, 680px); }
@@ -16,7 +16,7 @@
 .plan-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 14px; font-size: 12px; color: var(--text-secondary); }
 .plan-heading > span { flex: 1; }
 .plan-heading button { color: inherit; }
-.plan-body { max-height: 240px; overflow: auto; overscroll-behavior: contain; }
+.plan-body { max-height: 240px; overflow: auto; overscroll-behavior-x: contain; }
 .expanded-plan { max-height: 68vh; padding-block: 12px; overflow: auto; overscroll-behavior: contain; }
 .plan-body:focus-visible, .expanded-plan:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .markdown { font-size: 14px; line-height: 1.8; }
@@ -29,7 +29,10 @@
 .markdown h3 { font-size: 16px; }
 .markdown ul, .markdown ol { padding-left: 24px; }
 .markdown li + li { margin-top: 4px; }
-.markdown a { color: var(--accent); text-underline-offset: 3px; }
+.markdown a, .file-link { color: var(--accent); text-underline-offset: 3px; }
+.file-link { display: inline; max-width: 100%; padding: 0; border: 0; border-radius: 3px; background: transparent; font: inherit; text-align: inherit; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
+.file-link:hover, .file-link[aria-expanded='true'] { background: var(--row-hover-bg); }
+.file-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .markdown code { padding: 2px 5px; border-radius: 5px; background: var(--row-hover-bg); font-family: var(--font-mono, monospace); font-size: 0.87em; }
 .markdown pre { max-width: 100%; padding: 14px; overflow: auto; overscroll-behavior-x: contain; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
 .markdown pre code { padding: 0; background: none; font-size: 12px; }
@@ -59,6 +62,7 @@
 .counts b { color: color-mix(in srgb, var(--danger) 85%, var(--text-primary)); font-weight: 400; }
 .file-select { width: 100%; margin-block: 10px; }
 .diff { max-height: 60vh; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; line-height: 1.7; }
+.timeline .diff { overscroll-behavior-y: auto; }
 .diff > div { min-width: max-content; padding-inline: 12px; white-space: pre; }
 .diff code { font-family: var(--font-mono, monospace); }
 .diff [data-kind='add'] { background: color-mix(in srgb, var(--success) 10%, transparent); color: color-mix(in srgb, var(--success) 85%, var(--text-primary)); }
@@ -88,6 +92,4 @@
 
 @keyframes coding-timeline-in { from { opacity: 0.5; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-@keyframes thinking-pulse { from { opacity: 0.74; } to { opacity: 1; } }
-
-@media (prefers-reduced-motion: reduce) { .timeline, .loading svg, .thinking { animation: none; } .loading { animation-duration: 0s; } .file-row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .timeline, .loading svg { animation: none; } .loading { animation-duration: 0s; } .file-row { transition: none; } }

@@ -1,4 +1,5 @@
 import type { CodingAgentItem, CodingAgentTurnSummary } from '#common/coding-agent'
+import type { CodingAgentHistoryWindow } from '#entities/coding-agent'
 
 export interface TurnPresentation {
   status?: string
@@ -27,6 +28,21 @@ export function turnPresentations(items: CodingAgentItem[], summaries: CodingAge
     }
   }
   return turns
+}
+
+export function latestCompletedPlan(history?: CodingAgentHistoryWindow, currentTurnId?: string) {
+  if (!history || history.latestEvicted) return undefined
+  const last = history.items[history.items.length - 1]
+  if (!last || (currentTurnId && currentTurnId !== last.turn_id)) return undefined
+  if (history.turns?.find(turn => turn.id === last.turn_id)?.status !== 'completed') return undefined
+  for (let index = history.items.length - 1; index >= 0; index--) {
+    const item = history.items[index]
+    // 同一轮的补充输入也会使更早的计划失去确认资格。
+    if (item.turn_id !== last.turn_id || item.kind === 'userMessage') return undefined
+    if (item.kind === 'plan') return item.text.trim() && !item.truncated && (!item.status || item.status === 'completed')
+      ? JSON.stringify([item.turn_id, item.id]) : undefined
+  }
+  return undefined
 }
 
 export function formatWorkDuration(ms: number, locale?: string) {
