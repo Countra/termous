@@ -5,9 +5,10 @@ import styles from './SettingsWorkspace.module.scss'
 
 const groups = ['basics', 'connections', 'intelligence', 'maintenance'] as const
 
-export function SettingsNavigation({ active, disabled, onSelect }: {
+export function SettingsNavigation({ active, disabled, codingAgentAvailable, onSelect }: {
   active: SettingsPageTabKey
   disabled: boolean
+  codingAgentAvailable: boolean
   onSelect(id: SettingsPageTabKey): void
 }) {
   const { t } = useTranslation()
@@ -26,7 +27,7 @@ export function SettingsNavigation({ active, disabled, onSelect }: {
     aria-orientation="vertical" onKeyDown={navigate}>
     {groups.map(group => <div className={styles.group} key={group} role="presentation">
       <span className={styles['group-label']}>{t(`settings.groups.${group}`)}</span>
-      {settingsPages.filter(entry => entry.group === group).map(entry => {
+      {settingsPages.filter(entry => entry.group === group && (entry.id !== 'coding-agent' || codingAgentAvailable)).map(entry => {
         const Icon = entry.icon
         return <button key={entry.id} type="button" role="tab" id={`settings-tab-${entry.id}`}
           aria-controls={`settings-panel-${entry.id}`} aria-selected={active === entry.id}

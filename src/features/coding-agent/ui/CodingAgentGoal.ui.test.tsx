@@ -249,7 +249,7 @@ test('旧版本不伪装启用 Goal，移除设置类命令但保留其他入口
   expect(await screen.findByText('codingAgent.goalUnavailable')).toBeVisible()
   expect(input).toHaveValue('/')
   expect(f.api.command).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: 'codingAgent.settingsTitle' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'codingAgent.sessionActions' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'codingAgent.model' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'codingAgent.approvalMenu' })).toBeVisible()
 })

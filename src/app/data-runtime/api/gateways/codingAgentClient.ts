@@ -9,7 +9,7 @@ function requestScope(scope: CodingAgentScope): CodingAgentScope { return { sour
 function params(scope: CodingAgentScope, extra: Record<string, unknown> = {}) { const p = new URLSearchParams({ ...requestScope(scope) }); for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') p.set(k, String(v)); return p.toString() }
 export class CodingAgentClient extends TermousApiTransport implements CodingAgentGateway {
   snapshot(signal?: AbortSignal) { return this.request(root, { signal }).then(decodeCodingAgentSnapshot) }
-  discover(executable: string) { return this.request<CodingAgentInstallation[]>(`${root}/discover`, { method: 'POST', body: { executable }, timeoutMs: 30_000 }).then(decodeCodingAgentInstallations) }
+  discover(executable: string, signal?: AbortSignal) { return this.request<CodingAgentInstallation[]>(`${root}/discover`, { method: 'POST', body: { executable }, timeoutMs: 30_000, signal }).then(decodeCodingAgentInstallations) }
   connect(installationId: string, executable: string) { return this.request(`${root}/connect`, { method: 'POST', body: { installation_id: installationId, executable }, timeoutMs: 40_000 }).then(decodeCodingAgentSnapshot) }
   disconnect(scope: CodingAgentScope) { return this.request<void>(`${root}/disconnect`, { method: 'POST', body: { ...requestScope(scope), confirmed: true }, timeoutMs: 20_000 }) }
   sessions(scope: CodingAgentScope, query: { cursor?: string; search?: string; archived?: boolean; directory?: string }, signal?: AbortSignal) { return this.request(`${root}/sessions?${params(scope, query)}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentSessions) }

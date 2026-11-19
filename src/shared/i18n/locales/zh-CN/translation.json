@@ -5606,6 +5606,7 @@
       "discard": "放弃并离开"
     },
     "descriptions": {
+      "coding-agent": "配置本机引擎、权限和会话偏好。",
       "general": "界面、窗口行为与系统通知。",
       "shortcuts": "为常用操作设置快捷键。",
       "terminal": "调整终端显示与命令补全。",
@@ -7375,7 +7376,7 @@
     "unread": "未读",
     "source": "来源",
     "sources": {
-      "coding_agent": "Coding Agent",
+      "coding_agent": "编程智能体",
       "all": "全部来源",
       "agent": "AI 助手",
       "file": "文件传输",

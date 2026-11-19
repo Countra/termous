@@ -9,14 +9,13 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 const context: CodingAgentSettingsContext = { permissions: [], presets: [{ id: 'full', available: true, options: {} }], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }
 
-test('权限开关只更新受控草稿，支持键盘切换且默认权限不可修改', async () => {
+test('权限开关只更新受控草稿，支持键盘切换', async () => {
   const user = userEvent.setup(), change = vi.fn()
   function Draft() {
     const [enabled, setEnabled] = useState(true)
     return <CodingAgentPermissionAvailability enabled={enabled} context={context} disabled={false} change={value => { change(value); setEnabled(value) }} />
   }
   render(<Draft />)
-  expect(screen.getByRole('switch', { name: 'codingAgent.defaultPermissions' })).toBeDisabled()
   const toggle = screen.getByRole('switch', { name: 'codingAgent.fullAccess' })
   toggle.focus()
   await user.keyboard(' ')

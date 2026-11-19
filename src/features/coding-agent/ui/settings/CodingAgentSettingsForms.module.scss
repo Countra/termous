@@ -3,13 +3,14 @@
 .section { display: grid; gap: 12px; min-width: 0; }
 .section h3 { @include settings.heading; }
 .panel { @include settings.panel; }
+.field-actions { display: flex; justify-content: flex-end; }
 .row { @include settings.row; align-items: center; }
 .row + .row, .numeric-row + .numeric-row { border-top: 1px solid var(--border); }
 .row > div { min-width: 0; }
 .row strong, .row > label, .field-heading label { color: var(--text-primary); font-size: 13px; font-weight: 500; line-height: 1.6; }
 .row p, .field-heading p, .hint { @include settings.hint; color: var(--text-secondary); }
 .row > button { flex-shrink: 0; }
-.numeric-row { @include settings.row; grid-template-columns: minmax(0, 1fr) minmax(0, 244px); align-items: center; gap: 12px 20px; }
+.numeric-row { @include settings.row; grid-template-columns: minmax(0, 1fr) minmax(0, 284px); align-items: center; gap: 12px 20px; }
 .field-heading { display: grid; align-content: start; min-width: 0; }
 .field-heading p { margin-top: 5px; }
 .field-control { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
@@ -33,18 +34,19 @@
 .session-summary div { display: grid; gap: 6px; min-width: 0; }
 .session-summary dt { color: var(--text-secondary); font-size: 11px; }
 .session-summary dd { margin: 0; color: var(--text-secondary); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
-.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.section-heading > button { color: var(--text-secondary); font-size: 11px; }
-.readout { margin: 0; font-size: 12px; }
+.readout { margin: 0; padding: 4px 16px; font-size: 12px; }
 .readout > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding-block: 10px; }
 .readout > div + div { border-top: 1px solid var(--border); }
 .readout dt { color: var(--text-secondary); }
 .readout dd { margin: 0; color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
-@media (width <= 800px) {
+@container coding-agent-settings (max-width: 466px) {
   .numeric-row { grid-template-columns: minmax(0, 1fr); }
   .numeric-row .field-control { align-items: flex-start; }
   .numeric-row .native-value { text-align: left; }
+}
+
+@media (width <= 800px) {
   .field { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .field .native-value { align-self: flex-start; text-align: left; }
 }

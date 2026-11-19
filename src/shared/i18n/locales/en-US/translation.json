@@ -5632,6 +5632,7 @@
       "discard": "Discard and leave"
     },
     "descriptions": {
+      "coding-agent": "Configure local engines, permissions, and conversation preferences.",
       "general": "Appearance, window behavior and system notifications.",
       "shortcuts": "Customize shortcuts for common actions.",
       "terminal": "Terminal appearance and command completion.",

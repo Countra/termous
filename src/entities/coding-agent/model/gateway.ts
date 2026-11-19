@@ -2,7 +2,7 @@ import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, Co
 
 export interface CodingAgentGateway {
   snapshot(signal?: AbortSignal): Promise<CodingAgentSnapshot>
-  discover(executable: string): Promise<CodingAgentInstallation[]>
+  discover(executable: string, signal?: AbortSignal): Promise<CodingAgentInstallation[]>
   connect(installationId: string, executable: string): Promise<CodingAgentSnapshot>
   disconnect(scope: CodingAgentScope): Promise<void>
   subscribe(onEvent: (event: CodingAgentEvent) => void, onError: (error: Error) => void): () => void

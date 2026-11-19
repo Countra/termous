@@ -11,7 +11,7 @@
 .sidebar-content { width: var(--coding-agent-sidebar-width); height: 100%; opacity: 1; visibility: visible; transition: opacity 120ms ease, visibility 180ms; }
 .sidebar[data-collapsed] { width: 0; border-right-width: 0; }
 .sidebar[data-collapsed] .sidebar-content { opacity: 0; visibility: hidden; }
-.conversation { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; container-type: inline-size; }
+.conversation { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; isolation: isolate; container-type: inline-size; }
 .conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 66px; padding: 14px 28px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
 .conversation-header > div:first-child { display: grid; gap: 5px; min-width: 0; }
 .conversation-header strong { font-size: 14px; font-weight: 550; }
@@ -36,12 +36,7 @@
 .resume { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--text-secondary); font-size: 12px; }
 .loading { display: flex; justify-content: center; align-items: center; gap: 8px; padding: 18px; color: var(--text-secondary); font-size: 12px; }
 .error { margin: 10px 14px 0; }
-.connection { width: min(500px, 100%); margin: auto; padding: 40px 28px; overflow: auto; }
-.connection h2 { margin: 22px 0 10px; color: var(--text-primary); font-size: 25px; font-weight: 600; letter-spacing: -0.5px; }
-.connection p { margin-bottom: 28px; color: var(--text-secondary); font-size: 13px; line-height: 1.75; }
-.connection label, .field { display: grid; gap: 8px; margin-bottom: 18px; color: var(--text-secondary); font-size: 12px; }
-.connection > .actions { justify-content: flex-end; margin-top: 24px; }
-.mark { display: grid; place-items: center; width: 52px; height: 52px; border: 1px solid var(--border); border-radius: 14px; color: var(--text-primary); background: var(--surface-subtle); box-shadow: var(--inner-highlight); }
+.field { display: grid; gap: 8px; margin-bottom: 18px; color: var(--text-secondary); font-size: 12px; }
 .recent { width: 100%; }
 .mobile-list-button { display: none; }
 

@@ -301,6 +301,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (openAccount) setPage('account')
   }, [closeAccountAuth, setPage])
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsPageTabKey>('general')
+  const [codingAgentSettingsVersion, setCodingAgentSettingsVersion] = useState(0)
   const [vaultDirty, setVaultDirty] = useState(false)
   const [hostsDirty, setHostsDirty] = useState(false)
   const [snippetsDirty, setSnippetsDirty] = useState(false)
@@ -1741,7 +1742,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
-                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} /> : null}
+                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
+                        onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div
@@ -1775,6 +1777,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
                       settingsGateway={gateways.settings} aiRuntimeGateway={gateways.aiRuntime} analysisGateway={gateways.desktopWorkflow} initialTab={settingsInitialTab}
+                      codingAgentGateway={(getTermousBridge()?.platform ?? 'web') === 'web' ? undefined : gateways.codingAgent} onCodingAgentSettingsSaved={() => setCodingAgentSettingsVersion(version => version + 1)}
                       onDirtyChange={handleSettingsDirtyChange} onBusyChange={handleSettingsBusyChange}
                       language={data.settings.language} appearanceSettings={data.settings.appearance}
                       terminalSettings={data.settings.terminal} sshSmoothScrollEnabled={sshSmoothScrollEnabled}

@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import type { CodingAgentScope, CodingAgentSettingsContext } from '#common/coding-agent'
 
 export function useCodingAgentSettingsContext(api: CodingAgentGateway, scope: CodingAgentScope, directory: string, connected: boolean) {
   const [revision, setRevision] = useState(0)
-  const [result, setResult] = useState<{ key: string; data?: CodingAgentSettingsContext; error?: string }>()
-  const key = JSON.stringify([scope.source_id, scope.generation, directory, revision])
+  const { source_id, generation } = scope
+  // 切回原目录也需要重新读取，不能短暂复用上一次访问的原生配置。
+  const request = useMemo(() => ({ api, scope: { source_id, generation }, directory, connected, revision }),
+    [api, source_id, generation, directory, connected, revision])
+  const [result, setResult] = useState<{ request: typeof request; data?: CodingAgentSettingsContext; error?: string }>()
   const refresh = useCallback(() => setRevision((value) => value + 1), [])
   useEffect(() => {
-    if (!connected) return
+    if (!request.connected) return
     const controller = new AbortController()
-    void api.settingsContext({ source_id: scope.source_id, generation: scope.generation }, directory, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setResult({ key, data }) })
-      .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ key, error: error instanceof Error ? error.message : String(error) }) })
+    void request.api.settingsContext(request.scope, request.directory, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setResult({ request, data }) })
+      .catch((error: unknown) => { if (!controller.signal.aborted) setResult({ request, error: error instanceof Error ? error.message : String(error) }) })
     return () => controller.abort()
-  }, [api, scope.source_id, scope.generation, directory, connected, key])
-  const current = connected && result?.key === key ? result : undefined
+  }, [request])
+  const current = connected && result?.request === request ? result : undefined
   return { data: current?.data, error: current?.error, loading: connected && !current, refresh }
 }

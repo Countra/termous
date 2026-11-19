@@ -22,6 +22,8 @@ import type {
 } from '#common/contracts'
 import { useShortcutRuntime } from '#entities/shortcuts'
 import { AgentSettingsPanel, type AgentSetupGateway } from '#features/agent-setup'
+import { CodingAgentSettingsPanel } from '#features/coding-agent'
+import type { CodingAgentGateway } from '#entities/coding-agent'
 import { McpSettingsPanel } from '#features/mcp-access'
 import { AssistantExtensions } from '#features/agent-integrations'
 import type { AgentIntegrationsGateway } from '#entities/agent-integrations'
@@ -53,6 +55,8 @@ export interface SettingsWorkspaceProps {
   analysisGateway?: AnalysisGateway
   aiRuntimeGateway?: AIRuntimeGateway
   settingsGateway?: SettingsGateway
+  codingAgentGateway?: CodingAgentGateway
+  onCodingAgentSettingsSaved?: () => void
   onDirtyChange?: (dirty: boolean) => void
   onBusyChange?: (busy: boolean) => void
   initialTab?: SettingsPageTabKey
@@ -89,6 +93,7 @@ export function SettingsWorkspace({
   integrationsGateway,
   aiRuntimeGateway, analysisGateway,
   settingsGateway,
+  codingAgentGateway, onCodingAgentSettingsSaved,
   initialTab = 'general',
   onDirtyChange,
   onBusyChange,
@@ -122,8 +127,10 @@ export function SettingsWorkspace({
 }: SettingsWorkspaceProps) {
   const { t } = useTranslation()
   const { platform } = useShortcutRuntime()
-  const [activeTab, setActiveTab] = useState(initialTab)
-  const [visited, setVisited] = useState(() => new Set<SettingsPageTabKey>([initialTab]))
+  const codingAgentAvailable = !!codingAgentGateway
+  const firstTab = initialTab === 'coding-agent' && !codingAgentAvailable ? 'general' : initialTab
+  const [activeTab, setActiveTab] = useState(firstTab)
+  const [visited, setVisited] = useState(() => new Set<SettingsPageTabKey>([firstTab]))
   const [editors, setEditors] = useState<Partial<Record<SettingsPageTabKey, SettingsEditor>>>({})
   const [pendingTab, setPendingTab] = useState<SettingsPageTabKey | null>(null)
   const [extensionsBusy, setExtensionsBusy] = useState(false)
@@ -154,6 +161,9 @@ export function SettingsWorkspace({
   const modelStatus = useAgentDefaultModelStatus(defaultModelStatusGateway?.getDefaultModelStatus, activeTab === 'terminal')
 
   const panels: Record<SettingsPageTabKey, ReactNode> = {
+    'coding-agent': activeTab === 'coding-agent' && codingAgentAvailable && codingAgentGateway && <CodingAgentSettingsPanel
+      api={codingAgentGateway} onSaved={onCodingAgentSettingsSaved}
+      engineSelectionLocked={currentEditor?.dirty || currentEditor?.busy} />,
     extensions: <div className={styles['tab-scroll']} data-tour="settings-extensions"><AssistantExtensions gateway={integrationsGateway} active={activeTab==='extensions'} onBusyChange={setExtensionsBusy} installationSettings={<MCPInstallationSettings />} searchSettings={<WebSearchSettings />} /></div>,
     general: (
       <div className={styles['tab-scroll']}>
@@ -255,7 +265,7 @@ export function SettingsWorkspace({
     <SettingsGatewayContext.Provider value={settingsGateway ?? null}>
       <AIRuntimeGatewayContext value={aiRuntimeGateway ?? null}>
       <section className={styles.workspace} data-tour="settings-workspace">
-        <SettingsNavigation active={activeTab} disabled={busy} onSelect={selectTab} />
+        <SettingsNavigation active={activeTab} disabled={busy} codingAgentAvailable={codingAgentAvailable} onSelect={selectTab} />
         <div className={styles.canvas}>
           <header className={styles['panel-header']}>
             <div><h2>{t(entry.title)}</h2><p>{t(`settings.descriptions.${entry.id}`)}</p></div>

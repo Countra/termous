@@ -15,7 +15,7 @@ test('未连接时隐藏会话侧栏及所有入口，不读取会话或修改�
   }
   const workspace = { state: vi.fn().mockResolvedValue({ revision: 1, projects: [] }), directory: vi.fn(), subscribe: vi.fn(() => () => undefined), saveProject: vi.fn() }
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} workspaceApi={workspace as unknown as CodingAgentWorkspaceGateway} /></App></ConfigProvider>)
-  await screen.findByRole('button', { name: 'codingAgent.connect' })
+  await screen.findByRole('button', { name: /^Codex/ })
   expect(screen.queryByRole('navigation', { name: 'codingAgent.history' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.history' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.showSessions' })).not.toBeInTheDocument()
@@ -24,6 +24,25 @@ test('未连接时隐藏会话侧栏及所有入口，不读取会话或修改�
   expect(workspace.saveProject).not.toHaveBeenCalled()
   expect(workspace.directory).not.toHaveBeenCalled()
   expect(api.command).not.toHaveBeenCalled()
+})
+
+test('首次读取安装设置失败时在首页重试，成功前不探测默认安装', async () => {
+  const api = {
+    snapshot: vi.fn().mockResolvedValue({ connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }),
+    settings: vi.fn().mockRejectedValueOnce(new Error('settings unavailable')).mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '/chosen/codex', recent_directories: [] } }),
+    subscribe: vi.fn(() => () => undefined),
+    discover: vi.fn().mockResolvedValue([{ id: 'chosen', kind: 'selected', path: '/chosen/codex', version: 'codex-cli fixture', available: true }]),
+  }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} /></App></ConfigProvider>)
+  expect(await screen.findByRole('alert')).toHaveTextContent('settings unavailable')
+  const entry = screen.getByRole('button', { name: 'Codex' })
+  expect(entry).toHaveAccessibleDescription('codingAgent.engineUnavailable')
+  expect(entry).toBeDisabled()
+  expect(api.discover).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.retry' }))
+  await waitFor(() => expect(entry).toBeEnabled())
+  expect(api.discover).toHaveBeenCalledExactlyOnceWith('/chosen/codex', expect.any(AbortSignal))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
 test('切换历史保留各自草稿，详情抽屉不恢复执行且没有组件身份冲突', async () => {
@@ -172,6 +191,6 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
   expect(api.disconnect).toHaveBeenLastCalledWith({ source_id: 'source', generation: 'one' })
   finish()
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-  expect(await screen.findByRole('img', { name: 'codingAgent.disconnected' })).toBeVisible()
-  expect(await screen.findByRole('button', { name: 'codingAgent.connect' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'codingAgent.title' })).toBeVisible()
+  expect(await screen.findByRole('button', { name: /^Codex/ })).toBeVisible()
 })
