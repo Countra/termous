@@ -1,16 +1,16 @@
-import { useId, useRef, useState } from 'react'
-import { Alert, Button, Switch, theme } from 'antd'
+import { useId, useState, type KeyboardEvent } from 'react'
+import { Alert, Button, Switch, Tabs } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentConnection, CodingAgentSettings, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { useSettingsEditor } from '#entities/settings'
+import { uiStyles } from '#shared/ui'
 import { CodingAgentContextSettings } from './CodingAgentContextSettings'
 import { CodingAgentGoalSettings } from './CodingAgentGoalSettings'
 import { CodingAgentInstallationSettings } from './CodingAgentInstallationSettings'
 import { CodingAgentPermissionAvailability } from './CodingAgentPermissionAvailability'
 import { CodingAgentPermissionSettings } from './CodingAgentPermissionSettings'
 import type { useCodingAgentInstallations } from '../../model/useCodingAgentInstallations'
-import { CodingAgentSettingsNavigation } from './CodingAgentSettingsNavigation'
 import { codexSettingsTabIds, codexSettingsTabs, type CodexSettingsTab } from './settingsTabs'
 import { useCodingAgentSettingsEditor } from './useCodingAgentSettingsEditor'
 import styles from './CodingAgentSettings.module.scss'
@@ -29,8 +29,6 @@ export function CodexSettingsForm({ api, saved, connection, detection, context, 
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const scroll = useRef<HTMLDivElement>(null)
-  const { token } = theme.useToken()
   const editor = useCodingAgentSettingsEditor({ saved, save })
   const [tab, setTab] = useState<CodexSettingsTab>('installation')
   const { pending, disabled } = editor
@@ -38,43 +36,64 @@ export function CodexSettingsForm({ api, saved, connection, detection, context, 
     invalid: !editor.valid || editor.invalidExecutable || editor.blockedDraft, save: () => void editor.submit(), reset: editor.reset })
   const showContext = tab === 'general' || tab === 'defaults' || tab === 'advanced'
 
-  function select(next: CodexSettingsTab) {
-    if (tab === next) return
-    setTab(next)
-    if (scroll.current) scroll.current.scrollTop = 0
+  function activateTabByKey(event: KeyboardEvent<HTMLDivElement>) {
+    const { key, target } = event
+    if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return
+    if (!(target instanceof HTMLElement) || target.getAttribute('role') !== 'tab') return
+    const header = target.closest(`.${styles['tab-header']}`)
+    if (!header) return
+    const tabs = [...header.querySelectorAll<HTMLElement>('[role="tab"]')]
+    const current = tabs.indexOf(target)
+    if (current < 0) return
+    const step = key === 'ArrowLeft' ? -1 : 1
+    const next = key === 'Home' ? 0 : key === 'End' ? tabs.length - 1 : (current + step + tabs.length) % tabs.length
+
+    // 保留原有的方向键立即切换行为，其他键交由 Tabs 处理。
+    event.preventDefault()
+    event.stopPropagation()
+    tabs[next].focus()
+    tabs[next].click()
   }
 
-  return <div className={styles.editor} data-motion={token.motion}>
-    <CodingAgentSettingsNavigation id={id} tabs={codexSettingsTabIds} definitions={codexSettingsTabs} tab={tab} select={select} />
-    <div ref={scroll} className={styles.content}>
-      {codexSettingsTabIds.filter(key => key !== tab).map(key => <div key={key} hidden role="tabpanel"
-        id={`${id}-${key}-panel`} aria-labelledby={`${id}-${key}`} />)}
-      <div key={tab} className={styles.pane} id={`${id}-${tab}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} tabIndex={0}>
-        {editor.error && <Alert type="error" showIcon title={editor.error} />}
-        {!editor.valid && <Alert type="error" showIcon title={t('codingAgent.contextInvalid')} />}
-        {editor.invalidExecutable && <Alert type="error" showIcon title={t('codingAgent.invalidExecutable')} />}
-        {editor.blockedDraft && <Alert type="error" showIcon title={t('codingAgent.fullAccessDraftBlocked')} />}
-        {showContext && contextError && <Alert type="warning" showIcon title={contextError} action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
-        {showContext && loading && !context && <span className={formStyles.hint} role="status">{t('codingAgent.loading')}</span>}
-        {tab === 'installation' && <CodingAgentInstallationSettings api={api} savedExecutable={saved.executable} savedDetection={detection}
-          executable={editor.executable} installationId={editor.installationId} disabled={disabled} change={editor.setInstallation} />}
-        {tab === 'general' && <>
-          <CodingAgentPermissionAvailability enabled={editor.fullAccessEnabled} context={context} disabled={disabled} change={editor.setFullAccessEnabled} />
-          <CodingAgentGoalSettings budget={editor.budget} disabled={disabled} change={editor.setBudget} />
-        </>}
-        {tab === 'defaults' && <section className={formStyles.section}>
-          <p className={formStyles.hint}>{t(context ? 'codingAgent.defaultsHint' : 'codingAgent.connectForPermissions')}</p>
-          <CodingAgentPermissionSettings value={editor.defaults} context={context} scope="defaults" native={context?.native_permissions}
-            disabled={disabled} fullAccessEnabled={editor.fullAccessEnabled} change={editor.setDefaults} />
-        </section>}
-        {tab === 'advanced' && <CodingAgentContextSettings connection={connection} context={context} window={editor.window}
-          limit={editor.limit} disabled={disabled} setWindow={editor.setWindow} setLimit={editor.setLimit} />}
-        {tab === 'display' && <div className={formStyles.panel}><div className={formStyles.row}>
-          <label htmlFor={`${id}-reasoning`}>{t('codingAgent.showReasoningSummaries')}</label>
-          <Switch id={`${id}-reasoning`} checked={editor.showReasoningSummaries} disabled={disabled} onChange={editor.setShowReasoningSummaries} />
-        </div></div>}
-        {showContext && context?.warnings.map(warning => <Alert key={warning} type="info" showIcon title={warning} />)}
-      </div>
+  const content = <div className={styles.content}>
+    <div className={styles.pane}>
+      {editor.error && <Alert type="error" showIcon title={editor.error} />}
+      {!editor.valid && <Alert type="error" showIcon title={t('codingAgent.contextInvalid')} />}
+      {editor.invalidExecutable && <Alert type="error" showIcon title={t('codingAgent.invalidExecutable')} />}
+      {editor.blockedDraft && <Alert type="error" showIcon title={t('codingAgent.fullAccessDraftBlocked')} />}
+      {showContext && contextError && <Alert type="warning" showIcon title={contextError} action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
+      {showContext && loading && !context && <span className={formStyles.hint} role="status">{t('codingAgent.loading')}</span>}
+      {tab === 'installation' && <CodingAgentInstallationSettings api={api} savedExecutable={saved.executable} savedDetection={detection}
+        executable={editor.executable} installationId={editor.installationId} disabled={disabled} change={editor.setInstallation} />}
+      {tab === 'general' && <>
+        <CodingAgentPermissionAvailability enabled={editor.fullAccessEnabled} context={context} disabled={disabled} change={editor.setFullAccessEnabled} />
+        <CodingAgentGoalSettings budget={editor.budget} disabled={disabled} change={editor.setBudget} />
+      </>}
+      {tab === 'defaults' && <section className={formStyles.section}>
+        <p className={formStyles.hint}>{t(context ? 'codingAgent.defaultsHint' : 'codingAgent.connectForPermissions')}</p>
+        <CodingAgentPermissionSettings value={editor.defaults} context={context} scope="defaults" native={context?.native_permissions}
+          disabled={disabled} fullAccessEnabled={editor.fullAccessEnabled} change={editor.setDefaults} />
+      </section>}
+      {tab === 'advanced' && <CodingAgentContextSettings connection={connection} context={context} window={editor.window}
+        limit={editor.limit} disabled={disabled} setWindow={editor.setWindow} setLimit={editor.setLimit} />}
+      {tab === 'display' && <div className={formStyles.panel}><div className={formStyles.row}>
+        <label htmlFor={`${id}-reasoning`}>{t('codingAgent.showReasoningSummaries')}</label>
+        <Switch id={`${id}-reasoning`} checked={editor.showReasoningSummaries} disabled={disabled} onChange={editor.setShowReasoningSummaries} />
+      </div></div>}
+      {showContext && context?.warnings.map(warning => <Alert key={warning} type="info" showIcon title={warning} />)}
     </div>
   </div>
+
+  return <Tabs id={id} role="group" aria-label={t('codingAgent.settingsTitle')} className={`${styles.editor} ${uiStyles['compact-line-tabs']}`}
+    classNames={{ header: styles['tab-header'], body: styles['tab-body'], content: styles['tab-panels'] }}
+    activeKey={tab} onChange={key => setTab(key as CodexSettingsTab)} onKeyDownCapture={activateTabByKey}
+    items={codexSettingsTabIds.map(key => {
+      const { label, icon: Icon } = codexSettingsTabs[key]
+      return {
+        key,
+        label: <span className={styles['tab-label']}><Icon size={14} aria-hidden="true" />{t(`codingAgent.${label}`)}</span>,
+        forceRender: true,
+        children: key === tab ? content : undefined,
+      }
+    })} />
 }

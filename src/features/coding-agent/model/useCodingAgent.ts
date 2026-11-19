@@ -4,6 +4,7 @@ import { CodingAgentSessionMetadata } from './sessionMetadata'
 import { CodingAgentSessionState } from './sessionState'
 import { CodingAgentDraftStore } from './draftStore'
 import { CodingAgentSettingsUpdates, inheritSessionSettings } from './executionSettings'
+import { TermousApiError } from '#shared/api'
 import { CodingAgentPendingOperation, submitCodingAgentCommand } from './operation'
 import type { CodingAgentGateway, CodingAgentHistoryWindow, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import { mergeCodingAgentItems, mergeCodingAgentTurns, uniqueCodingAgentSessions, refreshHistory, extendHistory, readNewerHistory } from '#entities/coding-agent'
@@ -27,8 +28,11 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const statusUpdates = useRef(new CodingAgentSessionState())
   const [selected, setSelected] = useState(presentation.current.selected)
   const selectedRef = useRef(selected)
+  const selectionVersion = useRef(0)
   const [selectedSession, setSelectedSession] = useState<CodingAgentSession>()
   const commandBusy = useRef(false)
+  const activeResumes = useRef(new Set<string>())
+  const [resuming, setResuming] = useState<string[]>([])
   const settingsBusy = useRef(false)
   const targetConsumed = useRef<typeof target>(presentation.current.target)
   const [sessions, setSessions] = useState<CodingAgentSession[]>([])
@@ -46,6 +50,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   const retrySettings = () => setSettingsAttempt(value => value + 1)
   const [usage, setUsage] = useState<CodingAgentUsage>()
   const [error, setError] = useState('')
+  const [occupiedSession, setOccupiedSession] = useState<string>()
   const [pendingCommand, setPendingCommand] = useState<{ action: CodingAgentAction; sessionId: string; generation: string; previousTurnId?: string }>()
   const [disconnecting, setDisconnecting] = useState(false)
   const [reading, setReading] = useState(false)
@@ -83,18 +88,26 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     return merged
   }, [projectSession])
   const select = useCallback((id: string, summary?: CodingAgentSession) => {
-    if (id !== selectedRef.current) {
-      const cached = presentation.current.histories.get(key(id))
-      if (cached) cache(key(id), cached)
-      setHistory(cached); setReading(!cached)
-    }
-    selectedRef.current = id; presentation.current.selected = id; setSelected(id); setUsage(undefined)
-    if (summary?.id === id) setSelectedSession(summary)
+    if (id === selectedRef.current) return
+    selectionVersion.current++
+    const cached = presentation.current.histories.get(key(id))
+    if (cached) cache(key(id), cached)
+    setHistory(cached); setReading(!!id && !cached)
+    selectedRef.current = id; presentation.current.selected = id; setSelected(id)
+    setUsage(undefined)
+    setSelectedSession(summary?.id === id ? summary : undefined)
   }, [cache])
   const accept = useCallback((value: CodingAgentSnapshot, authoritative = false) => {
     const sameGeneration = current.current.connection.generation === value.connection.generation && codingAgentSourceKey(current.current.connection) === codingAgentSourceKey(value.connection)
     if (!mounted.current || (value.sequence < current.current.sequence && (!authoritative || sameGeneration))) return
-    if (!sameGeneration) { presentation.current.histories.clear(); settingsUpdates.current.clear(); metadataUpdates.current.clear(); statusUpdates.current.clear(); inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined); setUsage(undefined); setSelectedSession(undefined); setSessions([]); setNext(undefined); setModels([]) }
+    if (!sameGeneration) {
+      activeResumes.current.clear()
+      setResuming([])
+      setOccupiedSession(undefined)
+      presentation.current.histories.clear(); settingsUpdates.current.clear(); metadataUpdates.current.clear(); statusUpdates.current.clear()
+      inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined)
+      setUsage(undefined); setSelectedSession(undefined); setSessions([]); setNext(undefined); setModels([])
+    }
     for (const session of value.sessions) {
       metadataUpdates.current.remember(session.id, { usage: session.usage, compacting: session.compacting ?? false, goal: session.goal }, value.sequence)
       if (session.execution_settings) settingsUpdates.current.remember(session.id, session.execution_settings, ++settingsVersion.current)
@@ -341,15 +354,22 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     finally { if (directoryPageRequest.current === controller) directoryPageRequest.current = undefined }
   }
   async function command(action: CodingAgentAction, body: Partial<CodingAgentCommand> & { project_id?: string } = {}, id = selected) {
-    if (commandBusy.current && action !== 'interrupt') throw new Error('CODING_AGENT_BUSY')
-    const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectedRef.current
-    const sourceKey = codingAgentSourceKey(snapshot.connection)
+    const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectionVersion.current
+    const sourceKey = codingAgentSourceKey(snapshot.connection), sessionKey = key(id)
+    const resume = action === 'resume'
+    if (action !== 'interrupt' && (commandBusy.current || (resume ? activeResumes.current.has(sessionKey) : activeResumes.current.size > 0))) {
+      throw new Error('CODING_AGENT_BUSY')
+    }
     const belongsToConnection = () => {
       const connection = current.current.connection
       return mounted.current && connection.state === 'connected' && connection.generation === generation
         && codingAgentSourceKey(connection) === sourceKey
     }
-    if (action !== 'interrupt') {
+    if (resume) {
+      // 继续操作按会话提交，与后端会话锁一致。切换会话不会排队补发，重复点击也不会重复提交。
+      activeResumes.current.add(sessionKey)
+      setResuming([...activeResumes.current])
+    } else if (action !== 'interrupt') {
       commandBusy.current = true
       const session = action === 'send'
         ? selectedSession?.id === id ? selectedSession : sessions.find(session => session.id === id) ?? current.current.sessions.find(session => session.id === id)
@@ -361,6 +381,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
       const request = { ...body, source_id: scope.source_id, generation: scope.generation, operation_id: crypto.randomUUID() }
       const result = await submitCodingAgentCommand(api, action, id, request, workspaceApi && (action === 'start' || action === 'fork') ? () => workspaceApi.create(action, id, { ...request, engine_id: codingAgentEngineId(snapshot.connection) }) : undefined)
       if (!belongsToConnection()) return result
+      if (action === 'resume') setOccupiedSession(value => value === sessionKey ? undefined : value)
       if (result.goal) {
         metadataUpdates.current.remember(id, { goal: result.goal }, started)
         const update = (session: CodingAgentSession) => session.id === id ? metadataUpdates.current.merge({ ...session, goal: result.goal }, started) : session
@@ -375,11 +396,12 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
           current.current = { ...current.current, sessions: current.current.sessions.map(update) }; setSnapshot(current.current)
           setSessions((items) => items.map(update)); setSelectedSession((session) => selectedRef.current === result.session!.id ? inheritSessionSettings(result.session!, session) : session)
         } else if (action !== 'rename') {
-          if (selectedRef.current === selection) { select(result.session.id); setSelectedSession(result.session) }
+          if (!resume && selectionVersion.current === selection) select(result.session.id)
+          if (selectedRef.current === result.session.id) setSelectedSession(result.session)
           setSessions((items) => [result.session!, ...items.filter((s) => s.id !== result.session!.id)])
         }
       }
-      else if ((action === 'start' || action === 'fork' || action === 'resume') && result.operation.session_id && selectedRef.current === selection) select(result.operation.session_id)
+      else if ((action === 'start' || action === 'fork') && result.operation.session_id && selectionVersion.current === selection) select(result.operation.session_id)
       if (action === 'rename') {
         const update = (session: CodingAgentSession) => session.id === id ? { ...session, title: result.session?.title ?? body.title ?? session.title } : session
         current.current = { ...current.current, sessions: current.current.sessions.map(update) }; setSnapshot(current.current)
@@ -399,18 +421,41 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
         setDirectoryRevision(value => value + 1)
         if (selectedRef.current === id) setSessionRevision(value => value + 1)
       }
+      else if (resume) {
+        const cached = presentation.current.histories.get(sessionKey)
+        if (cached) cached.dirty = true
+        if (selectedRef.current === id) {
+          setHistoryRevision(value => value + 1)
+          setSessionRevision(value => value + 1)
+        }
+      }
       else refresh()
       return result
     } catch (e) {
       if (e instanceof CodingAgentPendingOperation) {
+        if (action === 'resume' && belongsToConnection()) setOccupiedSession(value => value === sessionKey ? undefined : value)
         presentation.current.operations.set(e.operation.id, e.operation)
         while (presentation.current.operations.size > 20) presentation.current.operations.delete(presentation.current.operations.keys().next().value!)
         if (mounted.current) setOperations([...presentation.current.operations.values()])
-      } else if (belongsToConnection() && (action !== 'settings' || selectedRef.current === id)) {
-        setError(e instanceof Error ? e.message : String(e))
+      } else if (belongsToConnection()) {
+        if (action === 'resume' && e instanceof TermousApiError && e.code === 'CODING_AGENT_SESSION_IN_USE') {
+          if (selectedRef.current === id) setOccupiedSession(sessionKey)
+        } else {
+          if (action === 'resume') setOccupiedSession(value => value === sessionKey ? undefined : value)
+          if ((action !== 'settings' && action !== 'resume') || selectedRef.current === id) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        }
       }
       throw e
-    } finally { if (action !== 'interrupt') { commandBusy.current = false; if (mounted.current) setPendingCommand(undefined) } }
+    } finally {
+      if (resume) {
+        if (activeResumes.current.delete(sessionKey) && mounted.current) setResuming([...activeResumes.current])
+      } else if (action !== 'interrupt') {
+        commandBusy.current = false
+        if (mounted.current) setPendingCommand(undefined)
+      }
+    }
   }
   async function reconcile(operation: CodingAgentOperation) {
     try {
@@ -431,5 +476,5 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
   }
   const inspectionValue = inspectionResult ?? inspection
   const properties = inspectionCurrent && inspectionValue ? { session: projectSession(inspectionValue.session, inspectionValue.sequence, inspectionValue.settingsVersion), loading: inspectionLoading, error: inspectionError, refresh: () => setInspectionRevision(value => value + 1), close: () => { inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined) } } : undefined
-  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, launcherSettings: latestSettingsRead && latestSettingsRead.error === undefined ? settings?.value : undefined, settingsError: latestSettingsRead?.error, retrySettings, saveSettings, usage, error, setError, busy: !!pendingCommand, pendingCommand, reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
+  return { snapshot, initialized, accept, connected, disconnect, disconnecting, selected, selectedSession, sessionInUse: occupiedSession === key(selected), select, sessions, next, moreSessions, search, setSearch, archived, setArchived, history: connected && history === presentation.current.histories.get(key(selected)) ? history : undefined, older: () => loadHistoryPage('older'), newer: () => loadHistoryPage('newer'), latest, models, settings, launcherSettings: latestSettingsRead && latestSettingsRead.error === undefined ? settings?.value : undefined, settingsError: latestSettingsRead?.error, retrySettings, saveSettings, usage, error, setError, busy: !!pendingCommand || resuming.length > 0, pendingCommand, isResuming: (id: string) => resuming.includes(key(id)), reading, command, operations, reconcile, refresh, reload, revision, presentation: presentation.current, inspect, properties }
 }

@@ -16,7 +16,7 @@ import listStyles from './CodingAgentSessions.module.scss'
 
 export function CodingAgentDirectorySidebar({ directory, source, engine, sessions, pending, selected, query, archived, connected, showSearch = true, select, search, setArchived, create, rename, properties, archive }: {
   directory: CodingAgentDirectoryState; source: string; engine?: string; sessions: CodingAgentSession[]; pending: Set<string>; selected: string; query: string; archived: boolean; connected: boolean; showSearch?: boolean
-  select: (id: string, summary: CodingAgentSession) => void; search: (value: string) => void; setArchived: (value: boolean) => void; create: (project?: CodingAgentProject) => void
+  select: (id: string, summary: CodingAgentSession, continueOnSelect: boolean) => void; search: (value: string) => void; setArchived: (value: boolean) => void; create: (project?: CodingAgentProject) => void
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void; archive: (session: CodingAgentSession) => void
 }) {
   const { t, i18n } = useTranslation(), [modal, holder] = Modal.useModal(), [draft, setDraft] = useState(query)
@@ -40,11 +40,11 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
       {!window && connected && source && <Button type="text" block size="small" className={listStyles['load-more']} onClick={() => void directory.load(group)}>{t('codingAgent.loadSessions')}</Button>}
       {window?.items.map(entry => {
         const live = connected ? runtime.get(entry.session.id) : undefined
-        const session = live ? { ...entry.session, status: live.status, loaded: live.loaded, turn_id: live.turn_id } : { ...entry.session, status: connected ? entry.session.status : 'notLoaded', loaded: connected && entry.session.loaded }
+        const session = live ? { ...entry.session, status: live.status, loaded: live.loaded, input_allowed: live.input_allowed, turn_id: live.turn_id } : { ...entry.session, status: connected ? entry.session.status : 'notLoaded', loaded: connected && entry.session.loaded }
         return <CodingAgentSessionRow key={session.id} session={session} organization={entry.organization} selected={session.id === selected} formatter={formatter}
           drag={{ active: drag.dragging === session.id, disabled: directory.busy || !!drag.moving || !!sort.dragging, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
           pending={pending.has(session.id)} unavailable={entry.error} projectName={query ? directory.state.projects.find(p => p.id === entry.organization?.project_id)?.name : undefined}
-          select={() => select(session.id, session)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected}
+          select={() => select(session.id, session, !archived && entry.availability === 'available' && !!entry.organization?.project_id)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected}
           pin={() => { void directory.organize(session.id, { pinned: !entry.organization?.pinned_at }).catch(() => undefined) }}
           move={() => { directory.setError(''); setMove({ entry }); setMoveTarget(entry.organization?.project_id ?? '') }} archive={connected && !archived ? () => archive(session) : undefined} />
       })}

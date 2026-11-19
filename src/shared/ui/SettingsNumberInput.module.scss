@@ -12,12 +12,12 @@
 }
 
 .control:not([data-disabled='true'], [data-status='error'], [data-status='warning']):hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  border-color: var(--settings-number-hover-border, color-mix(in srgb, var(--accent) 55%, var(--border)));
 }
 
 .control:not([data-disabled='true'], [data-status='error'], [data-status='warning']):focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--settings-number-focus-border, var(--accent));
+  box-shadow: var(--settings-number-focus-shadow, 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent));
 }
 
 .control[data-status='error'] {

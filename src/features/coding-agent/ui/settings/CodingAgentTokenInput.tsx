@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, ConfigProvider, Dropdown } from 'antd'
+import { Button, Dropdown } from 'antd'
 import { Check } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { contextActionMenuPopupClassName, DisclosureIcon, SettingsNumberInput } from '#shared/ui'
@@ -24,16 +24,26 @@ export function CodingAgentTokenInput({ kind, value, onChange, disabled, ...prop
     <SettingsNumberInput {...props} className={styles.control} value={value} onChange={onChange} disabled={disabled}
       status={value !== null && (!Number.isSafeInteger(value) || value <= 0) ? 'error' : undefined}
       min={1} max={Number.MAX_SAFE_INTEGER} controls={false} placeholder={t('codingAgent.inherit')} unit="tokens" />
-    <ConfigProvider wave={{ disabled: true }}>
-      <Dropdown open={open && !disabled} disabled={disabled} onOpenChange={setOpen} trigger={['click']} placement="bottomRight" transitionName=""
-        classNames={{ root: `${contextActionMenuPopupClassName} ${styles.popup}` }} menu={{
-          selectable: true, selectedKeys: selected ? [selected] : [],
-          items: choices.map(choice => ({ key: choice.key, label: <span className={styles.option}><span title={choice.value == null ? undefined : `${choice.value.toLocaleString()} tokens`}>{choice.label}</span>{selected === choice.key && <Check size={14} aria-hidden="true" />}</span> })),
-          onClick: ({ key }) => { const choice = choices.find(item => item.key === key); if (choice && !disabled) { onChange(choice.value); setOpen(false) } },
-        }}>
-        <Button className={styles.trigger} disabled={disabled} aria-label={`${props['aria-label']} — ${t('codingAgent.tokenPresets')}`}
-          aria-haspopup="menu" aria-expanded={open && !disabled} icon={<DisclosureIcon direction="down" expanded={open && !disabled} />} />
-      </Dropdown>
-    </ConfigProvider>
+    <Dropdown open={open && !disabled} disabled={disabled} onOpenChange={setOpen} trigger={['click']} placement="bottomRight"
+      classNames={{ root: contextActionMenuPopupClassName }} menu={{
+        selectable: true,
+        selectedKeys: selected ? [selected] : [],
+        items: choices.map(choice => ({
+          key: choice.key,
+          label: <span className={styles.option}>
+            <span title={choice.value == null ? undefined : `${choice.value.toLocaleString()} tokens`}>{choice.label}</span>
+            {selected === choice.key && <Check size={14} aria-hidden="true" />}
+          </span>,
+        })),
+        onClick: ({ key }) => {
+          const choice = choices.find(item => item.key === key)
+          if (!choice || disabled) return
+          onChange(choice.value)
+          setOpen(false)
+        },
+      }}>
+      <Button type="text" className={styles.trigger} disabled={disabled} aria-label={`${props['aria-label']} — ${t('codingAgent.tokenPresets')}`}
+        aria-haspopup="menu" aria-expanded={open && !disabled} icon={<DisclosureIcon direction="down" expanded={open && !disabled} />} />
+    </Dropdown>
   </div>
 }

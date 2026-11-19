@@ -1,0 +1,55 @@
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 10px 16px;
+  width: calc(100% - 2 * clamp(16px, 3cqi, 40px));
+  max-width: var(--coding-agent-content-width);
+  min-height: 60px;
+  margin: 8px auto 20px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-subtle);
+}
+
+.copy {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 210px;
+  min-width: 0;
+  color: var(--text-secondary);
+
+  > svg { flex: none; }
+}
+
+.text {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.45;
+
+  strong { color: var(--text-primary); font-size: 13px; font-weight: 600; }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-inline-start: auto;
+
+  > button { font-size: 12px; }
+}
+
+.continue > svg { flex: none; }
+
+@container (min-width: 560px) {
+  .panel[data-in-use] .actions {
+    padding-inline-start: 10px;
+    border-inline-start: 1px solid var(--border);
+  }
+}

@@ -1,15 +1,14 @@
 import type { KeyboardEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import styles from './CodingAgentSettings.module.scss'
 
-export function CodingAgentSettingsNavigation<Tab extends string>({ id, tabs, definitions, tab, select, className = styles.navigation, orientation = 'horizontal' }: {
+export function CodingAgentSettingsNavigation<Tab extends string>({ id, tabs, definitions, tab, select, className, orientation = 'horizontal' }: {
   id: string
   tabs: readonly Tab[]
   definitions: Record<Tab, { label: string; icon: LucideIcon }>
   tab: Tab
   select: (tab: Tab) => void
-  className?: string
+  className: string
   orientation?: 'horizontal' | 'vertical'
 }) {
   const { t } = useTranslation()

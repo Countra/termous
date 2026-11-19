@@ -110,7 +110,12 @@ test('保存冲突后保留编辑，重试时合并其余最新上下文字段',
   expect(await screen.findByRole('alert')).toHaveTextContent('settings conflict')
   expect(screen.getByRole('spinbutton', { name: 'codingAgent.contextWindow' })).toHaveValue('512000')
   expect(screen.getByRole('spinbutton', { name: 'codingAgent.compactLimit' })).toHaveValue('230000')
-  fireEvent.click(f.save)
+  await waitFor(() => {
+    expect(f.save).toBeEnabled()
+    expect(f.save).not.toHaveClass('ant-btn-loading')
+  })
+  await userEvent.setup().click(f.save)
+  expect(f.persist).toHaveBeenCalledTimes(2)
   await waitFor(() => expect(f.save).toBeDisabled())
   expect(f.persist).toHaveBeenLastCalledWith({ codex: { context: { window: 512000, compact_limit: 230000 } } })
 })

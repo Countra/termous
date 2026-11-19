@@ -37,7 +37,7 @@ export function SettingsDialog({ open, onClose, onDirtyChange, onBusyChange, gui
     destroyOnHidden mask={{ closable: false }} keyboard={!busy && !confirmClose && !guided}
     closable={{ disabled: busy || guided, 'aria-label': t('app.close') }} closeIcon={<X size={18} aria-hidden="true" />}
     className={styles.dialog} rootClassName={`termous-modal-root ${styles.root}${guided ? ' termous-product-tour-surface' : ''}`}
-    classNames={{ container: styles.container, header: styles.header, body: styles.body, close: styles.close }}
+    classNames={{ container: styles.container, header: styles.header, title: styles.title, body: styles.body, close: styles.close }}
     afterClose={() => setConfirmClose(false)} onCancel={requestClose}>
     <SettingsWorkspace {...props} onDirtyChange={handleDirty} onBusyChange={handleBusy} />
     <ConfirmDialog open={open && confirmClose} title={t('settings.editor.leaveTitle')}

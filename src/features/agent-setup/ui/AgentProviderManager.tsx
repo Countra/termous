@@ -323,7 +323,7 @@ export function AgentProviderManager({
         />}
         <div hidden={editingModelOpen} inert={editingModelOpen}>
           {!creating && <div className={styles['provider-section-navigation']}>
-            <Tabs activeKey={activeTab} className={styles['provider-tabs']}
+            <Tabs activeKey={activeTab} className={`${styles['provider-tabs']} ${uiStyles['compact-line-tabs']}`}
               onChange={key => navigate({ kind: 'tab', tab: key as 'connection' | 'catalog' })} items={tabItems} />
             {selectedProvider && !creating ? <Action
               title={t(providerContainsDefault ? 'settings.agent.providers.deleteDefaultBlocked' : 'app.delete')}
