@@ -47,7 +47,7 @@ test('归档只读会话复用目录和时间线，可查看原生队列与未�
   expect(coding.mock.calls.some(([r]) => r.action === Action.SETTINGS_CONTEXT || r.action === Action.PROJECTS)).toBe(false)
 })
 
-test('短时断流保留草稿，撤销访问清除工作区，运行中的协作者可回车排队', async () => {
+test.each(['coding_peer_unavailable', 'coding_document_changed'])('%s 时保留草稿，撤销访问清除工作区，运行中的协作者可回车排队', async code => {
   let fault: RemoteError | undefined
   const executing = { ...session, status: 'inProgress', turn_id: 'turn' }
   const coding = vi.fn(async (r: Request) => {
@@ -70,13 +70,13 @@ test('短时断流保留草稿，撤销访问清除工作区，运行中的协�
   fireEvent.click(await screen.findByRole('button', { name: /On host/ }))
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
   fireEvent.change(input, { target: { value: 'queued text' } })
-  fault = new RemoteError('coding_peer_unavailable')
+  fault = new RemoteError(code)
   fireEvent.focus(window)
-  expect(await screen.findByText('coding_peer_unavailable')).toBeVisible()
+  expect(await screen.findByText(code)).toBeVisible()
   expect(input).toHaveValue('queued text')
   fault = undefined
   fireEvent.focus(window)
-  await waitFor(() => expect(screen.queryByText('coding_peer_unavailable')).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText(code)).not.toBeInTheDocument())
   await waitFor(() => expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBeEnabled())
   fireEvent.keyDown(input, { key: 'Enter' })
   await waitFor(() => expect(coding.mock.calls.filter(([r]) => r.action === Action.COMMAND).map(([r]) => [r.management?.command, r.text])).toEqual([['queue-add', 'queued text']]))

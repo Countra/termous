@@ -6,7 +6,7 @@ import {
   type CodingAgentInteraction as Interaction
 } from '#common/coding-agent'
 import { extendHistory, readNewerHistory, refreshHistory, type CodingAgentGateway, type CodingAgentHistoryWindow } from '#entities/coding-agent'
-import type { RemoteClient } from '#entities/remote-control'
+import { isTransientRemoteReadError, type RemoteClient } from '#entities/remote-control'
 import { CodingAgentQuestions } from '../ui/interactions/CodingAgentQuestions'
 import { CodingAgentInteraction } from '../ui/CodingAgentInteraction'
 import { CodingAgentPlanDecision } from '../ui/composer/CodingAgentPlanDecision'
@@ -44,7 +44,7 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
   }, [client, binding, id, readPage])
   const wake = useRef<() => void>(() => { })
   const watch = useRemoteCodingWatch(client, binding, () => wake.current())
-  const { value, error, refresh } = useWorkbenchRead(load, 60000, watch.ready)
+  const { value, error, refresh } = useWorkbenchRead(load, 60000, watch.ready, isTransientRemoteReadError)
   wake.current = refresh
   const [history, setHistory] = useState<CodingAgentHistoryWindow>(), [reading, setReading] = useState(false), [failure, setFailure] = useState('')
   const [feedback, setFeedback] = useState(''), [busy, setBusy] = useState(false), [dismissed, setDismissed] = useState('')
@@ -93,8 +93,8 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
       setFeedback(''); setDismissed(JSON.stringify([plan.turn_id, plan.item_id, plan.digest])); refresh()
     } catch (e) { setFailure(String(e)) } finally { submitting.current = false; setBusy(false) }
   }
-  if (error || watch.error) return <Alert type="warning" title={error || watch.error} action={<Button size="small" onClick={watch.error ? watch.retry : refresh}>{zh ? '刷新' : 'Refresh'}</Button>} />
-  if (!value) return <div className={styles.empty}><Spin /></div>
+  const notice = (error || watch.error) && <Alert type="warning" title={error || watch.error} action={<Button size="small" onClick={watch.error ? watch.retry : refresh}>{zh ? '刷新' : 'Refresh'}</Button>} />
+  if (!value) return notice || <div className={styles.empty}><Spin /></div>
   const { session, interactions, plan } = value
   const canExecute = project.execute && value.canExecute
   const canApprove = project.approve && value.canApprove
@@ -110,6 +110,7 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
   const active = ['active', 'inProgress'].includes(session.status)
   const review = canExecute && plan && JSON.stringify([plan.turn_id, plan.item_id, plan.digest]) !== dismissed && !active && !interactions.some(i => i.blocking)
   return <CodingAgentLocalFiles.Provider value={false}><RemoteFilePreview client={client} binding={binding}>
+    {notice}
     {failure && <Alert type="warning" title={failure} closable onClose={() => setFailure('')} />}
     <CodingAgentTimeline api={media} scope={scope} session={id} directory={session.directory} reading={reading} history={visibleHistory}
       activeTurnId={active ? session.turn_id : undefined} failure={session.failure} failed={session.status === 'failed'}

@@ -6,7 +6,7 @@ export function useWorkbenchRead<T>(load: (signal: AbortSignal) => Promise<T>, i
   const wake = useRef<() => void>(() => { })
   const refresh = useCallback(() => wake.current(), [])
   useEffect(() => {
-    if (!enabled) { wake.current = () => { }; return }
+    if (!enabled) { setSnapshot(undefined); wake.current = () => { }; return }
     const controller = new AbortController()
     let busy = false, again = false
     async function read() {

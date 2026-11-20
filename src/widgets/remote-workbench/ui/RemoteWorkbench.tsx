@@ -104,7 +104,13 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         if (!document.hidden) {
           const value = unwrap(await bridge.connection())
           if (!active) return
-          setConnection(value)
+          if (value.id !== current?.connection.id || value.scope.generation !== current.connection.scope.generation) {
+            setClosed(true)
+            return
+          }
+          // 恢复快照会省略已协商能力，复用同一连接的上一份快照以保留打开的工作区。
+          setConnection(previous => value.state === 'recovering' && !value.capabilities
+            ? { ...value, capabilities: previous?.capabilities } : value)
           if (value.state === 'disconnected' || value.state === 'permission_expired') setClosed(true)
           if (value.state === 'connected' && ++polls % 3 === 0) await refresh()
         }
@@ -180,6 +186,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const path = closed ? copy.disconnected : connection?.state === 'recovering' ? copy.recovering : stats?.path === 'relay' ? copy.relay : stats?.path === 'direct' ? copy.direct : connecting ? copy.connecting : copy.connected
   const codingAvailable = connection?.capabilities?.some(cap => cap === 'coding_workbench_v1' || cap === 'coding_management_v1')
   const ready = !closed && !connecting && connection?.state === 'connected'
+  const codingRecovering = codingSelected && !closed && connection?.state === 'recovering' && codingAvailable
   const readMessage = remoteErrorText(copy, readError)
   const showOverview = () => { setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
   // 分屏可能选中终端，旁边的唯一可见桌面仍应出现在连接详情中。
@@ -234,9 +241,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         </div>
         <div className={resourceStyles['sidebar-note']}><ShieldCheck size={14} /><span>{copy.emptyHint}</span></div>
       </aside>
-      <main className={styles.main} aria-label={copy.title}>
+      <main className={styles.main} aria-label={copy.title} inert={codingRecovering || undefined}>
         {client && agentOpened && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={!agentSelected}>{renderAgent(client, agentSelected, quote)}</div> : null}
-        {codingSelected && ready && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
+        {codingSelected && (ready || codingRecovering) && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>

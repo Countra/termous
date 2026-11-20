@@ -6,6 +6,7 @@ import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import { RemoteWorkbench } from './RemoteWorkbench'
 
 const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined }))
+vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
 vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, selected, close, onMediaDetails }: { client: { connection: RemoteConnection }; selected: string; close(id: string): void; onMediaDetails?: RemoteDesktopMediaChanged }) => {
   mediaFixture.changed = onMediaDetails
   return <div data-testid="session">{client.connection.id}:{selected}<button onClick={() => close(selected)}>关闭视图</button></div>
@@ -87,6 +88,36 @@ test('断开后在同一窗口重连，保留选中会话且旧回调不能关�
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(request.mock.calls.every(args => JSON.stringify(args).includes('inventory'))).toBe(true)
   view.unmount()
+})
+
+test.each(['disconnected', 'new-generation', 'capability-removed'])('同一连接恢复保留编程草稿，%s 后卸载', async ending => {
+  const initial = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['coding_management_v1'] } as RemoteConnection
+  let connection = initial
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), subscribe: () => () => {},
+    request: async () => ({ ok: true, value: { inventory: { sessions: [] } } }), localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const poll = () => act(() => vi.advanceTimersByTimeAsync(2000))
+  try {
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: '编程智能体' }))
+    const input = screen.getByRole('textbox', { name: '工作区草稿' })
+    fireEvent.change(input, { target: { value: '尚未发送' } })
+    connection = { ...initial, state: 'recovering', capabilities: undefined }
+    await poll()
+    expect(input).toHaveValue('尚未发送')
+    expect(input.closest('main')).toHaveAttribute('inert')
+    connection = initial
+    await poll()
+    expect(screen.getByRole('textbox', { name: '工作区草稿' })).toBe(input)
+    expect(input.closest('main')).not.toHaveAttribute('inert')
+    connection = ending === 'new-generation' ? { ...initial, scope: { ...initial.scope, generation: '2' } }
+      : ending === 'capability-removed' ? { ...initial, capabilities: [] } : { ...initial, state: 'disconnected' }
+    await poll()
+    expect(input).not.toBeInTheDocument()
+  } finally { view.unmount(); vi.useRealTimers() }
 })
 
 test('首次清单读取失败不误判断连，原地刷新即可恢复', async () => {

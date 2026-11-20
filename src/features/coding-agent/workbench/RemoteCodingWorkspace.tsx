@@ -3,7 +3,7 @@ import { Alert, Button, Spin } from 'antd'
 import { Code2, LoaderCircle, MessageSquare, Plus, RotateCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
-import type { RemoteClient } from '#entities/remote-control'
+import { isTransientRemoteReadError, type RemoteClient } from '#entities/remote-control'
 import { decodeCodingAgentOperation } from '#common/coding-agent'
 import { PanelToggleButton, SelectControl } from '#shared/ui'
 import { sharedProjects, type SharedProject } from '#common/coding-workbench'
@@ -27,7 +27,7 @@ export function RemoteCodingWorkspace({ client, accountScope }: { client: Remote
 function SharedCodingWorkspace({ client }: { client: RemoteClient }) {
   const { i18n } = useTranslation(), zh = i18n.language.startsWith('zh')
   const load = useCallback(async (signal: AbortSignal) => sharedProjects(await client.coding({ action: Action.PROJECTS }, signal)), [client])
-  const { value, error, refresh } = useWorkbenchRead(load, 10000)
+  const { value, error, refresh } = useWorkbenchRead(load, 10000, true, isTransientRemoteReadError)
   const [groupKey, setGroupKey] = useState('')
   const [selection, setSelection] = useState<SessionSelection & { group: string }>()
   const groups = groupProjects(value ?? [])
@@ -38,7 +38,8 @@ function SharedCodingWorkspace({ client }: { client: RemoteClient }) {
       <SelectControl aria-label={zh ? '共享项目' : 'Shared project'} value={group?.id} onChange={setGroupKey}
         options={groups.map(g => ({ value: g.id, label: g.name + ' · ' + g.entries[0].engine_id }))} />
       <Button type="text" aria-label={zh ? '刷新' : 'Refresh'} icon={<RotateCw size={15} />} onClick={refresh} /></header>
-    {error ? <Alert type="warning" title={error} /> : !value ? <div className={styles.empty}><Spin /></div> : !group ? <div className={styles.empty}>{zh ? '暂无共享项目' : 'No shared projects'}</div> :
+    {error && <Alert type="warning" title={error} />}
+    {!value ? !error && <div className={styles.empty}><Spin /></div> : !group ? <div className={styles.empty}>{zh ? '暂无共享项目' : 'No shared projects'}</div> :
       !group.entries.some(entry => entry.generation || canStart(entry)) ? <div className={styles.empty}>{zh ? '主机引擎未连接' : 'Host engine disconnected'}</div> :
         <ProjectSessions key={JSON.stringify([group.id, group.entries.map(p => [p.grant_id, p.generation]).sort()])} client={client} group={group} zh={zh}
           session={selection?.group === group.id ? selection : undefined} onSelect={entry => setSelection(entry && { ...entry, group: group.id })}
@@ -62,7 +63,8 @@ function ProjectSessions({ client, group, zh, session, onSelect, refreshProjects
   const [listOpen, setListOpen] = useState(true)
   const selectedTitle = result.value?.items.find(entry => entry.session.id === selected?.id)?.session.title
   const failedDirectory = result.value?.failures.entries().next().value
-  const loadError = failedDirectory && [group.entries.find(entry => entry.grant_id === failedDirectory[0])?.directory, failedDirectory[1]].filter(Boolean).join(' · ')
+  const loadError = failedDirectory && [group.entries.find(entry => entry.grant_id === failedDirectory[0])?.directory, failedDirectory[1].message].filter(Boolean).join(' · ')
+  const selectedFailure = selected && result.value?.failures.get(selected.grant)
   useEffect(() => { setError('') }, [session])
   return <div className={styles.content}><div className={styles.toolbar}>
     <PanelToggleButton side="left" expanded={listOpen} aria-label={zh ? '会话列表' : 'Session list'} onClick={() => setListOpen(v => !v)} />
@@ -95,7 +97,7 @@ function ProjectSessions({ client, group, zh, session, onSelect, refreshProjects
               if (op.state !== 'completed' || !op.session_id) throw new Error(op.error || op.state)
               onSelect({ id: op.session_id, grant: target.grant_id, generation: op.generation })
               setCreating(false); result.first(); result.refresh(); refreshProjects()
-            }} />}</> : selected && selectedProject?.generation && !result.error && !result.value?.failures.has(selected.grant) ? <RemoteCodingSession key={JSON.stringify([selected.grant, selected.id])} client={client} project={selectedProject} id={selected.id} zh={zh} /> :
+            }} />}</> : selected && selectedProject?.generation && !result.error && (!selectedFailure || selectedFailure.retained) ? <RemoteCodingSession key={JSON.stringify([selected.grant, selected.id])} client={client} project={selectedProject} id={selected.id} zh={zh} /> :
           <div className={styles.empty}>{!result.value || selected && selectedProject && !selectedProject.generation ? <Spin /> :
             group.entries.some(entry => entry.generation) ? (zh ? '暂无会话' : 'No sessions') : (zh ? '主机引擎未连接' : 'Host engine disconnected')}</div>}</div></div></div>
 }

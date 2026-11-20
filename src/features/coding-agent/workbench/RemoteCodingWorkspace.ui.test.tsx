@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { CodingRequest_Action as Action, type CodingRequest } from '@termous/remote-protocol/coding'
-import type { RemoteClient } from '#entities/remote-control'
+import { RemoteError, type RemoteClient } from '#entities/remote-control'
 import { RemoteCodingWorkspace } from './RemoteCodingWorkspace'
 import { RemoteCodingSession } from './RemoteCodingSession'
 
@@ -120,4 +120,79 @@ test('已打开的会话在目录降为查看后立即移除编辑器，不等�
   ui.rerender(<RemoteCodingSession id="selected" client={client} project={{ ...projects[0], execute: false }} zh={false} />)
   expect(screen.getByText('Read-only session')).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'Message…' })).toBeNull()
+})
+
+test('旧协议项目和会话短暂不可用时保留当前草稿，按目录清除确定失效的条目', async () => {
+  let projectsError = '', sessionError = '', alphaError = '', betaError = ''
+  const coding = vi.fn(async (request: CodingRequest) => {
+    switch (request.action) {
+      case Action.PROJECTS:
+        if (projectsError) throw new RemoteError(projectsError)
+        return projects
+      case Action.SESSIONS: {
+        const grant = request.grantId
+        const error = grant === 'alpha' ? alphaError : betaError
+        if (error) throw new RemoteError(error)
+        return { items: [session(grant, grant === 'alpha' ? 2 : 1)] }
+      }
+      case Action.WATCH: return { cursor: 'watch', resync: false, events: [] }
+      case Action.SESSION:
+        if (sessionError) throw new RemoteError(sessionError)
+        return { session: session(request.sessionId, 2), interactions: [], can_execute: true }
+      case Action.HISTORY: return { items: [], turns: [], mode: 'paged', truncated: false }
+      default: throw new Error('unexpected ' + request.action)
+    }
+  })
+  render(<RemoteCodingWorkspace client={{ coding, connection: { capabilities: [] } } as unknown as RemoteClient} />)
+  const editor = await screen.findByRole('textbox', { name: 'Message…' })
+  fireEvent.change(editor, { target: { value: 'keep this draft' } })
+  projectsError = 'remote_signaling_unavailable'
+  sessionError = 'remote_request_timeout'
+  alphaError = 'remote_recovering'
+  betaError = 'coding_access_denied'
+  fireEvent.focus(window)
+  expect(await screen.findByText('/a · remote_recovering')).toBeVisible()
+  expect(await screen.findByText(sessionError)).toBeVisible()
+  expect(await screen.findByText(projectsError)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'alpha' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'beta' })).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Message…' })).toHaveValue('keep this draft')
+  projectsError = sessionError = ''
+  alphaError = 'coding_access_denied'
+  fireEvent.focus(window)
+  expect(await screen.findByText('/a · coding_access_denied')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'alpha' })).toBeNull()
+  expect(screen.queryByRole('textbox', { name: 'Message…' })).toBeNull()
+  alphaError = ''
+  fireEvent.focus(window)
+  expect(await screen.findByRole('textbox', { name: 'Message…' })).toHaveValue('')
+})
+
+test('监听暂时失败后手动恢复保留草稿，确定撤权后再次登记使用空草稿', async () => {
+  let failure = ''
+  const coding = vi.fn(async (request: CodingRequest) => {
+    switch (request.action) {
+      case Action.WATCH:
+        if (failure) throw new RemoteError(failure)
+        return { cursor: 'watch', resync: false, events: [] }
+      case Action.SESSION: return { session: session('selected', 1), interactions: [], can_execute: true }
+      case Action.HISTORY: return { items: [], turns: [], mode: 'paged', truncated: false }
+      default: throw new Error('unexpected ' + request.action)
+    }
+  })
+  render(<RemoteCodingSession id="selected" client={{ coding, connection: {} } as unknown as RemoteClient} project={projects[0]} zh={false} />)
+  fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'unsent' } })
+  failure = 'remote_recovering'
+  expect(await screen.findByText(failure)).toBeVisible()
+  expect(screen.getByRole('textbox')).toHaveValue('unsent')
+  failure = ''
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(screen.queryByText('remote_recovering')).toBeNull())
+  expect(screen.getByRole('textbox')).toHaveValue('unsent')
+  failure = 'coding_access_denied'
+  expect(await screen.findByText(failure)).toBeVisible()
+  expect(screen.queryByRole('textbox')).toBeNull()
+  failure = ''
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(await screen.findByRole('textbox')).toHaveValue('')
 })
