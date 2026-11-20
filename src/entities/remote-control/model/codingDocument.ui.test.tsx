@@ -27,6 +27,20 @@ test('损坏的多块写入回执不能触发写命令重放', async () => {
   const request = vi.fn(async () => create(ResponseSchema,{result:{case:'coding',value:{
     offset:0,total:bytes.length,digest:hash,data:bytes.subarray(0,16384),
   }}}))
-  await expect(readCodingDocument({request},{action:Action.START})).rejects.toThrow('remote_invalid')
+  await expect(readCodingDocument({request},{action:Action.START})).rejects.toMatchObject({ code: 'coding_result_uncertain', uncertain: true })
   expect(request).toHaveBeenCalledTimes(1)
+})
+
+test('成功帧内的非法 JSON 和在途取消仅使写入回执不确定', async () => {
+  const controller = new AbortController()
+  const payload = new TextEncoder().encode('{')
+  const response = create(ResponseSchema, { result: { case: 'coding', value: {
+    offset: 0, total: 1, digest: createHash('sha256').update(payload).digest('hex'), data: payload,
+  } } })
+  const request = vi.fn(async () => response)
+  await expect(readCodingDocument({ request }, { action: Action.HISTORY })).rejects.toBeInstanceOf(SyntaxError)
+  await expect(readCodingDocument({ request }, { action: Action.COMMAND })).rejects.toMatchObject({ code: 'coding_result_uncertain', uncertain: true })
+  await expect(readCodingDocument({ request: async () => { controller.abort(); return response } }, { action: Action.COMMAND }, controller.signal))
+    .rejects.toMatchObject({ code: 'coding_result_uncertain', uncertain: true })
+  expect(request).toHaveBeenCalledTimes(2)
 })

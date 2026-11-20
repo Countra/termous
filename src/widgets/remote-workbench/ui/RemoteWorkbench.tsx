@@ -178,6 +178,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const sessions = (inventory?.sessions ?? []).filter(item => `${name(item)} ${item.kind} ${item.engine} ${item.kind === 'desktop' ? copy.desktop : item.kind === 'ssh' ? copy.terminal : copy.files} ${inventory?.hosts.find(host => host.id === item.hostId)?.name ?? ''}`.toLowerCase().includes(filter.trim().toLowerCase()))
   const stats = connection?.stats
   const path = closed ? copy.disconnected : connection?.state === 'recovering' ? copy.recovering : stats?.path === 'relay' ? copy.relay : stats?.path === 'direct' ? copy.direct : connecting ? copy.connecting : copy.connected
+  const codingAvailable = connection?.capabilities?.some(cap => cap === 'coding_workbench_v1' || cap === 'coding_management_v1')
   const ready = !closed && !connecting && connection?.state === 'connected'
   const readMessage = remoteErrorText(copy, readError)
   const showOverview = () => { setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
@@ -205,7 +206,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     <div ref={content} className={styles.body} data-resources-visible={!sidebarCollapsed}>
       <aside id="remote-resources" className={resourceStyles.sidebar} hidden={sidebarCollapsed} aria-label={copy.resources}>
         <nav className={resourceStyles.navigation}>
-          {connection?.capabilities?.includes('coding_workbench_v1') && <button className={`${resourceStyles['nav-entry']} ${codingSelected ? resourceStyles.active : ''}`} aria-current={codingSelected ? 'page' : undefined} disabled={!ready}
+          {codingAvailable && <button className={`${resourceStyles['nav-entry']} ${codingSelected ? resourceStyles.active : ''}`} aria-current={codingSelected ? 'page' : undefined} disabled={!ready}
             onClick={() => {setAgentSelected(false);setDesktopSelected(false);setOverview(false);setCodingSelected(true);if(window.matchMedia('(max-width: 760px)').matches)setSidebarCollapsed(true)}}><Terminal size={17}/>{copy.coding}</button>}
 		  {connection?.capabilities?.includes('host-desktop-v1') ? <button className={`${resourceStyles['nav-entry']} ${desktopSelected ? resourceStyles.active : ''}`} aria-current={desktopSelected ? 'page' : undefined} disabled={!ready} onClick={() => { setCodingSelected(false); setDesktopSelected(true); setAgentSelected(false); setOverview(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }}><Monitor size={17} />{bootstrap.language.startsWith('zh') ? '设备桌面' : 'Device desktop'}</button> : null}
           <button className={`${resourceStyles['nav-entry']} ${overview && !agentSelected ? resourceStyles.active : ''}`} aria-current={overview && !agentSelected ? 'page' : undefined} onClick={showOverview}><LayoutDashboard size={17} />{copy.overview}</button>
@@ -235,7 +236,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       </aside>
       <main className={styles.main} aria-label={copy.title}>
         {client && agentOpened && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={!agentSelected}>{renderAgent(client, agentSelected, quote)}</div> : null}
-        {codingSelected && ready && client && !desktopSelected && connection?.capabilities?.includes('coding_workbench_v1') ? <RemoteCodingWorkspace key={client.connection.id} client={client}/> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
+        {codingSelected && ready && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>

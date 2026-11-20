@@ -23,11 +23,11 @@ function trimWindows(windows: Presentation['windows'], requests: Map<string, Abo
   }
 }
 function sameScope(a: CodingAgentWorkspaceScope, b: CodingAgentWorkspaceScope) { return codingAgentSourceKey(a) === codingAgentSourceKey(b) && a.generation === b.generation }
-export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undefined, connection: CodingAgentWorkspaceScope, connected: boolean, search: string, archived: boolean) {
+export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undefined, connection: CodingAgentWorkspaceScope, connected: boolean, search: string, archived: boolean, namespace?: string) {
   const { engine_id, source_id, generation } = connection
   const scope = useMemo(() => ({ engine_id: codingAgentEngineId({ engine_id }), source_id, generation }), [engine_id, source_id, generation])
   const sourceKey = codingAgentSourceKey(scope)
-  const [initialExpanded] = useState(readCodingAgentDirectoryExpanded)
+  const [initialExpanded] = useState(() => readCodingAgentDirectoryExpanded(namespace))
   const presentation = useRef<Presentation>({ windows: new Map(), expanded: new Set(initialExpanded), organizations: new Map() })
   if (api && presentations.has(api) && !presentation.current.state) presentation.current = presentations.get(api)!
   const [state, setState] = useState<CodingAgentWorkspaceState>(presentation.current.state ?? { revision: 0, projects: [] })
@@ -54,7 +54,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     const expandedCount = presentation.current.expanded.size
     let removed = false
     for (const group of presentation.current.expanded) if (group.startsWith('project:') && !projects.has(group)) { presentation.current.expanded.delete(group); removed = true }
-    if (presentation.current.expanded.size !== expandedCount) saveCodingAgentDirectoryExpanded(presentation.current.expanded)
+    if (presentation.current.expanded.size !== expandedCount) saveCodingAgentDirectoryExpanded(presentation.current.expanded, namespace)
     for (const [id] of presentation.current.windows) {
       const group = id.slice(id.lastIndexOf('\0') + 1)
       if (!group.startsWith('project:') || projects.has(group)) continue
@@ -62,7 +62,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     }
     if (removed) { invalidations.current++; for (const window of presentation.current.windows.values()) window.dirty = true }
     presentation.current.state = value; setState(value)
-  }, [])
+  }, [namespace])
   const readState = useCallback((signal: AbortSignal) => {
     if (!api || signal.aborted) return
     void api.state(signal).then(value => { if (!signal.aborted) accept(value) }).catch(e => { if (!signal.aborted && current.current.alive) setError(e instanceof Error ? e.message : String(e)) })
@@ -148,7 +148,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     if (group !== 'pinned' && group !== 'other' && !presentation.current.state?.projects.some(project => group === `project:${project.id}`)) return
     if (presentation.current.expanded.has(group)) { presentation.current.expanded.delete(group); requests.current.get(key(group))?.abort(); requests.current.delete(key(group)); const value = presentation.current.windows.get(key(group)); if (value) value.loading = false }
     else { presentation.current.expanded.add(group); void load(group) }
-    saveCodingAgentDirectoryExpanded(presentation.current.expanded)
+    saveCodingAgentDirectoryExpanded(presentation.current.expanded, namespace)
     notify()
   }
   async function mutate<T>(identity: string, write: (revision: number, operation: string) => Promise<T>, apply?: (result: T) => void, refreshDirectory = true): Promise<T> {

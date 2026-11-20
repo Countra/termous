@@ -12,6 +12,7 @@ export interface CodingAgentSession {
   failure?: CodingAgentFailure
   usage?: CodingAgentUsage
   id: string; tree_id?: string; title: string; preview: string; directory: string
+  archived?: boolean
   input_allowed?: boolean
   compacting?: boolean
   created_at: number; updated_at: number; status: string; loaded: boolean; model?: string; turn_id?: string

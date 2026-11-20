@@ -7,8 +7,8 @@ import type { CodingAgentDirectoryState } from '../../model/useCodingAgentDirect
 import styles from './CodingAgentProject.module.scss'
 import listStyles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentProjectPreview({ project, read, busy, pin, edit }: {
-  project: CodingAgentProject; read: CodingAgentDirectoryState['summary']; busy: boolean
+export function CodingAgentProjectPreview({ project, read, busy, pin, edit, manage = true }: {
+  project: CodingAgentProject; read: CodingAgentDirectoryState['summary']; busy: boolean; manage?: boolean
   pin: () => void; edit: () => void
 }) {
   const { t } = useTranslation()
@@ -31,10 +31,10 @@ export function CodingAgentProjectPreview({ project, read, busy, pin, edit }: {
         : !value?.error && <span role="status" aria-label={t('codingAgent.loading')} className={listStyles['inline-loading']}><LoaderCircle size={12} className={listStyles.active} aria-hidden="true" /></span>}
       {value?.error && <Button type="text" size="small" title={value.error} onClick={() => { setResult(undefined); setAttempt(n => n + 1) }}>{t('codingAgent.retry')}</Button>}
     </div>
-      <div className={styles['preview-actions']}>
+      {manage && <div className={styles['preview-actions']}>
         <Button type="text" size="small" disabled={busy} title={t(project.pinned_at ? 'codingAgent.unpinProject' : 'codingAgent.pinProject')} aria-label={t(project.pinned_at ? 'codingAgent.unpinProject' : 'codingAgent.pinProject')} icon={project.pinned_at ? <PinOff size={13} /> : <Pin size={13} />} onClick={pin} />
         <Button type="text" size="small" title={t('codingAgent.editProject')} aria-label={t('codingAgent.editProject')} icon={<SquarePen size={13} />} onClick={edit} />
-      </div>
+      </div>}
     </div>
   </div>
 }

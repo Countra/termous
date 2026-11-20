@@ -7,7 +7,7 @@ import { ImagePreview, modalSurfaceStyles } from '#shared/ui'
 import { CodingAgentRemoteFilePreview } from '../ui/timeline/messageContext'
 import styles from './Workbench.module.scss'
 
-type FileRequest = { turnId: string; itemId: string; filePath: string }
+type FileRequest = { sessionId: string; turnId: string; itemId: string; filePath: string }
 type Result = { name: string; blob: Blob } | { name: string; text: string }
 
 export function RemoteFilePreview({ client, binding, children }: {
@@ -17,7 +17,7 @@ export function RemoteFilePreview({ client, binding, children }: {
   const [result, setResult] = useState<Result>()
   const [error, setError] = useState('')
   useEffect(() => {
-    if (!request) return
+    if (!request || request.sessionId !== binding.sessionId) return
     const control = new AbortController()
     async function load() {
       const row = asRecord(await client.coding({ ...binding, ...request, action: Action.FILE_PREVIEW }, control.signal))
@@ -32,11 +32,11 @@ export function RemoteFilePreview({ client, binding, children }: {
     return () => control.abort()
   }, [binding, client, request])
   const open = client.connection.capabilities?.includes('coding_attachments_v1') ? (turnId: string, itemId: string, filePath: string) => {
-    setResult(undefined); setError(''); setRequest({ turnId, itemId, filePath })
+    setResult(undefined); setError(''); setRequest({ sessionId: binding.sessionId, turnId, itemId, filePath })
   } : undefined
   return <CodingAgentRemoteFilePreview.Provider value={open}>
     {children}
-    {request && (result && 'blob' in result ? <ImagePreview source={{ id: JSON.stringify(request), title: result.name, load: async () => result.blob }} onClose={() => setRequest(undefined)} />
+    {request && request.sessionId === binding.sessionId && (result && 'blob' in result ? <ImagePreview source={{ id: JSON.stringify(request), title: result.name, load: async () => result.blob }} onClose={() => setRequest(undefined)} />
       : <Modal open width={820} title={result?.name || request.filePath} footer={null} rootClassName={modalSurfaceStyles.root} onCancel={() => setRequest(undefined)}>
         {error ? <Alert type="warning" title={error} /> : result && 'text' in result ? <pre className={styles['file-preview']}>{result.text}</pre> : <Spin />}
       </Modal>)}

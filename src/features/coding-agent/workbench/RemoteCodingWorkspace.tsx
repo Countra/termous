@@ -9,6 +9,7 @@ import { PanelToggleButton, SelectControl } from '#shared/ui'
 import { sharedProjects, type SharedProject } from '#common/coding-workbench'
 import { useWorkbenchRead } from './useWorkbenchRead'
 import { WorkbenchCompose } from './WorkbenchCompose'
+import { ManagedCodingWorkspace } from './management/ManagedCodingWorkspace'
 import { RemoteCodingSession } from './RemoteCodingSession'
 import { creationTarget, groupProjects, type ProjectGroup } from './projectGroups'
 import { useProjectSessionList } from './useProjectSessionList'
@@ -19,7 +20,11 @@ import { codingAgentEnginePresentation } from '../ui/engines/enginePresentation'
 type SessionSelection = { id: string; grant: string; generation: string }
 const canStart = (entry: SharedProject) => entry.execute && (!!entry.generation || entry.auto_connect === true)
 
-export function RemoteCodingWorkspace({ client }: { client: RemoteClient }) {
+export function RemoteCodingWorkspace({ client, accountScope }: { client: RemoteClient; accountScope?: string }) {
+  return client.connection.capabilities?.includes('coding_management_v1') ? <ManagedCodingWorkspace client={client} accountScope={accountScope} /> : <SharedCodingWorkspace client={client} />
+}
+
+function SharedCodingWorkspace({ client }: { client: RemoteClient }) {
   const { i18n } = useTranslation(), zh = i18n.language.startsWith('zh')
   const load = useCallback(async (signal: AbortSignal) => sharedProjects(await client.coding({ action: Action.PROJECTS }, signal)), [client])
   const { value, error, refresh } = useWorkbenchRead(load, 10000)

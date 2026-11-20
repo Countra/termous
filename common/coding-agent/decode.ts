@@ -35,6 +35,7 @@ function session(value: unknown) {
   if (r.usage !== undefined) usage(r.usage)
   if (r.failure !== undefined) failure(r.failure)
   text(r.id, 256); text(r.title); text(r.preview); text(r.directory)
+  if (r.archived !== undefined) boolean(r.archived)
   if (r.input_allowed !== undefined) boolean(r.input_allowed)
   if (r.compacting !== undefined) boolean(r.compacting)
   text(r.status); integer(r.created_at); integer(r.updated_at)

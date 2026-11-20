@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useContext, useEffect, useId, useMemo, useState } from 'react'
 import { Alert, App, Button, Empty, Input, Modal, Switch } from 'antd'
 import { Archive, FolderInput, FolderPlus, LoaderCircle, Pin, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +8,7 @@ import { DisclosureIcon, modalSurfaceStyles, SelectControl } from '#shared/ui'
 import type { CodingAgentDirectoryState } from '../../model/useCodingAgentDirectory'
 import { useCodingAgentSessionDrag } from '../../model/useCodingAgentSessionDrag'
 import { useCodingAgentProjectDrag } from '../../model/useCodingAgentProjectDrag'
+import { CodingAgentHost } from '../hostControls'
 import { CodingAgentProjectDialog } from './CodingAgentProjectDialog'
 import { CodingAgentProjectHeading } from './CodingAgentProjectHeading'
 import { CodingAgentSessionRow } from './CodingAgentSessionRow'
@@ -20,9 +21,11 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void; archive: (session: CodingAgentSession) => void
 }) {
   const { t, i18n } = useTranslation(), [modal, holder] = Modal.useModal(), [draft, setDraft] = useState(query)
+  const host = useContext(CodingAgentHost)
+  const manage = !host || directory.state.projects.some(p => host.manageProject(p.id))
   const archivedId = useId(), dragHintId = useId(), projectHintId = useId(), { message } = App.useApp()
   const drag = useCodingAgentSessionDrag({ source: source ? JSON.stringify([engine, source]) : '', connected, query, archived, directory, moved: name => { void message.success(t('codingAgent.sessionMoved', { name: name || t('codingAgent.otherSessions') })) } })
-  const sort = useCodingAgentProjectDrag(directory, JSON.stringify([engine, source, connected, query, archived]), !!drag.dragging || !!drag.moving || !!query)
+  const sort = useCodingAgentProjectDrag(directory, JSON.stringify([engine, source, connected, query, archived]), !!drag.dragging || !!drag.moving || !!query || !manage)
   const [projectEditor, setProjectEditor] = useState<{ project?: CodingAgentProject }>(), [move, setMove] = useState<{ entry: CodingAgentDirectoryEntry }>(), [moveTarget, setMoveTarget] = useState('')
   const formatter = useMemo(() => new Intl.DateTimeFormat(i18n.language || undefined, { month: 'short', day: 'numeric' }), [i18n.language])
   useEffect(() => { setDraft(query) }, [query])
@@ -40,13 +43,14 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
       {!window && connected && source && <Button type="text" block size="small" className={listStyles['load-more']} onClick={() => void directory.load(group)}>{t('codingAgent.loadSessions')}</Button>}
       {window?.items.map(entry => {
         const live = connected ? runtime.get(entry.session.id) : undefined
+        const canOrganize = !host || host.manageProject(entry.organization?.project_id)
         const session = live ? { ...entry.session, status: live.status, loaded: live.loaded, input_allowed: live.input_allowed, turn_id: live.turn_id } : { ...entry.session, status: connected ? entry.session.status : 'notLoaded', loaded: connected && entry.session.loaded }
         return <CodingAgentSessionRow key={session.id} session={session} organization={entry.organization} selected={session.id === selected} formatter={formatter}
-          drag={{ active: drag.dragging === session.id, disabled: directory.busy || !!drag.moving || !!sort.dragging, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
+          drag={{ active: drag.dragging === session.id, disabled: !canOrganize || directory.busy || !!drag.moving || !!sort.dragging, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
           pending={pending.has(session.id)} unavailable={entry.error} projectName={query ? directory.state.projects.find(p => p.id === entry.organization?.project_id)?.name : undefined}
-          select={() => select(session.id, session, !archived && entry.availability === 'available' && !!entry.organization?.project_id)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected}
-          pin={() => { void directory.organize(session.id, { pinned: !entry.organization?.pinned_at }).catch(() => undefined) }}
-          move={() => { directory.setError(''); setMove({ entry }); setMoveTarget(entry.organization?.project_id ?? '') }} archive={connected && !archived ? () => archive(session) : undefined} />
+          select={() => select(session.id, session, !archived && entry.availability === 'available' && !!entry.organization?.project_id)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected || !!host && !host.permits(session.id, 'rename')}
+          pin={!canOrganize ? undefined : () => { void directory.organize(session.id, { pinned: !entry.organization?.pinned_at }).catch(() => undefined) }}
+          move={!canOrganize ? undefined : () => { directory.setError(''); setMove({ entry }); setMoveTarget(entry.organization?.project_id ?? '') }} archive={connected && !archived && (!host || host.permits(session.id, 'archive')) ? () => archive(session) : undefined} />
       })}
       {window?.error && <Alert type="error" title={window.error} action={<Button size="small" onClick={() => void directory.load(group, false, true)}>{t('codingAgent.retry')}</Button>} />}
       {window?.loading && !window.items.length && <span role="status" className={listStyles['list-loading']}><LoaderCircle size={13} className={listStyles.active} aria-hidden="true" />{t('codingAgent.loading')}</span>}
@@ -71,8 +75,8 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
     <span id={dragHintId} className={listStyles['visually-hidden']}>{t('codingAgent.dragSessionHint')}</span>
     <span id={projectHintId} className={listStyles['visually-hidden']}>{t('codingAgent.dragProjectHint')}</span>
     {holder}<div className={listStyles.heading}><strong>{t('codingAgent.history')}</strong><div>
-      <Button type="text" size="small" aria-label={t('codingAgent.newProject')} icon={<FolderPlus size={16} />} onClick={() => setProjectEditor({})} />
-      <Button type="text" size="small" aria-label={t('codingAgent.newSession')} disabled={!connected} icon={<Plus size={17} />} onClick={() => create()} />
+      {(!host || host.full) && <Button type="text" size="small" aria-label={t('codingAgent.newProject')} icon={<FolderPlus size={16} />} onClick={() => setProjectEditor({})} />}
+      <Button type="text" size="small" aria-label={t('codingAgent.newSession')} disabled={!connected || host?.create === false} icon={<Plus size={17} />} onClick={() => create()} />
     </div></div>
     {showSearch && <Input.Search value={draft} onChange={event => setDraft(event.target.value)} onSearch={search} allowClear aria-label={t('codingAgent.search')} placeholder={t('codingAgent.search')} className={listStyles.search} />}
     <div className={listStyles.archive}><Archive size={13} /><label htmlFor={archivedId}>{t('codingAgent.archived')}</label><Switch id={archivedId} size="small" checked={archived} onChange={setArchived} /></div>
@@ -84,7 +88,7 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
     {projectEditor && <CodingAgentProjectDialog project={projectEditor.project} close={() => setProjectEditor(undefined)} save={async value => { const saved = await directory.saveProject(projectEditor.project, value); if (!projectEditor.project) { const created = saved.projects.find(p => !directory.state.projects.some(old => old.id === p.id)); if (created) directory.toggle(`project:${created.id}`) } }} />}
     {move && <Modal open centered title={t('codingAgent.moveToProject')} rootClassName={modalSurfaceStyles.root} onCancel={() => { if (!directory.busy) setMove(undefined) }} closable={!directory.busy} cancelButtonProps={{ disabled: directory.busy }} confirmLoading={directory.busy} okText={t('codingAgent.save')} cancelText={t('codingAgent.cancel')} onOk={() => void submitMove()}>
       {directory.error && <Alert type="error" title={directory.error} />}
-      <SelectControl aria-label={t('codingAgent.project')} className={styles['project-select']} value={moveTarget} onChange={setMoveTarget} options={[{ value: '', label: t('codingAgent.otherSessions') }, ...directory.state.projects.map(project => ({ value: project.id, label: project.name }))]} />
+      <SelectControl aria-label={t('codingAgent.project')} className={styles['project-select']} value={moveTarget} onChange={setMoveTarget} options={[...(!host || host.full ? [{ value: '', label: t('codingAgent.otherSessions') }] : []), ...directory.state.projects.filter(p => !host || host.manageProject(p.id)).map(project => ({ value: project.id, label: project.name }))]} />
     </Modal>}
   </div>
 }

@@ -2,7 +2,7 @@ import type { CodingAgentInteraction } from '#common/coding-agent'
 
 export interface SharedProject {
   grant_id: string; project_id: string; name: string; directory: string; engine_id: string; source_id: string
-  generation: string; execute: boolean; approve: boolean; supports_plan?: boolean; auto_connect?: boolean
+  generation: string; role?: 'view' | 'collaborate' | 'manage'; execute: boolean; approve: boolean; supports_plan?: boolean; auto_connect?: boolean
 }
 export interface CatalogSession { id: string; title: string; status?: string; updated_at?: number; pinned_at?: number }
 export interface InboxProject extends SharedProject { host: string; sessions?: CatalogSession[] }

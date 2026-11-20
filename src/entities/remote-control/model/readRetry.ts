@@ -1,6 +1,6 @@
 const transientCodes = new Set([
   'remote_recovering', 'remote_request_timeout', 'remote_capacity_exceeded',
-  'remote_signaling_unavailable', 'remote_request_failed', 'remote_send_failed',
+  'remote_signaling_unavailable', 'remote_request_failed', 'remote_send_failed', 'coding_document_changed',
 ])
 
 export function isTransientRemoteReadError(error: unknown) {

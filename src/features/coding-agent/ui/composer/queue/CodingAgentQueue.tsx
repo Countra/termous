@@ -19,14 +19,15 @@ const dragType = 'application/x-termous-coding-queue'
 
 type LoadQueueImage = (id: string, cursor: string, signal?: AbortSignal) => Promise<Blob>
 
-export function CodingAgentQueue({ queue, disabled, pending, running, editingId, onEdit, send, loadImage, imageVersion }: {
+export function CodingAgentQueue({ queue, disabled, pending, running, editingId, onEdit, send, loadImage, imageVersion, permits = () => true }: {
   queue: ReturnType<typeof useCodingAgentQueue>
   disabled: boolean
+  permits?: (action: QueueAction | 'queue-update') => boolean
   pending: boolean
   running: boolean
   editingId?: string
-  onEdit: (item: { id: string; text: string }) => void
-  send: (action: QueueAction, body: Partial<CodingAgentCommand>) => Promise<unknown>
+  onEdit?: (item: { id: string; text: string }) => void
+  send?: (action: QueueAction, body: Partial<CodingAgentCommand>) => Promise<unknown>
   loadImage: LoadQueueImage
   imageVersion: number
 }) {
@@ -40,14 +41,14 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
   const [drop, setDrop] = useState<Target>()
   const items = queue.page?.items ?? []
   const locked = disabled || queue.loading || !!operation || !!queue.error || !!editingId
-  const sortable = !locked && !queue.page?.next_cursor && items.length > 1 && items.length <= 1000
-  const canStart = !running && items.length > 0 && !pending
+  const sortable = permits('queue-reorder') && !locked && !queue.page?.next_cursor && items.length > 1 && items.length <= 1000
+  const canStart = permits('queue-start') && !running && items.length > 0 && !pending
   useEffect(() => {
     if (!canStart) setConfirmStart(false)
   }, [canStart])
 
   async function mutate(action: QueueAction, body: Partial<CodingAgentCommand>) {
-    if (locked || submitting.current) return
+    if (!send || !permits(action) || locked || submitting.current) return
     submitting.current = true
     setOperation(action)
     setFailure('')
@@ -103,7 +104,7 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
     <ol className={styles.list}>
       {items.map(item => {
         const content = projectUserMessage(item.text, item.image_count ?? 0)
-        const editable = item.editable && !content.files?.length && !content.inlineFiles?.length
+        const editable = permits('queue-update') && item.editable && !content.files?.length && !content.inlineFiles?.length
         const menu: MenuProps['items'] = [
           { key: 'edit', icon: <Pencil size={14} />, label: t('codingAgent.queueEdit'), disabled: !editable, title: !editable ? t('codingAgent.mixedQueue') : undefined },
         ]
@@ -139,17 +140,17 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
               cursor={item.image_cursor} load={loadImage} version={imageVersion} label={t('codingAgent.viewImage')} />}
             <span className={styles.preview}>{content.text}</span>
             <div className={styles.actions}>
-              <Button type="text" size="small" icon={<Trash2 size={14} />} aria-label={t('codingAgent.remove')}
-                disabled={locked} onClick={() => void mutate('queue-delete', { queue_id: item.id })} />
-              <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: contextActionMenuPopupClassName }}
+              {permits('queue-delete') && <Button type="text" size="small" icon={<Trash2 size={14} />} aria-label={t('codingAgent.remove')}
+                disabled={locked} onClick={() => void mutate('queue-delete', { queue_id: item.id })} />}
+              {permits('queue-update') && <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: contextActionMenuPopupClassName }}
                 menu={{ items: menu, onClick: () => {
                   if (locked || !editable) return
                   setFailure('')
-                  onEdit(item)
+                  onEdit?.(item)
                 } }}>
                 <Button type="text" size="small" disabled={locked} aria-label={t('codingAgent.queueActions')}
                   aria-haspopup="menu" icon={<MoreHorizontal size={16} />} />
-              </Dropdown>
+              </Dropdown>}
             </div>
           </div>
           {!!(content.files?.length || content.inlineFiles?.length || item.attachments?.length) && <div className={styles.references}>

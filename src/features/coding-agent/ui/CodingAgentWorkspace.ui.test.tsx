@@ -156,7 +156,7 @@ test('切换会话保留各自草稿和队列，标题菜单打开会话详情',
     await user.type(input, '/mcp{Enter}')
     const mcpDetails = await screen.findByRole('dialog', { name: 'codingAgent.details' })
     expect(within(mcpDetails).getByRole('tab', { name: 'codingAgent.mcp' })).toHaveAttribute('aria-selected', 'true')
-    await waitFor(() => expect(api.catalog).toHaveBeenCalledWith(scope, 'mcp', 'Alpha', expect.any(AbortSignal)))
+    await waitFor(() => expect(api.catalog).toHaveBeenCalledWith(scope, 'mcp', 'Alpha', expect.any(AbortSignal), 'Alpha'))
     expect(api.command).not.toHaveBeenCalled()
     expect(api.discover).not.toHaveBeenCalled()
     expect(errors.mock.calls).toEqual([])

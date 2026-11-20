@@ -56,7 +56,7 @@ export function RemoteSessionComposer({ client, binding, session, canSend, canQu
         const content = projectUserMessage(item.text, item.image_count ?? 0)
         return <li key={item.id}><div className={queueStyles.row}>
           <span className={queueStyles.handle}><ListEnd size={14} /></span><span className={queueStyles.preview}>{content.text || item.attachments?.map(a => a.name).join(', ') || (item.image_count ? t('codingAgent.image') : '')}</span>
-          <Button size="small" type="text" aria-label={t('codingAgent.queueDelete')} disabled={busy} icon={<Trash2 size={14} />} onClick={() => void remove(item.id)} />
+          <Button size="small" type="text" aria-label={t('codingAgent.remove')} disabled={busy} icon={<Trash2 size={14} />} onClick={() => void remove(item.id)} />
         </div>{!!(content.files?.length || content.inlineFiles?.length) && <div className={queueStyles.references}>
           {content.files?.map((file, index) => <span key={index} className={queueStyles['attachment-label']}>{file.name}</span>)}
           {content.inlineFiles?.map((file, index) => <InlineTextFile key={index} file={file} />)}

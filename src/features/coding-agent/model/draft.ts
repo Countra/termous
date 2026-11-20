@@ -1,6 +1,6 @@
 import type { CodingAgentFileReference, CodingAgentOptions, CodingAgentResource } from '#common/coding-agent'
 
-export type CodingAgentDraftImage = CodingAgentResource & { blob: Blob }
+export type CodingAgentDraftImage = CodingAgentResource & { blob: Blob; text?: string }
 
 export interface CodingAgentDraft {
   text: string

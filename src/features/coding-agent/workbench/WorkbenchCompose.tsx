@@ -66,7 +66,7 @@ export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, o
     <div>{attachments && <><input ref={picker} type="file" multiple hidden onChange={e => { draft.add(e.target.files); e.target.value = '' }} />
       <Button type="text" size="small" aria-label={t('codingAgent.attachment')} disabled={disabled || sending || draft.files.length >= 8}
         icon={<Paperclip size={16} />} onClick={() => picker.current?.click()} /></>}{tools}{allowPlan && <Segmented size="small" disabled={disabled || sending} value={plan ? 'plan' : 'default'} onChange={v => { setPlan(v === 'plan'); if (draftMemory) draftMemory.plan = v === 'plan' }}
-          options={[{ label: t('codingAgent.mode.default', { defaultValue: 'Default' }), value: 'default' }, { label: 'Plan', value: 'plan' }]} />}
+          options={[{ label: t('codingAgent.modeDefault'), value: 'default' }, { label: 'Plan', value: 'plan' }]} />}
       <Button aria-label={t('codingAgent.send')} htmlType="submit" type="primary" shape="circle" size="small" icon={<ArrowUp size={15} />}
         disabled={disabled || !canSend} loading={sending} /></div>
   </form>

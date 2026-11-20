@@ -34,8 +34,8 @@ export function CodingAgentSessionDetailsDialog({ api, initialTab = 'overview', 
   const kind = tab === 'overview' ? undefined : tab
   const target = kind === 'skills' ? session.directory : session.id
   const canReadCatalog = connected && !!target && (kind === 'skills' || kind === 'mcp' && session.loaded)
-  const request = useMemo(() => kind && canReadCatalog ? { kind, target, scope: { source_id, generation }, revision } : undefined,
-    [kind, canReadCatalog, target, source_id, generation, revision])
+  const request = useMemo(() => kind && canReadCatalog ? { kind, target, scope: { source_id, generation }, revision, sessionId: session.id } : undefined,
+    [kind, canReadCatalog, target, source_id, generation, revision, session.id])
   const [result, setResult] = useState<{ request: typeof request; entries: CodingAgentCatalogEntry[]; error?: string }>()
   const catalog = request && result?.request === request ? result : undefined
   const catalogLoading = !!request && !catalog
@@ -43,7 +43,7 @@ export function CodingAgentSessionDetailsDialog({ api, initialTab = 'overview', 
   useEffect(() => {
     if (!request) return
     const controller = new AbortController()
-    void api.catalog(request.scope, request.kind, request.target, controller.signal).then(entries => {
+    void api.catalog(request.scope, request.kind, request.target, controller.signal, request.sessionId).then(entries => {
       if (!controller.signal.aborted) setResult({ request, entries })
     }).catch((cause: unknown) => {
       if (!controller.signal.aborted) setResult({ request, entries: [], error: cause instanceof Error ? cause.message : String(cause) })

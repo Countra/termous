@@ -10,7 +10,7 @@ type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' 
 
 const actionIcons = { settings: Settings2, rename: SquarePen, properties: Info, fork: GitFork, archive: Archive, unarchive: ArchiveRestore, delete: Trash2 }
 
-export function CodingAgentSessionMenu({ title, archived, onAction }: { title: string; archived: boolean; onAction: (action: SessionAction) => void }) {
+export function CodingAgentSessionMenu({ title, archived, onAction, permitted }: { title: string; archived: boolean; onAction: (action: SessionAction) => void; permitted?: (action: SessionAction) => boolean }) {
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -36,7 +36,7 @@ export function CodingAgentSessionMenu({ title, archived, onAction }: { title: s
         actionItem('settings'),
         actionItem(archived ? 'unarchive' : 'archive'),
         actionItem('delete'),
-      ],
+      ].filter(item => !permitted || permitted(item.key)),
       onKeyDown: event => {
         if (event.key !== 'Escape') return
         event.preventDefault()

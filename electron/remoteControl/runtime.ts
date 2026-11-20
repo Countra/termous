@@ -250,7 +250,10 @@ export class RemoteControlRuntime {
     }))
     ipcMain.handle('remote:request', (event, input: JsonValue, id: string) => result(async () => {
       const { entry, base } = await this.active(event, id)
-      if (JSON.stringify(input).length > 65536) throw new RemoteCoreError('remote_invalid_request')
+      if (JSON.stringify(input).length > 65536) {
+        const coding = input !== null && typeof input === 'object' && 'coding' in input
+        throw new RemoteCoreError(coding ? 'coding_request_too_large' : 'remote_invalid_request')
+      }
       const request = fromJson(RequestSchema, input)
       if (!request.operation.case || request.operation.case === 'hello') throw new RemoteCoreError('remote_invalid_request')
       if (request.operation.case === 'transfer') {

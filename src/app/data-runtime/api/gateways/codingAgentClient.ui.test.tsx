@@ -24,7 +24,7 @@ test('断开、回答和上传只发送归属字段，不泄漏连接状态到�
   await api.upload(connection, file)
   expect(fetch.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
     { ...scope, confirmed: true },
-    { ...scope, decision: 'submit', answers: { choice: ['one'] } },
+    { ...scope, operation_id: expect.stringMatching(/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i), decision: 'submit', answers: { choice: ['one'] } },
     { ...scope, name: 'image.png', data: 'AQID' },
   ])
   expect(connection.state).toBe('connected')

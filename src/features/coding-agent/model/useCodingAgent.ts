@@ -83,6 +83,9 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
   const mounted = useRef(true)
   const scope = useMemo(() => ({ source_id: snapshot.connection.source_id, generation: snapshot.connection.generation }), [snapshot.connection.source_id, snapshot.connection.generation])
   const connected = snapshot.connection.state === 'connected'
+  useEffect(() => {
+    if (connected && selected) return api.watchSession?.(scope, selected)
+  }, [api, connected, scope, selected])
   const key = (id: string) => `${codingAgentSourceKey(current.current.connection)}\0${current.current.connection.generation}\0${id}`
   const cache = useCallback((id: string, value: CodingAgentHistoryWindow) => {
     const map = presentation.current.histories
@@ -187,6 +190,15 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
     const controller = new AbortController()
     const stop = api.subscribe((event) => {
       if (!mounted.current) return
+      if (event.type === 'access-revoked' && event.session_id && sameScope(event, current.current.connection)) {
+        const id = event.session_id
+        presentation.current.histories.delete(key(id))
+        presentation.current.drafts.delete(codingAgentSourceKey(current.current.connection) + ':' + id)
+        if (selectedRef.current === id) select('')
+        if (inspectedId.current === id) { inspectedId.current = undefined; setInspection(undefined); setInspectionResult(undefined) }
+        refreshWorkspace()
+        return
+      }
       if ((event.type === 'snapshot' || event.type === 'connection') && event.snapshot) { accept(event.snapshot, true); refreshWorkspace(); return }
       if (event.generation !== current.current.connection.generation || codingAgentSourceKey(event) !== codingAgentSourceKey(current.current.connection) || event.sequence <= current.current.sequence) return
       current.current = { ...current.current, sequence: event.sequence }
@@ -280,7 +292,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
       }
     }, (e) => { if (mounted.current) setError(e.message) })
     return () => { mounted.current = false; controller.abort(); pageRequest.current?.abort(); directoryPageRequest.current?.abort(); stop() }
-  }, [api, accept, cache, readSnapshot, refresh, refreshQueue, refreshWorkspace])
+  }, [api, accept, cache, readSnapshot, refresh, refreshQueue, refreshWorkspace, select])
   useEffect(() => {
     const controller = new AbortController()
     void readSnapshot(controller.signal).catch((cause: unknown) => {
