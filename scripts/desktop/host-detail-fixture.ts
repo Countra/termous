@@ -69,7 +69,7 @@ export async function checkHostDetail(events: Pick<Gateway, 'onICE' | 'onStreamS
     if ((video.srcObject as MediaStream).getVideoTracks()[0] !== track) throw new Error('切换尺寸时替换了 Track')
     await session.release()
     return { passed: true, phases, inputs: timings.length, input_to_visible_ms: timings,
-      p95_ms: timings.toSorted((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1] }
+      p95_ms: [...timings].sort((a, b) => a - b)[Math.ceil(timings.length * 0.95) - 1] }
   } finally {
     await session.close()
   }
