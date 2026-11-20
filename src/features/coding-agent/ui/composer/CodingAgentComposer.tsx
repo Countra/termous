@@ -4,7 +4,7 @@ import type { GetRef } from 'antd'
 import { ArrowUp, Pencil, Plus, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { contextActionMenuPopupClassName } from '#shared/ui'
-import { localFilePathStyle, type CodingAgentFileReference, type CodingAgentExecutionSettings, type CodingAgentModel, type CodingAgentOptions, type CodingAgentResource, type CodingAgentAction, type CodingAgentCommand, type CodingAgentSettingsContext, type CodingAgentUsage, type CodingAgentGoalState, type CodingAgentConnection } from '#common/coding-agent'
+import { localFilePathStyle, type CodingAgentFileReference, type CodingAgentExecutionSettings, type CodingAgentModel, type CodingAgentOptions, type CodingAgentResource, type CodingAgentAction, type CodingAgentDocument, type CodingAgentCommand, type CodingAgentSettingsContext, type CodingAgentUsage, type CodingAgentGoalState, type CodingAgentConnection } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { getTermousBridge } from '#shared/bridge'
 import type { CodingAgentScope } from '#common/coding-agent'
@@ -36,13 +36,13 @@ const encoder = new TextEncoder()
 const imageSelection = /\.(?:png|jpe?g|webp|gif)$/i
 const rasterImage = /^image\/(?:png|jpeg|webp|gif)$/i
 
-export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openMcpDetails, queueVersion, queuePending }: {
+export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, reviewDocument, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openMcpDetails, queueVersion, queuePending }: {
   queueVersion: number; queuePending: boolean
   goal?: CodingAgentGoalState; goalCapability?: CodingAgentConnection['capabilities'][string]; retry?: () => void
   settings?: CodingAgentExecutionSettings
   context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openMcpDetails: () => void
   api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
-  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string
+  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string; reviewDocument?: CodingAgentDocument
 }) {
   const { t } = useTranslation(), [uploading, setUploading] = useState(false)
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftKey))
@@ -210,7 +210,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       // 确认实施在同一个请求中切换模式；修订只发送可见文字并继承当前的 Plan 设置。
       await send('send', {
         input: { text: implementing ? 'Please implement the plan.' : submitted.text },
-        options: implementing ? { mode: 'default', model: displayed.model, effort: displayed.effort } : {},
+        ...(reviewDocument ? { review: { action, turn_id: reviewDocument.turn_id, item_id: reviewDocument.item_id, digest: reviewDocument.digest } }
+          : { options: implementing ? { mode: 'default', model: displayed.model, effort: displayed.effort } : {} }),
       })
       drafts.update(draftKey, draft => ({
         ...draft,

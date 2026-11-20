@@ -5,10 +5,10 @@ import { RemoteHostIcons } from './hostIcons'
 import { DesktopRequestSchema } from '@termous/remote-protocol/desktop-protocol'
 import { DesktopPresentationPreferences, type PresentationDefaultsSnapshot } from '@termous/remote-protocol/presentation'
 import { readDesktopDefaults } from './desktopDefaults'
+import { readCodingDocument, type RemoteCodingRequest } from './codingDocument'
+import { RemoteError } from './error'
+export { RemoteError } from './error'
 
-export class RemoteError extends Error {
-  constructor(readonly code: string, readonly uncertain = false) { super(code) }
-}
 export function unwrap<T>(value: RemoteResult<T>): T {
   if (!value.ok) throw new RemoteError(value.code, value.uncertain)
   return value.value
@@ -52,6 +52,9 @@ export class RemoteClient {
     const response = await this.request({ operation: { case: 'desktop', value: input } })
     if (response.result.case !== 'desktop') throw new RemoteError('remote_desktop_unsupported')
     return response.result.value
+  }
+  coding(input: RemoteCodingRequest, signal?: AbortSignal) {
+    return readCodingDocument(this, input, signal)
   }
   async desktopICE() {
     if (!this.bridge.desktopICE) throw new RemoteError('remote_desktop_unsupported')

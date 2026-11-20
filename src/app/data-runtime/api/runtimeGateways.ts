@@ -47,6 +47,8 @@ import { McpAccessClient } from './gateways/mcpAccessClient'
 import { HostClient } from './gateways/hostsClient'
 import { ObservabilityClient } from './gateways/observabilityClient'
 import { RuntimeClient } from './gateways/runtimeClient'
+import { CodingWorkbenchClient } from './gateways/codingWorkbenchClient'
+import type { InboxGateway } from '#common/coding-workbench'
 import { ServiceClient } from './gateways/serviceClient'
 import { SessionClient } from './gateways/sessionsClient'
 import { SettingsClient } from './gateways/settingsClient'
@@ -59,6 +61,7 @@ type DomainGateway<Client extends TermousApiTransport> = Omit<
 >
 
 export interface RuntimeGateways {
+  readonly codingWorkbench: InboxGateway
 	readonly codingWorkspace: CodingAgentWorkspaceGateway
 	readonly codingAgent: CodingAgentGateway
   readonly agentIntegrations: AgentIntegrationsGateway
@@ -133,6 +136,7 @@ export function createRuntimeGatewaysFromConfig(
 
   return {
     codingAgent: new CodingAgentClient(config),
+    codingWorkbench: new CodingWorkbenchClient(config),
     codingWorkspace: new CodingAgentWorkspaceClient(config),
     aiRuntime: new AIRuntimeClient(config),
     agentIntegrations: new AgentIntegrationsClient(config),

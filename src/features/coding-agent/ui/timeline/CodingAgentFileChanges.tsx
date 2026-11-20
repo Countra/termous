@@ -9,7 +9,7 @@ import styles from './CodingAgentTimeline.module.scss'
 
 const previewCount = 3
 
-export function CodingAgentFileChanges({ files }: { files: FileHistory[] }) {
+export function CodingAgentFileChanges({ files, preview }: { files: FileHistory[]; preview?: (path:string)=>void }) {
   const { t } = useTranslation(), [selected, setSelected] = useState<string>(), [edit, setEdit] = useState(0), [page, setPage] = useState(1)
   const listId = useId()
   const [expanded, setExpanded] = useState(false)
@@ -30,6 +30,7 @@ export function CodingAgentFileChanges({ files }: { files: FileHistory[] }) {
       {files.some(entry => entry.truncated) && <small className={styles.notice}>{t('codingAgent.trimmed')}</small>}
     </section>
     {file && <Modal open title={t('codingAgent.viewChanges')} width={960} rootClassName={modalSurfaceStyles.root} footer={null} onCancel={() => setSelected(undefined)}>
+      {preview && <Button type="text" onClick={() => preview(file.path)}>{t('codingAgent.openFileReference')}</Button>}
       <SelectControl className={styles['file-select']} aria-label={t('codingAgent.fileChange')} value={selected} options={files.map(value => ({ value: value.path, label: value.path }))} onChange={open} />
       {file.edits.length > 1 && <SelectControl className={styles['file-select']} aria-label={t('codingAgent.editStep')} value={edit} options={file.edits.map((_, index) => ({ value: index, label: t('codingAgent.editNumber', { number: index + 1 }) }))} onChange={index => { setEdit(index); setPage(1) }} />}
       {file.truncated && <small className={styles.notice}>{t('codingAgent.trimmed')}</small>}

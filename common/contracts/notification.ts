@@ -1,8 +1,10 @@
+import { validCodingAgentEngineId } from '#common/coding-agent'
+
 export type NotificationKind = 'agent' | 'file' | 'approval' | 'cloud' | 'coding_agent'
 export type NotificationOutcome = 'success' | 'failed' | 'partial' | 'uncertain' | 'attention' | 'stopped'
 
 export interface NotificationMessage {
-  coding_agent?: { engine: 'codex'; data_source_id: string; generation: string; session_id: string; turn_id?: string; interaction_id?: string }
+  coding_agent?: { engine: string; data_source_id: string; generation: string; session_id: string; turn_id?: string; interaction_id?: string }
   remote?: { account: string; device_id: string; device_name: string; instance_id: string; approval_id?: string }
   id: string
   sequence: number
@@ -41,7 +43,7 @@ export type NotificationEvent =
   | { type: 'upsert'; message: NotificationMessage }
 
 export type NotificationTarget =
-  | { kind: 'coding_agent'; source_id: string; session_id: string }
+  | { kind: 'coding_agent'; engine_id?: string; source_id: string; session_id: string }
   | { kind: 'remote_agent'; account: string; device_id: string; device_name: string; session_id: string; approval_id?: string }
   | { kind: 'agent'; session_id: string }
   | { kind: 'transfer'; transfer_id: string }
@@ -102,8 +104,8 @@ export function decodeNotification(value: unknown): NotificationMessage {
   let codingAgent: NotificationMessage['coding_agent']
   if (r.kind === 'coding_agent') {
     const c = record(r.coding_agent)
-    if (c.engine !== 'codex' || c.data_source_id !== r.source_id || c.session_id !== r.session_id || r.remote !== undefined) throw new Error('NOTIFICATION_INVALID')
-    codingAgent = { engine: 'codex', data_source_id: text(c.data_source_id, 128), generation: text(c.generation, 128), session_id: text(c.session_id, 128), ...(c.turn_id === undefined ? {} : { turn_id: text(c.turn_id, 128) }), ...(c.interaction_id === undefined ? {} : { interaction_id: text(c.interaction_id, 128) }) }
+    if (!validCodingAgentEngineId(c.engine) || c.data_source_id !== r.source_id || c.session_id !== r.session_id || r.remote !== undefined) throw new Error('NOTIFICATION_INVALID')
+    codingAgent = { engine: c.engine, data_source_id: text(c.data_source_id, 128), generation: text(c.generation, 128), session_id: text(c.session_id, 128), ...(c.turn_id === undefined ? {} : { turn_id: text(c.turn_id, 128) }), ...(c.interaction_id === undefined ? {} : { interaction_id: text(c.interaction_id, 128) }) }
   } else if (r.coding_agent !== undefined) throw new Error('NOTIFICATION_INVALID')
   const occurred = text(r.occurred_at)
   if (!Number.isFinite(Date.parse(occurred))) throw new Error('NOTIFICATION_INVALID')
@@ -164,7 +166,7 @@ export function validateNotificationPreferences(value: unknown): NotificationPre
 }
 
 export function notificationTarget(message: NotificationMessage): NotificationTarget {
-  if (message.kind === 'coding_agent' && message.coding_agent) return { kind: 'coding_agent', source_id: message.coding_agent.data_source_id, session_id: message.coding_agent.session_id }
+  if (message.kind === 'coding_agent' && message.coding_agent) return { kind: 'coding_agent', engine_id: message.coding_agent.engine, source_id: message.coding_agent.data_source_id, session_id: message.coding_agent.session_id }
   if (message.remote) return message.session_id ? { kind: 'remote_agent', account: message.remote.account, device_id: message.remote.device_id, device_name: message.remote.device_name, session_id: message.session_id, approval_id: message.remote.approval_id } : { kind: 'centre', filter: 'agent' }
   if (message.kind === 'cloud') return { kind: 'cloud', binding_id: message.source_id, tab: message.authorization_id && message.authorization_kind || message.operation.startsWith('cloud_device') ? 'devices' : ['cloud_rekey', 'cloud_auth', 'cloud_security', 'cloud_recovery'].includes(message.operation) ? 'security' : 'sync', authorization: message.authorization_id && message.authorization_kind ? { id: message.authorization_id, kind: message.authorization_kind } : undefined }
   if (message.kind === 'approval') return { kind: 'approval', approval_id: message.source_id }
@@ -177,7 +179,7 @@ export function notificationText(message: NotificationMessage, language: string)
   if (message.kind === 'coding_agent') {
     const labels: Record<NotificationOutcome, [string, string]> = { success: ['本轮完成', 'Turn completed'], failed: ['本轮失败', 'Turn failed'], partial: ['部分完成', 'Partially completed'], uncertain: ['结果待确认', 'Outcome unknown'], attention: ['需要处理', 'Needs attention'], stopped: ['本轮已停止', 'Turn stopped'] }
     const summary = labels[message.outcome][zh ? 0 : 1]
-    return { title: `Coding Agent · ${summary}`, subject: message.session_title || 'Codex', summary, body: zh ? '打开会话查看详情' : 'Open the conversation for details' }
+    return { title: `Coding Agent · ${summary}`, subject: message.session_title || (message.coding_agent?.engine === 'codex' ? 'Codex' : message.coding_agent?.engine || 'Coding Agent'), summary, body: zh ? '打开会话查看详情' : 'Open the conversation for details' }
   }
   if (message.remote) {
     const subject = `${message.remote.device_name} · ${message.session_title || (zh ? 'AI 对话' : 'AI conversation')}`

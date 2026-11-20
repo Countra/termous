@@ -62,7 +62,7 @@ export interface CloudSession {
   revoked: boolean
 }
 
-export const cloudAccountAreas = ['profile', 'devices', 'sessions', 'security', 'mfa', 'recovery', 'authorizations', 'workspaces', 'rekey'] as const
+export const cloudAccountAreas = ['profile', 'devices', 'sessions', 'security', 'mfa', 'recovery', 'authorizations', 'workspaces', 'rekey', 'coding_workbench'] as const
 export type CloudAccountArea = typeof cloudAccountAreas[number]
 export interface CloudAccountChange { generation: string; changes: CloudAccountArea[]; operations: string[] }
 export interface CloudEvent {

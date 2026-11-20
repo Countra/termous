@@ -5,7 +5,7 @@ import type { NotificationTarget } from '#entities/notification'
 import type { CloudTab, CloudAuthorizationTarget } from '#common/contracts'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
-import { App as AntdApp } from 'antd'
+import { App as AntdApp, Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { AppShell } from '#app/app-shell'
@@ -14,6 +14,8 @@ import { HostsPage, type HostsPageProps } from '#pages/hosts'
 import { AgentPage } from '#pages/agent'
 import { AuditPage } from '#pages/audit'
 import { CodingAgentPage } from '#pages/coding-agent'
+import { useCodingWorkbenchInbox } from '#features/coding-agent'
+import type { InboxTarget } from '#common/coding-workbench'
 import { projectAgentDesktopReferences } from './model/agentDesktopReferences.ts'
 import { useAgentWorkflowReferences } from './model/useAgentWorkflowReferences.ts'
 import { useStorageStatus } from './model/useStorageStatus.ts'
@@ -386,7 +388,31 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   const notificationNavigationBlocked = useRef(false)
   const [accountTab, setAccountTab] = useState<CloudTab>('sync')
-  const [codingAgentTarget, setCodingAgentTarget] = useState<{ source_id: string; session_id: string }>()
+  const [codingAgentTarget, setCodingAgentTarget] = useState<{ engine_id?: string; source_id: string; session_id: string }>()
+  const [inboxIntent, setInboxIntent] = useState<InboxTarget & { generation: string }>()
+  const inboxGeneration = apiReady && cloudStatus?.authenticated && cloudStatus.device_status === 'active' ? cloudStatus.generation : undefined
+  const inbox = useCodingWorkbenchInbox(gateways.codingWorkbench, gateways.cloud, inboxGeneration)
+  const inboxSeen = useRef<{ generation: string; keys: Set<string> }>(undefined)
+  useEffect(() => {
+    if (!inboxGeneration) { inboxSeen.current = undefined; return }
+    if (!inbox.value) return
+    const activity = inbox.value.cards.filter(card => card.status === 'pending' || card.kind === 'final' || card.status === 'failed')
+    const cardKey = (card: typeof activity[number]) => JSON.stringify([card.host,card.grant,card.session,card.turn,card.item,card.kind,card.status,card.digest])
+    const keys = new Set(activity.map(cardKey))
+    const previous = inboxSeen.current
+    inboxSeen.current = { generation: inboxGeneration, keys }
+    if (previous?.generation !== inboxGeneration) return
+    const changed = activity.find(card => !previous.keys.has(cardKey(card)))
+    if (!changed) return
+    notification.info({ key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
+      actions: <Button size="small" onClick={() => {
+        if (hostSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
+        setInboxIntent({ generation: inboxGeneration, host: changed.host, grant: changed.grant, session: changed.session })
+        setPage('coding-agent')
+        notification.destroy('coding-workbench')
+      }}>{t('codingAgent.openWorkbench')}</Button> })
+  }, [inbox.value, inboxGeneration, gateways.cloud, notification, setPage, t, hostSavingRef])
+  useEffect(() => () => notification.destroy('coding-workbench'), [inboxGeneration, notification])
   const [accountAuthorization, setAccountAuthorization] = useState<{ generation: string; target: CloudAuthorizationTarget }>()
   const authorizationTarget = accountAuthorization?.generation === cloudStatus?.generation ? accountAuthorization?.target : undefined
   const openAccountAuthorization = useCallback((target: CloudAuthorizationTarget) => {
@@ -425,7 +451,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
         return true
       }
       if (target.kind === 'coding_agent') {
-        setCodingAgentTarget({ source_id: target.source_id, session_id: target.session_id })
+        setInboxIntent(undefined)
+        setCodingAgentTarget({ engine_id: target.engine_id, source_id: target.source_id, session_id: target.session_id })
         setPage('coding-agent')
         return true
       }
@@ -1743,6 +1770,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
                       {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
+                        inbox={gateways.codingWorkbench} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} drafts={inbox.drafts}
                         onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 

@@ -9,6 +9,7 @@ import styles from './RemoteAccessDialog.module.scss'
 import { HostDesktopSharing } from './HostDesktopSharing'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
+import { RemoteCodingAccess } from './RemoteCodingAccess'
 import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
 
 interface Props {
@@ -32,6 +33,8 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
   const selectedExchanges = (policy?.hosts ?? []).flatMap(h => (h.connections ?? []).filter(g => g.kind === 'desktop_exchange').map(g => g.id))
   const fullHosts = (view?.hosts ?? []).filter(h => h.status !== 'unavailable').map(h => h.id)
   const fullDesktops = (view?.desktops ?? []).filter(d => d.status !== 'unavailable').map(d => d.id)
+  const sharedProjects = new Set([...(policy?.coding_rules ?? []), ...(policy?.coding_grants ?? [])].map(entry => entry.project_id))
+  const codingCount = view?.coding_projects?.filter(project => full || sharedProjects.has(project.id)).length ?? sharedProjects.size
   const label = (icon: ReactNode, text: string, count?: number) => <span className={styles['tab-label']}>{icon}<span>{text}</span>{count !== undefined ? <span className={styles.count}>{count}</span> : null}</span>
   const modeChange = (value: RemotePolicyChange) => {
     const enablesFull = value.kind === 'mode' && value.mode === 'full' && policy?.enabled || value.kind === 'enabled' && value.enabled && full
@@ -67,6 +70,8 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
               onDirectory={(write, id) => id ? change({ kind: 'directory_remove', directory_id: id }) : onDirectory(write)} /> },
           { key: 'agent', label: label(<Bot size={16} aria-hidden="true" />, copy.agent),
             children: <RemoteAgentAccessPanel copy={copy} enabled={full || policy.agent_enabled === true} disabled={inactive || full || pending.has('agent')} working={pending.has('agent')} onChange={enabled => change({ kind: 'agent', enabled })} /> },
+          ...(view.coding_projects !== undefined || view.coding_targets || policy.coding_grants?.length || policy.coding_rules?.length ? [{ key: 'coding', label: label(<PanelsTopLeft size={16} />, copy.coding, codingCount),
+            children: <RemoteCodingAccess view={view} copy={copy} disabled={inactive || busy} change={change} /> }] : []),
         ]} />
       </>}
     </div>

@@ -1,1 +1,1 @@
-export { CodingAgentWorkspace as CodingAgentPage } from '#features/coding-agent'
+export { CodingAgentPage } from './CodingAgentPage'

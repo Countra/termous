@@ -154,6 +154,7 @@ export function decodeCodingAgentImage(value: unknown): { mime: string; data: st
   return { mime: r.mime, data: r.data }
 }
 export function decodeCodingAgentSession(value: unknown): CodingAgentSession { session(value); return value as CodingAgentSession }
+export function decodeCodingAgentInteractions(value: unknown) { array(value); value.forEach(interaction); return value as CodingAgentSnapshot['interactions'] }
 export function decodeCodingAgentSessions(value: unknown): CodingAgentSessionPage { const r = record(value); array(r.items); r.items.forEach(session); if (r.next_cursor !== undefined) text(r.next_cursor); return value as CodingAgentSessionPage }
 export function decodeCodingAgentHistory(value: unknown): CodingAgentHistoryPage {
   const r = record(value)

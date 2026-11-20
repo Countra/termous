@@ -1,6 +1,6 @@
-import { TermousApiTransport } from '#shared/api'
+import { TermousApiError, TermousApiTransport } from '#shared/api'
 import type { CodingAgentGateway } from '#entities/coding-agent'
-import { decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
+import { decodeCodingAgentPlanReview, decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
 
 const root = '/api/v1/coding-agent'
 const part = encodeURIComponent
@@ -16,6 +16,7 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   session(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}?${params(scope)}`, { signal }).then(decodeCodingAgentSession) }
   history(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}/history?${params(scope, { cursor })}`, { signal, timeoutMs: 40_000 }).then(decodeCodingAgentHistory) }
   image(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal) { return this.request<{ mime: string; data: string }>(`${root}/sessions/${part(session)}/items/${part(item)}/images/${index}?${params(scope, { turn_id: turn })}`, { signal }).then(decodeCodingAgentImage) }
+  latestPlan(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}/plan-review?${params(scope)}`, { signal }).then(decodeCodingAgentPlanReview) }
   models(scope: CodingAgentScope, signal?: AbortSignal) { return this.request<CodingAgentModel[]>(`${root}/models?${params(scope)}`, { signal }).then(decodeCodingAgentModels) }
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal) { return this.request<CodingAgentCatalogEntry[]>(`${root}/catalog/${kind}?${params(scope, { scope: value })}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentCatalog) }
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) { return this.request<CodingAgentQueuePage>(`${root}/sessions/${part(id)}/queue?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentQueue) }
@@ -23,7 +24,16 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
     return this.request(`${root}/sessions/${part(session)}/queue/${part(item)}/image?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentImage)
   }
   command(action: CodingAgentAction, id: string, command: CodingAgentCommand) { return this.request<CodingAgentResult>(action === 'start' ? `${root}/sessions` : `${root}/sessions/${part(id)}/actions/${action}`, { method: 'POST', body: command, timeoutMs: 125_000 }).then(decodeCodingAgentResult) }
-  answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>) { return this.request<void>(`${root}/interactions/${part(id)}`, { method: 'POST', body: { ...requestScope(scope), decision, answers } }) }
+  async answer(scope: CodingAgentScope, id: string, decision: string, answers: Record<string, string[]>) {
+    const operationId = crypto.randomUUID()
+    try {
+      await this.request<void>(`${root}/interactions/${part(id)}`, { method: 'POST', body: { ...requestScope(scope), operation_id: operationId, decision, answers } })
+    } catch (error) {
+      if (error instanceof TermousApiError && error.status >= 400 && error.status < 500 && error.code !== 'CODING_AGENT_UNCERTAIN') throw error
+      const receipt = await this.operation(scope, operationId).catch(() => undefined)
+      if (receipt?.state !== 'completed' || receipt.action !== 'answer') throw error
+    }
+  }
   operation(scope: CodingAgentScope, id: string) { return this.request<CodingAgentOperation>(`${root}/operations/${part(id)}?${params(scope)}`).then(decodeCodingAgentOperation) }
   settingsContext(scope: CodingAgentScope, directory: string, signal?: AbortSignal) { return this.request(`${root}/settings-context?${params(scope, { directory })}`, { signal }).then(decodeCodingAgentSettingsContext) }
   settings() { return this.request<{ revision: number; value: CodingAgentSettings }>('/api/v1/settings/coding_agent').then(decodeCodingAgentSettings) }

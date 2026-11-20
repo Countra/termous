@@ -50,7 +50,9 @@ export interface CodingAgentExecutionSettings { access?: CodingAgentAccessSettin
 export interface CodingAgentAttachedText { content: string; truncated: boolean }
 export interface CodingAgentFileReference { path: string; kind: 'file' | 'directory'; text?: CodingAgentAttachedText }
 export interface CodingAgentInput { text: string; resource_ids?: string[]; skill_ids?: string[]; file_refs?: CodingAgentFileReference[] }
-export interface CodingAgentCommand extends CodingAgentScope { operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; goal?: CodingAgentGoalUpdate; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
+export interface CodingAgentDocument { session_id: string; turn_id: string; item_id: string; kind: 'plan'; text: string; digest: string }
+export interface CodingAgentPlanDecision { turn_id: string; item_id: string; digest: string; action: 'implement' | 'refine' }
+export interface CodingAgentCommand extends CodingAgentScope { review?: CodingAgentPlanDecision; operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; goal?: CodingAgentGoalUpdate; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
 export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archive' | 'unarchive' | 'delete' | 'send' | 'steer' | 'interrupt' | 'settings' | 'compact' | 'goal-set' | 'goal-clear' | 'queue-add' | 'queue-update' | 'queue-delete' | 'queue-reorder' | 'queue-start'
 export interface CodingAgentOperation extends CodingAgentScope { id: string; action: string; session_id?: string; turn_id?: string; state: string; created_at: string; error?: string }
 export interface CodingAgentResult { operation: CodingAgentOperation; session?: CodingAgentSession; goal?: CodingAgentGoalState }

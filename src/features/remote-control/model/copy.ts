@@ -1,11 +1,17 @@
 import type { AppLanguage } from '#common/contracts'
 
 const en = {
+  coding: 'Coding Agent', codingRevoke: 'Revoke', codingTrustedDevices: 'Trusted devices',
+  codingRemote: 'Remote control', codingInbox: 'Workbench', codingExecute: 'Run tasks', codingApprove: 'Approve requests',
+  codingAutoConnect: 'Allow tasks to start the engine',
+  codingProjects: 'Projects', codingDevices: 'Devices', codingRole: 'Role', codingApply: 'Apply', codingRules: 'Project access', codingLegacy: 'Directory access',
+  codingFull: 'Trusted devices can manage all Coding Agent projects.', codingView: 'View', codingCollaborate: 'Collaborate', codingManage: 'Manage',
+  codingViewHint: 'Read sessions and task updates.', codingCollaborateHint: 'Run tasks, answer questions and review plans.', codingManageHint: 'Collaborate and approve engine requests.',
   relayDisabled: 'Relay is not configured. Contact the service administrator.',
   transportPolicyInvalid: 'The connection mode setting is invalid. Select it again in Settings.',
   accessMode: 'Access mode', fullControl: 'Full control', customControl: 'Custom',
   fullControlSummary: 'All connections, desktops and AI', customControlSummary: 'Choose individual permissions',
-  fullControlHint: 'Allows all current and future connections, this desktop and AI conversations.',
+  fullControlHint: 'Allows all current and future connections, this desktop, AI conversations and Coding Agent projects.',
   fullControlExtras: 'Includes secure desktops, RDP file exchange and read/write access to selected folders.',
   customControlScope: 'Choose connection, desktop, folder and AI permissions individually.',
   customControlHint: 'Switching back restores your saved custom permissions.',
@@ -117,11 +123,17 @@ const en = {
   emptyDirectory: 'This folder is empty', operationPending: 'File operation started', shellNotice: 'Commands use the selected account permissions.',
 }
 const zh: typeof en = {
+  coding: '编程智能体', codingRevoke: '撤销', codingTrustedDevices: '可信设备',
+  codingRemote: '远控', codingInbox: '工作台', codingExecute: '执行任务', codingApprove: '审批请求',
+  codingAutoConnect: '允许任务启动引擎',
+  codingProjects: '项目', codingDevices: '设备', codingRole: '角色', codingApply: '应用', codingRules: '项目授权', codingLegacy: '原有目录授权',
+  codingFull: '受信设备可管理全部编程智能体项目。', codingView: '查看', codingCollaborate: '协作', codingManage: '管理',
+  codingViewHint: '查看会话和任务进展。', codingCollaborateHint: '执行任务、回答问题并审阅方案。', codingManageHint: '在协作权限基础上处理引擎审批。',
   relayDisabled: '中继未配置，请联系服务管理员。',
   transportPolicyInvalid: '连接方式设置无效，请在设置中重新选择。',
   accessMode: '访问模式', fullControl: '完全控制', customControl: '自定义',
   fullControlSummary: '全部连接、桌面与助手', customControlSummary: '按需选择访问权限',
-  fullControlHint: '开放全部现有及新增连接、设备桌面和 AI 对话。',
+  fullControlHint: '开放全部现有及新增连接、设备桌面、AI 对话和编程智能体项目。',
   fullControlExtras: '包含安全桌面、RDP 文件交换及已选目录的读写。',
   customControlScope: '逐项选择连接、桌面、目录和 AI 权限。',
   customControlHint: '切回时恢复已保存的自定义权限。',

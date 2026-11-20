@@ -11,7 +11,7 @@ import { mergeCodingAgentItems, mergeCodingAgentTurns, uniqueCodingAgentSessions
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
 import type { CodingAgentAction, CodingAgentCommand, CodingAgentModel, CodingAgentOperation, CodingAgentScope, CodingAgentSession, CodingAgentSettings, CodingAgentSnapshot, CodingAgentUsage, CodingAgentSettingsPatch } from '#common/coding-agent'
 
-interface Presentation { target?: { source_id: string; session_id: string }; sourceId: string; selected: string; histories: Map<string, CodingAgentHistoryWindow>; drafts: CodingAgentDraftStore; operations: Map<string, CodingAgentOperation>; processViews: Map<string, boolean> }
+interface Presentation { target?: { engine_id?: string; source_id: string; session_id: string }; sourceId: string; selected: string; histories: Map<string, CodingAgentHistoryWindow>; drafts: CodingAgentDraftStore; operations: Map<string, CodingAgentOperation>; processViews: Map<string, boolean> }
 interface SessionInspection { scope: CodingAgentScope; session: CodingAgentSession; sequence: number; settingsVersion: number }
 const presentations = new WeakMap<CodingAgentGateway, Presentation>()
 const empty: CodingAgentSnapshot = { connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 0, sessions: [], interactions: [], closing: false }
@@ -20,7 +20,7 @@ function sameScope(a: CodingAgentScope, b: CodingAgentScope) {
   return a.generation === b.generation && codingAgentSourceKey(a) === codingAgentSourceKey(b)
 }
 
-export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: string; session_id: string }, workspaceApi?: CodingAgentWorkspaceGateway, preferencesVersion = 0) {
+export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: string; source_id: string; session_id: string }, workspaceApi?: CodingAgentWorkspaceGateway, preferencesVersion = 0) {
   const presentation = useRef<Presentation>(presentations.get(api) ?? { sourceId: '', selected: '', histories: new Map(), drafts: new CodingAgentDraftStore(), operations: new Map(), processViews: new Map() })
   const [operations, setOperations] = useState([...presentation.current.operations.values()])
   const [snapshot, setSnapshot] = useState(empty)
@@ -304,8 +304,8 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { source_id: st
     return () => controller.abort()
   }, [api, connected, scope])
   useEffect(() => {
-    if (target && targetConsumed.current !== target && connected && target.source_id === scope.source_id) { targetConsumed.current = target; presentation.current.target = target; select(target.session_id) }
-  }, [target, connected, scope.source_id, select])
+    if (target && targetConsumed.current !== target && connected && codingAgentSourceKey(target) === codingAgentSourceKey(snapshot.connection)) { targetConsumed.current = target; presentation.current.target = target; select(target.session_id) }
+  }, [target, connected, snapshot.connection, select])
   useEffect(() => {
     historyRead.current++
     pageRequest.current?.abort(); pageRequest.current = undefined

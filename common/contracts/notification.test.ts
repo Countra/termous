@@ -6,7 +6,7 @@ const base: NotificationMessage = { id: 'n', sequence: 1, kind: 'agent', outcome
 
 test('Coding Agent 通知来源隔离，停止与成功分别展示', () => {
   const message = decodeNotification({ ...base, kind: 'coding_agent', outcome: 'stopped', operation: 'turn', coding_agent: { engine: 'codex', data_source_id: 'run', session_id: 'session', generation: 'one', turn_id: 'turn' } })
-  assert.deepEqual(notificationTarget(message), { kind: 'coding_agent', source_id: 'run', session_id: 'session' })
+  assert.deepEqual(notificationTarget(message), { kind: 'coding_agent', engine_id: 'codex', source_id: 'run', session_id: 'session' })
   assert.equal(notificationText(message, 'zh-CN').title, 'Coding Agent · 本轮已停止')
   assert.equal(notificationText({ ...message, outcome: 'success' }, 'en-US').title, 'Coding Agent · Turn completed')
   assert.throws(() => decodeNotification({ ...message, coding_agent: { ...message.coding_agent, data_source_id: 'other' } }))

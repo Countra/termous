@@ -1,5 +1,7 @@
 {
   "title": "编程智能体",
+  "workbenchActivity": "编程工作台有新进展",
+  "openWorkbench": "查看工作台",
   "openFileReference": "打开文件",
   "openFileReferenceDirectory": "打开文件目录",
   "openFolderAttachment": "打开文件夹",

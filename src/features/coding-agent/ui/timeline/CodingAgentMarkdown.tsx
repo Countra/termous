@@ -8,6 +8,7 @@ import { CodingAgentCopyButton } from './CodingAgentCopyButton'
 import { CodingAgentFileLink } from '../attachments/CodingAgentFileLink'
 import styles from './CodingAgentTimeline.module.scss'
 import type { CodingAgentMessageContext } from './messageContext'
+import { CodingAgentRemoteFilePreview } from './messageContext'
 
 type MediaContext = CodingAgentMessageContext & { item: CodingAgentItem; indices: Map<string, number | undefined> }
 const Media = createContext<MediaContext | undefined>(undefined)
@@ -44,10 +45,11 @@ function fileReference(href: string, context?: Pick<MediaContext, 'item' | 'dire
 
 const MarkdownLink: NonNullable<Components['a']> = ({ href, children, node }) => {
   const context = useContext(Media)
+  const preview = useContext(CodingAgentRemoteFilePreview)
   if (node?.children.some(child => child.type === 'element' && child.tagName === 'img')) return <span>{children}</span>
   if (/^https?:\/\//i.test(href ?? '')) return <a href={href} target="_blank" rel="noreferrer">{children}</a>
   const path = href ? fileReference(href, context) : undefined
-  return path ? <CodingAgentFileLink path={path}>{children}</CodingAgentFileLink> : <span>{children}</span>
+  return path ? <CodingAgentFileLink path={path} preview={preview && context ? () => preview(context.item.turn_id, context.item.id, path) : undefined}>{children}</CodingAgentFileLink> : <span>{children}</span>
 }
 
 // 保持渲染器身份稳定，流式消息到达时不卸载正在查看的图片或丢失缩放状态。

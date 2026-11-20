@@ -14,6 +14,7 @@ import { RemoteSessionPanels } from './RemoteSessionPanels'
 import { RemoteHostList } from './RemoteHostList'
 import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
+import { RemoteCodingWorkspace } from '#features/coding-agent'
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
 const selectConfig = { className: customSelectStyles.select, classNames: { popup: { root: customSelectStyles['select-popup'] } } }
@@ -37,11 +38,12 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }), [])
   const [quote, setQuote] = useState<RemoteAgentQuote>()
   const [agentSelected, setAgentSelected] = useState(false)
+  const [codingSelected, setCodingSelected] = useState(false)
 	const [desktopSelected, setDesktopSelected] = useState(false)
   const [agentOpened, setAgentOpened] = useState(false)
   const [overview, setOverview] = useState(true)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia('(max-width: 760px)').matches)
-  useEffect(() => { if (bootstrap.agentTarget) { setAgentOpened(true); setAgentSelected(true) } }, [bootstrap.agentTarget])
+  useEffect(() => { if (bootstrap.agentTarget) { setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true) } }, [bootstrap.agentTarget])
   const copy = remoteCopy(bootstrap.language)
   const [client, setClient] = useState<RemoteClient>()
   const [connection, setConnection] = useState<RemoteConnection>()
@@ -135,6 +137,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }
 
   const open = (session: Session) => {
+    setCodingSelected(false)
 	setDesktopSelected(false)
     if (!tabs.some(tab => tab.id === session.id)) {
       if (tabs.length >= 12) { setError({ code: 'remote_capacity_exceeded' }); return }
@@ -145,7 +148,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     setSelected(session.id)
     if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true)
   }
-  const openAgent = () => { setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
+  const openAgent = () => { setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
   const create = async (profileId: string, kind: 'ssh' | 'files' | 'desktop') => {
     if (!client || liveClient.current !== client || busy || closed || connecting) return
     setBusy(true); setError(undefined)
@@ -177,10 +180,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const path = closed ? copy.disconnected : connection?.state === 'recovering' ? copy.recovering : stats?.path === 'relay' ? copy.relay : stats?.path === 'direct' ? copy.direct : connecting ? copy.connecting : copy.connected
   const ready = !closed && !connecting && connection?.state === 'connected'
   const readMessage = remoteErrorText(copy, readError)
-  const showOverview = () => { setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
+  const showOverview = () => { setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
   // 分屏可能选中终端，旁边的唯一可见桌面仍应出现在连接详情中。
   const visibleMedia = Object.entries(mediaDetails).filter(([key, value]) => key !== 'host' && value.connectionId === connection?.id)
-  const currentMedia = ready && !agentSelected && (desktopSelected || !overview)
+  const currentMedia = ready && !codingSelected && !agentSelected && (desktopSelected || !overview)
     ? desktopSelected ? mediaDetails.host : mediaDetails[selected] ?? (visibleMedia.length === 1 ? visibleMedia[0][1] : undefined)
     : undefined
 
@@ -202,7 +205,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     <div ref={content} className={styles.body} data-resources-visible={!sidebarCollapsed}>
       <aside id="remote-resources" className={resourceStyles.sidebar} hidden={sidebarCollapsed} aria-label={copy.resources}>
         <nav className={resourceStyles.navigation}>
-		  {connection?.capabilities?.includes('host-desktop-v1') ? <button className={`${resourceStyles['nav-entry']} ${desktopSelected ? resourceStyles.active : ''}`} aria-current={desktopSelected ? 'page' : undefined} disabled={!ready} onClick={() => { setDesktopSelected(true); setAgentSelected(false); setOverview(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }}><Monitor size={17} />{bootstrap.language.startsWith('zh') ? '设备桌面' : 'Device desktop'}</button> : null}
+          {connection?.capabilities?.includes('coding_workbench_v1') && <button className={`${resourceStyles['nav-entry']} ${codingSelected ? resourceStyles.active : ''}`} aria-current={codingSelected ? 'page' : undefined} disabled={!ready}
+            onClick={() => {setAgentSelected(false);setDesktopSelected(false);setOverview(false);setCodingSelected(true);if(window.matchMedia('(max-width: 760px)').matches)setSidebarCollapsed(true)}}><Terminal size={17}/>{copy.coding}</button>}
+		  {connection?.capabilities?.includes('host-desktop-v1') ? <button className={`${resourceStyles['nav-entry']} ${desktopSelected ? resourceStyles.active : ''}`} aria-current={desktopSelected ? 'page' : undefined} disabled={!ready} onClick={() => { setCodingSelected(false); setDesktopSelected(true); setAgentSelected(false); setOverview(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }}><Monitor size={17} />{bootstrap.language.startsWith('zh') ? '设备桌面' : 'Device desktop'}</button> : null}
           <button className={`${resourceStyles['nav-entry']} ${overview && !agentSelected ? resourceStyles.active : ''}`} aria-current={overview && !agentSelected ? 'page' : undefined} onClick={showOverview}><LayoutDashboard size={17} />{copy.overview}</button>
           {renderAgent ? <button className={`${resourceStyles['nav-entry']} ${agentSelected ? resourceStyles.active : ''}`} aria-current={agentSelected ? 'page' : undefined} disabled={!ready} onClick={openAgent}><Bot size={17} />{copy.agent}</button> : null}
         </nav>
@@ -212,9 +217,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           <RemoteHostList hosts={inventory?.hosts ?? []} icons={client?.hostIcons} filter={filter} disabled={busy || !ready} copy={copy} create={(id, kind) => void create(id, kind)} />
           <div className={resourceStyles['section-title']}><span>{copy.existingSessions}<small>{sessions.length}</small></span></div>
           <div className={resourceStyles.resources}>
-            {sessions.map(session => <div className={`${resourceStyles['session-row']} ${!overview && !agentSelected && selected === session.id ? resourceStyles.active : ''}`} key={session.id}>
+            {sessions.map(session => <div className={`${resourceStyles['session-row']} ${!codingSelected && !desktopSelected && !overview && !agentSelected && selected === session.id ? resourceStyles.active : ''}`} key={session.id}>
               <button className={resourceStyles.session} disabled={!ready}
-                aria-label={name(session)} aria-current={!overview && !agentSelected && selected === session.id ? 'page' : undefined}
+                aria-label={name(session)} aria-current={!codingSelected && !desktopSelected && !overview && !agentSelected && selected === session.id ? 'page' : undefined}
                 title={`${name(session)} · ${session.origin === 'remote' ? copy.remoteSession : copy.localSession}`} onClick={() => open(session)}>
                 <span className={`${resourceStyles['resource-icon']} ${session.kind === 'files' ? resourceStyles['files-icon'] : ''}`}>{session.kind === 'desktop' ? <Monitor size={16} /> : session.kind === 'ssh' ? <Terminal size={16} /> : <Folder size={16} />}</span>
                 <span className={resourceStyles['session-copy']}><strong>{name(session)}</strong><small><span>{inventory?.hosts.find(host => host.id === session.hostId)?.name || (session.kind === 'desktop' ? copy.desktop : session.kind === 'ssh' ? copy.terminal : copy.files)}</span><Circle size={5} fill="currentColor" className={['connected', 'ready', 'streaming', 'reattach_wait'].includes(session.state) ? styles.online : styles.offline} />{['connected', 'ready', 'streaming', 'reattach_wait'].includes(session.state) ? copy.connected : copy.disconnected}</small></span>
@@ -230,7 +235,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       </aside>
       <main className={styles.main} aria-label={copy.title}>
         {client && agentOpened && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={!agentSelected}>{renderAgent(client, agentSelected, quote)}</div> : null}
-        {agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
+        {codingSelected && ready && client && !desktopSelected && connection?.capabilities?.includes('coding_workbench_v1') ? <RemoteCodingWorkspace key={client.connection.id} client={client}/> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>

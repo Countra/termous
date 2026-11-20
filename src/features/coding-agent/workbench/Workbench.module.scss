@@ -1,0 +1,37 @@
+.workspace { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; height:100%; background:var(--surface); color:var(--text-primary); --coding-agent-content-width:800px; }
+.toolbar { display:flex; align-items:center; gap:8px; padding:9px 16px; border-bottom:1px solid var(--border); min-height:48px; flex-wrap:wrap; }
+.toolbar strong { font-size:14px; font-weight:600; margin-right:auto; }
+.session-option { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+.session-option > svg { flex: none; color: var(--text-secondary); }
+.session-option > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar :global(.ant-select) { min-width:132px; max-width:300px; flex:1 1 140px; }
+.content { flex:1; min-height:0; min-width:0; display:flex; flex-direction:column; overflow:hidden; }
+.compose { width:min(780px,calc(100% - 32px)); box-sizing:border-box; align-self:center; margin:8px 0 16px; padding:7px 9px; border:1px solid var(--border); border-radius:15px; background:var(--surface-subtle); }
+.compose > div:last-child { display:flex; justify-content:space-between; align-items:center; padding:4px; }
+.compose > div:last-child > button:last-child { margin-inline-start:auto; }
+.attachments { display: flex; flex-wrap: wrap; gap: 6px; }
+.file-preview { max-height: 65vh; padding: 12px; overflow: auto; background: var(--surface-subtle); border-radius: 8px; white-space: pre; }
+.attachments > span { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; border-radius: 6px; background: var(--row-hover-bg); padding-inline: 6px; font-size: 12px; }
+.queue { box-sizing: border-box; width: min(760px, calc(100% - 46px)); align-self: center; margin-top: 8px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-subtle); }
+.columns { display: flex; flex: 1; position: relative; min-height: 0; }
+.sidebar { width: clamp(165px, 22%, 248px); flex: none; padding: 12px 8px; overflow-y: auto; border-right: 1px solid var(--border); background: var(--surface-subtle); }
+.sidebar > :first-child { margin-bottom: 8px; }
+
+@media (width <= 760px) { .sidebar { position: absolute; z-index: 2; inset: 0 auto 0 0; width: min(248px,80%); } }
+.empty { display:grid; flex:1; place-content:center; gap:12px; color:var(--text-secondary); text-align:center; font-size:13px; padding:20px; }
+.status { align-self:center; padding:10px 16px; font-size:12px; color:var(--text-secondary); }
+.inbox { flex:1; overflow:auto; min-height:0; }
+.cards { max-width:800px; margin:auto; padding:12px 16px; }
+.card { padding:16px 0; border-bottom:1px solid var(--border); }
+.card > header { display:flex; justify-content:space-between; gap:12px; align-items:center; font-size:13px; color:var(--text-secondary); }
+.card > header strong { color:var(--text-primary); font-size:14px; font-weight:575; overflow-wrap:anywhere; }
+.card pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+.card .compose { width:100%; }
+.card > header strong { flex: 1; }
+.card > header small { flex-shrink: 0; }
+.receipt { display: grid; gap: 4px 12px; grid-template-columns: minmax(0,1fr) auto; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.receipt strong { overflow-wrap: anywhere; font-size: 14px; }
+.receipt small, .receipt span { color: var(--text-secondary); font-size: 12px; }
+.receipt button { justify-self: end; }
+
+@media (width <=720px){.toolbar{padding:7px 10px;}.compose{width:calc(100% - 16px);margin-bottom:8px;} }

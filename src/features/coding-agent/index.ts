@@ -1,2 +1,5 @@
 export { CodingAgentWorkspace } from './ui/CodingAgentWorkspace'
+export { RemoteCodingWorkspace } from './workbench/RemoteCodingWorkspace'
+export { CodingWorkbenchInbox } from './workbench/CodingWorkbenchInbox'
+export { useCodingWorkbenchInbox } from './workbench/useCodingWorkbenchInbox'
 export { CodingAgentSettingsPanel } from './ui/settings/CodingAgentSettingsPanel'

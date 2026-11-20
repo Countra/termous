@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { Empty } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentHistoryWindow } from '#entities/coding-agent'
@@ -11,6 +11,7 @@ import { ArrowDown, LoaderCircle } from 'lucide-react'
 import { useTimelineScroll } from './useTimelineScroll'
 import { CodingAgentMessage } from './CodingAgentMessage'
 import type { CodingAgentMessageContext } from './messageContext'
+import { CodingAgentRemoteFilePreview } from './messageContext'
 import { CodingAgentImageView } from './CodingAgentImageView'
 import { CodingAgentCompaction } from './CodingAgentCompaction'
 import { CodingAgentProcess } from './CodingAgentProcess'
@@ -25,6 +26,7 @@ export function CodingAgentTimeline({ history, reading, older, newer, latest, pr
   awaitingTurn?: boolean; activeTurnId?: string; failure?: CodingAgentFailure; failed?: boolean
 }) {
   const { t, i18n } = useTranslation()
+  const previewFile = useContext(CodingAgentRemoteFilePreview)
   const scroll = useTimelineScroll(history, reading, older, newer, latest)
   const blocks = useMemo(() => codingAgentTimelineBlocks(history?.items ?? []), [history?.items])
   const turns = useMemo(() => turnPresentations(history?.items ?? [], history?.turns, history?.latestEvicted), [history?.items, history?.turns, history?.latestEvicted])
@@ -99,7 +101,10 @@ export function CodingAgentTimeline({ history, reading, older, newer, latest, pr
     flushWork()
     return <div key={block.key} className={styles.turn} data-user={user}>
       {rows}
-      {files && <CodingAgentFileChanges files={files} />}
+      {files && <CodingAgentFileChanges files={files} preview={previewFile && (path => {
+        const item = history?.items.find(item => item.turn_id === block.turn && item.files?.some(file => file.path === path))
+        if (item) previewFile(block.turn, item.id, path)
+      })}/>}
       {user && block.items.map(item => <CodingAgentMessage key={item.id} item={item} {...context} />)}
     </div>
   })

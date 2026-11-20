@@ -10,6 +10,7 @@ import type { useCodingAgentQueue } from '../../../model/useCodingAgentQueue'
 import { projectUserMessage } from '../../../model/userMessage'
 import { CodingAgentAttachmentImage } from '../../attachments/CodingAgentAttachmentImage'
 import { CodingAgentPathAttachment } from '../../attachments/CodingAgentPathAttachment'
+import { InlineTextFile } from '../../attachments/InlineTextFile'
 import styles from './CodingAgentQueue.module.scss'
 
 type Target = { id: string; edge: 'before' | 'after' }
@@ -102,7 +103,7 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
     <ol className={styles.list}>
       {items.map(item => {
         const content = projectUserMessage(item.text, item.image_count ?? 0)
-        const editable = item.editable && !content.files?.length
+        const editable = item.editable && !content.files?.length && !content.inlineFiles?.length
         const menu: MenuProps['items'] = [
           { key: 'edit', icon: <Pencil size={14} />, label: t('codingAgent.queueEdit'), disabled: !editable, title: !editable ? t('codingAgent.mixedQueue') : undefined },
         ]
@@ -151,8 +152,9 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
               </Dropdown>
             </div>
           </div>
-          {!!(content.files?.length || item.attachments?.length) && <div className={styles.references}>
+          {!!(content.files?.length || content.inlineFiles?.length || item.attachments?.length) && <div className={styles.references}>
             {content.files?.map((file, index) => <CodingAgentPathAttachment key={`${file.path}:${index}`} {...file} />)}
+            {content.inlineFiles?.map((file,index) => <InlineTextFile key={index} file={file}/>)}
             {item.attachments?.map((file, index) => <span key={index} className={styles['attachment-label']}>{file.name || t('codingAgent.attachment')}</span>)}
           </div>}
         </li>

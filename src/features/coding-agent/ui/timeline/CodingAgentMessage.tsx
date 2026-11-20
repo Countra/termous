@@ -6,6 +6,7 @@ import type { CodingAgentMessageContext } from './messageContext'
 import { projectUserMessage } from '../../model/userMessage'
 import { CodingAgentMarkdown } from './CodingAgentMarkdown'
 import { CodingAgentAttachments } from './CodingAgentAttachments'
+import { InlineTextFile } from '../attachments/InlineTextFile'
 import { CodingAgentPlan } from './CodingAgentPlan'
 import styles from './CodingAgentTimeline.module.scss'
 
@@ -22,6 +23,7 @@ export function CodingAgentMessage({ item, api, scope, session, directory, final
   return <article data-history-row={JSON.stringify([item.turn_id, item.id])} className={styles.message} data-kind={item.kind}>
     {item.kind === 'reasoning' && <small>{t('codingAgent.reasoning')}</small>}
     <CodingAgentAttachments {...context} files={display.files} />
+    {display.inlineFiles?.map((file,index)=><InlineTextFile key={index} file={file}/>)}
     {display.text.trim() && (item.kind === 'plan' ? <CodingAgentPlan text={item.text}>{body}</CodingAgentPlan> : body)}
     {item.truncated && <small className={styles.notice}>{t('codingAgent.trimmed')}</small>}
     {(user || finalAnswer) && (completed || !!display.text.trim()) && <div className={styles['message-actions']}>

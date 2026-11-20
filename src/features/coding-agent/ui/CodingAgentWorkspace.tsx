@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal } from 'antd'
 import { FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -16,6 +16,7 @@ import { CodingAgentSessionSettingsDialog } from './settings/CodingAgentSessionS
 import { fullAccessModeEnabled } from '../model/permissionPresets'
 import { CodingAgentEngines } from './engines/CodingAgentEngines'
 import { CodingAgentComposer } from './composer/CodingAgentComposer'
+import { usePlanReview } from '../model/usePlanReview'
 import { latestCompletedPlan } from '../model/turnPresentation'
 import { CodingAgentInteraction } from './CodingAgentInteraction'
 import { CodingAgentQuestions } from './interactions/CodingAgentQuestions'
@@ -34,7 +35,7 @@ import styles from './CodingAgent.module.scss'
 export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, settingsVersion }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
-  target?: { source_id: string; session_id: string }
+  target?: { engine_id?: string; source_id: string; session_id: string }
   onOpenSettings?: () => void
   settingsVersion?: number
 }) {
@@ -91,8 +92,18 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     ?? questionnaires.find(item => item.state === 'pending')
     ?? questionnaires[0]
   const planAvailable = scope.capabilities.plan?.available ?? false
-  const planReview = planAvailable && session?.loaded && session.execution_settings?.mode === 'plan' && !state.archived && !session.failure
-    && session.input_allowed !== false && !interactions.some(item => item.blocking) ? latestCompletedPlan(state.history, session.turn_id) : undefined
+  const canReview = planAvailable && session?.loaded && session.execution_settings?.mode === 'plan' && !state.archived && !session.failure
+    && session.input_allowed !== false && !interactions.some(item => item.blocking) && !running && !session.compacting
+  const nativeReview = scope.capabilities.plan_review?.available === true
+  const reviewDocument = usePlanReview(api, scope, nativeReview && canReview ? session.id : undefined, session?.turn_id, state.setError)
+  const history = useMemo(() => {
+    if (!reviewDocument || !state.history) return state.history
+    return { ...state.history, items: state.history.items.map(item => item.kind === 'plan' && item.id === reviewDocument.item_id && item.turn_id === reviewDocument.turn_id
+      ? { ...item, text: reviewDocument.text, truncated: false } : item) }
+  }, [reviewDocument, state.history])
+  const planReview = canReview ? nativeReview
+    ? reviewDocument && JSON.stringify([reviewDocument.turn_id, reviewDocument.item_id, reviewDocument.digest])
+    : latestCompletedPlan(history, session.turn_id) : undefined
   const pending = state.pendingCommand
   const awaitingTurn = pending?.action === 'send' && pending.sessionId === state.selected && pending.generation === scope.generation
     && pending.previousTurnId === session?.turn_id
@@ -126,7 +137,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh}
     fullAccessEnabled={fullAccessEnabled} openMcpDetails={() => openSessionDetails(session, 'mcp')}
     running={!!running} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
-    turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} drafts={state.presentation.drafts}
+    turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} reviewDocument={reviewDocument} drafts={state.presentation.drafts}
     draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={file => api.upload(scope, file)} onError={state.setError} /> : null
   const guarded = (action: 'archive' | 'delete') => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t(`codingAgent.${action}`), content: t('codingAgent.confirmShared'), okButtonProps: { danger: action === 'delete' }, onOk: () => command(action, { confirmed: true }) })
   const actionUnavailable = state.disconnecting || state.snapshot.closing
@@ -176,7 +187,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     {state.initialized && state.error && <Alert className={styles.error} type="error" title={state.error} closable={{ onClose: () => state.setError('') }} action={<Button size="small" onClick={() => void state.reload()}>{t('codingAgent.retry')}</Button>} />}
     {state.connected && state.settingsError && <Alert className={styles.error} type="warning" title={state.settingsError} action={<Button size="small" onClick={state.retrySettings}>{t('codingAgent.retry')}</Button>} />}
     {state.operations.filter((o) => o.source_id === scope.source_id).map((operation) => <Alert key={operation.id} type="info" title={t(`codingAgent.operation${operation.state}`, { defaultValue: t('codingAgent.uncertain') })} description={operation.id} action={<Button size="small" onClick={() => void state.reconcile(operation)}>{t('codingAgent.checkOperation')}</Button>} />)}
-    {target && target.source_id !== scope.source_id && state.connected && <Alert type="info" title={t('codingAgent.futureTarget')} />}
+    {target && codingAgentSourceKey(target) !== codingAgentSourceKey(scope) && state.connected && <Alert type="info" title={t('codingAgent.futureTarget')} />}
     {!state.initialized ? <CodingAgentWorkspaceStartup error={state.startupError} retry={state.retryStartup} /> : <div className={styles.body}>
       {state.connected && <nav id={sidebarId} aria-label={t('codingAgent.history')} className={styles.sidebar} data-collapsed={sidebarCollapsed || undefined} aria-hidden={sidebarCollapsed || undefined} inert={sidebarCollapsed}><div className={styles['sidebar-content']}>{sessionList()}</div></nav>}
       {!state.connected ? <CodingAgentEngines api={api} settings={state.launcherSettings} settingsError={state.settingsError} retrySettings={state.retrySettings} connection={scope} closing={state.disconnecting || state.snapshot.closing} onConnected={state.accept} onOpenSettings={onOpenSettings} />
@@ -196,7 +207,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
         </div>
         <CodingAgentTimeline awaitingTurn={showTurnActivity && awaitingTurn} activeTurnId={showTurnActivity && running ? session?.turn_id : undefined}
           failure={session?.failure} failed={session?.status === 'failed' || session?.status === 'systemError'}
-          showReasoningSummaries={state.settings?.value.show_reasoning_summaries} api={api} scope={scope} session={state.selected} directory={session?.directory} key={`timeline:${scope.generation}:${state.selected}`} history={state.history} reading={state.reading} older={state.older} newer={state.newer} latest={state.latest} processViews={state.presentation.processViews} />
+          showReasoningSummaries={state.settings?.value.show_reasoning_summaries} api={api} scope={scope} session={state.selected} directory={session?.directory} key={`timeline:${scope.generation}:${state.selected}`} history={history} reading={state.reading} older={state.older} newer={state.newer} latest={state.latest} processViews={state.presentation.processViews} />
         {interactions.filter(item => !isQuestionnaire(item)).map((i) => <CodingAgentInteraction key={`${scope.generation}:${i.id}`} value={i} answer={(decision, fields) => api.answer(scope, i.id, decision, fields)} onError={state.setError} />)}
         {questionnaire ? <CodingAgentQuestions key={JSON.stringify([scope.generation, state.selected, questionnaire.id])}
           value={questionnaire} disabled={state.snapshot.closing} answer={fields => api.answer(scope, questionnaire.id, 'submit', fields)} onError={state.setError}

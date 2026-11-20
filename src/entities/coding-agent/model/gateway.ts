@@ -1,4 +1,4 @@
-import type { CodingAgentAction, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentEvent, CodingAgentHistoryPage, CodingAgentInstallation, CodingAgentModel, CodingAgentOperation, CodingAgentQueuePage, CodingAgentResource, CodingAgentResult, CodingAgentScope, CodingAgentSession, CodingAgentSessionPage, CodingAgentSettings, CodingAgentSnapshot, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
+import type { CodingAgentAction, CodingAgentDocument, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentEvent, CodingAgentHistoryPage, CodingAgentInstallation, CodingAgentModel, CodingAgentOperation, CodingAgentQueuePage, CodingAgentResource, CodingAgentResult, CodingAgentScope, CodingAgentSession, CodingAgentSessionPage, CodingAgentSettings, CodingAgentSnapshot, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 
 export interface CodingAgentGateway {
   snapshot(signal?: AbortSignal): Promise<CodingAgentSnapshot>
@@ -10,6 +10,7 @@ export interface CodingAgentGateway {
   session(scope: CodingAgentScope, id: string, signal?: AbortSignal): Promise<CodingAgentSession>
   history(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal): Promise<CodingAgentHistoryPage>
   image(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal): Promise<{ mime: string; data: string }>
+  latestPlan?(scope: CodingAgentScope, session: string, signal?: AbortSignal): Promise<CodingAgentDocument | null>
   models(scope: CodingAgentScope, signal?: AbortSignal): Promise<CodingAgentModel[]>
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal): Promise<CodingAgentCatalogEntry[]>
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal): Promise<CodingAgentQueuePage>

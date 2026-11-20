@@ -1,5 +1,7 @@
 {
   "title": "Coding Agent",
+  "workbenchActivity": "New coding workbench activity",
+  "openWorkbench": "Open workbench",
   "openFileReference": "Open file",
   "openFileReferenceDirectory": "Open containing folder",
   "openFolderAttachment": "Open folder",

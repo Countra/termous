@@ -59,6 +59,39 @@ function validChange(input: unknown): input is RemotePolicyChange {
   const c = input as Record<string, unknown>
   let keys: string[]
   switch (c.kind) {
+    case 'coding_apply':
+    case 'coding_remove': {
+      keys = ['kind', 'coding_selection']
+      const selection = c.coding_selection as Record<string, unknown> | undefined
+      if (!selection || typeof selection !== 'object' || Array.isArray(selection)) return false
+      const allowed = c.kind === 'coding_apply' ? ['device_ids', 'project_ids', 'role'] : ['device_ids', 'project_ids']
+      if (Object.keys(selection).some(key => !allowed.includes(key))) return false
+      for (const key of ['device_ids','project_ids']) {
+        const ids = selection[key]
+        if (!Array.isArray(ids) || !ids.length || ids.length > 4096 ||
+          !ids.every(value => typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,128}$/.test(value)) || new Set(ids).size !== ids.length) return false
+      }
+      if (c.kind === 'coding_apply' && !['view','collaborate','manage'].includes(String(selection.role))) return false
+      break
+    }
+    case 'coding_revoke':
+    case 'coding_share': {
+      keys = ['kind', 'coding_grant']
+      const grant = c.coding_grant as Record<string, unknown> | undefined
+      if (!grant || typeof grant !== 'object' || Array.isArray(grant)) return false
+      if (c.kind === 'coding_revoke') {
+        if (!validId(grant.id) || Object.keys(grant).length !== 1) return false
+      } else {
+        const ids = ['device_id', 'engine_id', 'project_id', 'directory_id']
+        const flags = ['remote', 'inbox', 'execute', 'approve']
+        const fields = [...ids, ...flags, 'source_id', 'auto_connect']
+        if (Object.keys(grant).some(key => !fields.includes(key)) || ids.some(key => !validId(grant[key])) ||
+          typeof grant.source_id !== 'string' || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(grant.source_id) ||
+          (grant.auto_connect !== undefined && typeof grant.auto_connect !== 'boolean') || (grant.auto_connect && !(grant.inbox && grant.execute)) ||
+          flags.some(key => typeof grant[key] !== 'boolean') || !(grant.remote || grant.inbox)) return false
+      }
+      break
+    }
     case 'enabled': case 'agent': keys = ['kind', 'enabled']; if (typeof c.enabled !== 'boolean') return false; break
     case 'mode': keys = ['kind', 'mode']; if (c.mode !== 'full' && c.mode !== 'custom') return false; break
     case 'hosts': case 'desktops': case 'exchange': {
