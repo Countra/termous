@@ -39,6 +39,16 @@ void (async () => {
       }
     }
   })().catch(error => { if (!eventsAbort.signal.aborted) failure = String(error) })
+  if (new URLSearchParams(location.search).has('hostDetail')) {
+    const { checkHostDetail } = await import('./host-detail-fixture')
+    const result = await checkHostDetail({
+      onICE: listener => { iceListeners.add(listener); return () => iceListeners.delete(listener) },
+      onStreamState: listener => { streamListeners.add(listener); return () => streamListeners.delete(listener) },
+    })
+    output.textContent = JSON.stringify(result, null, 2)
+    await api('result?passed=true', {})
+    return
+  }
   let session = fromJson(SessionSchema, await api('session'))
   for (let i = 0; !['ready', 'streaming'].includes(session.state); i++) { if (i > 100) throw new Error('not ready'); await wait(); session = fromJson(SessionSchema, await api('session')) }
   const existing = session.engine === 'vnc' && new URLSearchParams(location.search).has('existing')
