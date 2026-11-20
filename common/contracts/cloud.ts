@@ -52,7 +52,11 @@ export interface CloudDevice {
   recipient: string
   status: 'pending' | 'active' | 'revoked'
   created_at: string
+  last_active_at?: string
 }
+
+export type CloudManagedDevice = Pick<CloudDevice, 'id' | 'platform' | 'name' | 'status' | 'created_at' | 'last_active_at'> & { membership_cleanup?: boolean }
+export interface CloudDeviceManagementPage { items: CloudManagedDevice[]; next: string; has_more: boolean }
 
 export interface CloudSession {
   id: string

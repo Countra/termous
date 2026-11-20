@@ -45,6 +45,19 @@ test('未开启2FA时审批只验证密码', async () => {
   await waitFor(() => expect(api.authorizationAction).toHaveBeenCalledExactlyOnceWith('fixture', 'approval', initial.id, 'approve', { expected_revision: '3', confirm_trust: false, password: 'synthetic-password' }))
 })
 
+test('管理员调高设备上限后可刷新原申请并继续审批', async () => {
+  const full = { ...initial, approval_capacity: { used: 1, limit: 1 } }
+  const read = vi.fn<CloudGateway['authorization']>()
+    .mockResolvedValueOnce(full)
+    .mockResolvedValue({ ...full, approval_capacity: { used: 1, limit: 2 } })
+  const api = setup(full, read)
+  await waitFor(() => expect(api.authorization).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('button', { name: '确认授权' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /刷\s*新/ }))
+  expect(await screen.findByRole('button', { name: '确认授权' })).toBeInTheDocument()
+  expect(api.authorizationAction).not.toHaveBeenCalled()
+})
+
 test('验证响应失败后保留验证码，不自动重放一次性证明', async () => {
   const api = setup()
   api.authorizationAction.mockRejectedValueOnce(new Error('response_incomplete'))
@@ -63,7 +76,7 @@ test.each(['mfa_invalid_code', 'mfa_code_reused'])('审批失败就地展示 %s 
   fireEvent.click(screen.getByRole('button', { name: '确认授权' }))
   expect(await screen.findByText(`错误代码：${code}`)).toBeInTheDocument()
   expect(screen.getByText(code === 'mfa_code_reused' ? '此验证码已使用，请等待验证器生成下一枚验证码。' : '验证码或备用码不正确，请检查后重试。')).toBeInTheDocument()
-  await waitFor(() => expect(screen.getByLabelText('验证器验证码')).toHaveValue('1'))
+  await waitFor(() => expect(screen.getByLabelText('验证器验证码')).toHaveValue(code === 'mfa_code_reused' ? '' : '1'))
   expect(api.authorizationAction).toHaveBeenCalledOnce()
 })
 

@@ -34,6 +34,8 @@ export function decodeCloudAuthorization(value: unknown): CloudAuthorization {
   const pairingCode = r.pairing_code === undefined ? undefined : text(r.pairing_code, 39)
   if (pairingCode !== undefined && !/^[A-F0-9]{4}( [A-F0-9]{4}){7}$/.test(pairingCode)) throw new Error('CLOUD_RESPONSE_INVALID')
   const fingerprint = r.fingerprint === undefined ? undefined : text(r.fingerprint)
+  const capacity = r.approval_capacity === undefined ? undefined : object(r.approval_capacity)
+  if (capacity && (r.kind !== 'approval' || !Number.isSafeInteger(capacity.used) || (capacity.used as number) < 0 || !Number.isSafeInteger(capacity.limit) || (capacity.limit as number) < 1 || (capacity.limit as number) > 100)) throw new Error('CLOUD_RESPONSE_INVALID')
   if (fingerprint && !/^[A-F0-9]{4}( [A-F0-9]{4}){7}$/.test(fingerprint)) throw new Error('CLOUD_RESPONSE_INVALID')
   if (r.kind === 'approval' && (!Number.isSafeInteger(r.remaining_ms) || (r.remaining_ms as number) < 0)) throw new Error('CLOUD_RESPONSE_INVALID')
   const result: CloudAuthorization = { remaining_ms: r.remaining_ms as number | undefined, id: text(r.id, 128), workspace_id: text(r.workspace_id, 128), device_id: text(r.device_id, 128), approver_id: r.approver_id === undefined ? undefined : text(r.approver_id, 128),
@@ -41,6 +43,7 @@ export function decodeCloudAuthorization(value: unknown): CloudAuthorization {
     status: choice(r.status, ['pending', 'verifying', 'verified', 'processing', 'approved', 'acknowledged', 'rejected', 'cancelled', 'expired', 'invalidated', 'failed']),
     server_time: date(r.server_time), expires_at: date(r.expires_at), created_at: date(r.created_at), source_summary: text(r.source_summary), platform: text(r.platform, 64), pairing_code: pairingCode, fingerprint,
     target_confirmed: bool(r.target_confirmed), keys_verified: bool(r.keys_verified), allowed_actions: r.allowed_actions.map(v => choice(v, ['cancel', 'reject', 'verify', 'approve', 'claim', 'complete'])) }
+  if (capacity) result.approval_capacity = { used: capacity.used as number, limit: capacity.limit as number }
   cloudAuthorizationRemaining(result)
   return result
 }

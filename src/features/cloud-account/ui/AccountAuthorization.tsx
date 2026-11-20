@@ -1,6 +1,6 @@
 import { FeedbackMessage, FeedbackMessageScope, modalSurfaceStyles } from '#shared/ui'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Checkbox, Form, Modal, Tag } from 'antd'
+import { Alert, Button, Checkbox, Form, Modal, Tag } from 'antd'
 import { Clock3, Laptop, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CloudAuthorization, CloudAuthorizationAction, CloudMFAProof } from '#common/contracts'
@@ -80,7 +80,13 @@ export function AccountAuthorization({ api, generation, value, mfaEnabled, mfaRe
           return result
         } catch (cause) {
           const code = cloudOperationErrorCode(cause, value => i18n.exists(`cloud.errors.${value}`))
-          if (scope.active && generation === api.getStatus()?.generation) setActionError({ action: name, code })
+          if (scope.active && generation === api.getStatus()?.generation) {
+            setActionError({ action: name, code })
+            if (code === 'mfa_code_reused') {
+              form.resetFields(['code'])
+              form.focusField('code')
+            }
+          }
           throw Object.assign(new Error(code), { cause })
         }
       })
@@ -99,7 +105,9 @@ export function AccountAuthorization({ api, generation, value, mfaEnabled, mfaRe
   const allowed = (name: string) => current.allowed_actions.includes(name)
   const remaining = Math.max(0, Math.ceil(cloudAuthorizationRemaining(current, now) / 1000))
   const expired = remaining === 0 && !['approved', 'acknowledged'].includes(current.status)
-  const canVerify = !expired && (current.kind === 'approval' ? allowed('approve') : allowed('verify'))
+  const capacity = current.approval_capacity
+  const atLimit = capacity !== undefined && capacity.used >= capacity.limit && current.device_id !== api.getStatus()?.device_id && ['pending', 'verifying'].includes(current.status)
+  const canVerify = !expired && !atLimit && (current.kind === 'approval' ? allowed('approve') : allowed('verify'))
   useEffect(() => {
     if (canVerify) return
     // 申请过期、失效或验证权限撤回时立即移除身份草稿。
@@ -107,8 +115,9 @@ export function AccountAuthorization({ api, generation, value, mfaEnabled, mfaRe
   }, [canVerify, form])
   useEffect(() => {
     // 响应丢失后只按已确认的业务结果清除旧错误；相同状态补读不能吞掉失败原因。
-    if (actionError && actionError.code !== 'approval_local_pending' && actionConfirmed(actionError.action, current)) setActionError(undefined)
-  }, [actionError, current])
+    const capacityRestored = actionError?.code === 'device_limit_reached' && capacity !== undefined && capacity.used < capacity.limit
+    if (capacityRestored || (actionError && actionError.code !== 'approval_local_pending' && actionConfirmed(actionError.action, current))) setActionError(undefined)
+  }, [actionError, current, capacity])
   const disabled = busy || working
   const status = api.getStatus()
   const approval = current.kind === 'approval'
@@ -130,7 +139,9 @@ export function AccountAuthorization({ api, generation, value, mfaEnabled, mfaRe
         {!expired && ['pending', 'verifying', 'verified', 'processing'].includes(current.status) ? <span><Clock3 size={13} aria-hidden="true" />{t('cloud.authorization.remaining', { time: `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` })}</span> : null}
       </div>
       {error ? <FeedbackMessage type="warning" title={t('cloud.authorization.readFailed')} /> : null}
-      <AccountOperationError code={actionError?.code} />
+      <AccountOperationError code={atLimit && actionError?.code === 'device_limit_reached' ? undefined : actionError?.code} />
+      {atLimit && !expired ? <Alert type="warning" showIcon title={t('cloud.errors.device_limit_reached')}
+        action={<Button size="small" disabled={disabled} onClick={() => void read()}>{t('cloud.refresh')}</Button>} /> : null}
       {mfaEnabled === undefined && canVerify ? <FeedbackMessage type="warning" title={t('cloud.authorization.readFailed')} /> : null}
       {expired ? <FeedbackMessage type="warning" title={t('cloud.authorization.expired')} /> : null}
       {approval ? <section className={styles.pairing} aria-label={t('cloud.authorization.pairingCode')}>
