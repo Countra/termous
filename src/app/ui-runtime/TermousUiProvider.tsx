@@ -27,6 +27,10 @@ const collapseConfig: Pick<CollapseProps, 'expandIcon'> = {
   expandIcon: ({ isActive }) => <DisclosureIcon expanded={!!isActive} />,
 }
 
+const popupRootClass = termousPopupProps.classNames.root
+const dropdownConfig = { classNames: { root: popupRootClass } }
+const nestedPopupConfig = { classNames: { popup: { root: popupRootClass } } }
+
 export function TermousUiProvider({ children, language, theme }: TermousUiProviderProps) {
   const antdTheme = useMemo(() => createAntdTheme(theme), [theme])
   const antdLocale = language === 'zh-CN' ? zhCN : enUS
@@ -45,8 +49,11 @@ export function TermousUiProvider({ children, language, theme }: TermousUiProvid
       theme={antdTheme}
       button={{ autoInsertSpace: false }}
       collapse={collapseConfig}
+      dropdown={dropdownConfig}
+      menu={nestedPopupConfig}
       popconfirm={termousPopconfirmProps}
       popover={termousPopupProps}
+      select={nestedPopupConfig}
       tooltip={termousPopupProps}
     >
       <AntdApp

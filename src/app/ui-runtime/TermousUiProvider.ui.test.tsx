@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { App, Button, Collapse, ConfigProvider, Popconfirm, Popover, Tooltip } from 'antd'
+import { App, Button, Collapse, ConfigProvider, Dropdown, Popconfirm, Popover, Select, Tooltip } from 'antd'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
@@ -95,6 +95,29 @@ test('普通浮层继承公共阴影样式，保留业务样式且不混入二�
   expect(popup).toHaveClass(termousPopupProps.classNames.container, 'feature-surface')
   expect(popup.closest('.ant-popover')).not.toHaveClass(termousPopconfirmProps.classNames.root)
   expect(popup).not.toHaveClass(termousPopconfirmProps.classNames.container)
+})
+
+test('菜单、子菜单和选择器的 Portal 继承公共动效样式', async () => {
+  const user = userEvent.setup()
+  render(<TermousUiProvider theme="dark" language="zh-CN">
+    <Dropdown trigger={['click']} classNames={{ root: 'feature-menu' }} menu={{
+      items: [{ key: 'nested', label: '更多选项', children: [{ key: 'leaf', label: '子菜单操作' }] }],
+    }}>
+      <Button>展开菜单</Button>
+    </Dropdown>
+    <Select aria-label="选择方式" virtual={false} classNames={{ popup: { root: 'feature-select' } }}
+      options={[{ value: 'auto', label: '自动' }]} />
+  </TermousUiProvider>, { wrapper: WithoutMotion })
+  const popupRootClass = termousPopupProps.classNames.root
+  await user.click(screen.getByRole('button', { name: '展开菜单' }))
+  const submenu = await screen.findByRole('menuitem', { name: /更多选项/ })
+  expect(submenu.closest('.ant-dropdown')).toHaveClass(popupRootClass, 'feature-menu')
+  await user.hover(submenu)
+  const leaf = await screen.findByRole('menuitem', { name: '子菜单操作' })
+  expect(leaf.closest('.ant-dropdown-menu-submenu-popup')).toHaveClass(popupRootClass)
+  await user.click(screen.getByRole('combobox', { name: '选择方式' }))
+  const option = await screen.findByRole('option', { name: '自动' })
+  expect(option.closest('.ant-select-dropdown')).toHaveClass(popupRootClass, 'feature-select')
 })
 
 test.each(['dark', 'light'] as const)('%s 主题的悬浮提示保留公共和业务面板样式', async (theme) => {

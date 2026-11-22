@@ -11,27 +11,3 @@
 }
 
 .surface :global(.ant-popover-content) { padding: 0; }
-
-.root:global(.coding-agent-popup-enter),
-.root:global(.coding-agent-popup-appear) {
-  opacity: 0;
-  transform: translateY(4px) scale(0.985);
-}
-
-.root:global(.coding-agent-popup-enter-active),
-.root:global(.coding-agent-popup-appear-active) {
-  opacity: 1;
-  transform: none;
-  transition: opacity 160ms ease-out, transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.root:global(.coding-agent-popup-leave) { opacity: 1; transform: none; }
-.root:global(.coding-agent-popup-leave-active) { opacity: 0; transform: translateY(3px) scale(0.985); transition: opacity 120ms ease-in, transform 120ms ease-in; }
-
-@media (prefers-reduced-motion: reduce) {
-  .root:global(.coding-agent-popup-enter),
-  .root:global(.coding-agent-popup-appear),
-  .root:global(.coding-agent-popup-enter-active),
-  .root:global(.coding-agent-popup-appear-active),
-  .root:global(.coding-agent-popup-leave-active) { transform: none; transition-duration: 0.01ms; }
-}
