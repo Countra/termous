@@ -104,6 +104,8 @@ import {
 } from './WorkbenchSnippetPanel'
 import { WorkbenchSystemInfoPanel } from './WorkbenchSystemInfoPanel'
 import { WorkbenchTerminalPanel } from './WorkbenchTerminalPanel'
+import { RelatedNotes } from '#features/notes'
+import type { NoteGateway, NoteResource } from '#entities/note'
 import { termousNotificationClassName } from '#shared/ui'
 
 const workbenchDetailsPanelWidth = {
@@ -135,6 +137,7 @@ interface SessionInventoryRequestView {
 }
 
 export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConnectionReferenceProps {
+  notes?: { api: NoteGateway; resources: NoteResource[]; syncEpoch: number }
   fileGateway: FileGateway
   observabilityGateway: ObservabilityGateway
   serviceGateway: ServiceGateway
@@ -179,6 +182,7 @@ export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConne
 }
 
 export function WorkbenchPage({
+  notes,
   fileGateway,
   observabilityGateway,
   serviceGateway,
@@ -224,7 +228,7 @@ export function WorkbenchPage({
 }: WorkbenchPageProps) {
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
-  const { searchActive, clearActiveSearch, focusSession, sendTextToSession } = useTerminalRuntime()
+  const { searchActive, clearActiveSearch, focusSession, sendTextToSession, captureSessionInputBinding } = useTerminalRuntime()
   const commandDispatchRuntime = useCommandDispatchRuntime()
   const [commandDockOpen, setCommandDockOpen] = usePersistentBooleanState(
     'termous.ui.workbench.commandDispatchDockOpen.v1',
@@ -1391,6 +1395,11 @@ export function WorkbenchPage({
         onCollapsedChange={setDetailsCollapsed}
         onResizePointerDown={detailsPanelResize.beginResize}
         panels={{
+          notes: active && !detailsCollapsed && detailsActiveTab === 'notes' && notes && activeSession?.kind === 'ssh' && activeSession.host_id
+            ? <RelatedNotes key={activeSession.id} {...notes} hostId={activeSession.host_id} sshId={activeSession.ssh_profile_id}
+                forwards={forwards} capture={() => captureSessionInputBinding(activeSession.id)} insert={canSendSnippet ? (text, binding) =>
+                  captureSessionInputBinding(activeSession.id) === binding && sendTextToSession(activeSession.id, text, {execute: false}) === 'sent' : undefined} />
+            : <p>{t('notes.noSession')}</p>,
           overview: (
               <WorkbenchConnectionOverview
                 data={hostView}

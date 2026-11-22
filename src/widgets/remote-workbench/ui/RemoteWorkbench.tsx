@@ -14,6 +14,7 @@ import { RemoteSessionPanels } from './RemoteSessionPanels'
 import { RemoteHostList } from './RemoteHostList'
 import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
+import { RemoteNotes } from '#features/remote-control'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
@@ -202,6 +203,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
       <div className={styles.identity}><span className={styles['device-icon']}><Monitor size={19} /></span><div><strong title={bootstrap.deviceName}>{bootstrap.deviceName}</strong><small>{copy.title}</small></div></div>
       <div className={styles['header-actions']}>
+        {client && ready && connection?.capabilities?.includes('notes-v1') && <RemoteNotes key={String(inventory?.revision)} client={client} copy={copy} />}
         {client && ready ? <RemoteRetainedFiles client={client} copy={copy} localTasks={localTasks} changed={() => void refresh()} getContainer={() => content.current ?? document.body} /> : null}
         <RemoteConnectionStatus connection={connection} media={currentMedia} ready={ready} closed={closed} path={path} copy={copy} zh={bootstrap.language.startsWith('zh')} />
         <span className={styles.divider} />

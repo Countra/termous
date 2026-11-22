@@ -99,6 +99,23 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('终端剪贴板事件与生命周期', () => {
+  it('笔记填入精确绑定输入权，失权、重连和队列拒绝后保留真实结果', () => {
+    const {runtimeRef} = setup()
+    const runtime = runtimeRef.current!
+    const binding = runtime.captureSessionInputBinding('s1')!
+    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('sent')
+    expect(new TextDecoder().decode(transportMock.sendInput.mock.lastCall?.[0])).toBe('pwd')
+    transportMock.sendInput.mockReturnValue(false)
+    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('not_ready')
+    act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: true}}}))
+    act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: false}}}))
+    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('not_ready')
+    const renewed = runtime.captureSessionInputBinding('s1')!
+    expect(renewed).not.toBe(binding)
+    act(() => transportMock.onEvent!({type:'transport_state',state:'live',attempt:1}))
+    expect(runtime.captureSessionInputBinding('s1')).not.toBe(renewed)
+    expect(transportMock.sendInput).toHaveBeenCalledTimes(2)
+  })
   it.each(['', 'Unidentified', 'KeyV'])('键码为“%s”时首轮和连续粘贴均只发送一次', async (code) => {
     const { press, shortcuts, nativePaste } = setup()
     for (let attempt = 0; attempt < 2; attempt += 1) {

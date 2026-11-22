@@ -12,6 +12,7 @@ import {
   Monitor,
   MonitorCog,
   MonitorPlay,
+  NotebookPen,
   PlugZap,
   Route,
   Server,
@@ -62,6 +63,7 @@ const navItems = [
   { key: 'forwards' as const, icon: Route },
   { key: 'mounts' as const, icon: HardDrive },
   { key: 'snippets' as const, icon: FileCode2 },
+  { key: 'notes' as const, icon: NotebookPen },
   { key: 'audit' as const, icon: ClipboardList },
   { key: 'coding-agent' as const, icon: CodeXml },
 ]

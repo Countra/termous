@@ -1,3 +1,4 @@
+import { RelatedNotesButton } from '#entities/note'
 import { systemClipboardReasonKey } from '#entities/system-clipboard'
 import { App as AntdApp, Breadcrumb, Button, Dropdown, Grid, Input, Table, Tooltip } from 'antd'
 import type { InputRef, MenuProps, TableColumnsType, TableProps } from 'antd'
@@ -3287,6 +3288,8 @@ function FilesWorkspaceContent({
 
         <div className={styles['files-location-bar']} role="toolbar" aria-label={t('files.pathNavigation')}>
           <div className={styles['files-navigation-cluster']}>
+            {activeFileSession && <RelatedNotesButton target={activeFileSession.file_access_profile_id
+              ? {kind: 'file_profile', id: activeFileSession.file_access_profile_id} : {kind: 'host', id: activeFileSession.host_id}} />}
             <div className={styles['files-history-actions']}>
               <Tooltip title={t('files.back')}>
                 <Button

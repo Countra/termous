@@ -567,6 +567,7 @@ export function TerminalRuntimeProvider({
     }
     detachedInputLocksRef.current.set(sessionId, next)
     if (entry) {
+      entry.inputBinding = Symbol()
       entry.inputLock = next
       entry.terminal.options.disableStdin = next.locked
       if (next.locked) {
@@ -591,14 +592,19 @@ export function TerminalRuntimeProvider({
     [isEntryEnded],
   )
 
-  const sendTextToSession = useCallback((sessionId: string, text: string, options?: { execute?: boolean }): TerminalSendResult => {
+  const captureSessionInputBinding = useCallback((sessionId: string) => {
+    const entry = entriesRef.current.get(sessionId)
+    return entry && !entry.disposed && canAcceptTerminalInput(entry) && entry.transport.isLive() ? entry.inputBinding : undefined
+  }, [canAcceptTerminalInput])
+
+  const writeSessionText = useCallback((sessionId: string, text: string, options?: { execute?: boolean }, binding?: symbol): TerminalSendResult => {
     const entry = entriesRef.current.get(sessionId)
     if (!entry) {
       return 'missing_session'
     }
     if (
       !canAcceptTerminalInput(entry) ||
-      activeSessionIdRef.current !== sessionId ||
+      (binding === undefined ? activeSessionIdRef.current !== sessionId : binding !== entry.inputBinding) ||
       !entry.transport.isLive()
     ) {
       return 'not_ready'
@@ -609,13 +615,25 @@ export function TerminalRuntimeProvider({
         completionRuntime.markUncertain(sessionId)
         return 'not_ready'
       }
-      completionRuntime.applyProgrammaticInput(sessionId, text, options)
-      entry.terminal.focus()
-      return 'sent'
     } catch {
       return 'failed'
     }
+    try {
+      completionRuntime.applyProgrammaticInput(sessionId, text, options)
+      if (activeSessionIdRef.current === sessionId) entry.terminal.focus()
+    } catch {
+      // 输入已入队；视图销毁或补全状态失效不能让调用方再次发送相同字节。
+      completionRuntime.markUncertain(sessionId)
+    }
+    return 'sent'
   }, [canAcceptTerminalInput, completionRuntime])
+
+  const sendTextToSession = useCallback((sessionId: string, text: string, options?: {execute?: boolean}) =>
+    writeSessionText(sessionId, text, options), [writeSessionText])
+
+  // 显式选择的会话可以在后台接收文本；必须仍是预览时的附着与输入权，且不追加回车。
+  const insertBoundSessionText = useCallback((sessionId: string, text: string, binding: symbol) =>
+    writeSessionText(sessionId, text, {execute: false}, binding), [writeSessionText])
 
   const sendTextToActive = useCallback(
     (text: string, options?: { execute?: boolean }) => {
@@ -899,6 +917,7 @@ export function TerminalRuntimeProvider({
             return
           }
           if (event.type === 'transport_state') {
+            if (currentEntry.transportState !== event.state) currentEntry.inputBinding = Symbol()
             completionRuntime.applyTransportState(sessionId, event.state)
             if (event.state !== 'live') {
               stopCompletionStatusReconciliation(sessionId)
@@ -965,6 +984,7 @@ export function TerminalRuntimeProvider({
         resizeTimer: null,
         suppressCompletionInput: false,
         inputLock: detachedInputLocksRef.current.get(sessionId) ?? { locked: false },
+        inputBinding: Symbol(),
         completionPromptAnchor: null,
         disposed: false,
       }
@@ -1644,6 +1664,8 @@ export function TerminalRuntimeProvider({
       selectAllSession,
       focusSession,
       sendTextToSession,
+      captureSessionInputBinding,
+      insertBoundSessionText,
       sendTextToActive,
       takeBackSessionInput: sessionId => entriesRef.current.get(sessionId)?.transport.takeBackInput() ?? false,
       subscribeSessionInputLock,
@@ -1692,6 +1714,8 @@ export function TerminalRuntimeProvider({
       selectAllSession,
       sendTextToActive,
       sendTextToSession,
+      captureSessionInputBinding,
+      insertBoundSessionText,
       subscribeSessionInputLock,
       setViewportCompletionActive,
       setViewportCompletionVisible,

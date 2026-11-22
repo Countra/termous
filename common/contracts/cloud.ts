@@ -16,6 +16,8 @@ export interface CloudStatus {
   workspace_id?: string
   key_epoch?: string
   confirmed: boolean
+  notes_preview_required?: boolean
+  notes_error_code?: string
   auto_sync: boolean
   pending: number
   conflicts: number

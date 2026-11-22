@@ -1,6 +1,7 @@
 import type { AppLanguage } from '#common/contracts'
 
 const en = {
+  notes: 'Notes', searchNotes: 'Search notes', noNotes: 'No notes found', noteAddresses: 'Addresses on the controlled device', previousPage: 'Previous page', nextPage: 'Next page',
   coding: 'Coding Agent', codingRevoke: 'Revoke', codingTrustedDevices: 'Trusted devices',
   codingRemote: 'Remote control', codingInbox: 'Workbench', codingExecute: 'Run tasks', codingApprove: 'Approve requests',
   codingAutoConnect: 'Allow tasks to start the engine',
@@ -123,6 +124,7 @@ const en = {
   emptyDirectory: 'This folder is empty', operationPending: 'File operation started', shellNotice: 'Commands use the selected account permissions.',
 }
 const zh: typeof en = {
+  notes: '笔记', searchNotes: '搜索笔记', noNotes: '暂无可见笔记', noteAddresses: '被控设备上的地址', previousPage: '上一页', nextPage: '下一页',
   connectLocal: '连接本机实例',
   coding: '编程智能体', codingRevoke: '撤销', codingTrustedDevices: '可信设备',
   codingRemote: '远控', codingInbox: '工作台', codingExecute: '执行任务', codingApprove: '审批请求',
@@ -261,6 +263,7 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_relay_disabled') return copy.relayDisabled
   if (code === 'remote_transport_policy_invalid') return copy.transportPolicyInvalid
   if (code === 'remote_policy_changed') return copy.policyChanged
+  if (code === 'remote_resource_changed') return copy.contentChanged
   if (code === 'remote_policy_mode_required') return copy.modeRequired
   if (code === 'agent_revision_conflict' || code === 'revision_conflict' || code === 'mcp_conflict') return copy.contentChanged
   if (code === 'remote_agent_disabled') return copy.agentDisabled

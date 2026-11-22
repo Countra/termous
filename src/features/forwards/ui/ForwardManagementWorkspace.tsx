@@ -1,3 +1,4 @@
+import { RelatedNotesButton } from '#entities/note'
 import {
   Activity,
   Cable,
@@ -49,6 +50,8 @@ type EditorMode = 'profile' | 'temporary'
 type ForwardModeFilter = 'all' | ForwardMode
 
 export interface ForwardManagementWorkspaceProps {
+  initialProfileId?: string
+  onInitialProfileHandled?: () => void
   data: ForwardManagementData
   actionBusy: boolean
   temporaryIntent?: ForwardTemporaryIntent | null
@@ -91,6 +94,8 @@ const activeStatuses = new Set(['starting', 'waiting_host_trust', 'running', 're
 
 export function ForwardManagementWorkspace({
   data,
+  initialProfileId,
+  onInitialProfileHandled,
   actionBusy,
   temporaryIntent,
   onTemporaryIntentHandled,
@@ -109,6 +114,14 @@ export function ForwardManagementWorkspace({
   const [form, setForm] = useState<ForwardFormState>(() => ({ ...defaultForm }))
   const [searchValue, setSearchValue] = useState('')
   const [modeFilter, setModeFilter] = useState<ForwardModeFilter>('all')
+  const [focusedProfileId, setFocusedProfileId] = useState(initialProfileId)
+  useEffect(() => {
+    if (!initialProfileId) return
+    setFocusedProfileId(initialProfileId)
+    setSearchValue('')
+    setModeFilter('all')
+    onInitialProfileHandled?.()
+  }, [initialProfileId, onInitialProfileHandled])
   const consumedTemporaryIntentKeyRef = useRef<number | null>(null)
   const hostOptions = useMemo(
     () => data.hosts.map((host) => ({ value: host.id, label: host.name })),
@@ -311,6 +324,7 @@ export function ForwardManagementWorkspace({
               {filteredProfiles.map((profile) => (
                 <ForwardProfileRow
                   key={profile.id}
+                  focused={profile.id === focusedProfileId}
                   profile={profile}
                   host={hostById(profile.host_id)}
                   running={runningForwards.find((forward) => forward.profile_id === profile.id)}
@@ -533,6 +547,7 @@ function ForwardEditorForm({
 }
 
 function ForwardProfileRow({
+  focused,
   profile,
   host,
   running,
@@ -543,6 +558,7 @@ function ForwardProfileRow({
   onDelete,
 }: {
   profile: ForwardProfile
+  focused?: boolean
   host?: Host
   running?: ForwardInstance
   startupFailure?: ForwardInstance
@@ -553,11 +569,15 @@ function ForwardProfileRow({
 }) {
   const { t } = useTranslation()
   const runtimeStatus = running?.status === 'running' ? 'connected' : 'connecting'
+  const row = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (focused) row.current?.focus({preventScroll: false})
+  }, [focused])
   const startHint = running ? t(`forwards.status.${running.status}`) : t('forwards.start')
   const secondary = [host?.name ?? t('fields.none'), profile.description].filter(Boolean).join(' · ')
 
   return (
-    <article className={scopedClassName('forwarding-profile-row')}>
+    <article ref={row} tabIndex={focused ? -1 : undefined} className={scopedClassName('forwarding-profile-row')}>
       <div className={scopedClassName('forwarding-row-heading')}>
         <div className={scopedClassName('forwarding-row-title')}>
           <strong>{profile.name}</strong>
@@ -570,6 +590,7 @@ function ForwardProfileRow({
           </Tooltip>
         </div>
         <div className={scopedClassName('forwarding-row-actions')}>
+          <RelatedNotesButton target={{kind: 'forward_profile', id: profile.id}} />
           {running ? <StatusBadge status={runtimeStatus} label={t(`forwards.status.${running.status}`)} /> : null}
           <Tooltip
             title={startHint}

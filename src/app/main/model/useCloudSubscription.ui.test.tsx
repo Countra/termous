@@ -29,6 +29,17 @@ function gateway() {
   return { api, state }
 }
 
+test('笔记与分组在同步事件到达时立即刷新，重连快照也覆盖两种数据集', async () => {
+  const { api } = gateway()
+  const reload = vi.fn<(datasets: string[], current: () => boolean) => Promise<void>>(async () => {})
+  renderHook(() => useCloudSubscription(api, true, false, reload))
+  const socket = FakeWebSocket.instances[0]
+  await act(async () => socket.receive({type: 'datasets', status, datasets: ['notes', 'note_groups']}))
+  expect(reload).toHaveBeenLastCalledWith(['notes', 'note_groups'], expect.any(Function))
+  await act(async () => socket.receive({type: 'resync', status}))
+  expect(reload).toHaveBeenLastCalledWith(expect.arrayContaining(['notes', 'note_groups']), expect.any(Function))
+})
+
 test('HTTP 状态领先时仍消费同账号的数据失效消息，旧账号消息不会刷新目录', async () => {
   const { api, state } = gateway()
   const reload = vi.fn<(datasets: string[], current: () => boolean) => Promise<void>>(async () => {})

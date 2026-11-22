@@ -1,3 +1,4 @@
+import { RelatedNotesButton } from '#entities/note'
 import {
   App as AntdApp,
   Button,
@@ -334,6 +335,7 @@ function RemoteDesktopToolbar({
         <Button size="small" onClick={() => onViewOnly(false)}>{t('remoteDesktop.reclaimControl')}</Button>
       ) : null}
       <div className={styles['toolbar-spacer']} />
+      <RelatedNotesButton target={{kind: 'desktop_profile', id: session.profile_id}} />
       {fullscreen ? (
         <ToolbarButton
           title={t(fullscreenPinned ? 'remoteDesktop.unpinToolbar' : 'remoteDesktop.pinToolbar')}

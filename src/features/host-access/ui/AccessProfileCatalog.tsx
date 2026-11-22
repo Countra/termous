@@ -1,3 +1,4 @@
+import { RelatedNotesButton, type NoteReference } from '#entities/note'
 import { Button, Tooltip } from 'antd'
 import {
   CircleCheck,
@@ -74,6 +75,7 @@ export function AccessProfileCatalog({
 
   return (
     <div className={styles.catalog}>
+      <RelatedNotesButton target={{kind: 'host', id: catalog.host.id}} disabled={busy} />
       <AccessProfileSection
         icon={<FileKey2 size={16} />}
         title={t('hosts.access.ssh.title')}
@@ -114,6 +116,7 @@ export function AccessProfileCatalog({
             showReachability
             deleteDisabled={profile.is_default && catalog.ssh.length > 1}
             onEdit={() => onEditSSH(profile)}
+            noteTarget={{kind: 'ssh_profile', id: profile.id}}
             onDelete={() => onDeleteSSH(profile)}
             onSetDefault={() => onSetDefaultSSH(profile)}
           />
@@ -152,6 +155,7 @@ export function AccessProfileCatalog({
               editDisabled={!projection.technology.editable}
               deleteDisabled={profile.is_default && catalog.files.length > 1}
               onEdit={() => onEditFile(profile)}
+              noteTarget={{kind: 'file_profile', id: profile.id}}
               onDelete={() => onDeleteFile(profile)}
               onSetDefault={() => onSetDefaultFile(profile)}
             />
@@ -187,6 +191,7 @@ export function AccessProfileCatalog({
               busy={busy}
               deleteDisabled={profile.is_default && catalog.remote_desktops.length > 1}
               onEdit={() => onEditRemoteDesktop(profile)}
+              noteTarget={{kind: 'desktop_profile', id: profile.id}}
               onDelete={() => onDeleteRemoteDesktop(profile)}
               onSetDefault={() => onSetDefaultRemoteDesktop(profile)}
             />
@@ -246,6 +251,7 @@ function AccessProfileSection({
 }
 
 function AccessProfileRow({
+  noteTarget,
   name,
   type,
   typeLabel = type,
@@ -260,6 +266,7 @@ function AccessProfileRow({
   reachability,
   showReachability = false,
 }: {
+  noteTarget: NoteReference
   name: string
   type: string
   typeLabel?: string
@@ -294,6 +301,7 @@ function AccessProfileRow({
           {showReachability ? <ProfileReachability state={reachability} /> : null}
         </span>
         <span className={styles['row-actions']}>
+          <RelatedNotesButton target={noteTarget} disabled={busy} />
           {!isDefault ? (
             <Tooltip title={setDefaultLabel}>
               <Button

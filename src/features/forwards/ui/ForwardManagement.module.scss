@@ -1980,3 +1980,7 @@
   }
 }
 /* stylelint-enable declaration-empty-line-before, color-hex-length, value-keyword-case, media-feature-range-notation */
+.forwarding-profile-row:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}

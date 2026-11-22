@@ -53,6 +53,8 @@ import { ServiceClient } from './gateways/serviceClient'
 import { SessionClient } from './gateways/sessionsClient'
 import { SettingsClient } from './gateways/settingsClient'
 import { SnippetClient } from './gateways/snippetsClient'
+import { NotesClient } from './gateways/notesClient'
+import type { NoteGateway } from '#entities/note'
 import { TransferClient } from './gateways/transferClient'
 
 type DomainGateway<Client extends TermousApiTransport> = Omit<
@@ -75,6 +77,7 @@ export interface RuntimeGateways {
   readonly runtime: DomainGateway<RuntimeClient>
   readonly settings: DomainGateway<SettingsClient>
   readonly snippets: DomainGateway<SnippetClient>
+  readonly notes: NoteGateway
   readonly fileCatalog: DomainGateway<FileCatalogClient>
   readonly mounts: DomainGateway<MountClient>
   readonly forwards: DomainGateway<ForwardClient>
@@ -136,6 +139,7 @@ export function createRuntimeGatewaysFromConfig(
 
   return {
     codingAgent: new CodingAgentClient(config),
+    notes: new NotesClient(config),
     codingWorkbench: new CodingWorkbenchClient(config),
     codingWorkspace: new CodingAgentWorkspaceClient(config),
     aiRuntime: new AIRuntimeClient(config),

@@ -1,0 +1,21 @@
+.body {
+  min-width: 0;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+  h1, h2, h3 { line-height: 1.3; }
+  ul, ol { padding-inline-start: 1.5em; }
+  pre { padding: 12px; overflow: auto; border-radius: 8px; background: var(--surface-subtle); }
+  a { color: var(--accent); }
+  blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--border); }
+  table { display: block; max-width: 100%; overflow: auto; border-collapse: collapse; }
+  th, td { padding: 4px 8px; border: 1px solid var(--border); }
+}
+
+.command { min-width: 0; margin-block: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
+.command pre { margin: 0; background: transparent; }
+.toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 30px; padding: 3px 7px 3px 12px; border-bottom: 1px solid var(--border); }
+.toolbar > span, .toolbar > div { display: inline-flex; align-items: center; gap: 5px; }
+.toolbar > span { color: var(--text-muted); font-size: 12px; }

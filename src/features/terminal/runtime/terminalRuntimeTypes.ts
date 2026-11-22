@@ -33,6 +33,7 @@ export interface TerminalEntry {
   resizeTimer: number | null
   suppressCompletionInput: boolean
   inputLock: TerminalInputLock
+  inputBinding: symbol
   completionPromptAnchor: CompletionPromptAnchor | null
   disposed: boolean
 }

@@ -48,6 +48,9 @@ import { AccountApprovalCoordinator, useCloudProfile } from '#features/cloud-acc
 import { useAccountWelcome } from './model/useAccountWelcome'
 import { snippetToInput } from '#entities/snippet'
 import { SnippetsPage, type SnippetsPageProps } from '#pages/snippets'
+import { ConnectedNotesLibrary } from './ui/ConnectedNotesLibrary'
+import { NoteNavigation, NoteForwardNavigation, watchLocalNoteChanges, type NoteReference } from '#entities/note'
+import { buildNoteResources } from './model/noteResources'
 import { VaultPage } from '#pages/vault'
 import {
   HostKeyCoordinator,
@@ -275,6 +278,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [cloudStatus, page])
   const [hostSaving, setHostSaving] = useState(false)
   const hostSavingRef = useRef(false)
+  const noteEditingRef = useRef(false)
+  const noteSavingRef = useRef(false)
+  const handleNoteBusy = useCallback((busy: boolean) => { noteSavingRef.current = busy }, [])
   const settingsBoundary = useRef({ dirty: false, busy: false })
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -293,7 +299,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [])
   const setPage = useCallback((nextPage: PageKey) => {
     // 聚合创建提交后无法撤回，异步连接回调也不能在此期间卸载草稿页。
-    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty) return
+    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteEditingRef.current)) return
     if (nextPage !== 'account') completeAccountWelcome()
     setCurrentPage(nextPage)
   }, [completeAccountWelcome])
@@ -307,6 +313,19 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const [vaultDirty, setVaultDirty] = useState(false)
   const [hostsDirty, setHostsDirty] = useState(false)
   const [snippetsDirty, setSnippetsDirty] = useState(false)
+  const [notesDirty, setNotesDirty] = useState(false)
+  const handleNoteDirty = useCallback((dirty: boolean) => {
+    noteEditingRef.current = dirty
+    setNotesDirty(dirty)
+  }, [])
+  const [noteTarget, setNoteTarget] = useState<NoteReference>()
+  const [noteForwardId, setNoteForwardId] = useState('')
+  const [noteEpoch, setNoteEpoch] = useState(0)
+  useEffect(() => watchLocalNoteChanges(() => setNoteEpoch(value => value + 1)), [])
+  const noteResources = useMemo(() => buildNoteResources({
+    hostAssets: data.hostAssets, sshAccessProfiles: data.sshAccessProfiles, fileAccessProfiles: data.fileAccessProfiles,
+    remoteDesktopProfiles: data.remoteDesktopProfiles, forwardProfiles: data.forwardProfiles,
+  }), [data.hostAssets, data.sshAccessProfiles, data.fileAccessProfiles, data.remoteDesktopProfiles, data.forwardProfiles])
   const [workflowDirty, setWorkflowDirty] = useState(false)
   const [workflowDetached, setWorkflowDetached] = useState(false)
   const workflowNavigationBlocked = page === 'remote-desktop' && workflowDirty && !workflowDetached
@@ -420,8 +439,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (generation) setAccountAuthorization({ generation, target })
   }, [gateways.cloud])
   useEffect(() => { setAccountAuthorization(undefined) }, [cloudStatus?.generation])
-  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, actions.reloadCloudDatasets)
-  useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
+  const reloadCatalog = actions.reloadCloudDatasets
+  const reloadCloudDatasets = useCallback(async (datasets: string[], current: () => boolean) => {
+    await reloadCatalog(datasets, current)
+    if (current() && datasets.some(dataset => dataset === 'notes' || dataset === 'note_groups')) setNoteEpoch(value => value + 1)
+  }, [reloadCatalog])
+  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, reloadCloudDatasets)
+  useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || notesDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, notesDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
   const navigateNotification = useCallback(async (target: NotificationTarget): Promise<boolean> => {
     if (target.kind === 'remote_agent') {
       const generation = gateways.cloud.getStatus()?.generation
@@ -483,7 +507,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     nextPage: NavigationTarget,
     options?: { settingsTab?: SettingsPageTabKey; accountTab?: CloudTab },
   ) => {
-    if (accountAuthBusy) return Promise.resolve(false)
+    if (accountAuthBusy || noteSavingRef.current) return Promise.resolve(false)
     if (nextPage === 'settings') {
       if (hostSavingRef.current) return Promise.resolve(false)
       if (!settingsOpen) {
@@ -515,14 +539,24 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (nextPage === page) {
       return Promise.resolve(true)
     }
-    if ((page === 'vault' && vaultDirty) || (page === 'hosts' && hostsDirty) || workflowNavigationBlocked) {
+    if ((page === 'vault' && vaultDirty) || (page === 'hosts' && hostsDirty) || (page === 'notes' && notesDirty) || workflowNavigationBlocked) {
       setPendingPage(nextPage)
       return new Promise<boolean>(resolve => { navigationResultRef.current = resolve })
     }
     invalidateFilesBookmarkManagementRequest()
     setPage(nextPage)
     return Promise.resolve(true)
-  }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
+  }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, notesDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
+
+  const openRelatedNotes = useCallback((target: NoteReference) => {
+    setNoteTarget(target)
+    void navigateToPage('notes').then(opened => {
+      if (!opened) setNoteTarget(current => current === target ? undefined : current)
+    })
+  }, [navigateToPage])
+  const openNoteForward = useCallback((id: string) => {
+    void navigateToPage('forwards').then(opened => { if (opened) setNoteForwardId(id) })
+  }, [navigateToPage])
 
   const openAgentSettings = useCallback(() => {
     navigateToPage('settings', { settingsTab: 'agent' })
@@ -1429,7 +1463,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     _currentStep: ProductTourStep,
     nextStep: ProductTourStep,
   ) => {
-    if (settingsDirty || settingsBusy || accountAuthBusy) return true
+    if (settingsDirty || settingsBusy || accountAuthBusy || notesDirty) return true
     if (nextStep.route === 'settings') return false
     if (workflowNavigationBlocked && nextStep.route && nextStep.route !== 'remote-desktop') return true
     if (page === 'vault' && vaultDirty) {
@@ -1444,7 +1478,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       return nextStep.route !== undefined && nextStep.route !== 'snippets'
     }
     return false
-  }, [accountAuthBusy, hostsDirty, page, snippetsDirty, vaultDirty, settingsDirty, settingsBusy, workflowNavigationBlocked])
+  }, [accountAuthBusy, hostsDirty, page, snippetsDirty, vaultDirty, settingsDirty, settingsBusy, workflowNavigationBlocked, notesDirty])
   const showProductTourBlocked = useCallback(() => {
     notification.warning({
       title: t('productTour.menuLabel'),
@@ -1510,6 +1544,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                     onSessionCountChange={setActiveRemoteDesktopCount}
                     onSessionsChange={setRemoteDesktopRuntimeSessions}
                   >
+                    <NoteNavigation.Provider value={openRelatedNotes}>
+                    <NoteForwardNavigation.Provider value={openNoteForward}>
                     <AppShell
                       account={{ authenticated: cloudStatus?.authenticated === true, email: cloudStatus?.email, name: cloudProfile.profile?.name, avatar: cloudProfile.profile?.avatar }}
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
@@ -1520,7 +1556,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
                       actionBusy={actionBusy || hostSaving}
-                      onNavigate={navigateToPage}
+                      onNavigate={target => { if (target === 'notes' && page !== 'notes') setNoteTarget(undefined); void navigateToPage(target) }}
                       onOpenConnectionLauncher={openPageConnectionLauncher}
                       onOpenLocalTerminal={openLocalTerminalFromTopbar}
                       onOpenProductTour={() => { completeAccountWelcome(); setProductTourRequestKey((current) => current + 1) }}
@@ -1533,6 +1569,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         inert={page !== 'workbench'}
                       >
                         <WorkbenchPage
+                          notes={{api: gateways.notes, resources: noteResources, syncEpoch: noteEpoch}}
                           fileGateway={gateways.files}
                           observabilityGateway={gateways.observability}
                           serviceGateway={gateways.service}
@@ -1735,6 +1772,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       {page === 'mounts' ? <MountsPage {...mounts} fileProfiles={data.fileAccessProfiles} hosts={data.hostAssets} /> : null}
                       {page === 'forwards' ? (
                         <ForwardsPage
+                          initialProfileId={noteForwardId}
+                          onInitialProfileHandled={() => setNoteForwardId('')}
                           data={forwardManagementData}
                           actionBusy={actionBusy}
                           temporaryIntent={forwardTemporaryIntent}
@@ -1748,6 +1787,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       ) : null}
 
+                      {page === 'notes' && <ConnectedNotesLibrary api={gateways.notes} resources={noteResources} forwards={data.forwards}
+                        initialTarget={noteTarget} onDirtyChange={handleNoteDirty} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch}
+                        sessions={data.sessions} onInserted={id => {actions.selectSession(id); setPage('workbench')}} />}
                       {page === 'snippets' ? (
                         <SnippetsPage
                           data={snippetManagementData}
@@ -1801,6 +1843,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       </div> : null}
                     </AppShell>
+                    </NoteForwardNavigation.Provider>
+                    </NoteNavigation.Provider>
                     {accountAuthOpen && page !== 'account' ? <AccountAuthDialog api={gateways.cloud} onClose={closeAccountAuth} onAuthenticated={completeAccountAuth}
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
@@ -1872,9 +1916,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
             </CommandDispatchRuntimeProvider>
       <ConfirmDialog
         open={Boolean(pendingPage)}
-        title={t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedTitle' : page === 'hosts' ? 'hosts.unsavedTitle' : 'vault.unsavedTitle')}
-        description={t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedDescription' : page === 'hosts' ? 'hosts.leaveUnsavedDescription' : 'vault.unsavedDescription')}
-        confirmLabel={t(page === 'remote-desktop' ? 'desktopWorkflow.discard' : page === 'hosts' ? 'hosts.discardAndContinue' : 'vault.discardAndContinue')}
+        title={t(page === 'notes' ? 'notes.discard' : page === 'remote-desktop' ? 'desktopWorkflow.unsavedTitle' : page === 'hosts' ? 'hosts.unsavedTitle' : 'vault.unsavedTitle')}
+        description={page === 'notes' ? '' : t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedDescription' : page === 'hosts' ? 'hosts.leaveUnsavedDescription' : 'vault.unsavedDescription')}
+        confirmLabel={t(page === 'notes' ? 'notes.discardAction' : page === 'remote-desktop' ? 'desktopWorkflow.discard' : page === 'hosts' ? 'hosts.discardAndContinue' : 'vault.discardAndContinue')}
         cancelLabel={t('app.cancel')}
         danger
         onCancel={() => {
@@ -1886,11 +1930,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           setPendingPage(null)
         }}
         onConfirm={() => {
-          if (hostSavingRef.current || settingsBoundary.current.busy) return
+          if (hostSavingRef.current || settingsBoundary.current.busy || noteSavingRef.current) return
           const nextPage = pendingPage
           setPendingPage(null)
           if (page === 'hosts') {
             setHostsDirty(false)
+          } else if (page === 'notes') {
+            handleNoteDirty(false)
           } else if (page === 'vault') {
             setVaultDirty(false)
           } else if (page === 'remote-desktop') {

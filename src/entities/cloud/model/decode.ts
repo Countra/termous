@@ -52,6 +52,8 @@ export function decodeCloudStatus(value: unknown): CloudStatus {
     email: optional(r.email), user_id: optional(r.user_id), device_id: optional(r.device_id), workspace_id: optional(r.workspace_id), key_epoch: optional(r.key_epoch),
     device_status: r.device_status === undefined ? undefined : choice(r.device_status, ['pending', 'active', 'revoked']),
     confirmed: boolean(r.confirmed), auto_sync: boolean(r.auto_sync), pending: integer(r.pending), conflicts: integer(r.conflicts),
+    ...(r.notes_preview_required === undefined ? {} : {notes_preview_required: boolean(r.notes_preview_required)}),
+    ...(r.notes_error_code === undefined ? {} : {notes_error_code: optional(r.notes_error_code)}),
     last_success: r.last_success === undefined ? undefined : date(r.last_success),
   }
 }

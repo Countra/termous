@@ -10,6 +10,8 @@ export type DataPortabilityDatasetKey =
   | 'terminal_fonts'
   | 'settings'
   | 'code_snippet_groups'
+  | 'note_groups'
+  | 'notes'
   | 'code_snippets'
   | 'file_bookmark_groups'
   | 'file_bookmarks'

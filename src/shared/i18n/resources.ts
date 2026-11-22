@@ -1,4 +1,6 @@
 import enUSWebSearch from './locales/en-US/web-search.json'
+import enUSNotes from './locales/en-US/notes.json'
+import zhCNNotes from './locales/zh-CN/notes.json'
 import enUSCodingAgent from './locales/en-US/coding-agent.json'
 import zhCNCodingAgent from './locales/zh-CN/coding-agent.json'
 import zhCNWebSearch from './locales/zh-CN/web-search.json'
@@ -24,10 +26,10 @@ export const defaultNamespace = 'translation'
 
 export const resources = {
   'zh-CN': {
-    [defaultNamespace]: { ...zhCNTranslation, codingAgent: zhCNCodingAgent, nav: { ...zhCNTranslation.nav, 'coding-agent': zhCNCodingAgent.title }, agentNavigation: zhCNAgentNavigation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
+    [defaultNamespace]: { ...zhCNTranslation, notes: zhCNNotes, codingAgent: zhCNCodingAgent, nav: { notes: zhCNNotes.title, ...zhCNTranslation.nav, 'coding-agent': zhCNCodingAgent.title }, agentNavigation: zhCNAgentNavigation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
   },
   'en-US': {
-    [defaultNamespace]: { ...enUSTranslation, codingAgent: enUSCodingAgent, nav: { ...enUSTranslation.nav, 'coding-agent': enUSCodingAgent.title }, agentNavigation: enUSAgentNavigation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
+    [defaultNamespace]: { ...enUSTranslation, notes: enUSNotes, codingAgent: enUSCodingAgent, nav: { notes: enUSNotes.title, ...enUSTranslation.nav, 'coding-agent': enUSCodingAgent.title }, agentNavigation: enUSAgentNavigation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
   },
 } as const satisfies Record<AppLanguage, Record<typeof defaultNamespace, object>>
 

@@ -50,6 +50,16 @@ test('首次设置读取尚未完成时不把加载阶段提示为错误', async
   expect(f.api.confirm).not.toHaveBeenCalled()
 })
 
+test('现有同步继续可用，新增笔记范围可单独进入预览', async () => {
+  const f = setup({...status, confirmed: true, notes_preview_required: true})
+  render(f.view())
+  expect(await screen.findByText('笔记同步待确认')).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', {name: '预览笔记同步'}))
+  expect(await screen.findByRole('dialog', {name: '同步预览'})).toBeInTheDocument()
+  expect(f.api.preview).toHaveBeenCalledWith(status.generation)
+  expect(f.settings.updateModule).not.toHaveBeenCalled()
+})
+
 test('首次打开自动同步直接预览，只需在同一弹窗确认一次', async () => {
   const f = setup()
   render(f.view())
