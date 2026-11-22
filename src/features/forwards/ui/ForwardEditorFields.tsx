@@ -22,6 +22,7 @@ interface ForwardEditorFieldsProps extends ForwardEndpointDraft {
   disabled?: boolean
   compact?: boolean
   idPrefix?: string
+  labels?: Partial<{ listen: string; bindHost: string; bindPort: string; target: string }>
   onChange: (patch: Partial<ForwardEndpointDraft>) => void
 }
 
@@ -34,6 +35,7 @@ export function ForwardEditorFields({
   disabled = false,
   compact = false,
   idPrefix = 'forward',
+  labels,
   onChange,
 }: ForwardEditorFieldsProps) {
   const { t } = useTranslation()
@@ -46,12 +48,12 @@ export function ForwardEditorFields({
     ].filter(Boolean).join(' ')}>
       <div className={scopedClassName('forward-editor-endpoint-group')}>
         <span className={scopedClassName('forward-editor-group-label')}>
-          {mode === 'remote' ? t('forwards.route.remoteListen') : t('forwards.route.localListen')}
+          {labels?.listen ?? t(mode === 'remote' ? 'forwards.route.remoteListen' : 'forwards.route.localListen')}
         </span>
         <div className={scopedClassName('forward-editor-field-grid')}>
           <label className={scopedClassName('forward-field')}>
             <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
-              {mode === 'remote' ? t('forwards.remoteBindHost') : t('forwards.localBindHost')}
+              {labels?.bindHost ?? t(mode === 'remote' ? 'forwards.remoteBindHost' : 'forwards.localBindHost')}
             </span>
             <Input
               id={`${idPrefix}-bind-host`}
@@ -63,7 +65,7 @@ export function ForwardEditorFields({
           </label>
           <label className={`${scopedClassName('forward-field')} ${scopedClassName('is-port')}`}>
             <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
-              {mode === 'remote' ? t('forwards.remoteBindPort') : t('forwards.localBindPort')}
+              {labels?.bindPort ?? t(mode === 'remote' ? 'forwards.remoteBindPort' : 'forwards.localBindPort')}
             </span>
             <InputNumber
               id={`${idPrefix}-bind-port`}
@@ -86,7 +88,7 @@ export function ForwardEditorFields({
       ) : (
         <div className={scopedClassName('forward-editor-endpoint-group')}>
           <span className={scopedClassName('forward-editor-group-label')}>
-            {mode === 'remote' ? t('forwards.route.localTarget') : t('forwards.route.remoteTarget')}
+            {labels?.target ?? t(mode === 'remote' ? 'forwards.route.localTarget' : 'forwards.route.remoteTarget')}
           </span>
           <div className={scopedClassName('forward-editor-field-grid')}>
             <label className={scopedClassName('forward-field')}>

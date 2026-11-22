@@ -108,6 +108,11 @@ export class PolicyEditor {
           const field = item.change.kind === 'hosts' ? 'hosts' : 'desktops'
           this.confirmed[field] = this.confirmed[field].map(resource => ids.includes(resource.id) ? { ...resource, status: 'available' } : resource)
         }
+        if (item.change.kind === 'forwarding' && this.confirmed.forwarding_sources) {
+          const ids = [...(item.change.add ?? []), ...(item.change.reauthorize ?? [])]
+          this.confirmed.forwarding_sources = this.confirmed.forwarding_sources.map(resource =>
+            ids.includes(resource.id) ? { ...resource, status: 'available' } : resource)
+        }
         const code = receipt.cleanup_pending ? 'remote_policy_cleanup_pending' : receipt.reconnect_desktop ? 'remote_policy_reconnect' : undefined
         this.publish(code ? { notice: this.notify({ code }) } : {})
       }

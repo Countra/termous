@@ -1,0 +1,95 @@
+.workspace {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 20px;
+  overflow: auto;
+}
+
+.workspace[hidden] {
+  display: none;
+}
+
+.header,
+.row,
+.title,
+.toggle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.header,
+.row,
+.toggle {
+  justify-content: space-between;
+}
+
+.title h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.title span,
+.summary > span,
+.editor p {
+  color: var(--text-secondary);
+}
+
+.list,
+.summary,
+.editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.list,
+.editor {
+  gap: 12px;
+}
+
+.row {
+  padding: 14px;
+  border: 1px solid var(--border-secondary);
+  border-radius: 12px;
+}
+
+.summary {
+  flex: 1;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.editor label:not(.toggle) {
+  display: grid;
+  gap: 5px;
+}
+
+.editor p {
+  margin: 0;
+}
+
+.editor .toggle {
+  margin-top: 4px;
+}
+
+.spinner,
+.pagination {
+  align-self: center;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.details dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

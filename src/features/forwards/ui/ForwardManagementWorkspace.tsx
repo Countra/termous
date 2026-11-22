@@ -90,7 +90,7 @@ const defaultForm: ForwardFormState = {
   target_port: 80,
 }
 
-const activeStatuses = new Set(['starting', 'waiting_host_trust', 'running', 'reconnecting', 'stopping'])
+const activeStatuses = new Set(['starting', 'waiting_host_trust', 'running', 'reconnecting', 'stopping', 'cleanup_pending'])
 
 export function ForwardManagementWorkspace({
   data,

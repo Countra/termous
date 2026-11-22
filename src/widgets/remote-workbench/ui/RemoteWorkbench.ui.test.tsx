@@ -3,6 +3,7 @@ import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
 import type { RemoteConnection, RemoteWindowBridge } from '#common/contracts'
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
+import { changeLanguage } from '#shared/i18n'
 import { RemoteWorkbench } from './RemoteWorkbench'
 
 const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined }))
@@ -11,6 +12,86 @@ vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, select
   mediaFixture.changed = onMediaDetails
   return <div data-testid="session">{client.connection.id}:{selected}<button onClick={() => close(selected)}>关闭视图</button></div>
 } }))
+
+test.each([[false, true], [true, false]])('端口转发入口同时要求协议协商和转发授权（%s、%s）', async (negotiated, enabled) => {
+  await changeLanguage('zh-CN')
+  const connection = {
+    id: 'connection', state: 'connected', scope: { generation: '1' },
+    capabilities: negotiated ? ['forwarding-management-v1'] : [],
+  } as RemoteConnection
+  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({
+    ok: true, value: { inventory: { forwardingEnabled: enabled } },
+  })
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), request,
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await screen.findByRole('heading', { name: '远程工作台' })
+  expect(screen.queryByRole('button', { name: '端口转发' })).not.toBeInTheDocument()
+})
+
+test.each(['accepted', 'dismissed', 'rejected'])('临时转发丢失响应后按原回执更新状态（%s）', async outcome => {
+  await changeLanguage('zh-CN')
+  const connection = {
+    id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['forwarding-management-v1'],
+  } as RemoteConnection
+  type Reply = Awaited<ReturnType<RemoteWindowBridge['request']>>
+  let finishReceipt!: (reply: Reply) => void
+  const receipt = new Promise<Reply>(resolve => { finishReceipt = resolve })
+  const submissions: Record<string, unknown>[] = []
+  const lookups: string[] = []
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): Promise<Reply> => {
+    const forwarding = (input as { forwarding?: Record<string, unknown> }).forwarding
+    if (!forwarding) return { ok: true, value: { inventory: { forwardingEnabled: true, revision: '1' } } }
+    if (forwarding.startTemporary) {
+      submissions.push(forwarding)
+      return { ok: false, code: 'remote_request_cancelled', uncertain: true }
+    }
+    if (forwarding.receipt) {
+      lookups.push((forwarding.receipt as { id: string }).id)
+      return receipt
+    }
+    const sources = [{ id: 'source', hostName: 'SSH', name: 'deploy' }]
+    return { ok: true, value: { forwarding: { page: { sources } } } }
+  })
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), request,
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: '端口转发' }))
+  fireEvent.click(await screen.findByRole('button', { name: '新建临时转发' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '新建临时转发' }))
+  await dialog.findByText('SSH · deploy')
+  fireEvent.change(dialog.getByLabelText('监听端口'), { target: { value: '18431' } })
+  fireEvent.change(dialog.getByLabelText('目标端口'), { target: { value: '8080' } })
+  fireEvent.click(dialog.getByRole('button', { name: /^启\s*动$/ }))
+  await waitFor(() => expect(lookups).toHaveLength(1))
+  expect(submissions).toEqual([{
+    operationId: lookups[0], startTemporary: {
+      sshProfileId: 'source', mode: 'local', bindHost: '127.0.0.1',
+      bindPort: 18431, targetHost: '127.0.0.1', targetPort: 8080,
+    },
+  }])
+  if (outcome === 'dismissed') {
+    const alert = within(screen.getByRole('main')).getByRole('alert')
+    fireEvent.click(within(alert).getByRole('button'))
+  }
+  await act(async () => finishReceipt({
+    ok: true, value: { forwarding: { receipt: { operationId: lookups[0], ...(outcome === 'rejected'
+      ? { errorCode: 'forward_profile_changed' }
+      : { kind: 'instances', resourceId: 'accepted' }) } } },
+  }))
+  expect(screen.getByRole('tab', { name: outcome === 'accepted' ? '任务' : '配置' })).toHaveAttribute('aria-selected', 'true')
+  if (outcome === 'accepted') {
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '新建临时转发' })).not.toBeInTheDocument())
+  } else {
+    expect(screen.getByRole('dialog', { name: '新建临时转发' })).toBeVisible()
+    if (outcome === 'rejected') expect(await dialog.findByText('转发配置已变化，请刷新后重新操作。')).toBeVisible()
+  }
+  expect(submissions).toHaveLength(1)
+})
 
 test('选中终端时展示分屏中的唯一可见桌面，忽略旧连接并实时撤销隐藏媒体', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection

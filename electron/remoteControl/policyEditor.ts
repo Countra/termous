@@ -94,7 +94,7 @@ function validChange(input: unknown): input is RemotePolicyChange {
     }
     case 'enabled': case 'agent': keys = ['kind', 'enabled']; if (typeof c.enabled !== 'boolean') return false; break
     case 'mode': keys = ['kind', 'mode']; if (c.mode !== 'full' && c.mode !== 'custom') return false; break
-    case 'hosts': case 'desktops': case 'exchange': {
+    case 'hosts': case 'desktops': case 'exchange': case 'forwarding': {
       keys = ['kind', 'add', 'remove', 'reauthorize']
       const seen = new Set<string>()
       for (const key of keys.slice(1)) {

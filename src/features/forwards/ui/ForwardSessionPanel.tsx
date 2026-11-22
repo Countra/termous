@@ -52,6 +52,7 @@ const forwardStatusPriority: Record<ForwardInstance['status'], number> = {
   starting: 2,
   waiting_host_trust: 3,
   stopping: 4,
+  cleanup_pending: 4,
   failed: 5,
   stopped: 6,
 }

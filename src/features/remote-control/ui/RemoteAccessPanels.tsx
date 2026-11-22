@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Button, Checkbox, Input, Popconfirm, Spin, Switch, Tag } from 'antd'
-import { ArrowLeftRight, Bot, Folder, FolderPlus, Monitor, Search, Server, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Bot, Folder, FolderPlus, Monitor, Route, Search, Server, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { RemotePolicy, RemotePolicyChange, RemotePolicyResource } from '#common/contracts'
 import { termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
@@ -19,6 +20,39 @@ function ResourceStatus({ resource, copy, busy, selected, disabled, reauthorize 
   if (resource.status === 'unavailable') return <Tag>{copy.resourceUnavailable}</Tag>
   if (!selected || resource.status !== 'changed') return null
   return <span className={styles['resource-action']}><Tag color="gold">{copy.reauthorizationRequired}</Tag><Button size="small" type="text" disabled={disabled} onClick={reauthorize} aria-label={`${copy.reauthorize} · ${resource.name}`}>{copy.reauthorize}</Button></span>
+}
+
+export function RemoteForwardingAccessPanel({ copy, sources, selected, disabled, full, pending, onChange }: SelectionProps & { sources: RemotePolicyResource[] }) {
+  const { t } = useTranslation()
+  const groups = new Map<string, RemotePolicyResource[]>()
+  for (const source of sources) {
+    const id = source.host_id ?? ''
+    const group = groups.get(id)
+    if (group) group.push(source)
+    else groups.set(id, [source])
+  }
+  return <section className={styles.panel} aria-label={t('forwards.title')}>
+    <header className={styles.heading}><div><h3>{t('forwards.title')}</h3><p>{t('forwards.remoteWorkbench.permission')}</p></div></header>
+    {!sources.length && <WorkspaceEmptyState icon={<Route size={18} />} title={t('forwards.remoteWorkbench.noSources')} />}
+    <div className={styles['host-list']}>
+      {[...groups].map(([id, profiles]) => <section className={styles['desktop-card']} key={id} aria-label={profiles[0]?.host_name || id}>
+        <strong>{profiles[0]?.host_name || id}</strong>
+        {profiles.map(profile => {
+          const checked = full ? profile.status !== 'unavailable' : selected.includes(profile.id)
+          const busy = pending.has('forwarding')
+          return <div className={styles['resource-row']} key={profile.id}>
+            <Checkbox className={styles.choice} checked={checked}
+              disabled={disabled || full || busy || !checked && (profile.status === 'unavailable' || selected.length >= 256)}
+              onChange={event => onChange(event.target.checked ? { kind: 'forwarding', add: [profile.id] } : { kind: 'forwarding', remove: [profile.id] })}>
+              {profile.name}
+            </Checkbox>
+            <ResourceStatus resource={profile} copy={copy} busy={busy} selected={checked && !full} disabled={disabled || full}
+              reauthorize={() => onChange({ kind: 'forwarding', reauthorize: [profile.id] })} />
+          </div>
+        })}
+      </section>)}
+    </div>
+  </section>
 }
 
 export function RemoteHostAccessPanel({ copy, hosts, selected, disabled, full, pending, onChange }: SelectionProps & { hosts: RemotePolicyResource[] }) {

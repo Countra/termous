@@ -35,6 +35,7 @@ export type RemoteCodingRole = 'view' | 'collaborate' | 'manage'
 export interface RemoteCodingRule { id: string; device_id: string; project_id: string; role: RemoteCodingRole }
 
 export interface RemotePolicy {
+  forwarding_grants?: { host_id: string; ssh_profile_id: string }[]
   coding_rules?: RemoteCodingRule[]
   coding_grants?: (RemoteCodingGrant & { id: string })[]
   access_mode?: RemoteAccessMode
@@ -92,16 +93,17 @@ export type RemotePolicyChange =
   | { kind: 'coding_revoke'; coding_grant: { id: string } }
   | { kind: 'enabled' | 'agent'; enabled: boolean }
   | { kind: 'mode'; mode: RemoteAccessMode }
-  | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
+  | { kind: 'hosts' | 'desktops' | 'exchange' | 'forwarding'; add?: string[]; remove?: string[]; reauthorize?: string[] }
   | { kind: 'host_desktop'; host_desktop: Required<NonNullable<RemotePolicy['host_desktop']>> }
   | { kind: 'directory_add'; selection: string; write: boolean }
   | { kind: 'directory_remove'; directory_id: string }
 
 export interface RemotePolicyResource {
-  id: string; name: string; host_id?: string; protocol?: string
+  id: string; name: string; host_id?: string; host_name?: string; protocol?: string
   status: 'available' | 'changed' | 'unavailable'
 }
 export interface RemotePolicyEditor {
+  forwarding_sources?: RemotePolicyResource[]
   coding_projects?: { id: string; name: string }[] | null
   coding_targets?: RemoteCodingTarget[]
   coding_devices?: { id: string; name: string; status?: 'online' | 'offline' | 'unknown' }[]

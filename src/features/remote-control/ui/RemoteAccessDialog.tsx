@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Grid, Modal, Popconfirm, Skeleton, Switch, Tabs } from 'antd'
-import { Bot, Folder, Monitor, PanelsTopLeft, RotateCw, Server, Settings2, ShieldCheck } from 'lucide-react'
+import { Bot, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
 import type { RemotePolicyChange } from '#common/contracts'
 import { modalSurfaceStyles, termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
@@ -10,7 +10,8 @@ import { HostDesktopSharing } from './HostDesktopSharing'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
 import { RemoteCodingAccess } from './RemoteCodingAccess'
-import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteForwardingAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { useTranslation } from 'react-i18next'
 
 interface Props {
   hostDesktopAccesses?: ReactNode; copy: RemoteCopy; state: PolicyEditorState
@@ -19,6 +20,7 @@ interface Props {
 }
 
 export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, onClose, onRefresh, onDirectory }: Props) {
+  const { t } = useTranslation()
   const screens = Grid.useBreakpoint()
   const [confirmation, setConfirmation] = useState<RemotePolicyChange>()
   const [activeTab, setActiveTab] = useState('hosts')
@@ -60,6 +62,9 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
           { key: 'desktops', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.desktopAccess, full ? fullDesktops.length : selectedDesktops.length),
             children: <RemoteDesktopAccessPanel copy={copy} hosts={view.hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
               exchanges={full ? view.desktops.filter(d => d.protocol === 'rdp' && d.status !== 'unavailable').map(d => d.id) : selectedExchanges} disabled={inactive || full} pending={pending} onChange={change} /> },
+          ...(view.forwarding_sources ? [{ key: 'forwarding', label: label(<Route size={16} aria-hidden="true" />, t('forwards.title')),
+            children: <RemoteForwardingAccessPanel copy={copy} sources={view.forwarding_sources} selected={(policy.forwarding_grants ?? []).map(grant => grant.ssh_profile_id)}
+              full={full} disabled={inactive || full} pending={pending} onChange={change} /> }] : []),
           { key: 'host-desktop', label: label(<Monitor size={16} aria-hidden="true" />, copy.deviceDesktop), children: <>
             <HostDesktopSharing policy={full ? { ...policy, host_desktop: { observe: true, control: true, secure_capture: true, secure_control: true } } : policy}
               disabled={inactive || full || pending.has('host_desktop')} working={pending.has('host_desktop')}

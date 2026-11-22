@@ -2,7 +2,7 @@ export type ForwardMode = 'local' | 'remote' | 'dynamic'
 
 export type ForwardScope = 'session' | 'background_once' | 'background_profile'
 
-export type ForwardStatus = 'starting' | 'waiting_host_trust' | 'running' | 'reconnecting' | 'stopping' | 'stopped' | 'failed'
+export type ForwardStatus = 'starting' | 'waiting_host_trust' | 'running' | 'reconnecting' | 'stopping' | 'cleanup_pending' | 'stopped' | 'failed'
 
 export type ForwardPhase =
   | 'queued'

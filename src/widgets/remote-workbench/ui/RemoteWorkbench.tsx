@@ -2,7 +2,8 @@ import type { RemoteDesktopMediaDetails } from '#entities/remote-desktop'
 import { RemoteConnectionStatus } from './RemoteConnectionStatus'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfigProvider, Input, Popconfirm, Spin, Tooltip } from 'antd'
-import { ArrowDown, ArrowUp, Bot, Circle, CircleAlert, Folder, LayoutDashboard, Monitor, RefreshCw, Search, ShieldCheck, Terminal, Unplug, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bot, Circle, CircleAlert, Folder, LayoutDashboard, Monitor, RefreshCw, Route, Search, ShieldCheck, Terminal, Unplug, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteWindowBridge, RemoteLocalTask } from '#common/contracts'
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
 import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, remoteCopy, remoteErrorText } from '#features/remote-control'
@@ -16,11 +17,14 @@ import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
 import { RemoteNotes } from '#features/remote-control'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
+import { forwardingCapability } from '../model/forwarding'
+import { RemoteForwarding } from './RemoteForwarding'
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
 const selectConfig = { className: customSelectStyles.select, classNames: { popup: { root: customSelectStyles['select-popup'] } } }
 
 export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: RemoteWindowBridge; bootstrap: RemoteBootstrap; renderAgent?: (client: RemoteClient, active: boolean, quote?: RemoteAgentQuote) => ReactNode }) {
+  const { t } = useTranslation()
   useEffect(() => {
     // 独立窗口及其浮层复用主窗口的滚动条，卸载时恢复原有标记。
     const previous = document.body.dataset.termousRemoteSurface
@@ -43,8 +47,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
 	const [desktopSelected, setDesktopSelected] = useState(false)
   const [agentOpened, setAgentOpened] = useState(false)
   const [overview, setOverview] = useState(true)
+  const [forwardingSelected, setForwardingSelected] = useState(false)
+  const [forwardingVisited, setForwardingVisited] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia('(max-width: 760px)').matches)
-  useEffect(() => { if (bootstrap.agentTarget) { setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true) } }, [bootstrap.agentTarget])
+  useEffect(() => { if (bootstrap.agentTarget) { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true) } }, [bootstrap.agentTarget])
   const copy = remoteCopy(bootstrap.language)
   const [client, setClient] = useState<RemoteClient>()
   const [connection, setConnection] = useState<RemoteConnection>()
@@ -124,6 +130,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       current = new RemoteClient(bridge, value)
       liveClient.current = current
       current.start(() => { if (active) setClosed(true) })
+      current.onEvent(event => {
+        if (active && event.type === 'forwarding_access_changed') void refresh()
+      })
       setClient(current); setConnection(value)
       await refresh()
       if (active) timer = setTimeout(() => void poll(), 2000)
@@ -144,6 +153,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }
 
   const open = (session: Session) => {
+    setForwardingSelected(false)
     setCodingSelected(false)
 	setDesktopSelected(false)
     if (!tabs.some(tab => tab.id === session.id)) {
@@ -155,7 +165,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     setSelected(session.id)
     if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true)
   }
-  const openAgent = () => { setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
+  const openAgent = () => { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
   const create = async (profileId: string, kind: 'ssh' | 'files' | 'desktop') => {
     if (!client || liveClient.current !== client || busy || closed || connecting) return
     setBusy(true); setError(undefined)
@@ -189,7 +199,18 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const ready = !closed && !connecting && connection?.state === 'connected'
   const codingRecovering = codingSelected && !closed && connection?.state === 'recovering' && codingAvailable
   const readMessage = remoteErrorText(copy, readError)
-  const showOverview = () => { setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
+  const forwardingAvailable = inventory?.forwardingEnabled === true && connection?.capabilities?.includes(forwardingCapability) === true
+  const forwardingActive = forwardingSelected && forwardingAvailable && !closed
+  const showOverview = () => { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
+  const openForwarding = () => {
+    setForwardingVisited(true)
+    setForwardingSelected(true)
+    setCodingSelected(false)
+    setDesktopSelected(false)
+    setAgentSelected(false)
+    setOverview(true)
+    if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true)
+  }
   // 分屏可能选中终端，旁边的唯一可见桌面仍应出现在连接详情中。
   const visibleMedia = Object.entries(mediaDetails).filter(([key, value]) => key !== 'host' && value.connectionId === connection?.id)
   const currentMedia = ready && !codingSelected && !agentSelected && (desktopSelected || !overview)
@@ -216,9 +237,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       <aside id="remote-resources" className={resourceStyles.sidebar} hidden={sidebarCollapsed} aria-label={copy.resources}>
         <nav className={resourceStyles.navigation}>
           {codingAvailable && <button className={`${resourceStyles['nav-entry']} ${codingSelected ? resourceStyles.active : ''}`} aria-current={codingSelected ? 'page' : undefined} disabled={!ready}
-            onClick={() => {setAgentSelected(false);setDesktopSelected(false);setOverview(false);setCodingSelected(true);if(window.matchMedia('(max-width: 760px)').matches)setSidebarCollapsed(true)}}><Terminal size={17}/>{copy.coding}</button>}
-		  {connection?.capabilities?.includes('host-desktop-v1') ? <button className={`${resourceStyles['nav-entry']} ${desktopSelected ? resourceStyles.active : ''}`} aria-current={desktopSelected ? 'page' : undefined} disabled={!ready} onClick={() => { setCodingSelected(false); setDesktopSelected(true); setAgentSelected(false); setOverview(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }}><Monitor size={17} />{bootstrap.language.startsWith('zh') ? '设备桌面' : 'Device desktop'}</button> : null}
-          <button className={`${resourceStyles['nav-entry']} ${overview && !agentSelected ? resourceStyles.active : ''}`} aria-current={overview && !agentSelected ? 'page' : undefined} onClick={showOverview}><LayoutDashboard size={17} />{copy.overview}</button>
+            onClick={() => {setForwardingSelected(false);setAgentSelected(false);setDesktopSelected(false);setOverview(false);setCodingSelected(true);if(window.matchMedia('(max-width: 760px)').matches)setSidebarCollapsed(true)}}><Terminal size={17}/>{copy.coding}</button>}
+		  {connection?.capabilities?.includes('host-desktop-v1') ? <button className={`${resourceStyles['nav-entry']} ${desktopSelected ? resourceStyles.active : ''}`} aria-current={desktopSelected ? 'page' : undefined} disabled={!ready} onClick={() => { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(true); setAgentSelected(false); setOverview(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }}><Monitor size={17} />{bootstrap.language.startsWith('zh') ? '设备桌面' : 'Device desktop'}</button> : null}
+          <button className={`${resourceStyles['nav-entry']} ${overview && !agentSelected && !forwardingActive ? resourceStyles.active : ''}`} aria-current={overview && !agentSelected && !forwardingActive ? 'page' : undefined} onClick={showOverview}><LayoutDashboard size={17} />{copy.overview}</button>
+          {forwardingAvailable && <button className={`${resourceStyles['nav-entry']} ${forwardingActive ? resourceStyles.active : ''}`}
+            aria-current={forwardingActive ? 'page' : undefined} disabled={!ready} onClick={openForwarding}><Route size={17} />{t('forwards.title')}</button>}
           {renderAgent ? <button className={`${resourceStyles['nav-entry']} ${agentSelected ? resourceStyles.active : ''}`} aria-current={agentSelected ? 'page' : undefined} disabled={!ready} onClick={openAgent}><Bot size={17} />{copy.agent}</button> : null}
         </nav>
         <Input className={resourceStyles.search} prefix={<Search size={14} />} placeholder={copy.search} aria-label={copy.search} value={filter} onChange={event => setFilter(event.target.value)} allowClear />
@@ -244,8 +267,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         <div className={resourceStyles['sidebar-note']}><ShieldCheck size={14} /><span>{copy.emptyHint}</span></div>
       </aside>
       <main className={styles.main} aria-label={copy.title} inert={codingRecovering || undefined}>
+        {client && inventory && forwardingAvailable && forwardingVisited && !closed && <RemoteForwarding
+          key={`${client.connection.id}:${inventory.revision}`} client={client} deviceName={bootstrap.deviceName}
+          active={forwardingActive} connected={ready} policyRevision={inventory.revision} copy={copy} />}
         {client && agentOpened && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={!agentSelected}>{renderAgent(client, agentSelected, quote)}</div> : null}
-        {codingSelected && (ready || codingRecovering) && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
+        {forwardingActive ? null : codingSelected && (ready || codingRecovering) && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>
