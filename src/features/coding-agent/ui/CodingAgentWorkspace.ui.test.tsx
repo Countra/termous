@@ -73,7 +73,7 @@ test('首次读取安装设置失败时在首页重试，成功前不探测默�
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
-test('切换会话保留各自草稿和队列，标题菜单打开会话详情', async () => {
+test('切换会话保留各自草稿和队列，更多菜单打开会话详情', async () => {
   const user = userEvent.setup()
   const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined)
   const scope = { source_id: 'source', generation: 'one' }
@@ -126,22 +126,25 @@ test('切换会话保留各自草稿和队列，标题菜单打开会话详情',
     await user.click(screen.getByRole('button', { name: /^Alpha/ }))
     expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('alpha draft')
     expect(screen.queryByRole('button', { name: 'codingAgent.details' })).not.toBeInTheDocument()
-    const titleMenu = screen.getByRole('button', { name: 'Alpha · codingAgent.sessionActions' })
-    expect(titleMenu.parentElement).toHaveTextContent(/^Alpha$/)
-    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
-    await user.click(titleMenu)
-    expect(titleMenu).toHaveAttribute('aria-expanded', 'true')
+    const title = screen.getByRole('heading', { name: 'Alpha', level: 2 })
+    const more = screen.getByRole('button', { name: 'codingAgent.sessionActions' })
+    expect(title.nextElementSibling).toBe(more)
+    await user.click(title)
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
     const menu = await screen.findByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
       'codingAgent.rename', 'codingAgent.fork', 'codingAgent.details', 'codingAgent.sessionSettings', 'codingAgent.archive', 'codingAgent.delete',
     ])
     expect(within(menu).queryByRole('separator')).not.toBeInTheDocument()
     fireEvent.keyDown(menu, { key: 'Escape' })
-    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
-    expect(titleMenu).toHaveFocus()
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(more).toHaveFocus()
     await user.keyboard('{Enter}')
     await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.details' }))
-    expect(titleMenu).toHaveAttribute('aria-expanded', 'false')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
     const details = await screen.findByRole('dialog', { name: 'codingAgent.details' })
     expect(within(details).getByRole('tab', { name: 'codingAgent.sessionOverview' })).toHaveAttribute('aria-selected', 'true')
     await waitFor(() => {
@@ -348,14 +351,14 @@ test('重新聚焦后同步外部写入的项目会话名称，不重读正文�
   if (group.getAttribute('aria-expanded') === 'false') await user.click(group)
   const sidebar = within(screen.getByRole('navigation', { name: 'codingAgent.history' }))
   expect(await sidebar.findByRole('button', { name: /^First prompt/ })).toBeVisible()
-  expect(await screen.findByRole('button', { name: 'First prompt · codingAgent.sessionActions' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'First prompt', level: 2 })).toBeVisible()
   const historyReads = api.history.mock.calls.length
   const queueReads = api.queue.mock.calls.length
 
   session = { ...session, title: 'Native saved title' }
   await act(async () => window.dispatchEvent(new Event('focus')))
   expect(await sidebar.findByRole('button', { name: /^Native saved title/ })).toBeVisible()
-  expect(await screen.findByRole('button', { name: 'Native saved title · codingAgent.sessionActions' })).toBeVisible()
+  expect(await screen.findByRole('heading', { name: 'Native saved title', level: 2 })).toBeVisible()
   expect(screen.queryByText('First prompt')).not.toBeInTheDocument()
   expect(api.history).toHaveBeenCalledTimes(historyReads)
   expect(api.queue).toHaveBeenCalledTimes(queueReads)

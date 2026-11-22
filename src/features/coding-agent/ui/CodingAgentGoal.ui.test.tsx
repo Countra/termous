@@ -249,7 +249,7 @@ test('旧版本选择 Goal 时提示不可用，并仅展示当前支持的命�
   expect(await screen.findByText('codingAgent.goalUnavailable')).toBeVisible()
   expect(input).toHaveValue('/')
   expect(f.api.command).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: / · codingAgent\.sessionActions$/ })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'codingAgent.sessionActions' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'codingAgent.model' })).toBeVisible()
   expect(screen.getByRole('button', { name: 'codingAgent.approvalMenu' })).toBeVisible()
 })

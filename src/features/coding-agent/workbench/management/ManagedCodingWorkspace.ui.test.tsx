@@ -1,5 +1,5 @@
 import { App, ConfigProvider } from 'antd'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
@@ -44,6 +44,9 @@ test('归档只读会话复用目录和时间线，可查看原生队列与未�
   expect(screen.queryByRole('button', { name: 'codingAgent.queueActions' })).not.toBeInTheDocument()
   expect(screen.queryByPlaceholderText('codingAgent.placeholder')).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.disconnect' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.sessionActions' }))
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['codingAgent.details'])
   expect(coding.mock.calls.some(([r]) => r.action === Action.SETTINGS_CONTEXT || r.action === Action.PROJECTS)).toBe(false)
 })
 

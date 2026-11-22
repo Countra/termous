@@ -45,7 +45,7 @@ test('全局权限刷新后同步菜单，独立会话设置随连接代次切�
   await waitFor(() => expect(within(popup).getByRole('button', { name: 'codingAgent.preset_full' })).toBeDisabled())
   expect(within(popup).getByRole('button', { name: 'codingAgent.preset_auto' })).toHaveAttribute('aria-pressed', 'true')
   fireEvent.keyDown(popup, { key: 'Escape' })
-  fireEvent.click(screen.getByRole('button', { name: / · codingAgent\.sessionActions$/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.sessionActions' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'codingAgent.sessionSettings' }))
   const dialogName = 'codingAgent.sessionSettings'
   const dialog = await screen.findByRole('dialog', { name: dialogName })

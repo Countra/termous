@@ -12,8 +12,10 @@
 .sidebar[data-collapsed] { width: 0; border-right-width: 0; }
 .sidebar[data-collapsed] .sidebar-content { opacity: 0; visibility: hidden; }
 .conversation { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; isolation: isolate; container-type: inline-size; }
-.conversation-header { display: flex; flex: none; align-items: center; min-height: 46px; padding: 6px 20px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
-.conversation-header > strong { overflow: hidden; padding-inline: 8px; color: var(--text-primary); font-size: 14px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.conversation-header { display: flex; flex: none; align-items: center; gap: 8px; min-height: 46px; padding: 6px 20px; border-bottom: 1px solid color-mix(in srgb, var(--border) 50%, transparent); }
+.conversation-title { display: flex; flex: 1; min-width: 0; align-items: center; gap: 7px; margin: 0; padding-inline-start: 8px; color: var(--text-primary); font-size: 14px; font-weight: 550; }
+.conversation-title > svg { flex: none; color: var(--text-secondary); }
+.conversation-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pending { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--border); }
 .interaction { flex-shrink: 0; max-height: 38%; max-width: var(--coding-agent-content-width); width: calc(100% - 40px); margin: 8px auto; padding: 16px 18px; overflow: auto; overscroll-behavior: contain; border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border)); border-radius: 12px; background: var(--surface-subtle); }
 .interaction > strong { color: var(--text-primary); font-size: 13px; font-weight: 550; }

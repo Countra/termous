@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react'
-import { Dropdown } from 'antd'
-import { Archive, ArchiveRestore, Folder, GitFork, Info, Settings2, SquarePen, Trash2 } from 'lucide-react'
+import { Button, Dropdown } from 'antd'
+import { Archive, ArchiveRestore, GitFork, Info, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { contextActionMenuPopupClassName, DisclosureIcon } from '#shared/ui'
+import { contextActionMenuPopupClassName } from '#shared/ui'
 import type { CodingAgentAction } from '#common/coding-agent'
 import styles from './CodingAgentSessionMenu.module.scss'
 
@@ -10,7 +10,7 @@ type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' 
 
 const actionIcons = { settings: Settings2, rename: SquarePen, properties: Info, fork: GitFork, archive: Archive, unarchive: ArchiveRestore, delete: Trash2 }
 
-export function CodingAgentSessionMenu({ title, archived, onAction, permitted }: { title: string; archived: boolean; onAction: (action: SessionAction) => void; permitted?: (action: SessionAction) => boolean }) {
+export function CodingAgentSessionMenu({ archived, onAction, permitted }: { archived: boolean; onAction: (action: SessionAction) => void; permitted?: (action: SessionAction) => boolean }) {
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -27,7 +27,7 @@ export function CodingAgentSessionMenu({ title, archived, onAction, permitted }:
       },
     }
   }
-  return <Dropdown open={open} onOpenChange={setOpen} trigger={['click']} placement="bottomLeft" autoFocus destroyOnHidden
+  return <Dropdown open={open} onOpenChange={setOpen} trigger={['click']} placement="bottomRight" autoFocus destroyOnHidden
     classNames={{ root: contextActionMenuPopupClassName }} menu={{
       items: [
         actionItem('rename'),
@@ -45,11 +45,8 @@ export function CodingAgentSessionMenu({ title, archived, onAction, permitted }:
         trigger.current?.focus()
       },
     }}>
-    <button ref={trigger} type="button" className={styles.trigger} aria-label={`${title} · ${t('codingAgent.sessionActions')}`}
-      aria-haspopup="menu" aria-expanded={open}>
-      <Folder size={15} aria-hidden="true" />
-      <span>{title}</span>
-      <DisclosureIcon direction={open ? 'up' : 'down'} size={15} />
-    </button>
+    <Button ref={trigger} type="text" className={styles.trigger} aria-label={t('codingAgent.sessionActions')}
+      title={t('codingAgent.sessionActions')} aria-haspopup="menu" aria-expanded={open}
+      icon={<MoreHorizontal size={18} aria-hidden="true" />} />
   </Dropdown>
 }

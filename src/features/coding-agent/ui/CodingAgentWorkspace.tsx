@@ -1,6 +1,6 @@
 import { useContext, useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal } from 'antd'
-import { FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
+import { Folder, FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import type { CodingAgentProject } from '#common/coding-workspace'
@@ -82,6 +82,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   }, [state.connected, state.snapshot.closing, refreshVisible, refreshSelectedSession])
   const [createProject, setCreateProject] = useState('')
   const session = state.selectedSession?.id === state.selected ? state.selectedSession : state.sessions.find((s) => s.id === state.selected) ?? state.snapshot.sessions.find((s) => s.id === state.selected)
+  const sessionTitle = session?.title || session?.preview || t('codingAgent.untitled')
   const sessionArchived = session?.archived ?? state.archived
   const configuration = useCodingAgentSettingsContext(api, scope, session?.directory ?? '', state.connected && (!host || host.full))
   const activeSessionSettings = state.connected && sessionSettings && sessionSettings.sessionId === session?.id
@@ -219,15 +220,19 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
           onCreate={() => openCreate()} />
           : <div className={styles.conversation}>
         <div className={styles['conversation-header']}>
-          {session ? <CodingAgentSessionMenu key={JSON.stringify([scope.generation, session.id])}
-            permitted={host && (action => action === 'properties' || can(action))} title={session.title || session.preview || t('codingAgent.untitled')} archived={sessionArchived} onAction={action => {
+          <h2 className={styles['conversation-title']}>
+            <Folder size={15} aria-hidden="true" />
+            <span title={sessionTitle}>{sessionTitle}</span>
+          </h2>
+          {session && <CodingAgentSessionMenu key={JSON.stringify([scope.generation, session.id])}
+            permitted={host && (action => action === 'properties' || can(action))} archived={sessionArchived} onAction={action => {
               if (action === 'settings') openSessionSettings(session.id)
               else if (action === 'rename') openRename(session)
               else if (action === 'properties') openSessionDetails(session)
               else if (action === 'archive' || action === 'delete') guarded(action)
               else if (action === 'fork') void forkSession(session.id)
               else void command(action).catch(() => undefined)
-            }} /> : <strong>{t('codingAgent.untitled')}</strong>}
+            }} />}
         </div>
         <CodingAgentTimeline awaitingTurn={showTurnActivity && awaitingTurn} activeTurnId={showTurnActivity && running ? session?.turn_id : undefined}
           failure={session?.failure} failed={session?.status === 'failed' || session?.status === 'systemError'}
