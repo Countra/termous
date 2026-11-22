@@ -197,7 +197,9 @@ export class RemoteControlRuntime {
     }))
     ipcMain.handle('remote:devices', (event, generation: string) => result(async () => {
       this.main(event, generation)
-      return (await this.options.core.request<{ devices: RemoteDevice[] }>(`/remote-control/devices?generation=${encodeURIComponent(generation)}`)).devices ?? []
+      const { devices, local_device } = await this.options.core.request<{ devices: RemoteDevice[]; local_device?: RemoteDevice }>(`/remote-control/devices?generation=${encodeURIComponent(generation)}`)
+      if (!this.options.devURL || !local_device) return devices ?? []
+      return [...(devices ?? []).filter(device => device.id !== local_device.id), { ...local_device, local_debug: true }]
     }))
     ipcMain.handle('remote:policy', (event, generation: string) => result(async () => { this.main(event, generation); return this.policy(generation) }))
     ipcMain.handle('remote:configure', (event, generation: string, revision: number, enabled: boolean, ids: unknown, accessMode: unknown) => result(async () => {

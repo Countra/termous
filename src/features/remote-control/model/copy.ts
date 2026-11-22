@@ -116,13 +116,14 @@ const en = {
   agentScopeHint: 'All AI conversations on this computer',
   agentToolsHint: 'Uses this computer’s existing tool permissions and approval rules.',
   addRead: 'Add read-only folder', addWrite: 'Add read and write folder',
-  connect: 'Remote connect', online: 'Online', offline: 'Offline', unknown: 'Status unknown', disabled: 'Remote control off',
+  connect: 'Remote connect', connectLocal: 'Connect to this instance', online: 'Online', offline: 'Offline', unknown: 'Status unknown', disabled: 'Remote control off',
   policyChanged: 'Access settings changed. Refresh before saving again.', windowOnly: 'Open the desktop app to use remote control.',
   notTrusted: 'A trusted device is required.', changedProfile: 'Connection changed. Allow access again on the controlled desktop.',
   denied: 'This resource is not permitted.', uncertain: 'The result is not confirmed. Refresh its status before trying again.',
   emptyDirectory: 'This folder is empty', operationPending: 'File operation started', shellNotice: 'Commands use the selected account permissions.',
 }
 const zh: typeof en = {
+  connectLocal: '连接本机实例',
   coding: '编程智能体', codingRevoke: '撤销', codingTrustedDevices: '可信设备',
   codingRemote: '远控', codingInbox: '工作台', codingExecute: '执行任务', codingApprove: '审批请求',
   codingAutoConnect: '允许任务启动引擎',

@@ -27,6 +27,7 @@ export interface RemoteConnection {
 }
 export interface RemoteDevice {
   id: string; name: string; trust: string; online: string
+  local_debug?: boolean
   advertisement: { protocol: string; host_enabled: boolean; platform: string; policy_revision: string }
 }
 export type RemoteAccessMode = 'full' | 'custom'

@@ -39,7 +39,7 @@ test('开发构建为三平台提供同目录且使用相同原生标签的两�
       assert.equal(calls.length, 2)
       const outputs = calls.map(({ command, args }) => {
         assert.equal(command, 'go')
-        assert.equal(args.includes('-tags=desktopcapture_native'), enabled)
+        assert.ok(args.includes(enabled ? '-tags=termous_dev,desktopcapture_native' : '-tags=termous_dev'))
         return args[args.indexOf('-o') + 1]
       })
       assert.equal(outputs[1], executable)

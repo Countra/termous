@@ -10,12 +10,29 @@ import { RemoteAccountAccess } from './RemoteAccountAccess'
 const bridge = vi.hoisted(() => ({ current: undefined as RemoteLauncher | undefined }))
 vi.mock('#shared/bridge', () => ({ getTermousBridge: () => ({ remoteControl: bridge.current }) }))
 beforeAll(async () => { await changeLanguage('zh-CN') })
-const view = (generation = 'account') => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted>{() => null}</RemoteAccountAccess></ConfigProvider>
+const view = (generation = 'account', renderCurrent = false) => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted>{renderDevice => renderCurrent ? renderDevice({ id: 'current', name: '本机示例' }) : null}</RemoteAccountAccess></ConfigProvider>
 async function open() {
   fireEvent.click(screen.getByRole('button', { name: '管理访问范围' }))
   await screen.findByRole('switch', { name: '允许远程控制' })
 }
 function tab(name: RegExp) { fireEvent.click(screen.getByRole('tab', { name })) }
+
+test('本机设备仅在 Core 提供开发能力时走现有远控入口', async () => {
+  const device = { id: 'current', name: '本机示例', online: 'online', trust: 'active',
+    advertisement: { protocol: 'termous-remote-v1', host_enabled: true, platform: 'windows', policy_revision: '1' } }
+  const { api } = policyGateway({})
+  api.devices = vi.fn().mockResolvedValue(ok([device]))
+  api.open = vi.fn().mockResolvedValue(ok(true))
+  bridge.current = api
+  const rendered = render(view('account', true))
+  await waitFor(() => expect(api.devices).toHaveBeenCalledWith('account'))
+  expect(screen.queryByRole('button', { name: '连接本机实例' })).toBeNull()
+
+  vi.mocked(api.devices).mockResolvedValue(ok([{ ...device, local_debug: true }]))
+  rendered.rerender(view('test-account', true))
+  fireEvent.click(await screen.findByRole('button', { name: '连接本机实例' }))
+  await waitFor(() => expect(api.open).toHaveBeenCalledWith('test-account', 'current', '本机示例'))
+})
 
 test('勾选主机后立即切换桌面编辑，不必等待保存，两个写入串行执行', async () => {
   const pending = deferred<RemoteResult<RemotePolicyReceipt>>()

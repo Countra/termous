@@ -589,6 +589,7 @@
       "service_unavailable": "云服务暂时不可用，请稍后重试。",
       "rate_limited": "请稍后再试。",
       "refresh_unconfirmed": "请重新登录以继续使用云服务。",
+      "refresh_recovering": "正在恢复云连接，登录状态已保留。",
       "unauthorized": "登录失败，请检查邮箱、密码和邮箱验证状态。",
       "configuration_invalid": "云服务地址配置无效，请检查本机配置文件。",
       "local_keys_unavailable": "无法读取本机密钥，请恢复密钥库访问后重试。",

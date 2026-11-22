@@ -589,6 +589,7 @@
       "service_unavailable": "The cloud service is temporarily unavailable. Try again later.",
       "rate_limited": "Please wait a moment and try again.",
       "refresh_unconfirmed": "Sign in again to reconnect to the cloud.",
+      "refresh_recovering": "Reconnecting to the cloud. You are still signed in.",
       "unauthorized": "Sign-in failed. Check your email, password and email verification.",
       "configuration_invalid": "The cloud address configuration is invalid. Check the local configuration file.",
       "local_keys_unavailable": "Local keys are unavailable. Restore access to your keyring and try again.",
