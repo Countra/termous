@@ -44,8 +44,14 @@ export function useRafResizablePanelWidth({
   useEffect(() => {
     return () => {
       cleanupRef.current?.()
-      delete document.body.dataset.panelResizing
     }
+  }, [])
+
+  const cancelResize = useCallback(() => {
+    if (!cleanupRef.current) return
+    cleanupRef.current()
+    cleanupRef.current = null
+    setResizing(false)
   }, [])
 
   const beginResize = useCallback(
@@ -90,6 +96,7 @@ export function useRafResizablePanelWidth({
         window.removeEventListener('pointermove', handlePointerMove)
         window.removeEventListener('pointerup', finishAndCommit)
         window.removeEventListener('pointercancel', finishAndCommit)
+        window.removeEventListener('blur', finishAndCommit)
 
         if (frameRef.current !== null) {
           window.cancelAnimationFrame(frameRef.current)
@@ -113,6 +120,7 @@ export function useRafResizablePanelWidth({
       window.addEventListener('pointermove', handlePointerMove, { passive: false })
       window.addEventListener('pointerup', finishAndCommit)
       window.addEventListener('pointercancel', finishAndCommit)
+      window.addEventListener('blur', finishAndCommit)
     },
     [cssVariableName, maxWidth, minWidth, onExpand, setWidth, side, targetRef],
   )
@@ -121,6 +129,8 @@ export function useRafResizablePanelWidth({
     width: clamp(width, minWidth, maxWidth),
     resizing,
     beginResize,
+    cancelResize,
+    setWidth: (value: number) => setWidth(clamp(value, minWidth, maxWidth)),
   }
 }
 

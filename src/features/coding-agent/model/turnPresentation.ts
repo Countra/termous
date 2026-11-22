@@ -45,6 +45,15 @@ export function latestCompletedPlan(history?: CodingAgentHistoryWindow, currentT
   return undefined
 }
 
+export function latestHistoryPlan(history?: CodingAgentHistoryWindow) {
+  if (!history) return undefined
+  // 两侧缓存均由远到近存放，摘要始终从最新消息查找，独立于当前可见窗口。
+  const parts = [...(history.paging?.newer ?? []), history, ...[...(history.paging?.older ?? [])].reverse()]
+  for (const { items } of parts) for (let index = items.length - 1; index >= 0; index--) {
+    if (items[index].kind === 'plan' && items[index].text.trim()) return items[index]
+  }
+}
+
 export function formatWorkDuration(ms: number, locale?: string) {
   const seconds = Math.floor(ms / 1000)
   const parts: [number, string][] = [[Math.floor(seconds / 3600), 'hour'], [Math.floor(seconds / 60) % 60, 'minute'], [seconds % 60, 'second']]

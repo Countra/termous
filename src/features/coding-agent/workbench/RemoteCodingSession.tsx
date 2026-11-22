@@ -5,7 +5,7 @@ import {
   decodeCodingAgentHistory, decodeCodingAgentImage, decodeCodingAgentInteractions, decodeCodingAgentOperation, decodeCodingAgentPlanReview, decodeCodingAgentSession,
   type CodingAgentInteraction as Interaction
 } from '#common/coding-agent'
-import { extendHistory, readNewerHistory, refreshHistory, type CodingAgentGateway, type CodingAgentHistoryWindow } from '#entities/coding-agent'
+import { cachedHistoryPage, latestHistory, prependHistory, refreshHistory, type CodingAgentGateway, type CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { isTransientRemoteReadError, type RemoteClient } from '#entities/remote-control'
 import { CodingAgentQuestions } from '../ui/interactions/CodingAgentQuestions'
 import { CodingAgentInteraction } from '../ui/CodingAgentInteraction'
@@ -66,12 +66,16 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
   async function more(direction: 'older' | 'newer') {
     const life = lifetime.current
     if (!life || !history || fetching.current) return
+    const local = cachedHistoryPage(history, direction)
+    if (local) {
+      setHistory(!local.latestEvicted && value ? refreshHistory(local, value.page, local.revision, local.revision) : local)
+      return
+    }
+    if (direction === 'newer' || !history.next_cursor) return
     fetching.current = true; setReading(true)
     try {
-      const page = direction === 'older' && history.next_cursor ? { cursor: history.next_cursor, page: await readPage(history.next_cursor, life.signal), newer: undefined }
-        : direction === 'newer' ? await readNewerHistory(history, cursor => readPage(cursor, life.signal)) : undefined
-      if (page && !life.signal.aborted) setHistory(current => current && extendHistory(current, page.page, page.cursor, direction, current.revision + 1, page.newer))
-      else refresh()
+      const page = await readPage(history.next_cursor, life.signal)
+      if (!life.signal.aborted) setHistory(current => current && prependHistory(current, page))
     } catch (e) { if (!life.signal.aborted) setFailure(String(e)) }
     finally { fetching.current = false; if (!life.signal.aborted) setReading(false) }
   }
@@ -114,7 +118,7 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
     {failure && <Alert type="warning" title={failure} closable onClose={() => setFailure('')} />}
     <CodingAgentTimeline api={media} scope={scope} session={id} directory={session.directory} reading={reading} history={visibleHistory}
       activeTurnId={active ? session.turn_id : undefined} failure={session.failure} failed={session.status === 'failed'}
-      older={() => more('older')} newer={() => more('newer')} latest={() => { setHistory(undefined); refresh() }} />
+      older={() => more('older')} newer={() => more('newer')} latest={() => setHistory(current => current && refreshHistory(latestHistory(current), value.page, current.revision, current.revision))} />
     {interactions.filter(i => i !== question).map(i => <CodingAgentInteraction key={i.id} value={i} disabled={i.kind === 'questions' ? !canExecute : !canApprove}
       answer={(decision, fields) => answer(i, decision, fields)} onError={setFailure} />)}
     {question ? <CodingAgentQuestions key={question.id} value={question} disabled={!canExecute}

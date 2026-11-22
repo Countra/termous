@@ -65,6 +65,59 @@
   "noSessions": "没有匹配的会话",
   "untitled": "未命名会话",
   "sessionActions": "会话操作",
+  "sessionSummary": {
+    "title": "会话摘要",
+    "plan": "Plan",
+    "emptyPlan": "暂无计划",
+    "emptySubagents": "暂无子代理",
+    "working": "{{count}} 个进行中",
+    "ended": "{{count}} 个已结束",
+    "agents": "{{count}} 个子代理"
+  },
+  "sessionSidebar": {
+    "title": "会话侧栏",
+    "empty": "暂无打开的页面",
+    "show": "打开会话侧栏",
+    "hide": "收起会话侧栏",
+    "closeTab": "关闭 {{title}} 标签",
+    "resize": "调整会话侧栏宽度"
+  },
+  "subagent": {
+    "title": "子代理",
+    "emptyList": "此会话暂无子代理",
+    "fallbackName": "子代理",
+    "back": "返回子代理列表",
+    "observed": "仅显示已发现的子代理",
+    "listError": "暂时无法更新子代理列表",
+    "historyError": "暂时无法读取子代理会话",
+    "liveOnly": "此子会话仅保留当前连接收到的内容",
+    "unavailable": "暂时无法读取此子代理",
+    "emptyHistory": "暂无可查看的会话内容",
+    "group": {
+      "active": "进行中 · {{count}}",
+      "ended": "已结束 · {{count}}",
+      "unknown": "状态未知 · {{count}}"
+    },
+    "state": {
+      "starting": "正在启动",
+      "running": "运行中",
+      "waitingInput": "等待输入",
+      "waitingApproval": "等待审批",
+      "completed": "已完成",
+      "failed": "失败",
+      "interrupted": "已中断",
+      "closed": "已关闭",
+      "unknown": "状态未知"
+    },
+    "activity": {
+      "starting": "{{names}} 开始工作",
+      "running": "{{names}} 开始工作",
+      "completed": "{{names}} 已完成",
+      "failed": "{{names}} 执行失败",
+      "interrupted": "{{names}} 已中断",
+      "closed": "{{names}} 已关闭"
+    }
+  },
   "details": "会话详情",
   "sessionOverview": "概览",
   "resume": "继续会话",
@@ -211,6 +264,9 @@
   "output": "输出",
   "total": "总计",
   "trimmed": "内容超过展示预算，部分内容已省略。",
+  "loadingFileDiff": "正在读取差异详情…",
+  "fileDiffUnavailable": "无法读取差异详情，当前显示预览。",
+  "fileListOmitted": "文件数超过列表上限，仅显示已加载的文件。",
   "activitySeparator": "、",
   "activityRunning": "执行中 · {{detail}}",
   "activity": {
@@ -272,6 +328,10 @@
   "workDetails": "工作过程",
   "viewedImages": "已查看 {{count}} 张图片",
   "jumpToLatest": "回到最新消息",
+  "loadOlderHistory": "查看更早的消息",
+  "loadingOlderHistory": "正在读取历史消息…",
+  "retryOlderHistory": "重新加载更早的消息",
+  "loadNewerHistory": "查看较新消息",
   "editCount": "{{count}} 次修改",
   "editStep": "修改记录",
   "editNumber": "第 {{number}} 次修改",

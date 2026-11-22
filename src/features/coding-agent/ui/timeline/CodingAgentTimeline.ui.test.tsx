@@ -1,5 +1,5 @@
 import { App, ConfigProvider } from 'antd'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentItem } from '#common/coding-agent'
@@ -310,6 +310,33 @@ test('被裁剪的原生差异明确提示，不展示不完整的精确行数',
   expect(within(card).queryByText('+1')).not.toBeInTheDocument()
 })
 
+test('仅为实际截断的文件读取原生差异，暂时失败仍可查看预览并重试', async () => {
+  const user = userEvent.setup()
+  const complete = { path: '/workspace/complete.ts', kind: 'update', diff: '+kept', diff_truncated: false }
+  const partial = { path: '/workspace/large.ts', kind: 'update', diff: '+preview', diff_truncated: true }
+  const f = fixture([...items.slice(0, 3), { ...items[3], truncated: true, files: [complete, partial] }, items[4]])
+  const full = '+preview\n+recovered'
+  const fileDiff = vi.fn().mockRejectedValueOnce(new Error('temporarily unavailable'))
+    .mockResolvedValueOnce({ path: partial.path, diff: full, truncated: false })
+  f.rerender(f.view({ api: { ...f.props.api, fileDiff } }))
+
+  const card = within(screen.getByRole('region', { name: 'codingAgent.fileChange' }))
+  expect(card.queryByText('codingAgent.trimmed')).toBeNull()
+  expect(card.getByText('+1')).toBeVisible()
+  await user.click(card.getByRole('button', { name: /complete\.ts/ }))
+  expect(fileDiff).not.toHaveBeenCalled()
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await user.click(card.getByRole('button', { name: /large\.ts/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'codingAgent.viewChanges' }))
+  await waitFor(() => expect(dialog.getByText('codingAgent.fileDiffUnavailable')).toBeVisible())
+  expect(dialog.getByText('+preview')).toBeVisible()
+  expect(fileDiff).toHaveBeenCalledWith(f.props.scope, 'session', 'turn', 'files', 1, expect.any(AbortSignal))
+  await user.click(dialog.getByRole('button', { name: 'codingAgent.retry' }))
+  expect(await dialog.findByText('+recovered')).toBeVisible()
+  expect(dialog.queryByText('codingAgent.trimmed')).toBeNull()
+})
+
 test('附件和正文图片按各自的消息身份读取，外部图片保留说明，点击可查看大图', async () => {
   const user = userEvent.setup()
   const f = fixture([{ id: 'with-media', turn_id: 'turn', kind: 'userMessage', text: '![diagram](image.png) ![external](https://example.invalid/image.png)', images: [0], attachments: [{kind: 'inlineImage', name: 'image.png', index: 101}, {kind: 'skill', name: 'Frontend Design'}] }])
@@ -393,13 +420,27 @@ test('上翻靠近顶部自动续读，连续滚动不重复请求，末页停�
   const f = fixture(), root = screen.getByRole('region', { name: 'codingAgent.history' })
   Object.defineProperties(root, { scrollHeight: { value: 1200 }, clientHeight: { value: 400 } })
   f.rerender(f.view({ history: { ...f.props.history, next_cursor: 'older' } }))
-  root.scrollTop = 300; fireEvent.scroll(root)
+  root.scrollTop = 550; fireEvent.scroll(root)
   expect(f.props.older).not.toHaveBeenCalled()
-  root.scrollTop = 100; fireEvent.scroll(root); fireEvent.scroll(root)
+  root.scrollTop = 350; fireEvent.scroll(root); fireEvent.scroll(root)
   expect(f.props.older).toHaveBeenCalledTimes(1)
   f.rerender(f.view({ history: { ...f.props.history, items: [{ ...items[0], id: 'earlier' }, ...items] } }))
   root.scrollTop = 0; fireEvent.scroll(root); fireEvent.wheel(root, { deltaY: -60 })
   expect(f.props.older).toHaveBeenCalledTimes(1)
+})
+
+test('游标未推进时持续滚轮不会重发请求，点击加载仍可重试', async () => {
+  const f = fixture(), root = screen.getByRole('region', { name: 'codingAgent.history' })
+  Object.defineProperties(root, { scrollHeight: { value: 400 }, clientHeight: { value: 400 } })
+  f.rerender(f.view({ history: { ...f.props.history, next_cursor: 'same-cursor' } }))
+  root.scrollTop = 0
+  await act(async () => { fireEvent.wheel(root, { deltaY: -60 }) })
+  await act(async () => { fireEvent.wheel(root, { deltaY: -60 }) })
+  expect(f.props.older).toHaveBeenCalledTimes(1)
+
+  await userEvent.setup().click(screen.getByRole('button', { name: 'codingAgent.loadOlderHistory' }))
+  expect(f.props.older).toHaveBeenCalledTimes(2)
+  expect(root).toHaveFocus()
 })
 
 test('用户消息展示原生开始时间，复制实际请求并保留 Markdown', async () => {

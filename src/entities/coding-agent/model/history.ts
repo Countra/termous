@@ -1,8 +1,8 @@
 import type { CodingAgentHistoryPage, CodingAgentItem, CodingAgentTurnSummary } from '#common/coding-agent'
 
-const MAX_ITEMS = 300
-const MAX_TEXT = 2 * 1024 * 1024
-function itemSize(item: CodingAgentItem) {
+const MAX_ITEMS = 600
+const MAX_TEXT = 4 * 1024 * 1024
+export function itemSize(item: CodingAgentItem) {
   return item.text.length + (item.title?.length ?? 0) + (item.subject?.length ?? 0)
     + (item.questions?.reduce((n, question) => n + question.text.length + (question.answers?.reduce((size, answer) => size + answer.length, 0) ?? 0), 0) ?? 0)
     + (item.files?.reduce((n, file) => n + file.path.length + file.diff.length, 0) ?? 0)
@@ -18,7 +18,7 @@ export function retainItemMetadata(item: CodingAgentItem, known?: CodingAgentIte
   if (started_at_ms === item.started_at_ms && completed_at_ms === item.completed_at_ms && status === item.status) return item
   return { ...item, started_at_ms, completed_at_ms, ...(status !== item.status ? { status } : {}) }
 }
-export function mergeCodingAgentItems(current: CodingAgentItem[], incoming: CodingAgentItem[], older = false) {
+export function partitionHistoryItems(current: CodingAgentItem[], incoming: CodingAgentItem[], older = false) {
   const map = new Map<string, CodingAgentItem>()
   for (const item of older ? [...incoming, ...current] : [...current, ...incoming]) {
     const key = `${item.turn_id}\0${item.id}`, previous = map.get(key)
@@ -26,18 +26,33 @@ export function mergeCodingAgentItems(current: CodingAgentItem[], incoming: Codi
   }
   const items = [...map.values()]
   let size = items.reduce((sum, item) => sum + itemSize(item), 0)
-  let evicted = false
-  while (items.length > 1 && (items.length > MAX_ITEMS || size > MAX_TEXT)) {
-    const item = older ? items.pop()! : items.shift()!
-    size -= itemSize(item); evicted = true
+  let first = 0, end = items.length
+  while (end - first > 1 && (end - first > MAX_ITEMS || size > MAX_TEXT)) {
+    size -= itemSize(older ? items[--end] : items[first++])
   }
-  return { items, evicted }
+  if (first === 0 && end === items.length) return { items, displaced: [] }
+  return { items: items.slice(first, end), displaced: older ? items.slice(end) : items.slice(0, first) }
 }
-export interface PageMark { cursor?: string; first?: string }
+export function mergeCodingAgentItems(current: CodingAgentItem[], incoming: CodingAgentItem[], older = false) {
+  const { items, displaced } = partitionHistoryItems(current, incoming, older)
+  return { items, evicted: displaced.length > 0 }
+}
+export interface HistorySlice { items: CodingAgentItem[]; turns?: CodingAgentTurnSummary[] }
+// 持续输出可能每次只挤出一条消息，合并相邻的小段可避免回看时逐条切换窗口。
+export function appendHistorySlice(slices: HistorySlice[], incoming: HistorySlice, side: 'older' | 'newer') {
+  const near = slices[slices.length - 1]
+  if (near && near.items.length + incoming.items.length <= 80) {
+    const items = side === 'older' ? [...near.items, ...incoming.items] : [...incoming.items, ...near.items]
+    if (items.reduce((sum, item) => sum + itemSize(item), 0) <= 1024 * 1024) {
+      return [...slices.slice(0, -1), { items, turns: mergeCodingAgentTurns(items, near.turns, incoming.turns) }]
+    }
+  }
+  return [...slices, incoming]
+}
 export interface HistoryPaging {
-  owners: Map<string, PageMark>
-  // 仅保存已裁掉的较新页地址，正文仍受同一窗口预算约束。栈顶紧邻当前窗口。
-  newer: PageMark[]
+  // 两侧均按离当前窗口由远到近排列，栈顶是下一段已读正文。
+  older: HistorySlice[]
+  newer: HistorySlice[]
 }
 export interface CodingAgentReadingView { position?: Map<string, number> }
 export interface CodingAgentHistoryWindow extends CodingAgentHistoryPage { view?: CodingAgentReadingView; paging?: HistoryPaging; revision: number; dirty: boolean; evicted: boolean; latestEvicted?: boolean }

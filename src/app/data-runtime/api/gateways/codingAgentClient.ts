@@ -1,5 +1,6 @@
 import { TermousApiError, TermousApiTransport } from '#shared/api'
 import type { CodingAgentGateway } from '#entities/coding-agent'
+import { decodeCodingAgentFileDiff, decodeCodingAgentSubagents } from '#common/coding-agent'
 import { decodeCodingAgentPlanReview, decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
 
 const root = '/api/v1/coding-agent'
@@ -14,8 +15,14 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   disconnect(scope: CodingAgentScope) { return this.request<void>(`${root}/disconnect`, { method: 'POST', body: { ...requestScope(scope), confirmed: true }, timeoutMs: 20_000 }) }
   sessions(scope: CodingAgentScope, query: { cursor?: string; search?: string; archived?: boolean; directory?: string }, signal?: AbortSignal) { return this.request(`${root}/sessions?${params(scope, query)}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentSessions) }
   session(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}?${params(scope)}`, { signal }).then(decodeCodingAgentSession) }
+  subagents(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) {
+    return this.request(`${root}/sessions/${part(id)}/subagents?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentSubagents)
+  }
   history(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}/history?${params(scope, { cursor })}`, { signal, timeoutMs: 40_000 }).then(decodeCodingAgentHistory) }
   image(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal) { return this.request<{ mime: string; data: string }>(`${root}/sessions/${part(session)}/items/${part(item)}/images/${index}?${params(scope, { turn_id: turn })}`, { signal }).then(decodeCodingAgentImage) }
+  fileDiff(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal) {
+    return this.request(`${root}/sessions/${part(session)}/items/${part(item)}/diffs/${index}?${params(scope, { turn_id: turn })}`, { signal }).then(decodeCodingAgentFileDiff)
+  }
   latestPlan(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}/plan-review?${params(scope)}`, { signal }).then(decodeCodingAgentPlanReview) }
   models(scope: CodingAgentScope, signal?: AbortSignal) { return this.request<CodingAgentModel[]>(`${root}/models?${params(scope)}`, { signal }).then(decodeCodingAgentModels) }
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal) { return this.request<CodingAgentCatalogEntry[]>(`${root}/catalog/${kind}?${params(scope, { scope: value })}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentCatalog) }

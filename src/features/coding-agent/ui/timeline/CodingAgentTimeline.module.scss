@@ -79,6 +79,29 @@
 .jump { position: absolute; inset-block-end: 12px; inset-inline-start: 50%; translate: -50% 0; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text-secondary); cursor: pointer; }
 .jump:hover { color: var(--text-primary); background: var(--surface-subtle); }
 .jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.page-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  margin: 0 auto 18px;
+  padding: 4px 13px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.page-link:hover:enabled { border-color: var(--border-strong); background: var(--row-hover-bg); color: var(--text-primary); }
+.page-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page-link:disabled { cursor: default; }
+.page-link:disabled > .spinner { animation: history-loading-spin 1s linear infinite; }
 .empty { display: grid; place-items: center; min-height: 180px; }
 
 
@@ -88,4 +111,4 @@
 
 @keyframes coding-timeline-in { from { opacity: 0.5; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-@media (prefers-reduced-motion: reduce) { .timeline, .loading svg { animation: none; } .loading { animation-duration: 0s; } .file-row { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .timeline, .loading svg, .page-link:disabled > .spinner { animation: none; } .loading { animation-duration: 0s; } .file-row { transition: none; } }

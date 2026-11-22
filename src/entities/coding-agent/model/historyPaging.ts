@@ -1,96 +1,88 @@
 import type { CodingAgentHistoryPage, CodingAgentItem } from '#common/coding-agent'
-import { mergeCodingAgentItems, mergeCodingAgentTurns, retainItemMetadata, type CodingAgentHistoryWindow, type HistoryPaging, type PageMark } from './history.ts'
+import { appendHistorySlice, mergeCodingAgentTurns, partitionHistoryItems, retainItemMetadata, type CodingAgentHistoryWindow, type HistorySlice } from './history.ts'
 
-const historyItemKey = (item: CodingAgentItem) => JSON.stringify([item.turn_id, item.id])
-const nativeHistoryItem = (item: CodingAgentItem) => item.kind !== 'userQuestion'
-function mark(page: CodingAgentHistoryPage, cursor?: string): PageMark {
-  // 分页游标来自原生历史，补充提问的位置可在后续读取时改变。
-  const first = page.items.find(nativeHistoryItem) ?? page.items[0]
-  return { cursor, first: first && historyItemKey(first) }
-}
-function headPaging(page: CodingAgentHistoryPage): HistoryPaging {
-  const head = mark(page)
-  return { owners: new Map(page.items.map(item => [historyItemKey(item), head])), newer: [] }
-}
+export const historyItemKey = (item: CodingAgentItem) => JSON.stringify([item.turn_id, item.id])
 
-// 原生历史从新到旧分页。恢复较新页时，如果最新页已因新消息移动，先找到与原窗口相接的一页。
-export async function readNewerHistory(current: CodingAgentHistoryWindow, read: (cursor?: string) => Promise<CodingAgentHistoryPage>) {
-  const newer = [...(current.paging?.newer ?? [])]
-  const target = newer.pop()
-  let cursor = target?.cursor
-  let last = current.items[current.items.length - 1]
-  for (let index = current.items.length - 1; index >= 0; index--) {
-    if (!nativeHistoryItem(current.items[index])) continue
-    last = current.items[index]
-    break
+// 实时预览可能横跨原生页首。以两边共有的消息为锚点插入，保留原生顺序和已确认的完整输出。
+function mergeLivePreview(items: CodingAgentItem[], live?: CodingAgentItem[]) {
+  if (!live?.length) return items
+  const stored = new Map(items.map(item => [historyItemKey(item), item]))
+  const before = new Map<string, CodingAgentItem[]>()
+  let pending: CodingAgentItem[] = []
+  for (const item of live) {
+    const key = historyItemKey(item), native = stored.get(key)
+    if (!native) { pending.push(item); continue }
+    if (pending.length) { before.set(key, pending); pending = [] }
+    const hasNewText = !native.completed_at_ms && native.status !== 'completed' && !item.truncated && item.text.length > native.text.length
+    stored.set(key, hasNewText ? retainItemMetadata(item, native) : retainItemMetadata(native, item))
   }
-  const tail = last && historyItemKey(last)
-  const seen = new Set<string | undefined>()
-  while (!seen.has(cursor)) {
-    seen.add(cursor)
-    const page = await read(cursor)
-    const keys = page.items.map(historyItemKey)
-    if ((tail && keys.includes(tail)) || (target?.first && keys.includes(target.first))) return { page, cursor, newer }
-    if (!page.next_cursor) break
-    newer.push(mark(page, cursor))
-    cursor = page.next_cursor
-  }
-  // 会话历史已被外部替换，旧位置失效，调用方重新从最新页开始。
-  return undefined
+  const result: CodingAgentItem[] = []
+  for (const [key, item] of stored) result.push(...(before.get(key) ?? []), item)
+  return result.concat(pending)
 }
 
-export function extendHistory(current: CodingAgentHistoryWindow, page: CodingAgentHistoryPage, cursor: string | undefined, direction: 'older' | 'newer', revision: number, remaining?: PageMark[]): CodingAgentHistoryWindow {
+function mergeSlice(current: CodingAgentHistoryWindow, incoming: HistorySlice, direction: 'older' | 'newer', cached: boolean): CodingAgentHistoryWindow {
   const older = direction === 'older'
-  const paging = current.paging ?? headPaging(current)
-  const newer = [...(remaining ?? paging.newer)]
-  const incoming = mark(page, cursor)
-  const owners = new Map(paging.owners)
-  const oldHead = mark(current)
-  const boundary = current.items[older ? 0 : current.items.length - 1]
-  const overlap = boundary ? page.items.findIndex(item => historyItemKey(item) === historyItemKey(boundary)) : -1
-  const additions = overlap < 0 ? page.items : older ? page.items.slice(0, overlap) : page.items.slice(overlap + 1)
-  for (const item of additions) owners.set(historyItemKey(item), incoming)
-  const merged = mergeCodingAgentItems(current.items, additions, older)
-  const keptOwners = new Map(merged.items.map(item => {
-    const key = historyItemKey(item)
-    return [key, owners.get(key) ?? oldHead] as const
-  }))
-  let next = older ? page.next_cursor : current.next_cursor
-  if (merged.evicted) {
-    // 从远端向可见边界记录被裁掉的页；部分裁剪的一页同样可以按消息身份接续。
-    const lost = current.items.filter(item => !keptOwners.has(historyItemKey(item)))
-    if (older) {
-      for (const item of lost.reverse()) {
-        const owner = owners.get(historyItemKey(item)) ?? oldHead
-        if (!newer.length || newer[newer.length - 1].cursor !== owner.cursor) newer.push(owner)
-      }
-    } else if (lost.length) next = (owners.get(historyItemKey(lost[lost.length - 1])) ?? oldHead).cursor
+  const paging = { older: current.paging?.older ?? [], newer: current.paging?.newer ?? [] }
+  if (cached) paging[direction] = paging[direction].slice(0, -1)
+  const { items, displaced } = partitionHistoryItems(current.items, incoming.items, older)
+  if (displaced.length) {
+    const side = older ? 'newer' : 'older'
+    paging[side] = appendHistorySlice(paging[side], { items: displaced, turns: mergeCodingAgentTurns(displaced, incoming.turns, current.turns) }, side)
   }
-  return { ...page, ...merged, view: current.view, next_cursor: next, paging: { owners: keptOwners, newer }, latestEvicted: newer.length > 0,
-    turns: mergeCodingAgentTurns(merged.items, page.turns, current.turns), truncated: page.truncated || current.truncated,
-    evicted: merged.evicted || current.evicted, dirty: current.dirty, revision }
+  return { ...current, items, turns: mergeCodingAgentTurns(items, incoming.turns, current.turns),
+    paging, latestEvicted: !!paging.newer.length, evicted: !!(paging.older.length || paging.newer.length) }
 }
 
-// 最新页与已读历史有交集时保留较早的连续区段。失去交集表示阅读窗口需要重新定位。
+export function prependHistory(current: CodingAgentHistoryWindow, page: CodingAgentHistoryPage) {
+  const boundary = current.items[0]
+  const overlap = boundary ? page.items.findIndex(item => historyItemKey(item) === historyItemKey(boundary)) : -1
+  const incoming = overlap < 0 ? page : { ...page, items: page.items.slice(0, overlap) }
+  return { ...mergeSlice(current, incoming, 'older', false), next_cursor: page.next_cursor, truncated: current.truncated || page.truncated }
+}
+
+// 原生游标只指向尚未读取的历史。两侧已读正文按消息身份在内存窗口之间移动。
+export function cachedHistoryPage(current: CodingAgentHistoryWindow, direction: 'older' | 'newer') {
+  const pages = current.paging?.[direction]
+  const next = pages?.[pages.length - 1]
+  return next && mergeSlice(current, next, direction, true)
+}
+
+export function latestHistory(current: CodingAgentHistoryWindow) {
+  const newer = current.paging?.newer
+  if (!newer?.length) return current
+  // 直接定位尾部，只合并能装入可见窗口的邻页，跳过的正文段保留原引用。
+  const older = [...(current.paging?.older ?? []), { items: current.items, turns: current.turns }, ...newer.slice(1).reverse()]
+  let head = newer[0]
+  while (older.length) {
+    const previous = older.pop()!
+    const { items, displaced } = partitionHistoryItems(previous.items, head.items)
+    head = { items, turns: mergeCodingAgentTurns(items, previous.turns, head.turns) }
+    if (displaced.length) {
+      older.push({ items: displaced, turns: mergeCodingAgentTurns(displaced, previous.turns) })
+      break
+    }
+  }
+  return { ...current, ...head, paging: { older, newer: [] }, latestEvicted: false, evicted: !!older.length }
+}
+
 export function refreshHistory(current: CodingAgentHistoryWindow | undefined, page: CodingAgentHistoryPage, sequence: number, revision: number, initialItems: CodingAgentItem[] = []): CodingAgentHistoryWindow {
-  const first = page.items[0]
+  const first = page.items[0] ?? page.live_items?.[0]
   const firstNative = first?.kind === 'userQuestion' ? page.items.find(item => item.kind !== 'userQuestion') : first
   let overlap = current && first ? current.items.findIndex(item => historyItemKey(item) === historyItemKey(first)) : -1
-  // 补充记录可晚于原生页首次读取，允许用同页首条原生消息接续，保留已读的较旧历史。
   if (overlap < 0 && current && firstNative && first !== firstNative) {
     overlap = current.items.findIndex(item => historyItemKey(item) === historyItemKey(firstNative))
   }
   const prefix = overlap > 0 ? current!.items.slice(0, overlap) : []
-  const live = current && current.revision > sequence ? current.items : []
   const initial = new Set(initialItems)
   const known = new Map(current?.items.map(item => [historyItemKey(item), item]))
   const refreshed = page.items.map(item => retainItemMetadata(item, known.get(historyItemKey(item))))
-  const latest = mergeCodingAgentItems([...prefix, ...refreshed], live.filter(item => !initial.has(item)))
-  const paging = headPaging(page)
-  for (const item of prefix) {
-    const key = historyItemKey(item), source = current?.paging?.owners.get(key)
-    if (source) paging.owners.set(key, source)
-  }
-  return { ...page, ...latest, next_cursor: prefix.length && !latest.evicted ? current?.next_cursor : page.next_cursor,
-    paging, view: overlap >= 0 ? current?.view ?? {} : {}, turns: mergeCodingAgentTurns(latest.items, current?.turns, page.turns), revision, dirty: !!current && current.revision > sequence }
+  const live = current && current.revision > sequence ? current.items.filter(item => !initial.has(item)) : []
+  const { items, displaced } = partitionHistoryItems(mergeLivePreview([...prefix, ...refreshed], page.live_items), live)
+  const older = overlap >= 0 ? [...(current?.paging?.older ?? [])] : []
+  if (displaced.length) older.push({ items: displaced, turns: mergeCodingAgentTurns(displaced, current?.turns, page.turns) })
+  const keepsPrefix = overlap >= 0 && (prefix.length > 0 || !!current?.paging?.older.length)
+  return { ...page, items, next_cursor: keepsPrefix ? current?.next_cursor : page.next_cursor,
+    paging: { older, newer: [] }, view: overlap >= 0 ? current?.view ?? {} : {}, evicted: !!older.length, latestEvicted: false,
+    turns: mergeCodingAgentTurns(items, current?.turns, page.turns), revision, dirty: !!current && current.revision > sequence }
 }

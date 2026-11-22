@@ -6,6 +6,7 @@ import { CodingAgentDisclosure } from './CodingAgentDisclosure'
 import type { CodingAgentMessageContext } from './messageContext'
 import { CodingAgentAttachments } from './CodingAgentAttachments'
 import { CodingAgentInlineDiff } from './CodingAgentInlineDiff'
+import { fileDiffTruncated } from '../../model/fileChanges'
 import { CodingAgentOutputSection } from './CodingAgentOutputSection'
 import styles from './CodingAgentActivity.module.scss'
 
@@ -15,11 +16,11 @@ export function CodingAgentToolStep({ item, running, ...context }: CodingAgentMe
   const title = activitySubject(item) || t(`codingAgent.${item.kind}`, { defaultValue: item.kind })
   const summary = running ? t('codingAgent.activityRunning', { detail: title }) : item.subject ? `${t(`codingAgent.activity.${kind}`)} · ${title}` : title
   const failed = ['failed', 'error', 'declined'].includes(item.status ?? '')
-  return <CodingAgentDisclosure className={styles.step} detailClass={styles.detail} label={<>
+  return <CodingAgentDisclosure anchor={JSON.stringify(['step', item.turn_id, item.id])} className={styles.step} detailClass={styles.detail} label={<>
     <Icon size={14} /><span className={styles.summary}>{summary}</span>
     {failed && <CircleAlert size={13} className={styles.failure} aria-label={t('codingAgent.failed')} />}
   </>}>
-    {item.files?.map((file, index) => <CodingAgentInlineDiff key={`${index}:${file.path}`} file={file} truncated={item.truncated} />)}
+    {item.files?.map((file, index) => <CodingAgentInlineDiff key={`${index}:${file.path}`} file={file} truncated={fileDiffTruncated(file, item)} />)}
     {(command || item.text || item.status && !item.files?.length) && <div className={styles.output}>
       {command && <div className={styles.caption}>Shell</div>}
       {command && item.title && <CodingAgentOutputSection kind="command" text={item.title} />}

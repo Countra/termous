@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readNewerHistory, refreshHistory } from './historyPaging.ts'
+import { cachedHistoryPage, latestHistory, prependHistory, refreshHistory } from './historyPaging.ts'
+import { applyHistoryEvent } from './historyEvent.ts'
+import { continuousHistory, extendHistoryStart } from './continuousHistory.ts'
 
 test('历史刷新只保留同轮同消息的正文完成状态，显式状态由原生历史覆盖', () => {
   const item = { id: 'reply', turn_id: 'one', kind: 'agentMessage', text: '正文' }
@@ -34,11 +36,45 @@ test('首次读到位于页首的提问记录时保留已加载的较旧历史',
 })
 
 
-test('向下恢复历史页时可用末条原生消息接续已移动的补充提问', async () => {
-  const native = { id: 'reply', turn_id: 'turn', kind: 'agentMessage', text: '正文' }
-  const question = { id: 'question', turn_id: 'turn', kind: 'userQuestion', text: '' }
-  const current = { items: [native, question], mode: 'items', truncated: false, dirty: false, revision: 3, evicted: true }
-  const page = { items: [native], mode: 'items', truncated: false }
-  const result = await readNewerHistory(current, async () => page)
-  assert.equal(result?.page, page)
+test('多次跨窗口往返保留连续正文、轮次及最新增量', () => {
+  const group = (start: number) => ({ mode: 'items', truncated: false, next_cursor: start ? String(start) : undefined,
+    items: Array.from({ length: 80 }, (_, i) => ({ id: String(start + i), turn_id: 't', kind: 'agentMessage', text: String(start + i) })) })
+  let history = refreshHistory(undefined, group(1920), 1, 1)
+  for (let start = 1840; start >= 0; start -= 80) history = prependHistory(history, group(start))
+  assert.equal(history.items[0].id, '0')
+  assert.equal(history.latestEvicted, true)
+  history = applyHistoryEvent(history, { type: 'delta', generation: 'g', source_id: 's', sequence: 2, turn_id: 't', item_id: '1999', delta: '!' })
+  for (let trip = 0; trip < 3; trip++) {
+    const seen = new Set(history.items.map(item => item.id))
+    while (history.latestEvicted) {
+      history = cachedHistoryPage(history, 'newer')!
+      for (const item of history.items) seen.add(item.id)
+      assert.ok(history.items.length <= 600)
+    }
+    assert.equal(seen.size, 2000)
+    assert.equal(history.items[history.items.length - 1].text, '1999!')
+    while (history.paging?.older.length) history = cachedHistoryPage(history, 'older')!
+    assert.equal(history.items[0].id, '0')
+    assert.equal(history.next_cursor, undefined)
+  }
+  assert.equal(latestHistory(history).items[0].id, '1400')
+  const all = continuousHistory(history)
+  assert.deepEqual(all.items.map(item => item.id), Array.from({ length: 2000 }, (_, i) => String(i)))
+  assert.equal(all.items[1999].text, '1999!')
+  assert.equal(all.latestEvicted, false)
+  assert.equal(history.latestEvicted, true)
+})
+
+test('连续视图合并原生旧页与实时尾部时保留完整输出、顺序及轮次终态', () => {
+  const item = (id: string) => ({ id, turn_id: 't', kind: 'commandExecution', text: id })
+  const head = refreshHistory(undefined, { mode: 'items', truncated: false, next_cursor: 'older',
+    items: [item('answer'), { ...item('command'), text: '预览', truncated: true }], turns: [{ id: 't', status: 'completed' }] }, 3, 3)
+  const earlier = { ...item('command'), text: '完整输出' }
+  const history = extendHistoryStart(head, { mode: 'items', truncated: false, items: [item('task'), earlier], turns: [{ id: 't', status: 'inProgress' }] })
+  const view = continuousHistory(history)
+  assert.deepEqual(view.items.map(item => item.id), ['task', 'command', 'answer'])
+  assert.equal(view.items[1], earlier)
+  assert.equal(view.turns?.[0].status, 'completed')
+  assert.equal(view.next_cursor, undefined)
+  assert.equal(history.items, head.items)
 })

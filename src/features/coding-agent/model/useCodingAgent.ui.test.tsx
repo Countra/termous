@@ -295,14 +295,14 @@ test('流式正文仍受窗口预算约束，用量可随会话切换保留', as
   const f = fixture()
   const session = { id: 'a', title: 'A', preview: '', directory: '/tmp', status: 'idle', loaded: true, created_at: 1, updated_at: 1 }
   f.mocks.sessions.mockResolvedValue({ items: [session] })
-  f.mocks.history.mockResolvedValue({ items: Array.from({ length: 9 }, (_, index) => ({ id: String(index), turn_id: 'turn', kind: 'agentMessage', text: 'x'.repeat(230000) })), mode: 'items', truncated: false })
+  f.mocks.history.mockResolvedValue({ items: Array.from({ length: 18 }, (_, index) => ({ id: String(index), turn_id: 'turn', kind: 'agentMessage', text: 'x'.repeat(233000) })), mode: 'items', truncated: false })
   const view = renderHook(() => useCodingAgent(f.api))
   await waitFor(() => expect(view.result.current.connected).toBe(true))
   act(() => view.result.current.select('a'))
-  await waitFor(() => expect(view.result.current.history?.items).toHaveLength(9))
+  await waitFor(() => expect(view.result.current.history?.items).toHaveLength(18))
   act(() => f.event({ type: 'delta', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', turn_id: 'turn', item_id: '8', delta: 'x'.repeat(32000) }))
   expect(view.result.current.history?.evicted).toBe(true)
-  expect(view.result.current.history!.items.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(2 * 1024 * 1024)
+  expect(view.result.current.history!.items.reduce((sum, item) => sum + item.text.length, 0)).toBeLessThanOrEqual(4 * 1024 * 1024)
   const usage = { input_tokens: 100, output_tokens: 25, total_tokens: 125, cached_input_tokens: null, context_window: null }
   act(() => f.event({ type: 'usage', source_id: 'source', generation: 'one', sequence: 3, session_id: 'a', usage }))
   act(() => view.result.current.select('b'))
@@ -370,9 +370,9 @@ test('原生加载状态即时启用输入，卸载后恢复只读', async () =>
   expect(f.mocks.command).not.toHaveBeenCalled()
 })
 
-test('上翻裁剪最新消息后，一键返回从当前会话读取最新页', async () => {
+test('上翻移出最新消息后，一键从缓存回到最新页', async () => {
   const f = fixture()
-  const item = (id: number) => ({ id: String(id), turn_id: String(id), kind: 'userMessage', text: 'x'.repeat(32000) })
+  const item = (id: number) => ({ id: String(id), turn_id: String(id), kind: 'userMessage', text: 'x'.repeat(48000) })
   const recent = { items: Array.from({ length: 50 }, (_, i) => item(50 + i)), mode: 'items', truncated: false, next_cursor: 'older' }
   f.mocks.history.mockResolvedValueOnce(recent).mockResolvedValueOnce({ items: Array.from({ length: 50 }, (_, i) => item(i)), mode: 'items', truncated: false }).mockResolvedValueOnce(recent)
   const view = renderHook(() => useCodingAgent(f.api))
@@ -384,13 +384,14 @@ test('上翻裁剪最新消息后，一键返回从当前会话读取最新页',
   act(() => view.result.current.latest())
   await waitFor(() => expect(view.result.current.history?.items.slice(-1)[0]?.id).toBe('99'))
   expect(view.result.current.history?.latestEvicted).toBeFalsy()
+  expect(f.mocks.history).toHaveBeenCalledTimes(2)
 })
 
-test('切换保留已读历史，向下续读补齐移动的最新页，读取失败后仍能重试', async () => {
+test('切换保留已读历史，向下滚动合并已接收的新消息，全程命中缓存', async () => {
   const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
   const page = (start: number, end: number) => ({ mode: 'items', truncated: false, next_cursor: start ? String(start) : undefined,
     items: Array.from({ length: end - start }, (_, i) => ({ id: String(start + i), turn_id: 't', kind: 'userMessage', text: 'x'.repeat(24000) })) })
-  let end = 210
+  const end = 210
   f.mocks.history.mockImplementation((_scope, id, cursor) => {
     const tail = id === 'b' ? 1 : Number(cursor ?? end)
     return Promise.resolve(page(Math.max(0, tail - 30), tail))
@@ -405,11 +406,9 @@ test('切换保留已读历史，向下续读补齐移动的最新页，读取�
   await waitFor(() => expect(view.result.current.history?.items).toHaveLength(1))
   act(() => view.result.current.select('a'))
   expect(view.result.current.history).toBe(saved)
-  end = 263
-  f.mocks.history.mockRejectedValueOnce(new Error('offline'))
-  await act(async () => view.result.current.newer())
-  expect(view.result.current.error).toBe('offline')
-  expect(view.result.current.history).toBe(saved)
+  const requests = f.mocks.history.mock.calls.length
+  act(() => f.event({ type: 'item', session_id: 'a', sequence: 5, source_id: 'source', generation: 'one',
+    item: { id: '210', turn_id: 't', kind: 'agentMessage', text: '最新回复' } }))
   let tail = Number(saved.items[saved.items.length - 1].id)
   for (let i = 0; view.result.current.history?.latestEvicted && i < 15; i++) {
     await act(async () => view.result.current.newer())
@@ -418,11 +417,12 @@ test('切换保留已读历史，向下续读补齐移动的最新页，读取�
     expect(items.every((item, i) => !i || Number(item.id) === Number(items[i - 1].id) + 1)).toBe(true)
     tail = Number(items[items.length - 1].id)
   }
-  expect(tail).toBe(262)
+  expect(tail).toBe(210)
   expect(view.result.current.history?.latestEvicted).toBe(false)
   await act(async () => view.result.current.older())
   const items = view.result.current.history!.items
   expect(items.every((item, i) => !i || Number(item.id) === Number(items[i - 1].id) + 1)).toBe(true)
+  expect(f.mocks.history).toHaveBeenCalledTimes(requests)
 })
 
 test('历史缓存淘汰后再选择会话从最新页读取，不沿用旧游标', async () => {

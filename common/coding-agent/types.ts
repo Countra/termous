@@ -7,6 +7,7 @@ export interface CodingAgentConnection extends CodingAgentScope {
   capabilities: Record<string, { implemented: boolean; available: boolean; reason?: string }>
 }
 export interface CodingAgentSession {
+  subagent?: CodingAgentSubagent
   goal?: CodingAgentGoalState
   execution_settings?: CodingAgentExecutionSettings
   failure?: CodingAgentFailure
@@ -18,7 +19,9 @@ export interface CodingAgentSession {
   created_at: number; updated_at: number; status: string; loaded: boolean; model?: string; turn_id?: string
 }
 export interface CodingAgentQuestionDetail { text: string; state: string; answers?: string[] }
+export interface CodingAgentFileDiff { path: string; diff: string; truncated: boolean }
 export interface CodingAgentItem {
+  subagent_activity?: CodingAgentSubagentActivity[]
   questions?: CodingAgentQuestionDetail[]
   started_at_ms?: number
   completed_at_ms?: number
@@ -26,7 +29,8 @@ export interface CodingAgentItem {
   activity?: string; subject?: string
   attachments?: { kind: string; name: string; index?: number }[]
   images?: number[]
-  files?: { path: string; kind: string; diff: string }[]
+  files?: { path: string; kind: string; diff: string; diff_truncated?: boolean }[]
+  files_omitted?: boolean
 }
 export interface CodingAgentQuestion { id: string; title: string; description?: string; kind: string; required: boolean; is_secret: boolean; choices?: { value?: string; label: string; description?: string }[] }
 export interface CodingAgentInteraction { id: string; session_id: string; turn_id?: string; kind: string; title: string; blocking: boolean; state: string; questions: CodingAgentQuestion[]; decisions: string[]; url?: string; supported: boolean }
@@ -34,6 +38,8 @@ export interface CodingAgentUsage { last?: CodingAgentTokenBreakdown; reasoning_
 export interface CodingAgentFailure { turn_id: string; message: string; code?: string; http_status?: number; details?: string; will_retry: boolean }
 export interface CodingAgentSnapshot { connection: CodingAgentConnection; sequence: number; sessions: CodingAgentSession[]; interactions: CodingAgentInteraction[]; closing: boolean }
 export interface CodingAgentEvent extends CodingAgentScope {
+  child?: boolean
+  subagent_updates?: CodingAgentSubagent[]
   turn?: CodingAgentTurnSummary
   engine_id?: string
   reason?: string
@@ -58,8 +64,28 @@ export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archiv
 export interface CodingAgentOperation extends CodingAgentScope { id: string; action: string; session_id?: string; turn_id?: string; state: string; created_at: string; error?: string }
 export interface CodingAgentResult { operation: CodingAgentOperation; session?: CodingAgentSession; goal?: CodingAgentGoalState }
 export interface CodingAgentSessionPage { items: CodingAgentSession[]; next_cursor?: string }
-export interface CodingAgentTurnSummary { id: string; status: string; duration_ms?: number }
-export interface CodingAgentHistoryPage { turns?: CodingAgentTurnSummary[]; items: CodingAgentItem[]; next_cursor?: string; mode: string; truncated: boolean }
+export interface CodingAgentTurnSummary { id: string; status: string; duration_ms?: number; started_at?: number; completed_at?: number }
+export interface CodingAgentHistoryPage { turns?: CodingAgentTurnSummary[]; items: CodingAgentItem[]; next_cursor?: string; mode: string; truncated: boolean; live_items?: CodingAgentItem[]; live_only?: boolean; sequence?: number }
+export interface CodingAgentSubagentActivity { id: string; state: string }
+export interface CodingAgentSubagent extends CodingAgentSubagentActivity {
+  parent_id: string
+  name?: string
+  role?: string
+  directory?: string
+  model?: string
+  effort?: string
+  activity?: string
+  turn_id?: string
+  started_at?: number
+  finished_at?: number
+  ephemeral?: boolean
+}
+export interface CodingAgentSubagentPage {
+  items: CodingAgentSubagent[]
+  coverage: 'scoped' | 'observed'
+  sequence: number
+  next_cursor?: string
+}
 export interface CodingAgentQueuePage {
   items: { id: string; text: string; status: string; editable: boolean; image_cursor?: string; image_count?: number; attachments?: { kind: string; name: string }[] }[]
   next_cursor?: string
