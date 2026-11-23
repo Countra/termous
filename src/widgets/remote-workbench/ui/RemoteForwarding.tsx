@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Empty, Modal, Popconfirm, Space, Spin, Tabs, Tag } from 'antd'
 import { FilePlus2, Play, Plus, RefreshCw, Route } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,14 +7,15 @@ import { RemoteError, type RemoteClient } from '#entities/remote-control'
 import { ForwardModeBadge, ForwardRuntimeActions, ForwardStateFeedback } from '#features/forwards'
 import { remoteErrorText, type RemoteCopy } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
-import { endpoint, forwardingMode, forwardingProfile, profileRef, runtimeView, type ForwardingTab } from '../model/forwarding'
+import { endpoint, forwardingInstance, forwardingMode, forwardingProfile, profileRef, runtimeView, type ForwardingTab } from '../model/forwarding'
 import { useRemoteForwarding } from '../model/useRemoteForwarding'
 import { RemoteForwardingEditor, type ForwardingEditorTarget } from './RemoteForwardingEditor'
 import { RemoteForwardingTrust } from './RemoteForwardingTrust'
 import styles from './RemoteForwarding.module.scss'
 
-export function RemoteForwarding({ client, deviceName, active, connected, policyRevision, copy }: {
+export function RemoteForwarding({ client, deviceName, active, connected, policyRevision, copy, taskIntent, onTaskIntentHandled }: {
   client: RemoteClient; deviceName: string; active: boolean; connected: boolean; policyRevision: bigint; copy: RemoteCopy
+  taskIntent?: {id: string}; onTaskIntentHandled?: () => void
 }) {
   const { t } = useTranslation()
   const [kind, setKind] = useState<ForwardingTab>('profiles')
@@ -23,6 +24,8 @@ export function RemoteForwarding({ client, deviceName, active, connected, policy
   const [detail, setDetail] = useState('')
   const [trust, setTrust] = useState('')
   const [restartError, setRestartError] = useState<unknown>()
+  const [directTask, setDirectTask] = useState<ForwardingInstance>()
+  const [detailError, setDetailError] = useState<unknown>()
   const offset = pages[pages.length - 1] ?? 0
   const state = useRemoteForwarding(client, active, connected, kind, offset, policyRevision, action => {
     if (action === 'startTemporary' || action === 'startProfile') select('instances')
@@ -31,8 +34,36 @@ export function RemoteForwarding({ client, deviceName, active, connected, policy
   })
   const disabled = !connected || Boolean(state.pending)
   const working = disabled || state.busy
-  const task = state.page?.instances.find(item => item.id === detail)
+  const task = state.page?.instances.find(item => item.id === detail) ?? (directTask?.id === detail ? directTask : undefined)
   const challenge = state.page?.instances.find(item => item.id === trust && item.hostKeyChallengeId)
+    ?? (directTask?.id === trust && directTask.hostKeyChallengeId ? directTask : undefined)
+  useEffect(() => {
+    if (!taskIntent || !active) return
+    setKind('instances')
+    setPages([0])
+    setDetail(taskIntent.id)
+    setTrust('')
+    onTaskIntentHandled?.()
+  }, [active, taskIntent, onTaskIntentHandled])
+  useEffect(() => {
+    setDirectTask(undefined)
+    setDetailError(undefined)
+    if (!active || !connected || !detail) return
+    let activeRead = true
+    let reading = false
+    const read = () => {
+      if (document.hidden || reading) return
+      reading = true
+      void forwardingInstance(client, detail).then(value => {
+        if (activeRead) {setDirectTask(value); setDetailError(undefined)}
+      }).catch(reason => {
+        if (activeRead) {setDirectTask(undefined); setDetailError(reason)}
+      }).finally(() => {reading = false})
+    }
+    read()
+    const timer = window.setInterval(read, 3500)
+    return () => {activeRead = false; window.clearInterval(timer)}
+  }, [active, client, connected, detail, policyRevision])
   const select = (tab: ForwardingTab) => {
     setKind(tab)
     setPages([0])
@@ -102,7 +133,8 @@ export function RemoteForwarding({ client, deviceName, active, connected, policy
         if (accepted && action.case === 'startTemporary') select('instances')
         return accepted
       }} />}
-    {active && task && <Modal open centered title={t('forwards.remoteWorkbench.detail')} onCancel={() => setDetail('')} footer={null}>
+    {active && detail && !trust && <Modal open centered title={t('forwards.remoteWorkbench.detail')} onCancel={() => setDetail('')} footer={null}>
+      {detailError && !task ? <Alert title={forwardingError(detailError, copy, t)} type="error" /> : !task ? <Spin /> : <>
       <ForwardSummary config={task.config} fallback={task.id} address={task.boundAddress} deviceName={deviceName} sshHost={task.sshHost} />
       <ForwardTaskStatus instance={task} error={task.errorCode && task.status === 'failed' ? forwardingError(new RemoteError(task.errorCode), copy, t) : undefined} />
       <dl className={styles.details}>
@@ -110,6 +142,8 @@ export function RemoteForwarding({ client, deviceName, active, connected, policy
         <dt>{t('forwards.sent')}</dt><dd>{formatBytes(Number(task.bytesOut))}</dd>
         <dt>{t('forwards.received')}</dt><dd>{formatBytes(Number(task.bytesIn))}</dd>
       </dl>
+      {task.hostKeyChallengeId && <Button onClick={() => setTrust(task.id)} disabled={working}>{copy.trustTitle}</Button>}
+      </>}
     </Modal>}
     {active && challenge && <RemoteForwardingTrust key={challenge.hostKeyChallengeId} client={client} task={challenge} copy={copy}
       disabled={disabled} busy={state.busy} close={() => setTrust('')} run={state.run} />}

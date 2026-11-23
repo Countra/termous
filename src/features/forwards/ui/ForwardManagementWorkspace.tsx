@@ -52,6 +52,8 @@ type ForwardModeFilter = 'all' | ForwardMode
 export interface ForwardManagementWorkspaceProps {
   initialProfileId?: string
   onInitialProfileHandled?: () => void
+  initialInstanceId?: string
+  onInitialInstanceHandled?: () => void
   data: ForwardManagementData
   actionBusy: boolean
   temporaryIntent?: ForwardTemporaryIntent | null
@@ -96,6 +98,8 @@ export function ForwardManagementWorkspace({
   data,
   initialProfileId,
   onInitialProfileHandled,
+  initialInstanceId,
+  onInitialInstanceHandled,
   actionBusy,
   temporaryIntent,
   onTemporaryIntentHandled,
@@ -122,6 +126,11 @@ export function ForwardManagementWorkspace({
     setModeFilter('all')
     onInitialProfileHandled?.()
   }, [initialProfileId, onInitialProfileHandled])
+  useEffect(() => {
+    if (!initialInstanceId) return
+    setSearchValue('')
+    setModeFilter('all')
+  }, [initialInstanceId])
   const consumedTemporaryIntentKeyRef = useRef<number | null>(null)
   const hostOptions = useMemo(
     () => data.hosts.map((host) => ({ value: host.id, label: host.name })),
@@ -359,6 +368,7 @@ export function ForwardManagementWorkspace({
                   hostName={hostById(forward.host_id)?.name ?? t('fields.none')}
                   now={durationNow}
                   actionBusy={actionBusy}
+                  focus={initialInstanceId === forward.id ? onInitialInstanceHandled : undefined}
                   onRestart={() => onRestartForward(forward.id)}
                   onStop={() => onStopForward(forward.id)}
                 />
@@ -677,6 +687,7 @@ function ForwardRuntimeRow({
   hostName,
   now,
   actionBusy,
+  focus,
   onRestart,
   onStop,
 }: {
@@ -684,15 +695,22 @@ function ForwardRuntimeRow({
   hostName: string
   now: number
   actionBusy: boolean
+  focus?: () => void
   onRestart: () => Promise<void>
   onStop: () => Promise<void>
 }) {
   const { t } = useTranslation()
+  const row = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!focus || !row.current) return
+    row.current.focus()
+    focus()
+  }, [focus])
   const modeLabel = t(`forwards.modeName.${forward.mode}`)
   const forwardName = forward.name.trim()
   const showForwardName = forwardName !== '' && forwardName !== modeLabel
   return (
-    <article className={scopedClassName('forwarding-runtime-row', `is-${forward.status}`)}>
+    <article ref={row} tabIndex={-1} className={scopedClassName('forwarding-runtime-row', `is-${forward.status}`)}>
       <div className={scopedClassName('forwarding-row-heading')}>
         <div className={scopedClassName('forwarding-row-title')}>
           <strong>{showForwardName ? forwardName : hostName}</strong>

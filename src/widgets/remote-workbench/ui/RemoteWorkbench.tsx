@@ -1,6 +1,6 @@
 import type { RemoteDesktopMediaDetails } from '#entities/remote-desktop'
 import { RemoteConnectionStatus } from './RemoteConnectionStatus'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfigProvider, Input, Popconfirm, Spin, Tooltip } from 'antd'
 import { ArrowDown, ArrowUp, Bot, Circle, CircleAlert, Folder, LayoutDashboard, Monitor, RefreshCw, Route, Search, ShieldCheck, Terminal, Unplug, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -19,6 +19,8 @@ import { RemoteNotes } from '#features/remote-control'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
 import { forwardingCapability } from '../model/forwarding'
 import { RemoteForwarding } from './RemoteForwarding'
+import { NoteForwardContext, NoteForwardMonitor } from '#entities/note'
+import { noteForwardingCapability, remoteNoteForwarding } from '../model/noteForwarding'
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
 const selectConfig = { className: customSelectStyles.select, classNames: { popup: { root: customSelectStyles['select-popup'] } } }
@@ -49,6 +51,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const [overview, setOverview] = useState(true)
   const [forwardingSelected, setForwardingSelected] = useState(false)
   const [forwardingVisited, setForwardingVisited] = useState(false)
+  const [forwardingTask, setForwardingTask] = useState<{id: string; connection: string; policy: bigint}>()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => window.matchMedia('(max-width: 760px)').matches)
   useEffect(() => { if (bootstrap.agentTarget) { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(false); setAgentOpened(true); setAgentSelected(true) } }, [bootstrap.agentTarget])
   const copy = remoteCopy(bootstrap.language)
@@ -200,6 +203,17 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const codingRecovering = codingSelected && !closed && connection?.state === 'recovering' && codingAvailable
   const readMessage = remoteErrorText(copy, readError)
   const forwardingAvailable = inventory?.forwardingEnabled === true && connection?.capabilities?.includes(forwardingCapability) === true
+  const noteForwardRuntime = useMemo(() => client && remoteNoteForwarding(client), [client])
+  useEffect(() => {
+    if (!client || !noteForwardRuntime) return
+    return client.onEvent(event => {
+      if (event.type === 'forwarding_access_changed') noteForwardRuntime.invalidate()
+    })
+  }, [client, noteForwardRuntime])
+  const policyRevision = inventory?.revision
+  useLayoutEffect(() => {
+    noteForwardRuntime?.invalidate()
+  }, [closed, forwardingAvailable, policyRevision, noteForwardRuntime])
   const forwardingActive = forwardingSelected && forwardingAvailable && !closed
   const showOverview = () => { setForwardingSelected(false); setCodingSelected(false); setDesktopSelected(false); setOverview(true); setAgentSelected(false); if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true) }
   const openForwarding = () => {
@@ -211,19 +225,28 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     setOverview(true)
     if (window.matchMedia('(max-width: 760px)').matches) setSidebarCollapsed(true)
   }
+  const noteForwarding = forwardingAvailable && !closed && inventory && noteForwardRuntime &&
+    connection?.capabilities?.includes('notes-v1') && connection.capabilities.includes(noteForwardingCapability)
+    ? {runtime: noteForwardRuntime, device: bootstrap.deviceName, remote: true, canStart: ready,
+      openTask: (id?: string) => {
+        setForwardingTask({id: id ?? '', connection: connection.id, policy: inventory.revision})
+        openForwarding()
+      }}
+    : undefined
   // 分屏可能选中终端，旁边的唯一可见桌面仍应出现在连接详情中。
   const visibleMedia = Object.entries(mediaDetails).filter(([key, value]) => key !== 'host' && value.connectionId === connection?.id)
   const currentMedia = ready && !codingSelected && !agentSelected && (desktopSelected || !overview)
     ? desktopSelected ? mediaDetails.host : mediaDetails[selected] ?? (visibleMedia.length === 1 ? visibleMedia[0][1] : undefined)
     : undefined
 
-  return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><div className={styles.workbench}>
+  return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><NoteForwardContext.Provider value={noteForwarding}><div className={styles.workbench}>
     <header className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
       <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar}><PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
         aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
         onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
       <div className={styles.identity}><span className={styles['device-icon']}><Monitor size={19} /></span><div><strong title={bootstrap.deviceName}>{bootstrap.deviceName}</strong><small>{copy.title}</small></div></div>
       <div className={styles['header-actions']}>
+        <NoteForwardMonitor showPending />
         {client && ready && connection?.capabilities?.includes('notes-v1') && <RemoteNotes key={String(inventory?.revision)} client={client} copy={copy} />}
         {client && ready ? <RemoteRetainedFiles client={client} copy={copy} localTasks={localTasks} changed={() => void refresh()} getContainer={() => content.current ?? document.body} /> : null}
         <RemoteConnectionStatus connection={connection} media={currentMedia} ready={ready} closed={closed} path={path} copy={copy} zh={bootstrap.language.startsWith('zh')} />
@@ -269,6 +292,8 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       <main className={styles.main} aria-label={copy.title} inert={codingRecovering || undefined}>
         {client && inventory && forwardingAvailable && forwardingVisited && !closed && <RemoteForwarding
           key={`${client.connection.id}:${inventory.revision}`} client={client} deviceName={bootstrap.deviceName}
+          taskIntent={forwardingTask?.connection === client.connection.id && forwardingTask.policy === inventory.revision ? forwardingTask : undefined}
+          onTaskIntentHandled={() => setForwardingTask(undefined)}
           active={forwardingActive} connected={ready} policyRevision={inventory.revision} copy={copy} />}
         {client && agentOpened && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={!agentSelected}>{renderAgent(client, agentSelected, quote)}</div> : null}
         {forwardingActive ? null : codingSelected && (ready || codingRecovering) && client && !desktopSelected && codingAvailable ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : agentSelected && renderAgent && !closed ? null : closed ? <div className={styles.empty}>
@@ -298,5 +323,5 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         <span>{copy.sessions}<strong>{inventory?.sessions.length ?? 0}</strong></span>
       </div>
     </footer>
-  </div></ConfigProvider>
+  </div></NoteForwardContext.Provider></ConfigProvider>
 }

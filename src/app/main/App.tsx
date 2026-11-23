@@ -49,7 +49,7 @@ import { useAccountWelcome } from './model/useAccountWelcome'
 import { snippetToInput } from '#entities/snippet'
 import { SnippetsPage, type SnippetsPageProps } from '#pages/snippets'
 import { ConnectedNotesLibrary } from './ui/ConnectedNotesLibrary'
-import { NoteNavigation, NoteForwardNavigation, watchLocalNoteChanges, type NoteReference } from '#entities/note'
+import { NoteNavigation, NoteForwardNavigation, NoteForwardContext, NoteForwardMonitor, NoteForwardRuntime, watchLocalNoteChanges, type NoteReference } from '#entities/note'
 import { buildNoteResources } from './model/noteResources'
 import { VaultPage } from '#pages/vault'
 import {
@@ -320,6 +320,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [])
   const [noteTarget, setNoteTarget] = useState<NoteReference>()
   const [noteForwardId, setNoteForwardId] = useState('')
+  const [noteForwardTaskId, setNoteForwardTaskId] = useState('')
+  const noteForwardRuntime = useMemo(() => new NoteForwardRuntime({
+    preview: source => gateways.notes.previewForward(source),
+    start: (source, version, operation) => gateways.notes.startForward(source, version, operation),
+    receipt: operation => gateways.notes.forwardReceipt(operation),
+    task: id => gateways.forwards.getForward(id),
+  }), [gateways.notes, gateways.forwards])
   const [noteEpoch, setNoteEpoch] = useState(0)
   useEffect(() => watchLocalNoteChanges(() => setNoteEpoch(value => value + 1)), [])
   const noteResources = useMemo(() => buildNoteResources({
@@ -556,6 +563,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [navigateToPage])
   const openNoteForward = useCallback((id: string) => {
     void navigateToPage('forwards').then(opened => { if (opened) setNoteForwardId(id) })
+  }, [navigateToPage])
+  const openNoteForwardTask = useCallback((id?: string) => {
+    void navigateToPage('forwards').then(opened => {if (opened) setNoteForwardTaskId(id ?? '')})
   }, [navigateToPage])
 
   const openAgentSettings = useCallback(() => {
@@ -1546,6 +1556,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                   >
                     <NoteNavigation.Provider value={openRelatedNotes}>
                     <NoteForwardNavigation.Provider value={openNoteForward}>
+                    <NoteForwardContext.Provider value={{runtime: noteForwardRuntime, device: t('notes.forward.localDevice'),
+                      canStart: true, remote: false, openTask: openNoteForwardTask}}>
+                      <NoteForwardMonitor />
                     <AppShell
                       account={{ authenticated: cloudStatus?.authenticated === true, email: cloudStatus?.email, name: cloudProfile.profile?.name, avatar: cloudProfile.profile?.avatar }}
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
@@ -1773,6 +1786,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       {page === 'forwards' ? (
                         <ForwardsPage
                           initialProfileId={noteForwardId}
+                          initialInstanceId={noteForwardTaskId}
+                          onInitialInstanceHandled={() => setNoteForwardTaskId('')}
                           onInitialProfileHandled={() => setNoteForwardId('')}
                           data={forwardManagementData}
                           actionBusy={actionBusy}
@@ -1843,6 +1858,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       </div> : null}
                     </AppShell>
+                    </NoteForwardContext.Provider>
                     </NoteForwardNavigation.Provider>
                     </NoteNavigation.Provider>
                     {accountAuthOpen && page !== 'account' ? <AccountAuthDialog api={gateways.cloud} onClose={closeAccountAuth} onAuthenticated={completeAccountAuth}

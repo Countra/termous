@@ -34,7 +34,7 @@ export function NoteReader({ note, resources, forwards, insert, capture, verify,
     {!!terminalTargets?.length && <Select className={styles.targets} aria-label={t('notes.chooseTerminal')} placeholder={t('notes.chooseTerminal')}
       options={terminalTargets} value={sessionId} onChange={setChosen} />}
     {!note.body && <small>{t('notes.emptyBody')}</small>}
-    <NoteMarkdown body={note.body} onOpenLink={url => void openUrl(url)} revision={note.revision}
+    <NoteMarkdown body={note.body} noteId={note.id} onOpenLink={url => void openUrl(url)} revision={note.revision}
       target={insert && capture && (!terminalTargets || terminalTargets.length > 0) ? {id: terminalTargets ? sessionId || '' : note.id, capture: () => capture(sessionId), verify,
         insert: (text, binding) => insert(text, sessionId, binding)} : undefined} />
     {!!note.references?.length && <section><h3>{t('notes.resource')}</h3>

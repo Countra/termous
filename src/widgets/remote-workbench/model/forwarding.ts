@@ -38,6 +38,14 @@ export async function forwardingProfile(client: RemoteClient, id: string): Promi
   throw new RemoteError('remote_invalid')
 }
 
+export async function forwardingInstance(client: RemoteClient, id: string): Promise<ForwardingInstance> {
+  const response = await forwardingRequest(client, {case: 'get', value: {kind: 'instances', id}})
+  if (response.result.case === 'forwarding' && response.result.value.result.case === 'instance') {
+    return response.result.value.result.value
+  }
+  throw new RemoteError('remote_invalid')
+}
+
 export function forwardingMode(value?: string): ForwardMode {
   if (value === 'remote' || value === 'dynamic') return value
   return 'local'

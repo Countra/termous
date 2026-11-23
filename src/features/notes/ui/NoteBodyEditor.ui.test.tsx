@@ -1,17 +1,17 @@
 import {fireEvent, render, screen} from '@testing-library/react'
 import {useState} from 'react'
 import {expect, it, vi} from 'vitest'
-import {commandShortcut} from '../model/commandShortcut'
+import {noteSlashShortcut} from '../model/commandShortcut'
 import {NoteBodyEditor} from './NoteBodyEditor'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 
 it('仅独立段落中的斜杠候选有效，示例、路径与非折叠选区保持原文', () => {
-  for (const value of ['/', '/c', '/COMMAND', '/命', '/命令', 'title\n\n/']) expect(commandShortcut(value, value.length)).toBeDefined()
+  for (const value of ['/', '/c', '/COMMAND', '/命', '/命令', '/forward', '/转发', 'title\n\n/']) expect(noteSlashShortcut(value, value.length)).toBeDefined()
   for (const value of ['word /', '/etc', '/dir/', 'https://', 'text\n/', '~~~sh\n\n/', '> /', '    /', '<pre>\n\n/']) {
-    expect(commandShortcut(value, value.length)).toBeUndefined()
+    expect(noteSlashShortcut(value, value.length)).toBeUndefined()
   }
-  expect(commandShortcut('/command', 1, 8)).toBeUndefined()
+  expect(noteSlashShortcut('/command', 1, 8)).toBeUndefined()
 })
 
 it('回车替换当前段落，中文组合、粘贴和 Escape 不触发插入', () => {

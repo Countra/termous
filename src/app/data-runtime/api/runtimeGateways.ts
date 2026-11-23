@@ -77,7 +77,7 @@ export interface RuntimeGateways {
   readonly runtime: DomainGateway<RuntimeClient>
   readonly settings: DomainGateway<SettingsClient>
   readonly snippets: DomainGateway<SnippetClient>
-  readonly notes: NoteGateway
+  readonly notes: NoteGateway & Pick<NotesClient, 'previewForward' | 'startForward' | 'forwardReceipt'>
   readonly fileCatalog: DomainGateway<FileCatalogClient>
   readonly mounts: DomainGateway<MountClient>
   readonly forwards: DomainGateway<ForwardClient>

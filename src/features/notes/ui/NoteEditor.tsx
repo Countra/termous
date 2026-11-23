@@ -2,7 +2,7 @@ import { Alert, Button, Input, Select } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { noteResourceKey, type NoteDraft, type NoteReference, type NoteResource, type NoteGroup } from '#entities/note'
 import styles from './Notes.module.scss'
-import { NoteBodyEditor } from './NoteBodyEditor'
+import { NoteDocumentEditor } from './NoteDocumentEditor'
 
 export function NoteEditor({ draft, groups, resources, busy, conflict, error, change, save, cancel }: {
   draft: NoteDraft; groups: NoteGroup[]; resources: NoteResource[]; busy: boolean; conflict: boolean; error: string
@@ -19,13 +19,15 @@ export function NoteEditor({ draft, groups, resources, busy, conflict, error, ch
   }
   return <fieldset className={styles.editor} disabled={busy}>
     <label>{t('notes.name')}<Input value={draft.title} autoFocus onChange={e => set('title', e.target.value)} /></label>
+    <NoteDocumentEditor value={draft.body} resources={resources} disabled={busy} onChange={body => set('body', body)} />
+    <details className={styles['editor-properties']}>
+    <summary>{t('notes.editor.properties')}</summary>
     <div className={styles.pair}>
       <label>{t('notes.group')}<Select disabled={busy} value={draft.group_id || ''} options={[{value: '', label: t('notes.ungrouped')},
         ...(draft.group_id && !groups.some(group => group.id === draft.group_id) ? [{value: draft.group_id, label: t('notes.missingGroup')}] : []),
         ...groups.map(g => ({value: g.id, label: g.name}))]} onChange={id => set('group_id', id)} /></label>
       <label>{t('notes.tags')}<Select disabled={busy} mode="tags" value={draft.tags} tokenSeparators={[',', '，']} onChange={tags => set('tags', tags)} /></label>
     </div>
-    <NoteBodyEditor value={draft.body} disabled={busy} onChange={body => set('body', body)} />
     <label>{t('notes.resource')}<Select disabled={busy} mode="multiple" value={draft.references.map(noteResourceKey)} showSearch={{optionFilterProp: 'label'}} options={options}
       onChange={(keys: string[]) => set('references', keys.flatMap(key => {
         const item = draft.references.find(ref => noteResourceKey(ref) === key) ?? linked.get(key)
@@ -38,6 +40,7 @@ export function NoteEditor({ draft, groups, resources, busy, conflict, error, ch
           onChange={scheme => updateRef(noteResourceKey(ref), {scheme: scheme || undefined, path: scheme ? ref.path || '/' : undefined})} /></label>
           {ref.scheme && <label>{t('notes.path')}<Input value={ref.path} placeholder="/" onChange={e => updateRef(noteResourceKey(ref), {path: e.target.value})} /></label>}</div>
       </div>)}
+    </details>
     {error && <Alert type="error" title={conflict ? t('notes.conflict') : error} showIcon />}
     <div className={styles.actions}>
       <Button type="primary" loading={busy} disabled={!draft.title.trim() || conflict} onClick={() => save()}>{t('notes.save')}</Button>

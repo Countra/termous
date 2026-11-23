@@ -1,0 +1,41 @@
+.viewport {
+  min-height: 260px;
+  max-height: min(56vh, 600px);
+  overflow: auto;
+}
+
+.surface {
+  min-height: 260px;
+  padding: 12px 16px 20px;
+  line-height: 1.65;
+  outline: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+
+  p { margin: .5em 0; }
+  h1, h2, h3 { line-height: 1.3; margin: 1em 0 .35em; }
+  blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 3px solid var(--border); }
+  pre { padding: 10px 12px; border-radius: 6px; background: var(--surface-subtle); white-space: pre-wrap; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { min-width: 72px; border: 1px solid var(--border); padding: 2px 8px; }
+  th { background: var(--surface-subtle); }
+  [data-note-link] { text-decoration: underline; color: var(--accent); }
+  [data-checked] { list-style: none; position: relative; }
+  [data-checked]::before { content: '☐'; position: absolute; inset-inline-start: -1.3em; color: var(--text-muted); }
+  [data-checked='true']::before { content: '☑'; color: var(--accent); }
+  [class~='ProseMirror-selectednode'], [class~='selectedCell'] { background: var(--accent-soft); }
+}
+
+.retained {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block: 8px;
+  padding: 7px 10px;
+  background: var(--surface-subtle);
+  border-radius: 7px;
+
+  code { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 5.8em; overflow: auto; }
+  button { flex: none; color: var(--accent); border: 0; background: transparent; cursor: pointer; font: inherit; }
+}

@@ -29,14 +29,19 @@ export function noteForwardUrl(reference: NoteReference, listeners: readonly Lis
     item.host_id === route.host_id && item.ssh_profile_id === route.ssh_profile_id && item.mode === route.mode &&
     item.target_host === route.target_host && item.target_port === route.target_port &&
     item.bind_host === route.bind_host && item.bind_port === route.bind_port)
-  const match = /^(\[[\da-f:]+\]|[\w.-]+):(\d+)$/i.exec(listener?.bound_address ?? '')
+  return runningForwardUrl(reference.scheme, reference.path, listener?.bound_address)
+}
+
+export function runningForwardUrl(scheme: string | undefined, path: string | undefined, boundAddress: string | undefined) {
+  if (scheme !== 'http' && scheme !== 'https') return
+  const match = /^(\[[\da-f:]+\]|[\w.-]+):(\d+)$/i.exec(boundAddress ?? '')
   if (!match || Number(match[2]) < 1 || Number(match[2]) > 65535) return
   const host = match[1] === '0.0.0.0' ? '127.0.0.1' : match[1] === '[::]' ? '[::1]' : match[1]
   try {
-    const base = new URL(`${reference.scheme}://${host}:${match[2]}`)
-    const path = reference.path || '/'
-    if (/^[a-z][a-z\d+.-]*:/i.test(path) || path.startsWith('//') || path.includes('\\')) return
-    const resolved = new URL(path, base)
+    const base = new URL(`${scheme}://${host}:${match[2]}`)
+    const route = path || '/'
+    if (/^[a-z][a-z\d+.-]*:/i.test(route) || route.startsWith('//') || route.includes('\\')) return
+    const resolved = new URL(route, base)
     return resolved.origin === base.origin ? resolved.href : undefined
   } catch {
     return

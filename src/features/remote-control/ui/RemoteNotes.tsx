@@ -87,7 +87,7 @@ function NoteReader({ client, copy, capture, onInsert }: Props) {
     {!error && (!note || note.id !== id) && !page && <Spin />}
     {note && note.id === id && <article key={note.id}>
       <h2>{note.title}</h2>
-      <NoteMarkdown body={note.body} revision={note.revision ?? note.body} target={onInsert && capture ? {
+      <NoteMarkdown body={note.body} noteId={note.id} revision={note.revision ?? note.body} target={onInsert && capture ? {
         id: client.connection.id, capture, insert: onInsert, maxBytes: 16384,
         verify: async signal => {
           const access = invalidation.current

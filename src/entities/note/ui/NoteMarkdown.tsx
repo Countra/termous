@@ -1,31 +1,89 @@
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { App, Button } from 'antd'
 import { Copy, Terminal } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { writeClipboardText } from '#shared/clipboard'
 import { isTerminalDraftSafe } from '../model/noteActions'
 import { NoteCommandDraft, type NoteCommandReview, type NoteCommandTarget } from './NoteCommandDraft'
+import {forwardBlock, parseNoteMarkdown, type NoteForwardBlock} from '../model/forwardBlocks'
+import {NoteForwardContext} from '../model/forwardRuntime'
+import {NoteForwardCard, NoteForwardPendingActions} from './NoteForwardCard'
 import styles from './NoteMarkdown.module.scss'
 
 const commandLanguage = /^language-(shell|sh|bash|zsh|fish|powershell|pwsh|cmd|bat|batch)$/i
+const markdownPlugins = [remarkGfm]
+const noteRendering = createContext<{
+  forwards: Map<number, NoteForwardBlock>; noteId?: string; revision?: string | number
+  target?: NoteCommandTarget; busy: boolean; choose: (text: string) => void; onOpenLink?: (url: string) => void
+} | undefined>(undefined)
 
-export function NoteMarkdown({body, onOpenLink, target, revision}: {
+const markdownComponents: Components = {
+  pre: function NotePre({node, children}) {
+    const {t} = useTranslation()
+    const {message} = App.useApp()
+    const forwarding = useContext(NoteForwardContext)
+    const rendering = useContext(noteRendering)
+    const offset = node?.position?.start.offset
+    const block = offset === undefined ? undefined : rendering?.forwards.get(offset)
+    if (block && forwarding && rendering?.noteId && typeof rendering.revision === 'number') {
+      const {noteId, revision} = rendering
+      return <NoteForwardCard key={JSON.stringify([noteId, revision, block.payload])}
+        block={block} note={{id: noteId, revision}} binding={forwarding} />
+    }
+    const code = node?.children[0]
+    const classes = code?.type === 'element' && code.tagName === 'code' && code.properties.className
+    const language = Array.isArray(classes) && classes.find(item => typeof item === 'string' && commandLanguage.test(item))
+    const value = code?.type === 'element' && code.children[0]
+    if (typeof language !== 'string' || (value && value.type !== 'text')) return <pre>{children}</pre>
+    // mdast 转为 HTML 时额外追加一个换行，其余空白属于用户正文。
+    const text = (value ? value.value : '').replace(/\r\n/g, '\n').replace(/\n$/, '')
+    return <div className={styles.command} data-note-command>
+      <div className={styles.toolbar}><span><Terminal size={13} />{language.slice(9)}</span><div>
+        <Button type="text" size="small" aria-label={t('notes.copy')} title={t('notes.copy')} icon={<Copy size={14} />}
+          onClick={() => void writeClipboardText(text).catch(reason => message.error(String(reason)))} />
+        {rendering?.target && <Button size="small" type="text" disabled={rendering.busy || !rendering.target.id || !text.trim()}
+          onClick={() => rendering.choose(text)}>{t('notes.insert')}</Button>}
+      </div></div>
+      <pre><code>{text}</code></pre>
+    </div>
+  },
+  img: ({alt}) => <span>{alt}</span>,
+  a: function NoteLink({href, children}) {
+    const onOpenLink = useContext(noteRendering)?.onOpenLink
+    return href && /^https?:\/\//i.test(href) && onOpenLink
+      ? <a href={href} onClick={event => {event.preventDefault(); onOpenLink(href)}}>{children}</a>
+      : <span>{children}</span>
+  },
+}
+
+export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
   body: string; onOpenLink?: (url: string) => void; target?: NoteCommandTarget; revision?: string | number
+  noteId?: string
 }) {
-  const { t } = useTranslation()
-  const { message } = App.useApp()
+  const forwarding = useContext(NoteForwardContext)
+  const hasForwarding = Boolean(forwarding)
+  const forwards = useMemo(() => {
+    const blocks = new Map<number, NoteForwardBlock>()
+    if (!hasForwarding || !noteId || typeof revision !== 'number' || !body.includes('termous-forward')) return blocks
+    for (const node of parseNoteMarkdown(body).children) {
+      const block = node.type === 'code' ? forwardBlock(body, node) : undefined
+      if (block) blocks.set(block.offset, block)
+    }
+    return blocks
+  }, [body, noteId, revision, hasForwarding])
   const [review, setReview] = useState<NoteCommandReview>()
   const active = useRef<AbortController | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const latest = useRef({target, revision})
-  latest.current = {target, revision}
+  const sourceRevision = noteId && revision !== undefined ? JSON.stringify([noteId, revision]) : revision ?? body
+  const latest = useRef({target, revision: sourceRevision})
+  latest.current = {target, revision: sourceRevision}
   useEffect(() => () => active.current?.abort(), [])
   function choose(text: string) {
     if (!target || active.current) return
     const binding = target.capture()
-    const draft = {original: text, text, targetId: target.id, revision, binding}
+    const draft = {original: text, text, targetId: target.id, revision: sourceRevision, binding}
     if (binding === undefined || !isTerminalDraftSafe(text) || (target.maxBytes && new TextEncoder().encode(text).length > target.maxBytes)) setReview(draft)
     else void submit(draft)
   }
@@ -52,29 +110,11 @@ export function NoteMarkdown({body, onOpenLink, target, revision}: {
       if (active.current === abort) {active.current = undefined; if (!abort.signal.aborted) setBusy(false)}
     }
   }
-  return <div className={styles.body}><Markdown skipHtml remarkPlugins={[remarkGfm]} components={{
-    pre: ({node, children}) => {
-      const code = node?.children[0]
-      const classes = code?.type === 'element' && code.tagName === 'code' && code.properties.className
-      const language = Array.isArray(classes) && classes.find(item => typeof item === 'string' && commandLanguage.test(item))
-      const value = code?.type === 'element' && code.children[0]
-      if (typeof language !== 'string' || (value && value.type !== 'text')) return <pre>{children}</pre>
-      // mdast 转为 HTML 时额外追加一个换行；其余空白属于用户正文。
-      const text = (value ? value.value : '').replace(/\r\n/g, '\n').replace(/\n$/, '')
-      return <div className={styles.command} data-note-command>
-        <div className={styles.toolbar}><span><Terminal size={13} />{language.slice(9)}</span><div>
-          <Button type="text" size="small" aria-label={t('notes.copy')} title={t('notes.copy')} icon={<Copy size={14} />}
-            onClick={() => void writeClipboardText(text).catch(reason => message.error(String(reason)))} />
-          {target && <Button size="small" type="text" disabled={busy || !target.id || !text.trim()} onClick={() => choose(text)}>{t('notes.insert')}</Button>}
-        </div></div>
-        <pre><code>{text}</code></pre>
-      </div>
-    },
-    img: ({ alt }) => <span>{alt}</span>,
-    a: ({ href, children }) => href && /^https?:\/\//i.test(href) && onOpenLink
-      ? <a href={href} onClick={event => { event.preventDefault(); onOpenLink(href) }}>{children}</a>
-      : <span>{children}</span>,
-  }}>{body}</Markdown>
+  return <div className={styles.body}>
+    {forwarding && !forwarding.remote && <NoteForwardPendingActions />}
+    <noteRendering.Provider value={{forwards, noteId, revision, target, busy, choose, onOpenLink}}>
+      <Markdown skipHtml remarkPlugins={markdownPlugins} components={markdownComponents}>{body}</Markdown>
+    </noteRendering.Provider>
     {review && <NoteCommandDraft review={review} current={isCurrent(review)} busy={busy} maxBytes={target?.maxBytes}
       change={text => setReview({...review, text, error: undefined})} cancel={() => {
         active.current?.abort(); active.current = undefined; setBusy(false); setReview(undefined)

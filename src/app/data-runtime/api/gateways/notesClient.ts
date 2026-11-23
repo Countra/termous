@@ -1,6 +1,6 @@
 import { TermousApiTransport } from '#shared/api'
 import { announceNoteChange } from '#entities/note'
-import type { Note, NoteDraft, NoteFilter, NoteGateway, NoteGroup, NoteSummary } from '#entities/note'
+import type { Note, NoteDraft, NoteFilter, NoteGateway, NoteGroup, NoteSummary, NoteForwardPreview, NoteForwardReceipt, NoteForwardSource } from '#entities/note'
 
 const notes = '/api/v1/notes'
 const groups = '/api/v1/note-groups'
@@ -45,5 +45,18 @@ export class NotesClient extends TermousApiTransport implements NoteGateway {
 
   removeGroup(group: NoteGroup) {
     return this.request<void>(`${groups}/${encodeURIComponent(group.id)}?revision=${group.revision}`, { method: 'DELETE' }).then(changed)
+  }
+
+  previewForward({note_id, ...body}: NoteForwardSource) {
+    return this.request<NoteForwardPreview>(notes + '/' + encodeURIComponent(note_id) + '/forwarding/preview', {method: 'POST', body})
+  }
+
+  startForward({note_id, ...source}: NoteForwardSource, preview_version: string, operation_id: string) {
+    return this.request<NoteForwardReceipt>(notes + '/' + encodeURIComponent(note_id) + '/forwarding/start',
+      {method: 'POST', body: {...source, preview_version, operation_id}})
+  }
+
+  forwardReceipt(operation: string) {
+    return this.request<NoteForwardReceipt>('/api/v1/note-forwarding/receipts/' + encodeURIComponent(operation))
   }
 }

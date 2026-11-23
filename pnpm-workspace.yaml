@@ -15,6 +15,7 @@ minimumReleaseAgeExclude:
   - react-resizable-panels@4.23.0
 overrides:
   '@codemirror/state': 6.7.6
+  unified: 11.0.5
   # SCSS 插件固定的旧解析器不满足新版 css-calc peer；仅对该插件更新兼容补丁。
   'stylelint-scss>@csstools/css-parser-algorithms': 4.0.2
   'stylelint-scss>@csstools/css-tokenizer': 4.0.2

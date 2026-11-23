@@ -1,12 +1,59 @@
 import { App } from 'antd'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import { NoteMarkdown } from './NoteMarkdown'
 import cases from '../model/command-blocks.fixture.json'
 import { writeClipboardText } from '#shared/clipboard'
+import { NoteForwardContext, NoteForwardRuntime } from '../model/forwardRuntime'
+import { serializeForwardBlock } from '../model/forwardBlocks'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 vi.mock('#shared/clipboard', () => ({writeClipboardText: vi.fn(async () => {})}))
+
+it('笔记只为独立转发块显示启用，确认后将任务交给应用层保留', async () => {
+  const saved = Object.getOwnPropertyDescriptor(crypto, 'subtle')
+  Object.defineProperty(crypto, 'subtle', {configurable: true, value: {
+    digest: async () => new Uint8Array(32).buffer,
+  }})
+  try {
+    const spec = {version: 1 as const, mode: 'local' as const, name: '容器后台', ssh_profile_id: 'ssh_fixture',
+      bind_host: '127.0.0.1', bind_port: 8080, target_host: '127.0.0.1', target_port: 80}
+    const body = serializeForwardBlock(spec)
+    const example = '> ' + body.replace(/\n/g, '\n> ')
+    const start = vi.fn(async (_source, _version, operation_id: string) => ({operation_id, instance_id: 'task'}))
+    const runtime = new NoteForwardRuntime({
+      preview: async () => ({...spec, version: 'preflight', ssh_profile_name: 'Fixture', ssh_host: '127.0.0.1:22'}),
+      start, receipt: vi.fn(), task: async () => ({status: 'running'}),
+    })
+    const openTask = vi.fn()
+    const reader = () => <App><NoteForwardContext.Provider value={{runtime, remote: false, canStart: true, device: '本机', openTask}}>
+      <NoteMarkdown body={example + '\n\n' + body} noteId="note_fixture" revision={2} />
+    </NoteForwardContext.Provider></App>
+    const {rerender} = render(reader())
+    const button = await screen.findByRole('button', {name: 'notes.forward.enable'})
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    const confirmation = await screen.findByRole('dialog')
+    const dialog = within(confirmation)
+    expect(dialog.getByText('本机')).toBeInTheDocument()
+    rerender(reader())
+    expect(screen.getByRole('dialog')).toBe(confirmation)
+    fireEvent.click(dialog.getByRole('button', {name: 'notes.forward.enable'}))
+    fireEvent.click(await screen.findByRole('button', {name: 'notes.forward.task'}))
+    expect(start).toHaveBeenCalledExactlyOnceWith(
+      {note_id: 'note_fixture', revision: 2, block_digest: '0'.repeat(64)}, 'preflight', expect.any(String),
+    )
+    expect(openTask).toHaveBeenCalledWith('task')
+    await act(async () => runtime.invalidate())
+    fireEvent.click(screen.getByRole('button', {name: 'notes.forward.enable'}))
+    await act(async () => runtime.invalidate())
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(start).toHaveBeenCalledTimes(1)
+  } finally {
+    if (saved) Object.defineProperty(crypto, 'subtle', saved)
+    else Reflect.deleteProperty(crypto, 'subtle')
+  }
+})
 
 for (const fixture of cases) {
   it(fixture.name, () => {
