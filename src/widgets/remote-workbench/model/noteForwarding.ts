@@ -23,14 +23,13 @@ export function remoteNoteForwarding(client: RemoteClient) {
         version: preview.version, name: config.name, mode: forwardingMode(config.mode),
         ssh_profile_id: config.sshProfileId, ssh_profile_name: preview.sshProfileName, ssh_host: preview.sshHost,
         bind_host: config.bindHost, bind_port: config.bindPort, target_host: config.targetHost, target_port: config.targetPort,
-        scheme: preview.scheme === 'http' || preview.scheme === 'https' ? preview.scheme : undefined, path: preview.path,
       }
     },
     start: (input, previewVersion, id) => receipt({case: 'startNoteTemporary', value: {source: source(input), previewVersion}}, id),
     receipt: id => receipt({case: 'receipt', value: {id}}, id),
     task: async id => {
       const value = await forwardingInstance(client, id)
-      return {status: value.status, bound_address: value.boundAddress, error_code: value.errorCode}
+      return {status: value.status}
     },
   })
 }

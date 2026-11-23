@@ -24,8 +24,9 @@ export class NotesClient extends TermousApiTransport implements NoteGateway {
   }
 
   save(draft: NoteDraft, existing?: {id: string; revision: number}) {
+    const references = draft.references.map(({kind, id}) => ({kind, id}))
     return this.request<Note>(existing ? `${notes}/${encodeURIComponent(existing.id)}` : notes, {
-      method: existing ? 'PUT' : 'POST', body: { ...draft, expected_revision: existing?.revision },
+      method: existing ? 'PUT' : 'POST', body: { ...draft, references, expected_revision: existing?.revision },
     }).then(changed)
   }
 

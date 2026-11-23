@@ -16,7 +16,7 @@ it('多个关联会话须指定目标，只有一个时可直接填入', () => {
   const insert = vi.fn(() => true)
   const first = {value: 's1', label: 'Container #1'}
   const second = {value: 's2', label: 'Container #2'}
-  const props = {note, resources: [], forwards: [], insert, capture}
+  const props = {note, insert, capture}
   const view = render(<App><NoteReader {...props} terminalTargets={[first, second]} /></App>)
   expect(screen.getByRole('button', {name: 'notes.insert'})).toBeDisabled()
   view.rerender(<App><NoteReader {...props} terminalTargets={[second]} /></App>)
@@ -26,7 +26,7 @@ it('多个关联会话须指定目标，只有一个时可直接填入', () => {
 
 it('多行内容进入可编辑草稿，确认前没有终端输入', async () => {
   const insert = vi.fn(() => true)
-  render(<App><NoteReader note={{...note, body: '~~~pwsh\necho one\necho two\n~~~'}} resources={[]} forwards={[]} capture={capture} insert={insert} /></App>)
+  render(<App><NoteReader note={{...note, body: '~~~pwsh\necho one\necho two\n~~~'}} capture={capture} insert={insert} /></App>)
   fireEvent.click(screen.getByRole('button', {name: 'notes.insert'}))
   const modal = within(await screen.findByRole('dialog'))
   expect(modal.getByRole('button', {name: 'notes.insert'})).toBeDisabled()
@@ -38,7 +38,7 @@ it('多行内容进入可编辑草稿，确认前没有终端输入', async () =
 
 it('编辑命令时原会话断开，不能把文本投递到唯一剩余会话', async () => {
   const insert = vi.fn(() => true)
-  const props = {note: {...note, body: '~~~cmd\necho one\necho two\n~~~'}, resources: [], forwards: [], insert, capture}
+  const props = {note: {...note, body: '~~~cmd\necho one\necho two\n~~~'}, insert, capture}
   const view = render(<App><NoteReader {...props} terminalTargets={[{value: 'first', label: 'First'}]} /></App>)
   fireEvent.click(screen.getByRole('button', {name: 'notes.insert'}))
   const modal = within(await screen.findByRole('dialog'))

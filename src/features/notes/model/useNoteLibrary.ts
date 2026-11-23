@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Note, NoteFilter, NoteGateway, NoteGroup, NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 
+export function isNoteUnavailable(reason: unknown) {
+  return reason instanceof TermousApiError && [403, 404, 410].includes(reason.status)
+}
+
 interface NoteListPage {
   scope: {api: NoteGateway; filter: NoteFilter}
   sort?: NoteFilter['sort']
@@ -59,7 +63,7 @@ export function useNoteList(api: NoteGateway, filter: NoteFilter, epoch: number,
 
 export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {
   const scope = useMemo(() => ({api, id}), [api, id])
-  const [result, setResult] = useState<{scope: typeof scope; note?: Note; error?: string}>()
+  const [result, setResult] = useState<{scope: typeof scope; note?: Note; error?: string; unavailable?: boolean}>()
   const sequence = useRef(0)
   const read = useCallback(async (signal: AbortSignal) => {
     const current = ++sequence.current
@@ -70,8 +74,14 @@ export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {
       return note
     } catch (reason) {
       if (signal.aborted || current !== sequence.current) return
-      const unavailable = reason instanceof TermousApiError && [401, 403, 404, 410].includes(reason.status)
-      setResult(previous => ({scope, note: !unavailable && previous?.scope === scope ? previous.note : undefined, error: String(reason)}))
+      const unavailable = isNoteUnavailable(reason)
+      const requiresAuthentication = reason instanceof TermousApiError && reason.status === 401
+      setResult(previous => ({
+        scope, unavailable,
+        // 接口重新鉴权时清理可见正文，保留最近打开记录以便再次核验。
+        note: !unavailable && !requiresAuthentication && previous?.scope === scope ? previous.note : undefined,
+        error: String(reason),
+      }))
       throw reason
     }
   }, [scope])

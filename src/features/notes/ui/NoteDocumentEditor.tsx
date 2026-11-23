@@ -1,17 +1,17 @@
-import {Alert, Button, Input, Modal, Segmented} from 'antd'
-import {Bold, Braces, ChevronDown, Code, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2} from 'lucide-react'
-import {useId, useRef, useState} from 'react'
+import {Alert, Button, Input, Modal} from 'antd'
+import {Bold, Braces, ChevronDown, Code, CodeXml, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2, Type} from 'lucide-react'
+import {useId, useLayoutEffect, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {setBlockType, toggleMark, wrapIn} from 'prosemirror-commands'
 import {wrapInList} from 'prosemirror-schema-list'
 import {addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable} from 'prosemirror-tables'
 import {TextSelection, type Command} from 'prosemirror-state'
-import type {Node} from 'prosemirror-model'
+import type {MarkType, Node} from 'prosemirror-model'
 import {parseForwardSpec, serializeForwardBlock, type NoteForwardSpec, type NoteResource} from '#entities/note'
 import {ActionDropdown, SelectControl} from '#shared/ui'
 import {editableHref, noteRichSchema as schema} from '../model/rich/schema'
 import {noteSlashMatches} from '../model/commandShortcut'
-import {NoteBodyEditor, type SourceEditor} from './NoteBodyEditor'
+import {NoteBodyEditor, noteCommandCaret, noteCommandFence, type SourceEditor} from './NoteBodyEditor'
 import {NoteForwardForm} from './NoteForwardForm'
 import {NoteRichEditor, type RichHandle} from './NoteRichEditor'
 import {NoteShortcutMenu} from './NoteShortcutMenu'
@@ -19,15 +19,20 @@ import styles from './Notes.module.scss'
 
 type Mode = 'rich' | 'source'
 const preference = 'termous.notes.editor'
-const commandMarkdown = '```shell\n\n```'
 type Form = {value?: NoteForwardSpec; apply: (value: NoteForwardSpec) => void}
 
 export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   value: string; resources: NoteResource[]; disabled: boolean; onChange: (body: string) => void
 }) {
   const {t} = useTranslation()
-  const label = useId()
-  const [mode, setMode] = useState<Mode>(() => localStorage.getItem(preference) === 'source' ? 'source' : 'rich')
+  const modeGroup = useId()
+  const [mode, setMode] = useState<Mode>(() => {
+    try {
+      return localStorage.getItem(preference) === 'source' ? 'source' : 'rich'
+    } catch {
+      return 'rich'
+    }
+  })
   const [mountedRich, setMountedRich] = useState(mode === 'rich')
   const [form, setForm] = useState<Form>()
   const [link, setLink] = useState<string>()
@@ -36,6 +41,9 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   const [slashIndex, setSlashIndex] = useState(0)
   const rich = useRef<RichHandle>(undefined)
   const source = useRef<SourceEditor>(undefined)
+  const writingSurface = useRef<HTMLDivElement>(null)
+  const modePositions = useRef<Partial<Record<Mode, number>>>({})
+  const nextScrollTop = useRef<number>(undefined)
   const suppressed = useRef('')
   const view = rich.current?.view
   const state = view?.state
@@ -46,13 +54,27 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
     ? noteSlashMatches(query.slice(1)) : []
   const run = (command: Command) => rich.current?.run(command)
   const switchMode = (next: Mode) => {
-    if (next === mode || view?.composing) return
+    if (disabled || next === mode || rich.current?.view.composing || source.current?.composing()) return
+    const scroll = writingSurface.current?.closest<HTMLElement>('[data-note-document-scroll]')
+    if (scroll) {
+      modePositions.current[mode] = scroll.scrollTop
+      nextScrollTop.current = modePositions.current[next] ?? scroll.scrollTop
+    }
     if (next === 'rich') setMountedRich(true)
-    localStorage.setItem(preference, next)
     setMode(next)
     setError(false)
     suppressed.current = ''
+    try {
+      localStorage.setItem(preference, next)
+    } catch {
+      // 本机偏好不可写时，编辑模式仍在当前会话生效。
+    }
   }
+  useLayoutEffect(() => {
+    const scroll = writingSurface.current?.closest<HTMLElement>('[data-note-document-scroll]')
+    if (scroll && nextScrollTop.current !== undefined) scroll.scrollTop = nextScrollTop.current
+    nextScrollTop.current = undefined
+  }, [mode])
   function insertRich(node: Node, anchor?: {from: number; to: number; text: string}) {
     run((state, dispatch) => {
       const at = state.selection.$to
@@ -69,7 +91,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   }
   function insert(kind: 'command' | 'forward', fromSlash = false) {
     if (mode === 'source') {
-      if (kind === 'command') source.current?.insert(commandMarkdown)
+      if (kind === 'command') source.current?.insert(noteCommandFence, noteCommandCaret)
       else setForm({apply: spec => source.current?.insert(serializeForwardBlock(spec))})
       return
     }
@@ -90,8 +112,15 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
     })})
   }
 
-  const button = (icon: React.ReactNode, key: string, command: Command) => <Button type="text" size="small" title={t(key)}
-    aria-label={t(key)} icon={icon} onMouseDown={event => event.preventDefault()} onClick={() => run(command)} />
+  const button = (icon: React.ReactNode, key: string, command: Command, pressed?: boolean) => <Button type="text" size="small"
+    disabled={disabled} title={t(key)} aria-label={t(key)} aria-pressed={pressed} icon={icon}
+    onMouseDown={event => event.preventDefault()} onClick={() => run(command)} />
+  const markActive = (mark: MarkType) => {
+    if (!state) return false
+    const {empty, $from, from, to} = state.selection
+    return empty ? Boolean(mark.isInSet(state.storedMarks ?? $from.marks())) : state.doc.rangeHasMark(from, to, mark)
+  }
+  const markButton = (icon: React.ReactNode, key: string, mark: MarkType) => button(icon, key, toggleMark(mark), markActive(mark))
   const toggleTask: Command = (state, dispatch) => {
     const at = state.selection.$from
     for (let depth = at.depth; depth > 0; depth--) {
@@ -117,32 +146,38 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   )))
   const head = at?.parent.type === schema.nodes.heading ? at.parent.attrs.level as number : 0
   const tableCommands: Record<string, Command> = {addRowAfter, addColumnAfter, deleteRow, deleteColumn, deleteTable}
-  return <section className={styles['document-editor']} aria-labelledby={label}>
-    <div className={styles['document-header']}>
-      <span id={label}>{t('notes.editor.body')}</span>
-      <Segmented size="small" value={mode} onChange={switchMode} disabled={disabled}
-        options={[{value: 'rich', label: t('notes.editor.rich')}, {value: 'source', label: 'Markdown'}]} />
-    </div>
-    <div className={styles['document-surface']}>
-      <div className={styles['document-toolbar']} role="toolbar" aria-label={t('notes.editor.toolbar')}>
-        {mode === 'rich' && <>
+  const insertMenu = <ActionDropdown disabled={disabled} menu={{items: [
+    {key: 'command', label: t('notes.commandBlock'), icon: <SquareTerminal size={16} />},
+    {key: 'forward', label: t('notes.forward.title'), icon: <Route size={16} />},
+  ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}}>
+    <Button type="text" size="small" aria-haspopup="menu" icon={<Plus size={16} />} disabled={disabled}>
+      {t('notes.editor.insert')}<ChevronDown size={12} aria-hidden="true" />
+    </Button>
+  </ActionDropdown>
+  return <section className={styles['document-editor']} aria-label={t('notes.editor.body')}>
+    <div className={styles['document-toolbar']} data-mode={mode} role="group" aria-label={t('notes.editor.toolbar')}>
+        {mode === 'rich' && <div className={styles['format-tools']}>
           <SelectControl<number> size="small" className={styles['paragraph-select']} popupMatchSelectWidth={160}
             disabled={disabled} aria-label={t('notes.editor.paragraph')} value={head}
             options={[{value: 0, label: t('notes.editor.paragraph')}, ...[1, 2, 3, 4, 5, 6].map(level => ({value: level, label: t('notes.editor.heading', {level})}))]}
             onChange={level => run(level ? setBlockType(schema.nodes.heading, {level}) : setBlockType(schema.nodes.paragraph))} />
-          {button(<Bold size={16} />, 'notes.editor.bold', toggleMark(schema.marks.strong))}
-          {button(<Italic size={16} />, 'notes.editor.italic', toggleMark(schema.marks.em))}
-          {button(<Strikethrough size={16} />, 'notes.editor.strike', toggleMark(schema.marks.strike))}
-          {button(<Code size={16} />, 'notes.editor.inlineCode', toggleMark(schema.marks.code))}
-          <Button type="text" size="small" title={t('notes.editor.link')} aria-label={t('notes.editor.link')} icon={<Link2 size={16} />}
-            onMouseDown={event => event.preventDefault()} onClick={() => {
-              const mark = rich.current?.view.state.selection.$from.marks().find(item => item.type === schema.marks.link)
-              setLink(mark?.attrs.href ?? '')
-            }} />
-          {button(<List size={16} />, 'notes.editor.list', wrapInList(schema.nodes.bullet_list))}
-          {button(<ListOrdered size={16} />, 'notes.editor.ordered', wrapInList(schema.nodes.ordered_list))}
-          {button(<ListChecks size={16} />, 'notes.editor.tasks', toggleTask)}
-          <ActionDropdown menu={{items: [
+          <div className={styles['format-group']}>
+            {markButton(<Bold size={16} />, 'notes.editor.bold', schema.marks.strong)}
+            {markButton(<Italic size={16} />, 'notes.editor.italic', schema.marks.em)}
+            {markButton(<Strikethrough size={16} />, 'notes.editor.strike', schema.marks.strike)}
+            {markButton(<Code size={16} />, 'notes.editor.inlineCode', schema.marks.code)}
+            <Button type="text" size="small" disabled={disabled} title={t('notes.editor.link')} aria-label={t('notes.editor.link')}
+              icon={<Link2 size={16} />} onMouseDown={event => event.preventDefault()} onClick={() => {
+                const mark = rich.current?.view.state.selection.$from.marks().find(item => item.type === schema.marks.link)
+                setLink(mark?.attrs.href ?? '')
+              }} />
+          </div>
+          <div className={styles['format-group']}>
+            {button(<List size={16} />, 'notes.editor.list', wrapInList(schema.nodes.bullet_list))}
+            {button(<ListOrdered size={16} />, 'notes.editor.ordered', wrapInList(schema.nodes.ordered_list))}
+            {button(<ListChecks size={16} />, 'notes.editor.tasks', toggleTask)}
+          </div>
+          <ActionDropdown disabled={disabled} menu={{items: [
             {key: 'quote', label: t('notes.editor.quote'), icon: <Quote size={15} />},
             {key: 'code', label: t('notes.editor.codeBlock'), icon: <Braces size={15} />},
             {key: 'table', label: t('notes.editor.table'), icon: <Table2 size={15} />},
@@ -157,18 +192,26 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
               {t('notes.editor.format')}<ChevronDown size={12} aria-hidden="true" />
             </Button>
           </ActionDropdown>
-        </>}
-        <ActionDropdown menu={{items: [
-          {key: 'command', label: t('notes.commandBlock'), icon: <SquareTerminal size={16} />},
-          {key: 'forward', label: t('notes.forward.title'), icon: <Route size={16} />},
-        ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}}>
-          <Button type="text" size="small" aria-haspopup="menu" icon={<Plus size={16} />} disabled={disabled}>
-            {t('notes.editor.insert')}<ChevronDown size={12} aria-hidden="true" />
-          </Button>
-        </ActionDropdown>
+        </div>}
+      <div className={styles['document-actions']}>
+        {insertMenu}
+        <div className={styles['mode-tabs']} role="radiogroup" aria-label={t('notes.editor.mode')}>
+          <label className={styles['mode-tab']}>
+            <input type="radio" name={modeGroup} checked={mode === 'rich'} disabled={disabled} onChange={() => switchMode('rich')} />
+            <Type size={14} aria-hidden="true" />
+            <span>{t('notes.editor.rich')}</span>
+          </label>
+          <label className={styles['mode-tab']}>
+            <input type="radio" name={modeGroup} checked={mode === 'source'} disabled={disabled} onChange={() => switchMode('source')} />
+            <CodeXml size={15} aria-hidden="true" />
+            <span>Markdown</span>
+          </label>
+        </div>
       </div>
-      {mountedRich && <div hidden={mode !== 'rich'} className={styles['rich-container']} onKeyDownCapture={event => {
-        if (!matches.length || event.nativeEvent.isComposing || event.keyCode === 229) return
+    </div>
+    <div className={styles['writing-surface']} ref={writingSurface}>
+      {mountedRich && <div hidden={mode !== 'rich'} className={styles['writing-mode']} onKeyDownCapture={event => {
+        if (!matches.length || rich.current?.view.composing || event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'Escape') {
           event.stopPropagation()
           suppressed.current = query
@@ -190,7 +233,8 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
         {matches.length > 0 && <NoteShortcutMenu items={matches} selected={matches[slashIndex] ? slashIndex : 0}
           choose={kind => insert(kind, true)} />}
       </div>}
-      <div hidden={mode !== 'source'}><NoteBodyEditor value={value} editor={source} disabled={disabled} onChange={onChange}
+      <div hidden={mode !== 'source'} className={styles['writing-mode']}><NoteBodyEditor value={value} active={mode === 'source'}
+        editor={source} disabled={disabled} onChange={onChange}
         onForward={apply => setForm({apply: spec => apply(serializeForwardBlock(spec))})} /></div>
     </div>
     {error && <Alert type="warning" title={t('notes.editor.formatError')} />}

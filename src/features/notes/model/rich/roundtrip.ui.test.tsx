@@ -1,7 +1,7 @@
 import {expect, it} from 'vitest'
 import {EditorState} from 'prosemirror-state'
 import {DOMParser, DOMSerializer} from 'prosemirror-model'
-import {forwardBlock, parseNoteMarkdown} from '#entities/note'
+import {forwardBlock, parseNoteMarkdown, serializeForwardBlock} from '#entities/note'
 import {projectRich} from './project'
 import {writeRich} from './write'
 
@@ -70,6 +70,10 @@ it('只在闭合的顶层围栏展示转发动作', () => {
     item.type === 'code' ? forwardBlock(body, item) ?? [] : [],
   )
   expect(blocks(block)[0]?.payload).toBe(payload)
+  const legacyPayload = payload.replace(/}$/, ',"scheme":"https","path":"/admin"}')
+  const legacy = blocks(block.replace(payload, legacyPayload))[0]
+  expect(legacy?.payload).toBe(legacyPayload)
+  expect(serializeForwardBlock(legacy!.spec)).not.toMatch(/"(scheme|path)"/)
   expect(blocks(block.replace(/\n/g, '\r\n'))[0]?.payload).toBe(payload)
   expect(blocks('> ' + block.replace(/\n/g, '\n> '))).toEqual([])
   expect(blocks('````text\n' + block + '\n````')).toEqual([])

@@ -21,7 +21,6 @@
 .toolbar > span, .toolbar > div { display: inline-flex; align-items: center; gap: 5px; }
 .toolbar > span { color: var(--text-muted); font-size: 12px; }
 .forward-card { display: grid; gap: 9px; margin-block: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
-.forward-card small { color: var(--text-muted); overflow-wrap: anywhere; }
 .forward-title, .forward-route { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .forward-title strong { flex: 1; }
 .forward-title > svg { color: var(--accent); }

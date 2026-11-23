@@ -33,3 +33,11 @@ if (!globalThis.ResizeObserver) {
     },
   })
 }
+
+// jsdom 没有文本范围的布局数据，编辑器在单测中读取空几何结果。
+if (!Range.prototype.getClientRects) {
+  Object.defineProperty(Range.prototype, 'getClientRects', {configurable: true, value: () => []})
+}
+if (!Range.prototype.getBoundingClientRect) {
+  Object.defineProperty(Range.prototype, 'getBoundingClientRect', {configurable: true, value: () => new DOMRect()})
+}

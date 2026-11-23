@@ -17,8 +17,6 @@ export interface NoteForwardSpec {
   bind_port: number
   target_host?: string
   target_port?: number
-  scheme?: 'http' | 'https'
-  path?: string
 }
 
 export function parseNoteMarkdown(body: string) {
@@ -30,15 +28,15 @@ export function parseForwardSpec(payload: string): NoteForwardSpec | undefined {
   try {
     const value: unknown = JSON.parse(payload)
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
-    const row = value as Partial<NoteForwardSpec>
-    if (row.version !== 1 || !row.ssh_profile_id || typeof row.ssh_profile_id !== 'string' ||
-        !['local', 'remote', 'dynamic'].includes(row.mode ?? '') || !validPort(row.bind_port)) return
-    if (row.mode !== 'dynamic' && (!row.target_host || !validPort(row.target_port))) return
-    for (const field of [row.name, row.bind_host, row.target_host, row.path]) {
+    const {version, mode, name, ssh_profile_id, bind_host, bind_port, target_host, target_port} = value as Partial<NoteForwardSpec>
+    if (version !== 1 || typeof ssh_profile_id !== 'string' || !ssh_profile_id ||
+        (mode !== 'local' && mode !== 'remote' && mode !== 'dynamic') || !validPort(bind_port)) return
+    if (mode !== 'dynamic' && (!target_host || !validPort(target_port))) return
+    for (const field of [name, bind_host, target_host]) {
       if (field !== undefined && typeof field !== 'string') return
     }
-    if (row.scheme !== undefined && row.scheme !== 'http' && row.scheme !== 'https') return
-    return { ...row, name: row.name ?? '', bind_host: row.bind_host || '127.0.0.1' } as NoteForwardSpec
+    return {version, mode, name: name ?? '', ssh_profile_id, bind_host: bind_host || '127.0.0.1',
+      bind_port, target_host, target_port}
   } catch {
     return
   }

@@ -18,8 +18,6 @@ export interface NoteForwardPreview {
   bind_port: number
   target_host?: string
   target_port?: number
-  scheme?: 'http' | 'https'
-  path?: string
 }
 
 export interface NoteForwardReceipt {
@@ -30,8 +28,6 @@ export interface NoteForwardReceipt {
 
 export interface NoteForwardTask {
   status: string
-  bound_address?: string
-  error_code?: string
 }
 
 export interface NoteForwardGateway {

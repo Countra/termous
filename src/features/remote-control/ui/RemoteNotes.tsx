@@ -93,7 +93,7 @@ function NoteReader({ client, copy, capture, onInsert }: Props) {
           const access = invalidation.current
           const read = ++documentRead.current
           try {
-            // 首片也重新验证主机授权。仅运行地址改变时文档摘要会变化，正文草稿仍然有效。
+            // 每次确认都重新核验主机授权与正文版本。
             const current = await readNote(client, note.id, signal, note)
             if (signal.aborted || read !== documentRead.current || access !== invalidation.current) return false
             setNote(current); setError(undefined)
@@ -104,8 +104,6 @@ function NoteReader({ client, copy, capture, onInsert }: Props) {
           }
         },
       } : undefined} />
-      {note.addresses.length > 0 && <section><h3>{copy.noteAddresses}</h3>
-        {note.addresses.map((address, index) => <p key={index}><code>{address}</code></p>)}</section>}
     </article>}
     {page && <>
       {page.items.length === 0 && <Empty description={copy.noNotes} />}

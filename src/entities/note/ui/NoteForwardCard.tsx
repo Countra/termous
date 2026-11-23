@@ -1,12 +1,9 @@
 import {Alert, Button, Modal, Space, Tag} from 'antd'
-import {ArrowRight, Copy, Route} from 'lucide-react'
+import {ArrowRight, Route} from 'lucide-react'
 import {useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
 import {useTranslation} from 'react-i18next'
-import {writeClipboardText} from '#shared/clipboard'
-import {getTermousBridge} from '#shared/bridge'
 import {forwardBlockDigest, type NoteForwardBlock} from '../model/forwardBlocks'
 import {NoteForwardContext, noteForwardKey, type NoteForwardPreview, type NoteForwardSource, type NoteForwardTask} from '../model/forwardRuntime'
-import {runningForwardUrl} from '../model/noteActions'
 import styles from './NoteMarkdown.module.scss'
 
 type Binding = NonNullable<React.ContextType<typeof NoteForwardContext>>
@@ -90,8 +87,6 @@ export function NoteForwardCard({block, note, binding}: {
       if (isCurrent()) setLoading(undefined)
     }
   }
-  const address = task?.status === 'running' && spec.mode === 'local'
-    ? runningForwardUrl(spec.scheme, spec.path, task.bound_address) : undefined
   const errorCode = (digestFailed ? 'unavailable' : failure?.view === view ? failure.code : undefined) ?? operation?.error
   const caption = errorCode && t(errorCode === 'service_operation_conflict' || errorCode === 'remote_policy_changed'
     ? 'notes.forward.changed' : errorCode === 'remote_resource_forbidden' ? 'notes.forward.forbidden' : 'notes.forward.unavailable')
@@ -109,13 +104,7 @@ export function NoteForwardCard({block, note, binding}: {
       {operation?.status === 'unconfirmed' && <Button size="small" onClick={() => binding.openTask()}>{t('notes.forward.task')}</Button>}
       {(!instance || task && ['stopped', 'failed'].includes(task.status)) && <Button type="primary" size="small" loading={loading === view}
         disabled={!canStart || !source || !!pending} onClick={() => void prepare()}>{t('notes.forward.enable')}</Button>}
-      {address && <Button size="small" type="text" icon={binding.remote ? <Copy size={14} /> : undefined}
-        onClick={() => {
-          const opened = binding.remote ? writeClipboardText(address) : getTermousBridge()?.external?.openUrl(address)
-          void opened?.catch(() => {if (isCurrent()) setFailure({view, code: 'unavailable'})})
-        }}>{binding.remote ? t('notes.forward.copyAddress') : t('notes.forward.openAddress')}</Button>}
     </Space>
-    {address && <small>{binding.remote ? binding.device + ' · ' : ''}{address}</small>}
     {caption && <div role="status" className={styles['forward-warning']}>{caption}</div>}
     {operation?.status === 'unconfirmed' && <div role="status" className={styles['forward-warning']}>{t('notes.forward.unconfirmed')}</div>}
     {preview && <Modal open title={t('notes.forward.confirm')} okText={t('notes.forward.enable')} cancelText={t('notes.cancel')}

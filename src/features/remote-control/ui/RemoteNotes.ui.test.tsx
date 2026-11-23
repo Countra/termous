@@ -31,9 +31,10 @@ function fixture() {
   }
   return {open, insert, request, view, addressChanged:() => {version++}, edit:() => {version++; revision++}, revoke:() => {forbidden = true}}
 }
-it('确认时重新核验，单独变更运行地址可填入；拒绝保留，接受后关闭', async () => {
+it('忽略旧宿主附带的地址，确认时仍重新核验正文', async () => {
   const f = fixture()
   const modal = await f.open()
+  expect(screen.queryByText('127.0.0.1:1')).toBeNull()
   f.addressChanged()
   fireEvent.click(modal.getByRole('button', {name:'notes.insert'}))
   await waitFor(() => expect(f.insert).toHaveBeenCalledTimes(1))

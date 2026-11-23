@@ -1,5 +1,6 @@
 import { App } from 'antd'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
 import type { Note, NoteGateway } from '#entities/note'
@@ -8,11 +9,108 @@ import { NotesLibrary } from './NotesLibrary'
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 
 const collapsedKey = 'termous.notes.sidebar-collapsed.v1'
+const detailsCollapsedKey = 'termous.notes.details-collapsed.v1'
 const widthKey = 'termous.notes.sidebar-width.v1'
+const recentKey = 'termous.notes.recent.v1'
 
 afterEach(() => {
   localStorage.removeItem(collapsedKey)
+  localStorage.removeItem(detailsCollapsedKey)
   localStorage.removeItem(widthKey)
+  localStorage.removeItem(recentKey)
+  localStorage.removeItem('termous.notes.editor')
+})
+
+function markdownEditor() {
+  const mode = screen.getByRole<HTMLInputElement>('radio', {name: 'Markdown'})
+  if (!mode.checked) fireEvent.click(mode)
+  const dom = screen.getByRole('textbox', {name: 'notes.body'}).closest('.cm-editor') as HTMLElement
+  return EditorView.findFromDOM(dom)!
+}
+
+function changeBody(text: string) {
+  const view = markdownEditor()
+  act(() => view.dispatch({changes: {from: 0, to: view.state.doc.length, insert: text}}))
+}
+
+it('最近打开跨重启保留五条，重开置顶并核对标题与删除状态', async () => {
+  const notes = Array.from({length: 6}, (_, index): Note => ({
+    id: String(index), title: `Notebook ${index}`, body: 'Body', group_id: '', tags: [], references: [],
+    revision: 1, updated_at: '2026-11-21T12:00:00Z',
+  }))
+  const removed = new Set<string>()
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({items: notes.filter(note => !removed.has(note.id))})), groups: vi.fn(async () => []),
+    get: vi.fn(async id => {
+      if (removed.has(id)) throw new TermousApiError('not_found', 'Not found', 404)
+      return notes[Number(id)]
+    }),
+    save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const tree = (epoch: number) => <App><NotesLibrary api={api} resources={[]} syncEpoch={epoch} /></App>
+  const view = render(tree(0))
+  const sidebar = within(screen.getByRole('complementary', {name: 'notes.sidebar'}))
+  const recent = () => within(screen.getByRole('region', {name: 'notes.recent'}))
+  const goHome = () => fireEvent.click(screen.getByRole('button', {name: 'notes.closeNote'}))
+  for (const note of notes) {
+    fireEvent.click(await sidebar.findByRole('button', {name: note.title}))
+    await screen.findByRole('heading', {name: note.title})
+  }
+  goHome()
+  expect(screen.getByRole('heading', {name: 'notes.select'})).toBeInTheDocument()
+  expect(screen.getByRole('heading', {name: 'notes.recent'})).toBeInTheDocument()
+  const order = () => recent().queryAllByRole('listitem').map(item => item.querySelector('[title]')?.getAttribute('title'))
+  expect(order()).toEqual(notes.slice(1).reverse().map(note => note.title))
+
+  fireEvent.click(recent().getByRole('button', {name: /Notebook 2/}))
+  await screen.findByRole('heading', {name: 'Notebook 2'})
+  goHome()
+  expect(order()[0]).toBe('Notebook 2')
+
+  removed.add('2')
+  view.rerender(tree(1))
+  await waitFor(() => expect(order()).toEqual(['Notebook 5', 'Notebook 4', 'Notebook 3', 'Notebook 1']))
+  view.unmount()
+
+  notes[4] = {...notes[4], title: 'Renamed Notebook 4'}
+  removed.add('3')
+  render(tree(1))
+  expect(order()).toEqual(['Notebook 5', 'Notebook 4', 'Notebook 3', 'Notebook 1'])
+  await waitFor(() => expect(order()).toEqual(['Notebook 5', 'Renamed Notebook 4', 'Notebook 1']))
+  const stored = JSON.parse(localStorage.getItem(recentKey)!)
+  expect(stored).toEqual([
+    {id: '5', title: 'Notebook 5', group_id: '', openedAt: expect.any(Number)},
+    {id: '4', title: 'Renamed Notebook 4', group_id: '', openedAt: expect.any(Number)},
+    {id: '1', title: 'Notebook 1', group_id: '', openedAt: expect.any(Number)},
+  ])
+})
+
+it('恢复最近打开时跳过损坏的时间和重复记录，并保留暂时读不到的笔记', async () => {
+  const cached = {id: 'n1', title: 'Maintenance notes', group_id: '', openedAt: Date.UTC(2025, 9, 12)}
+  localStorage.setItem(recentKey, JSON.stringify([
+    {...cached, id: 'broken', openedAt: Number.MAX_SAFE_INTEGER}, cached, {...cached, title: 'Duplicate'},
+  ]))
+  localStorage.setItem(collapsedKey, 'true')
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({items: []})), groups: vi.fn(async () => []),
+    get: vi.fn(async () => {throw new TermousApiError('本地接口正在重新鉴权', 'UNAUTHORIZED', 401)}),
+    save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  await act(async () => {render(<App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>)})
+  const recent = within(screen.getByRole('region', {name: 'notes.recent'}))
+  const browse = screen.getByRole('button', {name: 'notes.browse'})
+  expect(screen.getByRole('heading', {name: 'notes.select'}).closest('header')).toContainElement(browse)
+  fireEvent.click(browse)
+  expect(screen.getByRole('button', {name: 'notes.hideSidebar'})).toHaveAttribute('aria-expanded', 'true')
+  expect(recent.getAllByRole('listitem')).toHaveLength(1)
+  expect(recent.getByRole('button', {name: /Maintenance notes/})).toBeInTheDocument()
+  expect(recent.getByText(/2025/)).toHaveAttribute('datetime', '2025-10-12T00:00:00.000Z')
+  await waitFor(() => expect(api.get).toHaveBeenCalledExactlyOnceWith('n1', expect.any(AbortSignal)))
+  expect(JSON.parse(localStorage.getItem(recentKey)!)).toEqual([cached])
+  fireEvent.click(recent.getByRole('button', {name: /Maintenance notes/}))
+  expect(await screen.findByText(/本地接口正在重新鉴权/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'notes.closeNote'}))
+  expect(screen.getByRole('region', {name: 'notes.recent'})).toHaveTextContent('Maintenance notes')
 })
 
 it('编辑草稿在云刷新后仍使用打开时的修订，冲突时可另存', async () => {
@@ -20,11 +118,11 @@ it('编辑草稿在云刷新后仍使用打开时的修订，冲突时可另存'
   const api: NoteGateway = { list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => []), get: vi.fn(async () => ({...note})),
     save: vi.fn().mockRejectedValueOnce(new TermousApiError('conflict', 'conflict', 409)).mockResolvedValueOnce({...note, id: 'copy'}),
     place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn() }
-  const props = {api, resources: [], forwards: [], onDirtyChange: vi.fn()}
+  const props = {api, resources: []}
   const view = render(<App><NotesLibrary {...props} syncEpoch={0} /></App>)
   fireEvent.click(await screen.findByText(note.title))
   fireEvent.click(await screen.findByRole('button', {name: 'notes.edit'}))
-  fireEvent.change(screen.getByDisplayValue('Original'), {target: {value: 'Draft'}})
+  changeBody('Draft')
   note.revision = 4
   view.rerender(<App><NotesLibrary {...props} syncEpoch={1} /></App>)
   fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
@@ -38,7 +136,7 @@ it('当前分组被其他窗口删除后，列表和新笔记切到有效范围'
   const groups = vi.fn().mockResolvedValueOnce([{id:'g',name:'Runbooks',revision:1}]).mockResolvedValue([])
   const list = vi.fn(async () => ({items:[]}))
   const api: NoteGateway = {list, groups, get:vi.fn(), save:vi.fn(), place:vi.fn(), remove:vi.fn(), saveGroup:vi.fn(), removeGroup:vi.fn()}
-  const props = {api, resources:[], forwards:[], onDirtyChange:vi.fn()}
+  const props = {api, resources:[]}
   const view = render(<App><NotesLibrary {...props} syncEpoch={0} /></App>)
   fireEvent.click(await screen.findByRole('button',{name:'Runbooks'}))
   await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({group_id:'g'}), expect.anything()))
@@ -54,7 +152,7 @@ it('分组版本变化后保留输入，重新选择分组后使用最新版本�
   const api: NoteGateway = {list: vi.fn(async () => ({items: []})),
     groups: vi.fn().mockResolvedValueOnce([original]).mockResolvedValue([updated]), saveGroup,
     get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(), removeGroup: vi.fn()}
-  const props = {api, resources: [], forwards: [], onDirtyChange: vi.fn()}
+  const props = {api, resources: []}
   const view = render(<App><NotesLibrary {...props} syncEpoch={0} /></App>)
   await screen.findByRole('button', {name: original.name})
   fireEvent.click(screen.getByRole('button', {name: 'notes.manage'}))
@@ -83,8 +181,7 @@ it('折叠分组和筛选时保留筛选条件，清除标签只影响该筛选'
     get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
   }
   const resource = {kind: 'host' as const, id: 'h', label: 'Development host'}
-  render(<App><NotesLibrary api={api} resources={[resource]} initialTarget={resource} forwards={[]}
-    onDirtyChange={vi.fn()} syncEpoch={0} /></App>)
+  render(<App><NotesLibrary api={api} resources={[resource]} resourceIntent={{target: resource}} syncEpoch={0} /></App>)
   fireEvent.click(await screen.findByRole('button', {name: 'Runbooks'}))
   fireEvent.click(screen.getByRole('button', {name: 'notes.group'}))
   expect(screen.getByRole('button', {name: 'notes.group'})).toHaveAttribute('aria-expanded', 'false')
@@ -112,7 +209,7 @@ it('未选笔记时可在同一入口折叠或展开侧栏，重新进入后恢�
   const api: NoteGateway = {list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => []),
     get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn()}
   localStorage.setItem(widthKey, '380')
-  const library = <App><NotesLibrary api={api} resources={[]} forwards={[]} onDirtyChange={vi.fn()} syncEpoch={0} /></App>
+  const library = <App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>
   const first = render(library)
   await screen.findByRole('button', {name: note.title})
   const toggle = screen.getByRole('button', {name: 'notes.hideSidebar'})
@@ -142,11 +239,11 @@ it('收起与展开侧栏时保留正文草稿和保存入口', async () => {
     list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => []), get: vi.fn(async () => note),
     save: vi.fn(async draft => ({...note, ...draft, revision: 4})), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
   }
-  render(<App><NotesLibrary api={api} resources={[]} forwards={[]} onDirtyChange={vi.fn()} syncEpoch={0} /></App>)
+  render(<App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>)
   fireEvent.click(await screen.findByText(note.title))
   fireEvent.click(await screen.findByRole('button', {name: 'notes.edit'}))
   fireEvent.change(screen.getByRole('textbox', {name: 'notes.name'}), {target: {value: 'Updated runbook'}})
-  fireEvent.change(screen.getByDisplayValue('Original'), {target: {value: 'Draft body'}})
+  changeBody('Draft body')
   fireEvent.click(screen.getByRole('button', {name: 'notes.hideSidebar'}))
   expect(screen.getByRole('button', {name: 'notes.showSidebar'})).toHaveAttribute('aria-expanded', 'false')
   expect(screen.getByRole('textbox', {name: 'notes.name'})).toHaveValue('Updated runbook')
@@ -157,13 +254,53 @@ it('收起与展开侧栏时保留正文草稿和保存入口', async () => {
   ))
 })
 
+it('详情栏切换为抽屉后，属性和正文仍保存到同一份草稿', async () => {
+  const note: Note = {
+    id: 'n1', revision: 3, group_id: '', title: 'Runbook', body: 'Original', tags: [],
+    references: [{kind: 'forward_profile', id: 'f1'}],
+    updated_at: '2026-11-19T12:00:00Z',
+  }
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => []), get: vi.fn(async () => note),
+    save: vi.fn(async draft => ({...note, ...draft, revision: 4})), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const resource = {kind: 'forward_profile' as const, id: 'f1', label: 'Service console'}
+  render(<App><NotesLibrary api={api} resources={[resource]} syncEpoch={0} /></App>)
+  let width = 920
+  const workspace = screen.getByRole('region', {name: 'notes.reading'})
+  Object.defineProperty(workspace, 'clientWidth', {get: () => width})
+  fireEvent(window, new Event('resize'))
+  fireEvent.click(await screen.findByRole('button', {name: note.title}))
+  const details = await screen.findByRole('complementary', {name: 'notes.details'})
+  expect(within(details).getByText(resource.label)).toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
+  fireEvent.change(within(workspace).getByRole('combobox', {name: 'notes.tags'}), {target: {value: 'operations,'}})
+  changeBody('Draft body')
+  width = 700
+  fireEvent(window, new Event('resize'))
+  const toggle = screen.getByRole('button', {name: 'notes.showDetails'})
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  const drawer = await screen.findByRole('dialog', {name: 'notes.editor.properties'})
+  expect(within(drawer).getByText('operations')).toBeInTheDocument()
+  expect(localStorage.getItem(detailsCollapsedKey)).toBe('false')
+  width = 920
+  fireEvent(window, new Event('resize'))
+  expect(screen.queryByRole('dialog', {name: 'notes.editor.properties'})).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
+  await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    body: 'Draft body', tags: ['operations'], references: [{kind: 'forward_profile', id: 'f1'}],
+  }), {id: note.id, revision: 3}))
+})
+
 it('折叠再展开侧栏会结束上一次笔记拖拽和筛选弹层', async () => {
   const note: Note = {id: 'n1', revision: 1, group_id: '', title: 'Drag source', body: '',
     tags: [], references: [], updated_at: '2025-10-01T00:00:00Z'}
   const api: NoteGateway = {list: vi.fn(async () => ({items: [note]})),
     groups: vi.fn(async () => [{id: 'g', name: 'Runbooks', revision: 1}]),
     get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn()}
-  render(<App><NotesLibrary api={api} resources={[]} forwards={[]} onDirtyChange={vi.fn()} syncEpoch={0} /></App>)
+  render(<App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>)
   const row = await screen.findByRole('button', {name: note.title})
   const groupToggle = screen.getByRole('button', {name: 'notes.group'})
   fireEvent.click(groupToggle)
@@ -198,14 +335,14 @@ it('拖入折叠的分组后保留当前视图，并以新的分组和版本继�
     list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => [{id: 'g', name: 'Runbooks', revision: 1}]),
     get: vi.fn(async () => note), save, place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
   }
-  render(<App><NotesLibrary api={api} resources={[]} forwards={[]} onDirtyChange={vi.fn()} syncEpoch={0} /></App>)
+  render(<App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>)
   const row = await screen.findByRole('button', {name: note.title})
   const handle = row.querySelector('[draggable="true"]')!
   expect(row).not.toHaveAttribute('draggable')
   expect(handle).toHaveAttribute('title', 'notes.dragNote')
   fireEvent.click(row)
   fireEvent.click(await screen.findByRole('button', {name: 'notes.edit'}))
-  fireEvent.change(screen.getByDisplayValue('Original'), {target: {value: 'Unsaved body'}})
+  changeBody('Unsaved body')
   const toggle = screen.getByRole('button', {name: 'notes.group'})
   fireEvent.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
@@ -243,7 +380,7 @@ it('拖入折叠的分组后保留当前视图，并以新的分组和版本继�
     expect.objectContaining({body: 'Original', group_id: 'g'}), {id: note.id, revision: 3},
   ))
   expect(screen.getByRole('button', {name: 'notes.all'})).toHaveAttribute('aria-pressed', 'true')
-  expect(screen.getByDisplayValue('Unsaved body')).toBeInTheDocument()
+  expect(markdownEditor().state.doc.toString()).toBe('Unsaved body')
   const saveButton = screen.getByRole('button', {name: 'notes.save'})
   await waitFor(() => expect(saveButton).toBeEnabled())
   fireEvent.click(saveButton)

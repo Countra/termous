@@ -1,17 +1,22 @@
 import { Alert, App, Button, Drawer, Popconfirm, Skeleton, Tooltip } from 'antd'
-import { ArrowLeft, BookOpen, Check, FolderClosed, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Check, Pencil, Trash2 } from 'lucide-react'
 import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ForwardInstance } from '#entities/forward'
 import { noteResourceKey, ungroupedNoteScope, type Note, type NoteDraft, type NoteFilter, type NoteGateway, type NoteInputBinding, type NoteReference, type NoteResource, type NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 import { useElementWidth, usePersistentBooleanState, usePersistentJsonState, useRafResizablePanelWidth } from '#shared/hooks'
 import { PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
 import { useNoteDetail, useNoteGroups, useNoteList } from '../model/useNoteLibrary'
+import { useRecentNotes } from '../model/useRecentNotes'
 import type { NoteDropTarget } from '../model/useNoteSidebarDrag'
 import { NoteEditor } from './NoteEditor'
 import { NoteGroupsDialog } from './NoteGroupsDialog'
+import { NoteLibraryHome } from './NoteLibraryHome'
+import { NoteProperties } from './NoteProperties'
 import { NoteReader } from './NoteReader'
+import { NoteReferences } from './NoteReferences'
+import { NoteWorkspace } from './NoteWorkspace'
+import workspaceStyles from './NoteWorkspace.module.scss'
 import { NotesSidebar } from './NotesSidebar'
 import styles from './NotesLibrary.module.scss'
 
@@ -26,9 +31,9 @@ interface EditingNote {
   dirty: boolean
 }
 
-export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyChange, onBusyChange, syncEpoch, terminal}: {
-  api: NoteGateway; resources: NoteResource[]; forwards: ForwardInstance[]; initialTarget?: NoteReference
-  onDirtyChange: (dirty: boolean) => void; syncEpoch: number
+export function NotesLibrary({api, resources, resourceIntent, onBusyChange, syncEpoch, terminal}: {
+  api: NoteGateway; resources: NoteResource[]; resourceIntent?: {target: NoteReference}
+  syncEpoch: number
   onBusyChange?: (busy: boolean) => void
   terminal?: {targets: (note: Note) => {value: string; label: string}[]; capture: (sessionId?: string) => NoteInputBinding | undefined;
     insert: (note: Note, text: string, sessionId: string | undefined, binding: NoteInputBinding) => boolean}
@@ -39,7 +44,8 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   const [selectedGroup, setGroup] = useState('')
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
-  const [target, setTarget] = useState<NoteReference | undefined>(initialTarget)
+  const [target, setTarget] = useState(resourceIntent?.target)
+  const handledResourceIntent = useRef(resourceIntent)
   const resourceKey = target && noteResourceKey(target)
   const [id, setId] = useState('')
   const [editing, setEditing] = useState<EditingNote>()
@@ -49,13 +55,13 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   const busy = operation !== undefined
   const [groupDialog, setGroupDialog] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.notes.sidebar-collapsed.v1', false)
-  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
+  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(Boolean(resourceIntent))
   const [manualScopes, setManualScopes] = usePersistentJsonState<string[]>('termous.notes.manual-order.v1', [],
     stored => Array.isArray(stored) ? stored.filter((scope): scope is string => typeof scope === 'string') : [])
   const sidebarId = useId()
   const drawerSidebarId = `${sidebarId}-drawer`
   const libraryRef = useRef<HTMLDivElement>(null)
-  const content = useRef<HTMLDivElement>(null)
+  const discardDialog = useRef<ReturnType<typeof modal.confirm>>(undefined)
   const resource = resources.find(item => noteResourceKey(item) === resourceKey)
   const q = useDeferredValue(query.trim())
   const tagQuery = useDeferredValue(tag.trim())
@@ -72,9 +78,11 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   const note = detail?.note
   const showEditor = Boolean(editing)
   const reading = showEditor || Boolean(id)
+  const recent = useRecentNotes({api, id, note, unavailable: detail?.unavailable, catalogEpoch: epoch + syncEpoch, home: !reading})
   const libraryWidth = useElementWidth(libraryRef)
   const sidebarInDrawer = libraryWidth > 0 && libraryWidth <= sidebarBreakpoint
-  const resizeEnabled = !sidebarCollapsed && libraryWidth > sidebarBreakpoint
+  const sidebarDocked = libraryWidth > sidebarBreakpoint
+  const resizeEnabled = !sidebarCollapsed && sidebarDocked
   const sidebarLimit = libraryWidth
     ? Math.min(maxSidebarWidth, Math.max(minSidebarWidth, libraryWidth - documentMinWidth)) : maxSidebarWidth
   const sidebarResize = useRafResizablePanelWidth({
@@ -86,29 +94,41 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   const drawerVisible = sidebarInDrawer && sidebarDrawerOpen
   const sidebarExpanded = sidebarInDrawer ? drawerVisible : !sidebarCollapsed
   const sidebarLabel = t(sidebarExpanded ? 'notes.hideSidebar' : 'notes.showSidebar')
-  const noteGroupName = note?.group_id
-    ? groups.find(item => item.id === note.group_id)?.name ?? t('notes.missingGroup')
+  const documentGroup = editing ? editing.draft.group_id : note?.group_id
+  const documentGroupName = documentGroup
+    ? groups.find(item => item.id === documentGroup)?.name ?? t('notes.missingGroup')
     : t('notes.ungrouped')
   const refresh = () => setEpoch(value => value + 1)
   useEffect(() => {
-    if (!sidebarInDrawer) setSidebarDrawerOpen(false)
-    else if (!reading) setSidebarDrawerOpen(true)
-  }, [sidebarInDrawer, reading])
-  useEffect(() => {
-    if (content.current) content.current.scrollTop = 0
-  }, [id, showEditor])
+    if (sidebarDocked) setSidebarDrawerOpen(false)
+  }, [sidebarDocked])
   useEffect(() => {
     onBusyChange?.(busy)
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
   useEffect(() => {
-    onDirtyChange(Boolean(editing?.dirty || busy))
-    return () => onDirtyChange(false)
-  }, [onDirtyChange, editing?.dirty, busy])
+    if (!resourceIntent || handledResourceIntent.current === resourceIntent || busy) return
+    handledResourceIntent.current = resourceIntent
+    setTarget(resourceIntent.target)
+    setGroup('')
+    setQuery('')
+    setTag('')
+    if (!editing) {
+      setId('')
+      if (sidebarInDrawer) setSidebarDrawerOpen(true)
+    }
+  }, [resourceIntent, busy, editing, sidebarInDrawer])
+  useEffect(() => () => discardDialog.current?.destroy(), [])
+
   function leaveEditor(action: () => void) {
     if (busy) return
     const proceed = () => { setEditing(undefined); setConflict(false); setError(''); action() }
-    if (editing?.dirty) modal.confirm({title: t('notes.discard'), okText: t('notes.discardAction'), cancelText: t('notes.cancel'), onOk: proceed})
+    if (editing?.dirty) {
+      discardDialog.current?.destroy()
+      discardDialog.current = modal.confirm({
+        title: t('notes.discard'), okText: t('notes.discardAction'), cancelText: t('notes.cancel'), onOk: proceed,
+      })
+    }
     else proceed()
   }
   function begin(value?: Note) {
@@ -116,6 +136,9 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
       tags: value?.tags ?? [], references: value?.references ?? (resource ? [{kind: resource.kind, id: resource.id}] : [])}
     setEditing({original: value && {id: value.id, revision: value.revision}, draft, dirty: false})
     setError(''); setConflict(false)
+  }
+  function changeDraft(patch: Partial<NoteDraft>) {
+    setEditing(current => current && {...current, draft: {...current.draft, ...patch}, dirty: true})
   }
   async function save(copy = false) {
     if (!editing || busy) return
@@ -131,7 +154,11 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   async function remove(value: Note) {
     if (busy) return
     setOperation('delete')
-    try { await api.remove(value.id, value.revision); setId('') }
+    try {
+      await api.remove(value.id, value.revision)
+      recent.remove(value.id)
+      setId('')
+    }
     catch (reason) { void message.error(String(reason)) }
     finally { setOperation(undefined); refresh() }
   }
@@ -177,11 +204,38 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
   }
   const emptyLibrary = !group && !q && !tagQuery && !target && !list.loading && !list.error && list.items.length === 0
   const closeSidebarDrawer = () => setSidebarDrawerOpen(false)
+  const toggleSidebar = () => {
+    if (sidebarInDrawer) setSidebarDrawerOpen(open => !open)
+    else setSidebarCollapsed(collapsed => !collapsed)
+  }
   const create = () => leaveEditor(() => {
     begin()
     closeSidebarDrawer()
   })
+  const selectNote = (next: string) => leaveEditor(() => {
+    setId(next)
+    closeSidebarDrawer()
+  })
   const readingError = editing ? undefined : detail?.error
+  const documentTitle = editing
+    ? editing.draft.title.trim() || t(editing.original ? 'notes.editing' : 'notes.new')
+    : note?.title ?? (id ? t('notes.reading') : undefined)
+  const documentActions = editing ? <>
+    <Button size="small" type="text" disabled={busy} onClick={() => leaveEditor(() => {})}>{t('notes.cancel')}</Button>
+    <Button size="small" type="primary" loading={operation === 'save'} disabled={busy || !editing.draft.title.trim()}
+      icon={<Check size={15} aria-hidden="true" />} onClick={() => void save(conflict)}>{t(conflict ? 'notes.saveCopy' : 'notes.save')}</Button>
+  </> : note && <Button size="small" icon={<Pencil size={14} aria-hidden="true" />} disabled={busy}
+    onClick={() => begin(note)}>{t('notes.edit')}</Button>
+  const documentDetails = editing ? <NoteProperties draft={editing.draft} groups={groups} resources={resources} busy={busy} change={changeDraft} />
+    : note && <NoteReferences key={note.id} layout="panel" references={note.references} resources={resources} />
+  const detailActions = !editing && note && <Popconfirm key={note.id} title={t('notes.deleteNote')}
+    placement="topLeft" okText={t('notes.remove')} cancelText={t('notes.cancel')} okButtonProps={{danger: true}}
+    onConfirm={() => remove(note)}>
+    <Button type="text" size="small" disabled={busy} danger icon={<Trash2 size={15} aria-hidden="true" />}>{t('notes.removeNote')}</Button>
+  </Popconfirm>
+  const feedback = (editing ? error : readingError) ? <Alert showIcon type={readingError && note ? 'warning' : 'error'}
+    title={editing && conflict ? t('notes.conflict') : error || readingError}
+    action={readingError ? <Button size="small" type="text" onClick={refresh}>{t('notes.retry')}</Button> : undefined} /> : undefined
   const renderSidebar = (inDrawer: boolean) => (
     <NotesSidebar id={inDrawer ? drawerSidebarId : sidebarId} collapsed={inDrawer ? !drawerVisible : sidebarCollapsed}
       close={inDrawer ? closeSidebarDrawer : undefined} busy={busy} groups={groups} group={group}
@@ -194,10 +248,7 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
         if (!editing) setId('')
       }}
       selectResource={key => setTarget(resources.find(item => noteResourceKey(item) === key))}
-      selectNote={next => leaveEditor(() => {
-        setId(next)
-        closeSidebarDrawer()
-      })}
+      selectNote={selectNote}
       create={create} refresh={refresh} manageGroups={() => setGroupDialog(true)} />
   )
 
@@ -208,71 +259,29 @@ export function NotesLibrary({api, resources, forwards, initialTarget, onDirtyCh
         <Tooltip title={sidebarLabel} placement="bottomLeft">
           <PanelToggleButton aria-label={sidebarLabel} className={styles['sidebar-toggle']} side="left" expanded={sidebarExpanded}
             aria-controls={sidebarInDrawer ? drawerVisible ? drawerSidebarId : undefined : sidebarId}
-            onClick={() => {
-              if (sidebarInDrawer) setSidebarDrawerOpen(open => !open)
-              else setSidebarCollapsed(collapsed => !collapsed)
-            }} />
+            onClick={toggleSidebar} />
         </Tooltip>
         {!sidebarInDrawer && <div className={styles['sidebar-slot']} inert={sidebarCollapsed} aria-hidden={sidebarCollapsed || undefined}>
           {renderSidebar(false)}
         </div>}
         {resizeEnabled && <SidebarResizeHandle controls={sidebarId} resize={sidebarResize} />}
 
-        <section className={styles.workspace} aria-label={t(editing ? 'notes.editing' : 'notes.reading')}>
-          {reading && <header className={styles['workspace-bar']}>
-            <div className={styles['workspace-location']}>
-              {sidebarInDrawer && <Button type="text" aria-label={t('notes.back')} title={t('notes.back')} disabled={busy}
-                icon={<ArrowLeft size={17} />} onClick={() => leaveEditor(() => setId(''))} />}
-              {editing ? <span className={styles['location-label']}>{t(editing.original ? 'notes.editing' : 'notes.new')}</span> :
-                note && <div className={styles['location-path']}>
-                  <FolderClosed size={14} />
-                  <span className={styles['location-label']} title={noteGroupName}>{noteGroupName}</span>
-                </div>}
-            </div>
-            <div className={styles['workspace-actions']}>
-              {editing ? <>
-                <Button type="text" disabled={busy} onClick={() => leaveEditor(() => {})}>{t('notes.cancel')}</Button>
-                <Button type="primary" loading={operation === 'save'} disabled={!editing.draft.title.trim() || operation === 'organize'} icon={<Check size={15} />}
-                  onClick={() => void save(conflict)}>{t(conflict ? 'notes.saveCopy' : 'notes.save')}</Button>
-              </> : note && <>
-                <Button icon={<Pencil size={14} />} disabled={busy} onClick={() => begin(note)}>{t('notes.edit')}</Button>
-                <Popconfirm title={t('notes.deleteNote')} onConfirm={() => remove(note)}>
-                  <Button type="text" disabled={busy} danger aria-label={t('notes.remove')}
-                    title={t('notes.remove')} icon={<Trash2 size={16} />} />
-                </Popconfirm>
-              </>}
-            </div>
-          </header>}
-
-          {(editing ? error : readingError) && (
-            <div className={styles.feedback}>
-              <Alert showIcon type={readingError && note ? 'warning' : 'error'}
-                title={editing && conflict ? t('notes.conflict') : error || readingError}
-                action={readingError ? <Button size="small" type="text" onClick={refresh}>{t('notes.retry')}</Button> : undefined} />
-            </div>
+        <NoteWorkspace editing={showEditor} busy={busy} dirty={editing?.dirty} title={documentTitle}
+          groupName={note || editing ? documentGroupName : undefined} actions={documentActions}
+          details={documentDetails} detailsActions={detailActions} feedback={feedback}
+          documentKey={editing && !editing.original ? 'new-note' : id}
+          onBack={reading ? () => leaveEditor(() => setId('')) : undefined}>
+          {editing ? <NoteEditor draft={editing.draft} isNew={!editing.original} resources={resources} busy={busy} change={changeDraft} /> : note ? (
+            <NoteReader key={note.id} variant="library" note={note} verify={detail.verify}
+              terminalTargets={terminal?.targets(note)} capture={terminal?.capture}
+              insert={terminal && ((text, sessionId, binding) => terminal.insert(note, text, sessionId, binding))} />
+          ) : id ? (
+            !readingError && <div className={workspaceStyles.skeleton} aria-busy="true"><Skeleton active paragraph={{rows: 5}} /></div>
+          ) : (
+            <NoteLibraryHome recent={recent.items} groups={groups} emptyLibrary={emptyLibrary}
+              busy={busy} create={create} openNote={selectNote} openSidebar={!sidebarExpanded ? toggleSidebar : undefined} />
           )}
-
-          <div className={styles['workspace-scroll']} ref={content}>
-            {editing ? (
-              <NoteEditor draft={editing.draft} groups={groups} resources={resources} busy={busy}
-                change={draft => setEditing(current => current && { ...current, draft, dirty: true })} />
-            ) : note ? (
-              <NoteReader key={note.id} variant="library" note={note} resources={resources} forwards={forwards} verify={detail.verify}
-                terminalTargets={terminal?.targets(note)} capture={terminal?.capture}
-                insert={terminal && ((text, sessionId, binding) => terminal.insert(note, text, sessionId, binding))} />
-            ) : id ? (
-              !readingError && <div className={styles['reader-skeleton']} aria-busy="true"><Skeleton active paragraph={{ rows: 5 }} /></div>
-            ) : (
-              <div className={styles.empty}>
-                <span className={styles['empty-icon']}>
-                  {emptyLibrary ? <NotebookPen size={27} strokeWidth={1.5} /> : <BookOpen size={27} strokeWidth={1.5} />}
-                </span>
-                <h3>{t(emptyLibrary ? 'notes.emptyLibrary' : 'notes.select')}</h3>
-                {emptyLibrary && <Button icon={<Plus size={15} />} onClick={create}>{t('notes.new')}</Button>}
-              </div>
-            )}
-          </div>
-        </section>
+        </NoteWorkspace>
       </div>
       <Drawer placement="left" size="min(320px, 100vw)" open={drawerVisible}
         aria-label={t('notes.sidebar')} className={styles.drawer} closable={false} destroyOnHidden onClose={closeSidebarDrawer}>

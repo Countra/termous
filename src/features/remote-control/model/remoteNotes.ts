@@ -3,7 +3,7 @@ import { RemoteError, type RemoteClient } from '#entities/remote-control'
 import { legacyNoteBody } from './legacyNoteBody'
 
 export type NotePage = { items: NoteEntry[], nextOffset: number }
-export type ReadNote = { id: string, version: string, revision?: number, title: string, body: string, addresses: string[] }
+export type ReadNote = { id: string, version: string, revision?: number, title: string, body: string }
 
 export async function listNotes(client: RemoteClient, offset: number, search: string): Promise<NotePage> {
   const response = await client.request({ operation: { case: 'notes', value: { action: { case: 'list', value: { offset, search } } } } })
@@ -30,9 +30,7 @@ export async function readNote(client: RemoteClient, id: string, signal: AbortSi
     offset += chunk.data.length
   } while (offset < bytes.length)
   const doc = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
-  const addresses = doc?.addresses ?? []
-  if (doc?.id !== id || typeof doc.title !== 'string' || typeof doc.body !== 'string' ||
-      !Array.isArray(addresses) || addresses.some(address => typeof address !== 'string')) throw new RemoteError('remote_invalid')
+  if (doc?.id !== id || typeof doc.title !== 'string' || typeof doc.body !== 'string') throw new RemoteError('remote_invalid')
   if (doc.revision != null && (!Number.isSafeInteger(doc.revision) || doc.revision < 1)) throw new RemoteError('remote_invalid')
-  return { id, version, revision: doc.revision, title: doc.title, body: legacyNoteBody(doc.body, doc.commands), addresses }
+  return { id, version, revision: doc.revision, title: doc.title, body: legacyNoteBody(doc.body, doc.commands) }
 }

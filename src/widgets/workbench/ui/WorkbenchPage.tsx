@@ -1397,7 +1397,7 @@ export function WorkbenchPage({
         panels={{
           notes: active && !detailsCollapsed && detailsActiveTab === 'notes' && notes && activeSession?.kind === 'ssh' && activeSession.host_id
             ? <RelatedNotes key={activeSession.id} {...notes} hostId={activeSession.host_id} sshId={activeSession.ssh_profile_id}
-                forwards={forwards} capture={() => captureSessionInputBinding(activeSession.id)} insert={canSendSnippet ? (text, binding) =>
+                capture={() => captureSessionInputBinding(activeSession.id)} insert={canSendSnippet ? (text, binding) =>
                   captureSessionInputBinding(activeSession.id) === binding && sendTextToSession(activeSession.id, text, {execute: false}) === 'sent' : undefined} />
             : <p>{t('notes.noSession')}</p>,
           overview: (

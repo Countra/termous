@@ -278,7 +278,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [cloudStatus, page])
   const [hostSaving, setHostSaving] = useState(false)
   const hostSavingRef = useRef(false)
-  const noteEditingRef = useRef(false)
   const noteSavingRef = useRef(false)
   const handleNoteBusy = useCallback((busy: boolean) => { noteSavingRef.current = busy }, [])
   const settingsBoundary = useRef({ dirty: false, busy: false })
@@ -299,7 +298,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [])
   const setPage = useCallback((nextPage: PageKey) => {
     // 聚合创建提交后无法撤回，异步连接回调也不能在此期间卸载草稿页。
-    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteEditingRef.current)) return
+    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteSavingRef.current)) return
     if (nextPage !== 'account') completeAccountWelcome()
     setCurrentPage(nextPage)
   }, [completeAccountWelcome])
@@ -313,12 +312,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const [vaultDirty, setVaultDirty] = useState(false)
   const [hostsDirty, setHostsDirty] = useState(false)
   const [snippetsDirty, setSnippetsDirty] = useState(false)
-  const [notesDirty, setNotesDirty] = useState(false)
-  const handleNoteDirty = useCallback((dirty: boolean) => {
-    noteEditingRef.current = dirty
-    setNotesDirty(dirty)
-  }, [])
-  const [noteTarget, setNoteTarget] = useState<NoteReference>()
+  const [noteResourceIntent, setNoteResourceIntent] = useState<{target: NoteReference}>()
   const [noteForwardId, setNoteForwardId] = useState('')
   const [noteForwardTaskId, setNoteForwardTaskId] = useState('')
   const noteForwardRuntime = useMemo(() => new NoteForwardRuntime({
@@ -432,7 +426,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (!changed) return
     notification.info({ key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
       actions: <Button size="small" onClick={() => {
-        if (hostSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
+        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
         setInboxIntent({ generation: inboxGeneration, host: changed.host, grant: changed.grant, session: changed.session })
         setPage('coding-agent')
         notification.destroy('coding-workbench')
@@ -452,7 +446,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (current() && datasets.some(dataset => dataset === 'notes' || dataset === 'note_groups')) setNoteEpoch(value => value + 1)
   }, [reloadCatalog])
   useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, reloadCloudDatasets)
-  useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || notesDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, notesDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
+  useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
   const navigateNotification = useCallback(async (target: NotificationTarget): Promise<boolean> => {
     if (target.kind === 'remote_agent') {
       const generation = gateways.cloud.getStatus()?.generation
@@ -469,12 +463,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
         return true
       } catch { return false }
     }
-    if (hostSavingRef.current || notificationNavigationBlocked.current) return false
+    if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
     try {
       if (target.kind === 'cloud') {
         const status = await gateways.cloud.status()
         // 当前绑定认证失效时打开登录弹层；其他账号的历史消息只展示保留摘要。
-        if (status.binding_id !== target.binding_id || hostSavingRef.current || notificationNavigationBlocked.current) return false
+        if (status.binding_id !== target.binding_id || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setAccountTab(target.tab)
         setAccountAuthorization(target.authorization ? { generation: status.generation, target: target.authorization } : undefined)
         if (status.authenticated) setPage('account')
@@ -489,14 +483,14 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       }
       if (target.kind === 'agent') {
         const session = await gateways.agentWorkspace.session(target.session_id)
-        if (session.archived_at || hostSavingRef.current || notificationNavigationBlocked.current) return false
+        if (session.archived_at || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setNotificationSessionId(target.session_id)
         if (!agentDetached) setPage('agent')
         return true
       }
       if (target.kind === 'transfer') {
         const tasks = await gateways.transfers.transfers()
-        if (hostSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
+        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
         setNotificationTransferId(target.transfer_id)
         setPage('files')
         return true
@@ -546,19 +540,18 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (nextPage === page) {
       return Promise.resolve(true)
     }
-    if ((page === 'vault' && vaultDirty) || (page === 'hosts' && hostsDirty) || (page === 'notes' && notesDirty) || workflowNavigationBlocked) {
+    if ((page === 'vault' && vaultDirty) || (page === 'hosts' && hostsDirty) || workflowNavigationBlocked) {
       setPendingPage(nextPage)
       return new Promise<boolean>(resolve => { navigationResultRef.current = resolve })
     }
     invalidateFilesBookmarkManagementRequest()
     setPage(nextPage)
     return Promise.resolve(true)
-  }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, notesDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
+  }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
 
   const openRelatedNotes = useCallback((target: NoteReference) => {
-    setNoteTarget(target)
     void navigateToPage('notes').then(opened => {
-      if (!opened) setNoteTarget(current => current === target ? undefined : current)
+      if (opened) setNoteResourceIntent({target})
     })
   }, [navigateToPage])
   const openNoteForward = useCallback((id: string) => {
@@ -1473,7 +1466,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     _currentStep: ProductTourStep,
     nextStep: ProductTourStep,
   ) => {
-    if (settingsDirty || settingsBusy || accountAuthBusy || notesDirty) return true
+    if (settingsDirty || settingsBusy || accountAuthBusy || noteSavingRef.current) return true
     if (nextStep.route === 'settings') return false
     if (workflowNavigationBlocked && nextStep.route && nextStep.route !== 'remote-desktop') return true
     if (page === 'vault' && vaultDirty) {
@@ -1488,7 +1481,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       return nextStep.route !== undefined && nextStep.route !== 'snippets'
     }
     return false
-  }, [accountAuthBusy, hostsDirty, page, snippetsDirty, vaultDirty, settingsDirty, settingsBusy, workflowNavigationBlocked, notesDirty])
+  }, [accountAuthBusy, hostsDirty, page, snippetsDirty, vaultDirty, settingsDirty, settingsBusy, workflowNavigationBlocked])
   const showProductTourBlocked = useCallback(() => {
     notification.warning({
       title: t('productTour.menuLabel'),
@@ -1569,7 +1562,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
                       actionBusy={actionBusy || hostSaving}
-                      onNavigate={target => { if (target === 'notes' && page !== 'notes') setNoteTarget(undefined); void navigateToPage(target) }}
+                      onNavigate={target => { void navigateToPage(target) }}
                       onOpenConnectionLauncher={openPageConnectionLauncher}
                       onOpenLocalTerminal={openLocalTerminalFromTopbar}
                       onOpenProductTour={() => { completeAccountWelcome(); setProductTourRequestKey((current) => current + 1) }}
@@ -1802,9 +1795,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       ) : null}
 
-                      {page === 'notes' && <ConnectedNotesLibrary api={gateways.notes} resources={noteResources} forwards={data.forwards}
-                        initialTarget={noteTarget} onDirtyChange={handleNoteDirty} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch}
-                        sessions={data.sessions} onInserted={id => {actions.selectSession(id); setPage('workbench')}} />}
+                      <ConnectedNotesLibrary active={page === 'notes'} api={gateways.notes} resources={noteResources}
+                        resourceIntent={noteResourceIntent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch}
+                        sessions={data.sessions} onInserted={id => {actions.selectSession(id); setPage('workbench')}} />
                       {page === 'snippets' ? (
                         <SnippetsPage
                           data={snippetManagementData}
@@ -1932,9 +1925,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
             </CommandDispatchRuntimeProvider>
       <ConfirmDialog
         open={Boolean(pendingPage)}
-        title={t(page === 'notes' ? 'notes.discard' : page === 'remote-desktop' ? 'desktopWorkflow.unsavedTitle' : page === 'hosts' ? 'hosts.unsavedTitle' : 'vault.unsavedTitle')}
-        description={page === 'notes' ? '' : t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedDescription' : page === 'hosts' ? 'hosts.leaveUnsavedDescription' : 'vault.unsavedDescription')}
-        confirmLabel={t(page === 'notes' ? 'notes.discardAction' : page === 'remote-desktop' ? 'desktopWorkflow.discard' : page === 'hosts' ? 'hosts.discardAndContinue' : 'vault.discardAndContinue')}
+        title={t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedTitle' : page === 'hosts' ? 'hosts.unsavedTitle' : 'vault.unsavedTitle')}
+        description={t(page === 'remote-desktop' ? 'desktopWorkflow.unsavedDescription' : page === 'hosts' ? 'hosts.leaveUnsavedDescription' : 'vault.unsavedDescription')}
+        confirmLabel={t(page === 'remote-desktop' ? 'desktopWorkflow.discard' : page === 'hosts' ? 'hosts.discardAndContinue' : 'vault.discardAndContinue')}
         cancelLabel={t('app.cancel')}
         danger
         onCancel={() => {
@@ -1951,8 +1944,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           setPendingPage(null)
           if (page === 'hosts') {
             setHostsDirty(false)
-          } else if (page === 'notes') {
-            handleNoteDirty(false)
           } else if (page === 'vault') {
             setVaultDirty(false)
           } else if (page === 'remote-desktop') {

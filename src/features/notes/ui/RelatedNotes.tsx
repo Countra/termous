@@ -2,14 +2,14 @@ import { Alert, Button, Spin } from 'antd'
 import { ArrowLeft, BookOpen, FileText, RefreshCw } from 'lucide-react'
 import { useContext, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ForwardInstance } from '#entities/forward'
 import { matchesNoteTerminal, NoteNavigation, type NoteFilter, type NoteGateway, type NoteInputBinding, type NoteResource } from '#entities/note'
 import { useNoteList, useNoteDetail } from '../model/useNoteLibrary'
 import { NoteReader } from './NoteReader'
+import { NoteReferences } from './NoteReferences'
 import styles from './Notes.module.scss'
 
-export function RelatedNotes({ api, sshId, hostId, resources, forwards, capture, insert, syncEpoch }: {
-  api: NoteGateway; sshId?: string; hostId: string; resources: NoteResource[]; forwards: ForwardInstance[]
+export function RelatedNotes({ api, sshId, hostId, resources, capture, insert, syncEpoch }: {
+  api: NoteGateway; sshId?: string; hostId: string; resources: NoteResource[]
   capture?: () => NoteInputBinding | undefined; insert?: (text: string, binding: NoteInputBinding) => boolean; syncEpoch: number
 }) {
   const { t } = useTranslation()
@@ -27,7 +27,8 @@ export function RelatedNotes({ api, sshId, hostId, resources, forwards, capture,
         {openLibrary && <Button size="small" type="text" title={t('notes.openLibrary')} aria-label={t('notes.openLibrary')} icon={<BookOpen size={15} />} onClick={() => openLibrary({kind: sshId ? 'ssh_profile' : 'host', id: sshId || hostId})} />}</div>
     </header>
     {id && detail?.error && <Alert type="error" title={detail.error} />}
-    {id ? detail?.note ? linked ? <NoteReader key={id} note={detail.note} resources={resources} forwards={forwards} capture={capture}
+    {id ? detail?.note ? linked ? <NoteReader key={id} note={detail.note} capture={capture}
+      references={<NoteReferences references={detail.note.references} resources={resources} />}
       verify={detail.verify}
       insert={insert && ((text, _id, binding) => insert(text, binding))} /> : <p className={styles.muted}>{t('notes.unlinked')}</p> : !detail?.error && <Spin size="small" /> :
       <>{list.items.map(note => <button className={styles['list-item']} key={note.id} onClick={() => setId(note.id)}>

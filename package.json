@@ -62,6 +62,7 @@
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
     "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-markdown": "^6.5.0",
     "@codemirror/language": "^6.13.1",
     "@codemirror/language-data": "^6.5.2",
     "@codemirror/search": "^6.7.2",
@@ -70,6 +71,7 @@
     "@earendil-works/pi-agent-core": "1.5.0",
     "@earendil-works/pi-ai": "1.5.0",
     "@earendil-works/pi-mcp": "1.5.0",
+    "@lezer/highlight": "^1.2.5",
     "@modelcontextprotocol/client": "2.4.0",
     "@novnc/novnc": "1.7.0",
     "@termous/remote-protocol": "link:../termous-remote",

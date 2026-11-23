@@ -1,108 +1,180 @@
-import { Input } from 'antd'
-import type { TextAreaRef } from 'antd/es/input/TextArea'
-import { useId, useRef, useState } from 'react'
+import { isolateHistory } from '@codemirror/commands'
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state'
+import { EditorView, placeholder } from '@codemirror/view'
+import { useCallback, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { noteSlashShortcut } from '../model/commandShortcut'
-import { parseNoteMarkdown } from '#entities/note'
+import { noteMarkdownExtensions, sourceBlockInsertion } from '../model/markdownEditor'
 import { NoteShortcutMenu } from './NoteShortcutMenu'
-import styles from './Notes.module.scss'
+import styles from './NoteMarkdownEditor.module.scss'
 
-const fence = '```shell\n\n```'
+export const noteCommandFence = '```shell\n\n```'
+export const noteCommandCaret = noteCommandFence.indexOf('\n') + 1
 
-export type SourceEditor = { insert: (block: string) => void }
+export type SourceEditor = {
+  insert: (block: string, caret?: number) => void
+  composing: () => boolean
+}
 
-export function NoteBodyEditor({value, disabled, onChange, editor, onForward}: {
-  value: string; disabled: boolean; onChange: (text: string) => void; editor?: {current: SourceEditor | undefined}
+type Shortcut = NonNullable<ReturnType<typeof noteSlashShortcut>> & {selected: number}
+
+const sourceInput = new Compartment()
+const externalBody = Annotation.define<boolean>()
+
+function inputExtensions(disabled: boolean, label: string, hint: string, menu?: string) {
+  return [
+    EditorState.readOnly.of(disabled),
+    EditorView.editable.of(!disabled),
+    EditorView.contentAttributes.of({'aria-label': label, 'aria-multiline': 'true', ...(menu && {'aria-controls': menu})}),
+    placeholder(hint),
+  ]
+}
+
+export function NoteBodyEditor({value, active = true, disabled, onChange, editor, onForward}: {
+  value: string; active?: boolean; disabled: boolean; onChange: (text: string) => void
+  editor?: {current: SourceEditor | undefined}
   onForward?: (apply: (markdown: string) => void) => void
 }) {
-  const { t } = useTranslation()
-  const id = useId()
-  const ref = useRef<TextAreaRef>(null)
-  const composing = useRef(false)
-  const [range, setRange] = useState<ReturnType<typeof noteSlashShortcut>>()
-  const [selected, setSelected] = useState(0)
-  const choices = disabled ? [] : (range?.matches ?? []).filter(item => item.id === 'command' || onForward)
-  function apply(markdown: string, start: number, end: number, caret: number, expected: string) {
-    const field = ref.current?.resizableTextArea?.textArea
-    if (!field || disabled || composing.current || field.value !== expected) return
-    field.focus()
-    field.setSelectionRange(start, end)
-    // Chromium 的 insertText 将整次替换保存在原生撤销栈内。
-    if (!document.execCommand?.('insertText', false, markdown)) {
-      field.setRangeText(markdown, start, end, 'end')
-      onChange(field.value)
-    }
-    field.setSelectionRange(caret, caret)
-    setRange(undefined)
-  }
-  function insert(choice: 'command' | 'forward') {
-    const field = ref.current?.resizableTextArea?.textArea
-    if (!field || disabled || !range || composing.current) return
-    if (noteSlashShortcut(field.value, field.selectionStart, field.selectionEnd)?.start !== range.start) {setRange(undefined); return}
-    const expected = field.value
-    if (choice === 'forward') {
-      setRange(undefined)
-      onForward?.(markup => apply(markup, range.start, range.end, range.start + markup.length, expected))
+  const {t} = useTranslation()
+  const label = t('notes.body')
+  const hint = t('notes.bodyPlaceholder')
+  const menuId = useId()
+  const host = useRef<HTMLDivElement>(null)
+  const currentView = useRef<EditorView>(undefined)
+  const retainedState = useRef<EditorState>(undefined)
+  const props = useRef({value, disabled, label, hint, onForward})
+  props.current = {value, disabled, label, hint, onForward}
+  const [shortcut, setShortcut] = useState<Shortcut>()
+  const openMenuId = !disabled && shortcut ? menuId : undefined
+  const pending = useRef<Shortcut>(undefined)
+  const changed = useEffectEvent(onChange)
+
+  const show = useCallback((next?: Shortcut) => {
+    pending.current = next
+    setShortcut(next)
+  }, [])
+
+  const track = useCallback((view: EditorView) => {
+    if (props.current.disabled || view.compositionStarted) return show()
+    const {from, to} = view.state.selection.main
+    const match = noteSlashShortcut(view.state.doc.toString(), from, to)
+    const matches = match?.matches.filter(item => item.id === 'command' || props.current.onForward)
+    show(match && matches?.length ? {...match, matches, selected: 0} : undefined)
+  }, [show])
+
+  const apply = useCallback((view: EditorView, expected: string, from: number, to: number, text: string, caret: number) => {
+    if (currentView.current !== view || props.current.disabled || view.compositionStarted || view.state.doc.toString() !== expected) return
+    view.dispatch({
+      changes: {from, to, insert: text}, selection: {anchor: caret}, scrollIntoView: true,
+      userEvent: 'input.insert', annotations: isolateHistory.of('full'),
+    })
+    view.focus()
+    show()
+  }, [show])
+
+  const choose = useCallback((kind: 'command' | 'forward') => {
+    const view = currentView.current
+    const range = pending.current
+    if (!view || !range || props.current.disabled || view.compositionStarted) return
+    const text = view.state.doc.toString()
+    const {from, to} = view.state.selection.main
+    const current = noteSlashShortcut(text, from, to)
+    if (!current || current.start !== range.start || current.end !== range.end) return show()
+    if (kind === 'forward') {
+      show()
+      props.current.onForward?.(block => {
+        // 页面恢复后视图可能已重建，仍按原正文和插入范围核对草稿。
+        const restored = currentView.current
+        if (restored) apply(restored, text, range.start, range.end, block, range.start + block.length)
+      })
     } else {
-      apply(fence, range.start, range.end, range.start + fence.indexOf('\n') + 1, expected)
+      apply(view, text, range.start, range.end, noteCommandFence, range.start + noteCommandCaret)
     }
-  }
-  if (editor) editor.current = {
-    insert: markdown => {
-      const field = ref.current?.resizableTextArea?.textArea
-      if (!field) return
-      const body = field.value
-      const containingBlock = parseNoteMarkdown(body).children.find(node =>
-        (node.position?.start.offset ?? 0) <= field.selectionEnd &&
-        (node.position?.end.offset ?? -1) >= field.selectionEnd)
-      const insertAt = (position: number) => {
-        const snippet = (position > 0 ? '\n\n' : '') + markdown + (position < body.length ? '\n\n' : '')
-        const expected = position + (position > 0 ? 2 : 0)
-        const result = body.slice(0, position) + snippet + body.slice(position)
-        const valid = parseNoteMarkdown(result).children.some(node => node.type === 'code' && node.position?.start.offset === expected &&
-          node.position.end.offset === expected + markdown.length)
-        if (valid) apply(snippet, position, position, expected + markdown.length, body)
-        return valid
-      }
-      const end = containingBlock?.position?.end.offset ?? field.selectionEnd
-      if (!insertAt(end)) insertAt(containingBlock?.position?.start.offset ?? 0)
-    },
-  }
-  function track(field: HTMLTextAreaElement) {
-    setSelected(0)
-    setRange(noteSlashShortcut(field.value, field.selectionStart, field.selectionEnd))
-  }
-  return <div className={styles['body-editor']}>
-    <label htmlFor={id}>{t('notes.body')}</label>
-    <Input.TextArea ref={ref} id={id} value={value} disabled={disabled} placeholder={t('notes.bodyPlaceholder')}
-      aria-controls={choices.length ? id + '-menu' : undefined} autoSize={{minRows: 8, maxRows: 20}}
-      onChange={event => {
-        const field = event.target
-        onChange(field.value)
-        const type = (event.nativeEvent as InputEvent).inputType
-        if (!composing.current && (!type || type === 'insertText' || type === 'deleteContentBackward')) track(field)
-        else setRange(undefined)
-      }}
-      onCompositionStart={() => {composing.current = true; setRange(undefined)}}
-      onCompositionEnd={event => {
-        composing.current = false
-        const field = event.currentTarget
-        track(field)
-      }}
-      onSelect={event => {
-        const field = event.currentTarget
-        if (range && (field.selectionStart !== range.end || field.selectionEnd !== range.end)) setRange(undefined)
-      }}
-      onPaste={() => setRange(undefined)} onBlur={() => setRange(undefined)}
-      onKeyDown={event => {
-        if (!choices.length || composing.current || event.nativeEvent.isComposing || event.keyCode === 229) return
-        if (event.key === 'Enter' && !event.shiftKey) {event.preventDefault(); insert(choices[selected]?.id ?? choices[0].id)}
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          setSelected(current => (current + (event.key === 'ArrowDown' ? 1 : choices.length - 1)) % choices.length)
-        }
-        if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); setRange(undefined)}
-      }} />
-    {choices.length > 0 && <NoteShortcutMenu id={id + '-menu'} items={choices} selected={selected} choose={insert} />}
+  }, [apply, show])
+
+  useLayoutEffect(() => {
+    if (!active || !host.current) return
+    const inputs = props.current
+    const saved = retainedState.current
+    const body = inputs.value.replace(/\r\n?/g, '\n')
+    const state = saved?.doc.toString() === body ? saved : EditorState.create({
+      doc: body,
+      selection: {anchor: Math.min(saved?.selection.main.head ?? 0, body.length)},
+      extensions: [
+        noteMarkdownExtensions,
+        sourceInput.of(inputExtensions(inputs.disabled, inputs.label, inputs.hint)),
+        EditorView.updateListener.of(update => {
+          if (update.docChanged && !update.transactions.some(transaction => transaction.annotation(externalBody))) {
+            changed(update.state.doc.toString())
+            if (update.transactions.some(transaction => transaction.isUserEvent('input.type') || transaction.isUserEvent('delete.backward'))) {
+              track(update.view)
+            } else show()
+          } else if (pending.current && update.selectionSet) show()
+        }),
+        EditorView.domEventHandlers({
+          blur: () => { show() },
+          compositionstart: () => { show() },
+          compositionend: (_, view) => {
+            queueMicrotask(() => { if (currentView.current === view) track(view) })
+          },
+        }),
+      ],
+    })
+    const view = new EditorView({state, parent: host.current})
+    currentView.current = view
+    show()
+    if (editor) editor.current = {
+      insert(block, offset = block.length) {
+        const text = view.state.doc.toString()
+        const change = sourceBlockInsertion(text, view.state.selection.main.to, block, offset)
+        if (change) apply(view, text, change.from, change.from, change.insert, change.caret)
+      },
+      composing: () => view.compositionStarted,
+    }
+    return () => {
+      retainedState.current = view.state
+      currentView.current = undefined
+      if (editor) editor.current = undefined
+      view.destroy()
+    }
+  }, [active, editor, apply, show, track])
+
+  useLayoutEffect(() => {
+    const view = currentView.current
+    if (!view) return
+    view.dispatch({effects: sourceInput.reconfigure(inputExtensions(disabled, label, hint, openMenuId))})
+  }, [active, disabled, label, hint, openMenuId])
+
+  useLayoutEffect(() => {
+    const view = currentView.current
+    const body = value.replace(/\r\n?/g, '\n')
+    if (!view || view.state.doc.toString() === body) return
+    view.dispatch({
+      changes: {from: 0, to: view.state.doc.length, insert: body},
+      selection: {anchor: Math.min(view.state.selection.main.head, body.length)},
+      annotations: [externalBody.of(true), Transaction.addToHistory.of(false)],
+    })
+  }, [active, value])
+
+  return <div className={styles.editor} onKeyDownCapture={event => {
+    const menu = pending.current
+    if (!menu || disabled || currentView.current?.compositionStarted || event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      event.stopPropagation()
+      choose(menu.matches[menu.selected].id)
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      event.stopPropagation()
+      const length = menu.matches.length
+      show({...menu, selected: (menu.selected + (event.key === 'ArrowDown' ? 1 : length - 1)) % length})
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      event.stopPropagation()
+      show()
+    }
+  }}>
+    <div ref={host} className={styles.host} />
+    {!disabled && shortcut && <NoteShortcutMenu id={menuId} items={shortcut.matches} selected={shortcut.selected} choose={choose} />}
   </div>
 }

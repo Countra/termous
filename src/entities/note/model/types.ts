@@ -6,8 +6,6 @@ export type NoteResourceKind = (typeof noteResourceKinds)[number]
 export interface NoteReference {
   kind: NoteResourceKind
   id: string
-  scheme?: 'http' | 'https'
-  path?: string
 }
 
 export interface NoteResource extends NoteReference {

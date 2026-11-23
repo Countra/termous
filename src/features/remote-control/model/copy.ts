@@ -1,7 +1,7 @@
 import type { AppLanguage } from '#common/contracts'
 
 const en = {
-  notes: 'Notes', searchNotes: 'Search notes', noNotes: 'No notes found', noteAddresses: 'Addresses on the controlled device', previousPage: 'Previous page', nextPage: 'Next page',
+  notes: 'Notes', searchNotes: 'Search notes', noNotes: 'No notes found', previousPage: 'Previous page', nextPage: 'Next page',
   coding: 'Coding Agent', codingRevoke: 'Revoke', codingTrustedDevices: 'Trusted devices',
   codingRemote: 'Remote control', codingInbox: 'Workbench', codingExecute: 'Run tasks', codingApprove: 'Approve requests',
   codingAutoConnect: 'Allow tasks to start the engine',
@@ -124,7 +124,7 @@ const en = {
   emptyDirectory: 'This folder is empty', operationPending: 'File operation started', shellNotice: 'Commands use the selected account permissions.',
 }
 const zh: typeof en = {
-  notes: '笔记', searchNotes: '搜索笔记', noNotes: '暂无可见笔记', noteAddresses: '被控设备上的地址', previousPage: '上一页', nextPage: '下一页',
+  notes: '笔记', searchNotes: '搜索笔记', noNotes: '暂无可见笔记', previousPage: '上一页', nextPage: '下一页',
   connectLocal: '连接本机实例',
   coding: '编程智能体', codingRevoke: '撤销', codingTrustedDevices: '可信设备',
   codingRemote: '远控', codingInbox: '工作台', codingExecute: '执行任务', codingApprove: '审批请求',
