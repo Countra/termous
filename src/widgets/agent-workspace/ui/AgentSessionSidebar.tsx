@@ -21,6 +21,7 @@ const noGroups: AgentSessionGroup[] = []
 const noPending: ReadonlySet<string> = new Set()
 
 export interface AgentSessionSidebarProps {
+  id?: string
   sessions: AgentWorkspaceSession[]
   groups?: AgentSessionGroup[]
   selectedSessionId?: string
@@ -150,7 +151,7 @@ const AgentSessionSidebarContent = memo(function AgentSessionSidebarContent(prop
   }
   const visibleSearch = props.searchResults ?? (props.onSearchQueryChange ? [] : sessions.filter((session) => session.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())))
   return (
-    <aside className={styles['session-sidebar']} data-agent-panel aria-label={t('agent.sessions.title')}>
+    <aside id={props.id} className={styles['session-sidebar']} data-agent-panel aria-label={t('agent.sessions.title')}>
       <div className={styles['session-sidebar-header']}>
         <div className={styles['session-sidebar-title']}>
           <strong>{t('agent.sessions.title')}</strong>

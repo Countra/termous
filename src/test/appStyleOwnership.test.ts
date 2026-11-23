@@ -3,6 +3,7 @@ import { existsSync, globSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { compile } from 'sass'
 
 function source(relativePath: string) {
   return readFileSync(fileURLToPath(new URL(relativePath, import.meta.url)), 'utf8')
@@ -276,8 +277,8 @@ test('AntD 下拉虚拟列表统一使用紧凑滚动条', () => {
 })
 
 test('共享下拉菜单使用不透明主题背景', () => {
-  const customSelectStyles = source('../shared/ui/CustomSelect.module.scss')
-  const contextActionMenuStyles = source('../shared/ui/ContextActionMenu.module.scss')
+  const customSelectStyles = compile(fileURLToPath(new URL('../shared/ui/CustomSelect.module.scss', import.meta.url))).css
+  const contextActionMenuStyles = compile(fileURLToPath(new URL('../shared/ui/ContextActionMenu.module.scss', import.meta.url))).css
 
   assert.match(globalStyles, /:root\s*\{[^}]*--termous-dropdown-bg:\s*#20242d;/s)
   assert.match(globalStyles, /:root\[data-theme="light"\]\s*\{[^}]*--termous-dropdown-bg:\s*#fff;/s)

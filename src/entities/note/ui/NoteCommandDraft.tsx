@@ -1,6 +1,8 @@
-import { Alert, Input, Modal, Select } from 'antd'
+import { Alert, Input, Modal } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { SelectControl } from '#shared/ui'
 import { isTerminalDraftSafe } from '../model/noteActions'
+import styles from './NoteMarkdown.module.scss'
 
 export type NoteInputBinding = string | symbol
 export interface NoteCommandTarget {
@@ -36,7 +38,7 @@ export function NoteCommandDraft({review, current, busy, maxBytes, change, cance
     onCancel={cancel} onOk={confirm} confirmLoading={busy} okButtonProps={{ 'aria-label': t('notes.insert'), disabled: !current || tooLong || !isTerminalDraftSafe(review.text) }}>
     {error && <Alert type="warning" title={t(`notes.${error}`)} />}
     {tooLong && <Alert type="warning" title={t('notes.commandTooLong')} />}
-    {lines.length > 1 && <Select disabled={busy} style={{width: '100%', marginBlock: 8}} aria-label={t('notes.chooseLine')}
+    {lines.length > 1 && <SelectControl<number> disabled={busy} className={styles['command-line-select']} aria-label={t('notes.chooseLine')}
       placeholder={t('notes.chooseLine')} value={undefined} onChange={(index: number) => change(lines[index])}
       options={lines.flatMap((line, index) => isTerminalDraftSafe(line) ? [{value: index, label: (index + 1) + ' · ' + line}] : [])} />}
     <Input.TextArea disabled={busy} aria-label={t('notes.commandText')} value={review.text} onChange={e => change(e.target.value)} autoSize={{minRows: 2, maxRows: 8}} />

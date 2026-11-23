@@ -6,9 +6,10 @@
 .connection-status { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--text-muted); }
 .connection-status[data-connected='true'] { background: var(--success); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
-.body { display: flex; flex: 1; min-height: 0; min-width: 0; }
-.sidebar { --coding-agent-sidebar-width: 264px; width: var(--coding-agent-sidebar-width); flex-shrink: 0; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface)); transition: width 180ms ease, border-color 180ms ease; }
+.body { position: relative; display: flex; flex: 1; min-height: 0; min-width: 0; }
+.sidebar { --coding-agent-sidebar-width: var(--workspace-sidebar-width, 264px); width: var(--coding-agent-sidebar-width); flex-shrink: 0; overflow: hidden; border-right: 1px solid color-mix(in srgb, var(--border) 70%, transparent); background: color-mix(in srgb, var(--surface-subtle) 75%, var(--surface)); transition: width 180ms ease, border-color 180ms ease; }
 .sidebar-content { width: var(--coding-agent-sidebar-width); height: 100%; opacity: 1; visibility: visible; transition: opacity 120ms ease, visibility 180ms; }
+.body[data-sidebar-resizing='true'] .sidebar { transition: none; }
 .sidebar[data-collapsed] { width: 0; border-right-width: 0; }
 .sidebar[data-collapsed] .sidebar-content { opacity: 0; visibility: hidden; }
 .conversation { position: relative; display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; isolation: isolate; container-type: inline-size; }
@@ -26,7 +27,7 @@
 .recent { width: 100%; }
 .mobile-list-button { display: none; }
 
-@container (max-width: 1000px) { .sidebar { --coding-agent-sidebar-width: 232px; } }
+@container (max-width: 1000px) { .sidebar { --coding-agent-sidebar-width: var(--workspace-sidebar-width, 232px); } }
 
 @container (max-width: 780px) { .sidebar, .desktop-list-button { display: none; } .mobile-list-button { display: inline-flex; } .header { gap: 6px; padding-inline: 12px; } }
 

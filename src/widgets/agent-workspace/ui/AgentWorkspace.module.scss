@@ -1,10 +1,15 @@
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
+
 .workspace {
+  @include sidebar.width(var(--agent-session-sidebar-width, 252px));
+
+  position: relative;
   display: grid;
   width: 100%;
   height: 100%;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: 252px minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
@@ -15,11 +20,30 @@
 }
 
 .workspace.has-inspector {
-  grid-template-columns: 252px minmax(420px, 1fr) 296px;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(420px, 1fr) 296px;
+}
+
+.workspace[data-sessions-collapsed='true'] {
+  --workspace-sidebar-progress: 0;
 }
 
 .workspace.has-sessions-overlay {
+  --workspace-sidebar-width: 0px;
+
   grid-template-columns: minmax(0, 1fr);
+}
+
+.session-toggle:global(.ant-btn) {
+  @include sidebar.toggle;
+}
+
+.session-pane {
+  --agent-session-heading-inset: #{sidebar.$header-start - 10px};
+
+  @include sidebar.pane;
+
+  display: grid;
+  grid-template-columns: var(--agent-session-sidebar-width, 252px);
 }
 
 .main {
@@ -38,7 +62,7 @@
   border-bottom: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
   background: color-mix(in srgb, var(--terminal-toolbar) 92%, transparent);
   gap: 14px;
-  padding: 0 10px 0 14px;
+  padding-inline: max(14px, calc(#{sidebar.$header-start} - var(--workspace-sidebar-width))) 10px;
 }
 
 .header-title,
@@ -169,7 +193,7 @@
 @container agent-workspace (width <= 720px) {
   .header {
     gap: 8px;
-    padding-inline: 8px;
+    padding-inline-end: 8px;
   }
 
   .header-meta,

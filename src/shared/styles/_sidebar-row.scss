@@ -1,0 +1,76 @@
+@mixin selection-indicator {
+  position: absolute;
+  inset-block: 8px;
+  inset-inline-start: 3px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+@mixin interactive {
+  border-radius: 7px;
+  transition: background-color 140ms ease;
+
+  &:not([data-selected='true']):is(:hover, :focus-within, :has(> .row-menu-open)) {
+    background: var(--row-hover-bg);
+  }
+
+  &[data-selected='true'] {
+    background: var(--row-active-bg);
+    color: var(--text-primary);
+  }
+
+  &:has(> :active:not(:disabled)) {
+    background: color-mix(in srgb, var(--accent) 19%, transparent);
+  }
+
+  &:has(> :focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  &::before {
+    @include selection-indicator;
+  }
+
+  &[data-selected='true']::before {
+    opacity: 1;
+  }
+}
+
+@mixin action {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  margin-inline-end: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+  pointer-events: none;
+  transition: opacity 120ms ease, color 140ms ease;
+
+  &.row-menu-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  &:focus-visible,
+  &.row-menu-open {
+    outline: none;
+    color: var(--accent);
+  }
+
+  &:hover {
+    color: var(--text-primary);
+  }
+}

@@ -2,42 +2,59 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Note, NoteFilter, NoteGateway, NoteGroup, NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 
-export function useNoteList(api: NoteGateway, filter: NoteFilter, epoch: number) {
-  const [items, setItems] = useState<NoteSummary[]>([])
-  const [next, setNext] = useState<number>()
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+interface NoteListPage {
+  scope: {api: NoteGateway; filter: NoteFilter}
+  sort?: NoteFilter['sort']
+  items: NoteSummary[]
+  next?: number
+}
+
+export function useNoteList(api: NoteGateway, filter: NoteFilter, epoch: number, sort?: NoteFilter['sort']) {
+  const scope = useMemo(() => ({api, filter}), [api, filter])
+  const [result, setResult] = useState<NoteListPage & {loading: boolean; error: string}>()
   const request = useRef<AbortController | null>(null)
-  const shownFilter = useRef<NoteFilter | null>(null)
+  const cache = useRef<NoteListPage | null>(null)
 
   const load = useCallback(async (offset?: number) => {
     request.current?.abort()
     const abort = new AbortController()
     request.current = abort
-    setLoading(true)
-    setError('')
-    if (shownFilter.current !== filter) {
-      shownFilter.current = filter
-      setItems([])
-      setNext(undefined)
-    }
+    const previous = cache.current?.scope === scope ? cache.current : undefined
+    const visible = {scope, sort, items: previous?.items ?? [], next: previous?.sort === sort ? previous?.next : undefined}
+    setResult({...visible, loading: true, error: ''})
+    const base = {...scope.filter, ...(sort && {sort})}
     try {
-      const page = await api.list({ ...filter, offset }, abort.signal)
+      // 同一视图刷新时重读已展开的范围，排序和移组后仍可继续浏览原位置。
+      const keep = offset === undefined ? visible.items.length : 0
+      const limit = keep > 50 ? Math.min(200, keep) : undefined
+      const page = await scope.api.list({...base, offset, ...(limit && {limit})}, abort.signal)
+      const items = [...(page.items ?? [])]
+      let next = page.next_offset
+      let lastOffset = offset ?? 0
+      while (!abort.signal.aborted && items.length < keep && next !== undefined && next > lastOffset) {
+        lastOffset = next
+        const more = await scope.api.list({...base, offset: next}, abort.signal)
+        items.push(...(more.items ?? []))
+        next = more.next_offset
+      }
       if (abort.signal.aborted) return
-      setItems(previous => [...new Map([...(offset ? previous : []), ...(page.items ?? [])].map(item => [item.id, item])).values()])
-      setNext(page.next_offset)
+      const merged = offset === undefined ? items : [...visible.items, ...items]
+      const snapshot = {scope, sort, items: [...new Map(merged.map(item => [item.id, item])).values()], next}
+      cache.current = snapshot
+      setResult({...snapshot, loading: false, error: ''})
     } catch (reason) {
-      if (!abort.signal.aborted) setError(String(reason))
-    } finally {
-      if (!abort.signal.aborted) setLoading(false)
+      if (!abort.signal.aborted) setResult({...visible, loading: false, error: String(reason)})
     }
-  }, [api, filter])
+  }, [scope, sort])
 
   useEffect(() => {
     void load()
     return () => request.current?.abort()
   }, [load, epoch])
-  return { items, loading, error, next, load }
+  if (result?.scope !== scope) return {items: [], loading: true, error: '', next: undefined, load}
+  const {items, error, loading, next} = result
+  if (result.sort !== sort) return {items, loading: true, error: '', next: undefined, load}
+  return {items, loading, error, next, load}
 }
 
 export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {

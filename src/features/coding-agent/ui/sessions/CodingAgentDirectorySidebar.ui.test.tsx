@@ -76,12 +76,13 @@ function dragFixture() {
 }
 function transfer() {
   const values = new Map<string, string>()
-  return { effectAllowed: 'none', dropEffect: 'none', get types() { return [...values.keys()] }, setData: (type: string, value: string) => values.set(type, value), getData: vi.fn((type: string) => values.get(type) ?? '') }
+  return { effectAllowed: 'none', dropEffect: 'none', get types() { return [...values.keys()] }, setDragImage: vi.fn(), setData: (type: string, value: string) => values.set(type, value), getData: vi.fn((type: string) => values.get(type) ?? '') }
 }
 function sidebar(props: ReturnType<typeof fixture>['props']) {
   return <ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentDirectorySidebar {...props} /></App></ConfigProvider>
 }
 function projectGroup(name = 'Second') { return screen.getByRole('button', { name }).closest('section')! }
+function sessionHandle(row = screen.getByRole('button', { name: /^Native task/ })) { return row.querySelector('[draggable]')! }
 
 test('展开项目的目录缓存被回收后可按需重新读取，不将未加载误报为空会话', async () => {
   const f = fixture(), user = userEvent.setup()
@@ -101,11 +102,17 @@ test('拖到折叠项目时局部高亮并只提交一次，保持当前会话�
   f.organize.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
   render(sidebar(f.props))
   const row = screen.getByRole('button', { name: /^Native task/ }), target = projectGroup()
-  expect(row).toHaveAttribute('draggable', 'true')
+  const handle = sessionHandle(row)
+  expect(row).not.toHaveAttribute('draggable')
+  expect(handle).toHaveAttribute('draggable', 'true')
   expect(row).toHaveAccessibleDescription('codingAgent.dragSessionHint')
   expect(screen.getByRole('button', { name: 'codingAgent.unpin' })).not.toHaveAttribute('draggable')
-  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragStart(within(row).getByText('Native task'), { dataTransfer })
+  expect(dataTransfer.types).toEqual([])
+  expect(row.closest('[data-dragging]')).toBeNull()
+  fireEvent.dragStart(handle, { dataTransfer })
   expect(dataTransfer.effectAllowed).toBe('move')
+  expect(dataTransfer.setDragImage.mock.calls[0][0]).toBe(row)
   expect(row.closest('[data-dragging]')).not.toBeNull()
   fireEvent.dragOver(target, { dataTransfer })
   expect(target).toHaveAttribute('data-drop-state', 'target')
@@ -113,9 +120,9 @@ test('拖到折叠项目时局部高亮并只提交一次，保持当前会话�
   fireEvent.drop(target, { dataTransfer })
   expect(target).toHaveAttribute('data-drop-state', 'moving')
   expect(target).toHaveAttribute('aria-busy', 'true')
-  expect(row).toHaveAttribute('draggable', 'false')
+  expect(handle).toHaveAttribute('draggable', 'false')
   fireEvent.drop(target, { dataTransfer })
-  fireEvent.dragEnd(row, { dataTransfer })
+  fireEvent.dragEnd(handle, { dataTransfer })
   expect(f.organize).toHaveBeenCalledExactlyOnceWith('one', { project_id: 'second' })
   await act(async () => finish())
   expect(target).not.toHaveAttribute('data-drop-state')
@@ -128,7 +135,7 @@ test('拖到折叠项目时局部高亮并只提交一次，保持当前会话�
 test('原分组和置顶区保留拖拽反馈但不改变归属，拖回其他会话只清除项目', async () => {
   const f = dragFixture(), dataTransfer = transfer()
   render(sidebar(f.props))
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   fireEvent.dragOver(projectGroup('Project'), { dataTransfer })
   expect(dataTransfer.dropEffect).toBe('move')
   expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state')
@@ -146,12 +153,12 @@ test('起拖和列表空白保持移动反馈，放回原位或空白只结束�
   const f = dragFixture(), dataTransfer = transfer()
   render(sidebar(f.props))
   const row = screen.getByRole('button', { name: /^Native task/ }), surface = projectGroup().parentElement!
-  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer })
   expect(fireEvent.dragOver(row, { dataTransfer })).toBe(false)
   expect(dataTransfer.dropEffect).toBe('move')
   expect(fireEvent.drop(row, { dataTransfer })).toBe(false)
   expect(row.closest('[data-dragging]')).toBeNull()
-  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer })
   fireEvent.dragOver(projectGroup(), { dataTransfer })
   expect(projectGroup()).toHaveAttribute('data-drop-state', 'target')
   expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(false)
@@ -169,12 +176,12 @@ test('列表空白不接管外部数据、文件、失效或忙碌时的拖拽',
   dataTransfer.setData('text/plain', 'one')
   expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(true)
   expect(fireEvent.drop(surface, { dataTransfer })).toBe(true)
-  fireEvent.dragStart(row, { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer })
   dataTransfer.setData('Files', '')
   expect(fireEvent.dragOver(surface, { dataTransfer })).toBe(true)
   expect(fireEvent.drop(surface, { dataTransfer })).toBe(true)
   const internal = transfer()
-  fireEvent.dragStart(row, { dataTransfer: internal })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer: internal })
   f.props.directory.busy = true
   view.rerender(sidebar(f.props))
   expect(fireEvent.dragOver(surface, { dataTransfer: internal })).toBe(true)
@@ -189,7 +196,7 @@ test('跨过分组内子元素保持高亮，离开或 Escape 取消后不再接
   const f = dragFixture(), dataTransfer = transfer()
   render(sidebar(f.props))
   const row = screen.getByRole('button', { name: /^Native task/ }), target = projectGroup()
-  fireEvent.dragStart(row, { dataTransfer }); fireEvent.dragOver(target, { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer }); fireEvent.dragOver(target, { dataTransfer })
   const childLeave = createEvent.dragLeave(target, { dataTransfer })
   // jsdom 没有原生 DragEvent，补上真实浏览器会提供的 relatedTarget。
   Object.defineProperty(childLeave, 'relatedTarget', { value: within(target).getByRole('button', { name: 'Second' }) })
@@ -208,8 +215,8 @@ test('停留在折叠目标后只展开一次，离开和卸载释放悬停定�
   vi.useFakeTimers()
   try {
     const f = dragFixture(), dataTransfer = transfer(), view = render(sidebar(f.props))
-    const row = screen.getByRole('button', { name: /^Native task/ }), target = projectGroup()
-    fireEvent.dragStart(row, { dataTransfer }); fireEvent.dragOver(target, { dataTransfer })
+    const target = projectGroup()
+    fireEvent.dragStart(sessionHandle(), { dataTransfer }); fireEvent.dragOver(target, { dataTransfer })
     act(() => vi.advanceTimersByTime(599))
     expect(f.props.directory.toggle).not.toHaveBeenCalled()
     act(() => vi.advanceTimersByTime(1))
@@ -230,13 +237,13 @@ test('外部文本和文件拖入不触发会话移动，伪造的内部身份�
   dataTransfer.setData('text/plain', 'one')
   expect(fireEvent.dragOver(target, { dataTransfer })).toBe(true)
   fireEvent.drop(target, { dataTransfer })
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   const type = dataTransfer.types.find(value => value !== 'text/plain')!
   dataTransfer.setData('Files', '')
   expect(fireEvent.dragOver(target, { dataTransfer })).toBe(true)
   fireEvent.drop(target, { dataTransfer })
   const internal = transfer()
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer: internal })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer: internal })
   const forged = transfer(); forged.setData(type, 'forged')
   fireEvent.drop(target, { dataTransfer: forged })
   expect(f.organize).not.toHaveBeenCalled()
@@ -247,19 +254,19 @@ test('移动失败保留原行和选择，解除局部忙碌后允许用户重�
   f.organize.mockRejectedValueOnce(new Error('fixture failed'))
   render(sidebar(f.props))
   const row = screen.getByRole('button', { name: /^Native task/ })
-  fireEvent.dragStart(row, { dataTransfer }); fireEvent.drop(projectGroup(), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer }); fireEvent.drop(projectGroup(), { dataTransfer })
   await waitFor(() => expect(projectGroup()).not.toHaveAttribute('data-drop-state'))
-  expect(row).toHaveAttribute('draggable', 'true')
+  expect(sessionHandle(row)).toHaveAttribute('draggable', 'true')
   expect(f.entry.organization?.project_id).toBe('project')
   expect(screen.queryByText('codingAgent.sessionMoved')).not.toBeInTheDocument()
   expect(f.props.select).not.toHaveBeenCalled()
-  fireEvent.dragStart(row, { dataTransfer }); fireEvent.drop(projectGroup(), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(row), { dataTransfer }); fireEvent.drop(projectGroup(), { dataTransfer })
   await waitFor(() => expect(f.organize).toHaveBeenCalledTimes(2))
 })
 
 test('来源切换或目标被删除后拒绝旧拖拽，迟到成功不打扰新来源', async () => {
   const f = dragFixture(), dataTransfer = transfer(), view = render(sidebar(f.props))
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   f.props.directory.state.projects = [f.project]
   fireEvent.drop(projectGroup(), { dataTransfer })
   expect(f.organize).not.toHaveBeenCalled()
@@ -267,7 +274,7 @@ test('来源切换或目标被删除后拒绝旧拖拽，迟到成功不打扰�
   view.rerender(sidebar(f.props))
   let finish!: () => void
   f.organize.mockImplementation(() => new Promise<void>(resolve => { finish = resolve }))
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   fireEvent.drop(projectGroup(), { dataTransfer })
   view.rerender(sidebar({ ...f.props, source: 'another' }))
   await act(async () => finish())
@@ -283,7 +290,7 @@ test('搜索时拖动才展示紧凑目标，结束后移除且不重复展开�
   f.props.directory.window = group => ({ items: group === 'search' ? [{ ...f.entry, organization: f.entry.organization }] : [], loading: false, error: '', at: 0, dirty: false })
   render(sidebar(f.props))
   expect(screen.queryByRole('button', { name: 'Second' })).not.toBeInTheDocument()
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   expect(screen.getAllByRole('button', { name: /^Native task/ })).toHaveLength(1)
   fireEvent.dragOver(projectGroup(), { dataTransfer }); fireEvent.drop(projectGroup(), { dataTransfer })
   await waitFor(() => expect(f.organize).toHaveBeenCalledExactlyOnceWith('one', { project_id: 'second' }))
@@ -293,7 +300,7 @@ test('搜索时拖动才展示紧凑目标，结束后移除且不重复展开�
 
 test('按最新归属判断目标，其他写入忙碌时不启动拖拽', async () => {
   const f = dragFixture(), dataTransfer = transfer(), view = render(sidebar(f.props))
-  fireEvent.dragStart(screen.getByRole('button', { name: /^Native task/ }), { dataTransfer })
+  fireEvent.dragStart(sessionHandle(), { dataTransfer })
   f.entry.organization = { ...f.entry.organization!, project_id: undefined }
   fireEvent.dragOver(projectGroup('codingAgent.otherSessions'), { dataTransfer })
   expect(dataTransfer.dropEffect).toBe('move')
@@ -301,9 +308,9 @@ test('按最新归属判断目标，其他写入忙碌时不启动拖拽', async
   await waitFor(() => expect(f.organize).toHaveBeenCalledExactlyOnceWith('one', { project_id: 'project' }))
   await waitFor(() => expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state'))
   f.props.directory.busy = true; view.rerender(sidebar(f.props))
-  const row = screen.getByRole('button', { name: /^Native task/ })
-  expect(row).toHaveAttribute('draggable', 'false')
-  expect(fireEvent.dragStart(row, { dataTransfer })).toBe(false)
+  const handle = sessionHandle()
+  expect(handle).toHaveAttribute('draggable', 'false')
+  expect(fireEvent.dragStart(handle, { dataTransfer })).toBe(false)
   fireEvent.drop(projectGroup(), { dataTransfer })
   expect(f.organize).toHaveBeenCalledTimes(1)
 })
@@ -398,7 +405,7 @@ test('项目拖拽只提交相对顺序，与会话归组拖拽相互隔离', as
   const row = screen.getByRole('button', { name: 'Second' }), target = screen.getByRole('button', { name: 'Project' }).parentElement!
   fireEvent.dragStart(row, { dataTransfer })
   expect(dataTransfer.effectAllowed).toBe('move')
-  expect(screen.getByRole('button', { name: /^Native task/ })).toHaveAttribute('draggable', 'false')
+  expect(sessionHandle()).toHaveAttribute('draggable', 'false')
   fireEvent.dragOver(target, { dataTransfer, clientY: -1 })
   expect(target).toHaveAttribute('data-sort-edge', 'before')
   expect(projectGroup('Project')).not.toHaveAttribute('data-drop-state')

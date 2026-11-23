@@ -16,6 +16,7 @@
 
 .command { min-width: 0; margin-block: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
 .command pre { margin: 0; background: transparent; }
+.command-line-select { margin-block: 8px; }
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 30px; padding: 3px 7px 3px 12px; border-bottom: 1px solid var(--border); }
 .toolbar > span, .toolbar > div { display: inline-flex; align-items: center; gap: 5px; }
 .toolbar > span { color: var(--text-muted); font-size: 12px; }

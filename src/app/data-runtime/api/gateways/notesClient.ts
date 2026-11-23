@@ -1,6 +1,6 @@
 import { TermousApiTransport } from '#shared/api'
 import { announceNoteChange } from '#entities/note'
-import type { Note, NoteDraft, NoteFilter, NoteGateway, NoteGroup, NoteSummary, NoteForwardPreview, NoteForwardReceipt, NoteForwardSource } from '#entities/note'
+import type { Note, NoteDraft, NoteFilter, NoteGateway, NoteGroup, NotePlacement, NoteSummary, NoteForwardPreview, NoteForwardReceipt, NoteForwardSource } from '#entities/note'
 
 const notes = '/api/v1/notes'
 const groups = '/api/v1/note-groups'
@@ -27,6 +27,10 @@ export class NotesClient extends TermousApiTransport implements NoteGateway {
     return this.request<Note>(existing ? `${notes}/${encodeURIComponent(existing.id)}` : notes, {
       method: existing ? 'PUT' : 'POST', body: { ...draft, expected_revision: existing?.revision },
     }).then(changed)
+  }
+
+  place(id: string, placement: NotePlacement) {
+    return this.request<void>(`${notes}/${encodeURIComponent(id)}/position`, { method: 'PATCH', body: placement }).then(changed)
   }
 
   remove(id: string, revision: number) {

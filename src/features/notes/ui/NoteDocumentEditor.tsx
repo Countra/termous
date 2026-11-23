@@ -1,5 +1,5 @@
-import {Alert, Button, Dropdown, Input, Modal, Segmented, Select} from 'antd'
-import {Bold, Braces, Code, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2} from 'lucide-react'
+import {Alert, Button, Input, Modal, Segmented} from 'antd'
+import {Bold, Braces, ChevronDown, Code, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2} from 'lucide-react'
 import {useId, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {setBlockType, toggleMark, wrapIn} from 'prosemirror-commands'
@@ -8,11 +8,13 @@ import {addColumnAfter, addRowAfter, deleteColumn, deleteRow, deleteTable} from 
 import {TextSelection, type Command} from 'prosemirror-state'
 import type {Node} from 'prosemirror-model'
 import {parseForwardSpec, serializeForwardBlock, type NoteForwardSpec, type NoteResource} from '#entities/note'
+import {ActionDropdown, SelectControl} from '#shared/ui'
 import {editableHref, noteRichSchema as schema} from '../model/rich/schema'
 import {noteSlashMatches} from '../model/commandShortcut'
 import {NoteBodyEditor, type SourceEditor} from './NoteBodyEditor'
 import {NoteForwardForm} from './NoteForwardForm'
 import {NoteRichEditor, type RichHandle} from './NoteRichEditor'
+import {NoteShortcutMenu} from './NoteShortcutMenu'
 import styles from './Notes.module.scss'
 
 type Mode = 'rich' | 'source'
@@ -40,7 +42,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   const at = state?.selection.$from
   const query = at?.depth === 1 && at.parent.type === schema.nodes.paragraph && state?.selection.empty &&
     at.parentOffset === at.parent.content.size ? at.parent.textContent : ''
-  const matches = mode === 'rich' && query.startsWith('/') && !view?.composing && suppressed.current !== query
+  const matches = mode === 'rich' && !disabled && query.startsWith('/') && !view?.composing && suppressed.current !== query
     ? noteSlashMatches(query.slice(1)) : []
   const run = (command: Command) => rich.current?.run(command)
   const switchMode = (next: Mode) => {
@@ -117,14 +119,15 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
   const tableCommands: Record<string, Command> = {addRowAfter, addColumnAfter, deleteRow, deleteColumn, deleteTable}
   return <section className={styles['document-editor']} aria-labelledby={label}>
     <div className={styles['document-header']}>
-      <span id={label}>{t('notes.body')}</span>
+      <span id={label}>{t('notes.editor.body')}</span>
       <Segmented size="small" value={mode} onChange={switchMode} disabled={disabled}
         options={[{value: 'rich', label: t('notes.editor.rich')}, {value: 'source', label: 'Markdown'}]} />
     </div>
     <div className={styles['document-surface']}>
       <div className={styles['document-toolbar']} role="toolbar" aria-label={t('notes.editor.toolbar')}>
         {mode === 'rich' && <>
-          <Select size="small" variant="borderless" aria-label={t('notes.editor.paragraph')} value={head}
+          <SelectControl<number> size="small" className={styles['paragraph-select']} popupMatchSelectWidth={160}
+            disabled={disabled} aria-label={t('notes.editor.paragraph')} value={head}
             options={[{value: 0, label: t('notes.editor.paragraph')}, ...[1, 2, 3, 4, 5, 6].map(level => ({value: level, label: t('notes.editor.heading', {level})}))]}
             onChange={level => run(level ? setBlockType(schema.nodes.heading, {level}) : setBlockType(schema.nodes.paragraph))} />
           {button(<Bold size={16} />, 'notes.editor.bold', toggleMark(schema.marks.strong))}
@@ -139,24 +142,30 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
           {button(<List size={16} />, 'notes.editor.list', wrapInList(schema.nodes.bullet_list))}
           {button(<ListOrdered size={16} />, 'notes.editor.ordered', wrapInList(schema.nodes.ordered_list))}
           {button(<ListChecks size={16} />, 'notes.editor.tasks', toggleTask)}
-          <Dropdown menu={{items: [
+          <ActionDropdown menu={{items: [
             {key: 'quote', label: t('notes.editor.quote'), icon: <Quote size={15} />},
             {key: 'code', label: t('notes.editor.codeBlock'), icon: <Braces size={15} />},
             {key: 'table', label: t('notes.editor.table'), icon: <Table2 size={15} />},
-            ...Object.keys(tableCommands).filter(key => state && tableCommands[key](state)).map(key => ({key, label: t('notes.editor.' + key)})),
+            ...Object.keys(tableCommands).filter(key => state && tableCommands[key](state)).map(key => ({key, label: t(`notes.editor.${key}`)})),
           ], onClick: ({key}) => {
             if (key === 'quote') run(wrapIn(schema.nodes.blockquote))
             else if (key === 'code') insertRich(schema.nodes.code_block.create())
             else if (key === 'table') newTable()
             else if (tableCommands[key]) run(tableCommands[key])
-          }}} trigger={['click']}><Button type="text" size="small">{t('notes.editor.format')}</Button></Dropdown>
+          }}}>
+            <Button type="text" size="small" aria-haspopup="menu" disabled={disabled}>
+              {t('notes.editor.format')}<ChevronDown size={12} aria-hidden="true" />
+            </Button>
+          </ActionDropdown>
         </>}
-        <Dropdown menu={{items: [
+        <ActionDropdown menu={{items: [
           {key: 'command', label: t('notes.commandBlock'), icon: <SquareTerminal size={16} />},
           {key: 'forward', label: t('notes.forward.title'), icon: <Route size={16} />},
-        ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}} trigger={['click']}>
-          <Button type="text" size="small" icon={<Plus size={16} />} disabled={disabled}>{t('notes.editor.insert')}</Button>
-        </Dropdown>
+        ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}}>
+          <Button type="text" size="small" aria-haspopup="menu" icon={<Plus size={16} />} disabled={disabled}>
+            {t('notes.editor.insert')}<ChevronDown size={12} aria-hidden="true" />
+          </Button>
+        </ActionDropdown>
       </div>
       {mountedRich && <div hidden={mode !== 'rich'} className={styles['rich-container']} onKeyDownCapture={event => {
         if (!matches.length || event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -172,19 +181,14 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
           insert((matches[slashIndex] ?? matches[0]).id, true)
         }
       }}>
-        <NoteRichEditor body={value} editor={rich} label={t('notes.body')} active={mode === 'rich'} disabled={disabled || mode !== 'rich'} onChange={onChange}
+        <NoteRichEditor body={value} editor={rich} label={t('notes.editor.body')} active={mode === 'rich'} disabled={disabled || mode !== 'rich'} onChange={onChange}
           onActivity={() => {
             if (rich.current?.view.state.selection.$from.parent.textContent !== suppressed.current) suppressed.current = ''
             refreshToolbar(value => value + 1)
           }} onError={setError} openSource={() => switchMode('source')} openForward={editForward}
           editLabels={{forward: t('notes.edit'), source: t('notes.editor.editSource')}} />
-        {matches.length > 0 && <div className={styles['shortcut-menu']}>
-          {matches.map((item, index) => <button type="button" key={item.id} data-active={slashIndex === index}
-            onMouseDown={event => event.preventDefault()} onClick={() => insert(item.id, true)}>
-            {item.id === 'command' ? <SquareTerminal size={16} /> : <Route size={16} />}
-            {t(item.id === 'command' ? 'notes.commandBlock' : 'notes.forward.title')}
-          </button>)}
-        </div>}
+        {matches.length > 0 && <NoteShortcutMenu items={matches} selected={matches[slashIndex] ? slashIndex : 0}
+          choose={kind => insert(kind, true)} />}
       </div>}
       <div hidden={mode !== 'source'}><NoteBodyEditor value={value} editor={source} disabled={disabled} onChange={onChange}
         onForward={apply => setForm({apply: spec => apply(serializeForwardBlock(spec))})} /></div>

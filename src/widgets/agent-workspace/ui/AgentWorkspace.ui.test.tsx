@@ -14,10 +14,14 @@ vi.mock('react-i18next', () => ({
 vi.mock('#shared/bridge', () => ({ getTermousBridge: () => null }))
 
 const originalMatchMedia = window.matchMedia
+const sessionsCollapsedKey = 'termous.agent.session-sidebar-collapsed.v1'
+const sessionsWidthKey = 'termous.agent.session-sidebar-width.v1'
 
 describe('AgentWorkspace', () => {
   beforeEach(() => setViewport(false, false))
   afterEach(() => {
+    localStorage.removeItem(sessionsCollapsedKey)
+    localStorage.removeItem(sessionsWidthKey)
     Object.defineProperty(window, 'matchMedia', { configurable: true, value: originalMatchMedia })
     vi.unstubAllGlobals()
   })
@@ -1064,6 +1068,36 @@ describe('AgentWorkspace', () => {
     expect(onRetryUsage).toHaveBeenCalledOnce()
   })
 
+  it('折叠会话栏时保留搜索和草稿，重新进入时恢复折叠状态与宽度', async () => {
+    const user = userEvent.setup()
+    localStorage.setItem(sessionsWidthKey, '360')
+    const props = fixtureProps({ draft: '保留当前草稿' })
+    const view = renderWorkspace(props)
+    const toggle = screen.getByRole('button', { name: 'agent.sessions.collapseSidebar' })
+    const sidebar = screen.getByRole('complementary', { name: 'agent.sessions.title' })
+    expect(toggle).toHaveAttribute('aria-controls', sidebar.id)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const search = within(sidebar).getByRole('textbox', { name: 'agent.sessions.search' })
+    await user.type(search, '排查记录')
+    await user.click(toggle)
+
+    expect(screen.getByRole('button', { name: 'agent.sessions.expandSidebar' })).toBe(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveFocus()
+    expect(screen.queryByRole('complementary', { name: 'agent.sessions.title' })).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('agent.composer.placeholder')).toHaveValue('保留当前草稿')
+    await user.keyboard('{Enter}')
+    expect(within(sidebar).getByRole('textbox', { name: 'agent.sessions.search' })).toHaveValue('排查记录')
+
+    await user.click(toggle)
+    view.unmount()
+    const reopened = renderWorkspace(props)
+    expect(screen.getByRole('button', { name: 'agent.sessions.expandSidebar' })).toHaveAttribute('aria-expanded', 'false')
+    expect(reopened.container.querySelector<HTMLElement>('[data-agent-workspace]')?.style.getPropertyValue('--agent-session-sidebar-width'))
+      .toBe('360px')
+    expect(localStorage.getItem(sessionsWidthKey)).toBe('360')
+  })
+
   it('窄窗口将会话栏和检查器切换为按需抽屉', async () => {
     setViewport(true, true)
     const user = userEvent.setup()
@@ -1074,8 +1108,10 @@ describe('AgentWorkspace', () => {
     expect(inspectorButton).toBeInTheDocument()
     await user.click(sessionButton)
     expect(await screen.findByRole('dialog', { name: 'agent.sessions.title' })).toBeInTheDocument()
+    expect(sessionButton).toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByRole('button', { name: 'agent.sessions.new' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'app.close' }))
+    expect(sessionButton).toHaveAttribute('aria-expanded', 'false')
     await user.click(inspectorButton)
     expect(await screen.findByRole('dialog', { name: 'agent.inspector.title' })).toBeInTheDocument()
   })

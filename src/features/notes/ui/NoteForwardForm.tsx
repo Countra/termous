@@ -1,8 +1,9 @@
-import {Alert, Input, Modal, Select} from 'antd'
+import {Alert, Input, Modal} from 'antd'
 import {useId, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import type {NoteForwardSpec, NoteResource} from '#entities/note'
 import {ForwardEditorFields} from '#features/forwards'
+import {SelectControl} from '#shared/ui'
 import styles from './Notes.module.scss'
 
 export function NoteForwardForm({value, resources, close, save}: {
@@ -38,7 +39,7 @@ export function NoteForwardForm({value, resources, close, save}: {
     okText={t(value ? 'notes.save' : 'notes.forward.insert')} cancelText={t('notes.cancel')} okButtonProps={{disabled: !valid}}>
     <div className={styles['forward-form']}>
       {!value && templates.length > 0 && <label>{t('notes.forward.template')}
-        <Select value={null} placeholder={t('notes.forward.chooseTemplate')} showSearch={{optionFilterProp: 'label'}}
+        <SelectControl value={null} placeholder={t('notes.forward.chooseTemplate')} showSearch={{optionFilterProp: 'label'}}
           options={templates.map(item => ({value: item.id, label: item.label}))} onChange={key => {
             const item = templates.find(template => template.id === key)
             if (!item) return
@@ -49,18 +50,18 @@ export function NoteForwardForm({value, resources, close, save}: {
       </label>}
       <label>{t('notes.name')}<Input value={draft.name} maxLength={100} onChange={event => patch({name: event.target.value})} /></label>
       <label>{t('notes.ssh_profile')}
-        <Select showSearch={{optionFilterProp: 'label'}} value={draft.ssh_profile_id || undefined}
+        <SelectControl showSearch={{optionFilterProp: 'label'}} value={draft.ssh_profile_id || undefined}
           options={profiles.map(profile => ({value: profile.id, label: profile.label}))}
           onChange={ssh_profile_id => patch({ssh_profile_id})} />
       </label>
-      <label>{t('notes.forward.mode')}<Select value={draft.mode} onChange={mode => patch({mode})} options={(['local', 'remote', 'dynamic'] as const)
-        .map(mode => ({value: mode, label: t('notes.forward.' + mode)}))} /></label>
+      <label>{t('notes.forward.mode')}<SelectControl value={draft.mode} onChange={mode => patch({mode})} options={(['local', 'remote', 'dynamic'] as const)
+        .map(mode => ({value: mode, label: t(`notes.forward.${mode}`)}))} /></label>
       <ForwardEditorFields {...draft} compact idPrefix={id} onChange={patch}
         labels={draft.mode === 'remote' ? {bindHost: t('notes.forward.requestBind')} : undefined} />
       {draft.mode === 'local' && <details className={styles['editor-properties']} open={draft.scheme ? true : undefined}>
         <summary>{t('notes.forward.accessPath')}</summary>
         <div className={styles.pair}>
-          <label>{t('notes.scheme')}<Select<'' | 'http' | 'https'> value={draft.scheme ?? ''} onChange={scheme => patch({scheme: scheme || undefined})}
+          <label>{t('notes.scheme')}<SelectControl<'' | 'http' | 'https'> value={draft.scheme ?? ''} onChange={scheme => patch({scheme: scheme || undefined})}
             options={[{value: '', label: t('notes.noLink')}, {value: 'http', label: 'http'}, {value: 'https', label: 'https'}]} /></label>
           {draft.scheme && <label>{t('notes.path')}<Input placeholder="/" value={draft.path} status={invalidPath ? 'error' : undefined}
             onChange={event => patch({path: event.target.value})} /></label>}

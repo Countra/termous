@@ -1,10 +1,10 @@
 import { Input } from 'antd'
 import type { TextAreaRef } from 'antd/es/input/TextArea'
-import { CornerDownLeft, Route, SquareTerminal } from 'lucide-react'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { noteSlashShortcut } from '../model/commandShortcut'
 import { parseNoteMarkdown } from '#entities/note'
+import { NoteShortcutMenu } from './NoteShortcutMenu'
 import styles from './Notes.module.scss'
 
 const fence = '```shell\n\n```'
@@ -21,7 +21,7 @@ export function NoteBodyEditor({value, disabled, onChange, editor, onForward}: {
   const composing = useRef(false)
   const [range, setRange] = useState<ReturnType<typeof noteSlashShortcut>>()
   const [selected, setSelected] = useState(0)
-  const choices = (range?.matches ?? []).filter(item => item.id === 'command' || onForward)
+  const choices = disabled ? [] : (range?.matches ?? []).filter(item => item.id === 'command' || onForward)
   function apply(markdown: string, start: number, end: number, caret: number, expected: string) {
     const field = ref.current?.resizableTextArea?.textArea
     if (!field || disabled || composing.current || field.value !== expected) return
@@ -103,12 +103,6 @@ export function NoteBodyEditor({value, disabled, onChange, editor, onForward}: {
         }
         if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); setRange(undefined)}
       }} />
-    {choices.length > 0 && <div id={id + '-menu'} className={styles['shortcut-menu']}>
-      {choices.map((item, index) => <button type="button" key={item.id} data-active={selected === index}
-        onMouseDown={event => event.preventDefault()} onClick={() => insert(item.id)}>
-        {item.id === 'command' ? <SquareTerminal size={16} /> : <Route size={16} />}
-        {t(item.id === 'command' ? 'notes.commandBlock' : 'notes.forward.title')}<CornerDownLeft size={13} />
-      </button>)}
-    </div>}
+    {choices.length > 0 && <NoteShortcutMenu id={id + '-menu'} items={choices} selected={selected} choose={insert} />}
   </div>
 }

@@ -1,3 +1,5 @@
+@use '../styles/dropdown-surface' as dropdown;
+
 .custom-select {
   position: relative;
   display: grid;
@@ -86,13 +88,7 @@
 
 .select-popup:global(.ant-select-dropdown),
 .select-dropdown:global(.ant-select-dropdown) {
-  border: 1px solid color-mix(in srgb, var(--border-strong) 72%, transparent);
-  border-radius: 12px;
-  background: var(--termous-dropdown-bg) !important;
-  box-shadow:
-    var(--shadow-soft),
-    var(--inner-highlight);
-  padding: 6px;
+  @include dropdown.surface;
 }
 
 .select-popup :global(.rc-virtual-list),

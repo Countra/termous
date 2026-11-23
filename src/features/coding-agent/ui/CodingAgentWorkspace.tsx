@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useId, useMemo, useState } from 'react'
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
 import { Alert, Button, Drawer, Input, Modal } from 'antd'
 import { Folder, FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,9 +7,9 @@ import type { CodingAgentProject } from '#common/coding-workspace'
 import type { CodingAgentAction, CodingAgentCommand, CodingAgentItem, CodingAgentScope, CodingAgentSession } from '#common/coding-agent'
 import { CodingAgentHost } from './hostControls'
 import { getTermousBridge } from '#shared/bridge'
-import { usePersistentBooleanState } from '#shared/hooks'
+import { useElementWidth, usePersistentBooleanState, useRafResizablePanelWidth } from '#shared/hooks'
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
-import { modalSurfaceStyles, PanelToggleButton, SelectControl } from '#shared/ui'
+import { modalSurfaceStyles, PanelToggleButton, SelectControl, SidebarResizeHandle } from '#shared/ui'
 import { useCodingAgent } from '../model/useCodingAgent'
 import { useCodingAgentDirectory } from '../model/useCodingAgentDirectory'
 import { useCodingAgentSettingsContext } from '../model/useSettingsContext'
@@ -35,6 +35,10 @@ import { codingAgentEnginePresentation } from './engines/enginePresentation'
 import { CodingAgentWorkspaceStartup } from './CodingAgentWorkspaceStartup'
 import styles from './CodingAgent.module.scss'
 
+const minSidebarWidth = 216
+const maxSidebarWidth = 480
+const conversationMinWidth = 420
+
 export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, settingsVersion }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
@@ -46,6 +50,16 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   const host = useContext(CodingAgentHost)
   const [listOpen, setListOpen] = useState(false), [create, setCreate] = useState(false), [directory, setDirectory] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.coding-agent.sidebar-collapsed' + (host ? '.' + host.storageKey : ''), false), sidebarId = useId()
+  const workspaceRef = useRef<HTMLElement>(null)
+  const workspaceWidth = useElementWidth(workspaceRef)
+  const resizeEnabled = state.initialized && state.connected && !sidebarCollapsed && workspaceWidth > 780
+  const sidebarLimit = workspaceWidth
+    ? Math.min(maxSidebarWidth, Math.max(minSidebarWidth, workspaceWidth - conversationMinWidth)) : maxSidebarWidth
+  const sidebarResize = useRafResizablePanelWidth({
+    storageKey: host ? 'termous.coding-agent.remote-session-list-width.v1' : 'termous.coding-agent.session-list-width.v1',
+    defaultWidth: workspaceWidth > 0 && workspaceWidth <= 1000 ? 232 : 264, minWidth: minSidebarWidth, maxWidth: sidebarLimit,
+    side: 'left', targetRef: workspaceRef, cssVariableName: '--workspace-sidebar-width', enabled: resizeEnabled,
+  })
   const [rename, setRename] = useState<{ scope: CodingAgentScope; session: CodingAgentSession }>()
   const [sessionSettings, setSessionSettings] = useState<{ sourceKey: string; generation: string; sessionId: string }>()
   const [initialDetailTab, setInitialDetailTab] = useState<CodingAgentSessionDetailsTab>('overview')
@@ -222,7 +236,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
         else void command(action).catch(() => undefined)
       }} />}
   </>
-  return <section className={styles.workspace} aria-label={t('codingAgent.title')}>
+  return <section ref={workspaceRef} className={styles.workspace} aria-label={t('codingAgent.title')}>
     {holder}<header className={styles.header}><div className={styles.heading}>
       {state.connected && <PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['desktop-list-button']} aria-label={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} title={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} />}
       {state.connected ? <><presentation.Icon size={18} /><h1>{presentation.name}</h1>
@@ -236,8 +250,9 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     {state.connected && state.settingsError && <Alert className={styles.error} type="warning" title={state.settingsError} action={<Button size="small" onClick={state.retrySettings}>{t('codingAgent.retry')}</Button>} />}
     {state.operations.filter((o) => o.source_id === scope.source_id).map((operation) => <Alert key={operation.id} type="info" title={t(`codingAgent.operation${operation.state}`, { defaultValue: t('codingAgent.uncertain') })} description={operation.id} action={<Button size="small" onClick={() => void state.reconcile(operation)}>{t('codingAgent.checkOperation')}</Button>} />)}
     {target && codingAgentSourceKey(target) !== codingAgentSourceKey(scope) && state.connected && <Alert type="info" title={t('codingAgent.futureTarget')} />}
-    {!state.initialized ? <CodingAgentWorkspaceStartup error={state.startupError} retry={state.retryStartup} /> : <div className={styles.body}>
+    {!state.initialized ? <CodingAgentWorkspaceStartup error={state.startupError} retry={state.retryStartup} /> : <div className={styles.body} data-sidebar-resizing={sidebarResize.resizing || undefined}>
       {state.connected && <nav id={sidebarId} aria-label={t('codingAgent.history')} className={styles.sidebar} data-collapsed={sidebarCollapsed || undefined} aria-hidden={sidebarCollapsed || undefined} inert={sidebarCollapsed}><div className={styles['sidebar-content']}>{sessionList()}</div></nav>}
+      {resizeEnabled && <SidebarResizeHandle controls={sidebarId} resize={sidebarResize} />}
       {!state.connected ? <CodingAgentEngines api={api} settings={state.launcherSettings} settingsError={state.settingsError} retrySettings={state.retrySettings} connection={scope} closing={state.disconnecting || state.snapshot.closing} onConnected={state.accept} onOpenSettings={onOpenSettings} />
         : !state.selected ? <CodingAgentSessionHome engine={engine} creatingDisabled={host?.create === false || state.busy || state.disconnecting || state.snapshot.closing}
           onCreate={() => openCreate()} />

@@ -992,6 +992,8 @@
     "expand": "展开",
     "back": "返回",
     "reorder": "拖动调整顺序",
+    "resizeSidebar": "调整侧边栏宽度",
+    "resizeSidebarHint": "拖动或使用方向键调宽，双击恢复默认宽度",
     "moveUp": "上移",
     "moveDown": "下移",
     "windowControls": "窗口控制",
@@ -1084,6 +1086,8 @@
     "sessions": {
       "remoteOrigin": "远程创建",
       "title": "会话",
+      "collapseSidebar": "收起会话栏",
+      "expandSidebar": "展开会话栏",
       "new": "新建会话",
       "untitled": "新会话",
       "search": "搜索会话",

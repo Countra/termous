@@ -22,6 +22,8 @@ export interface NoteGroup {
   revision: number
 }
 
+export const ungroupedNoteScope = '~ungrouped'
+
 export interface NoteSummary {
   id: string
   title: string
@@ -46,12 +48,23 @@ export interface NoteFilter {
   resource_id?: string
   host_id?: string
   offset?: number
+  limit?: number
+  sort?: 'manual'
+}
+
+export interface NotePlacement {
+  group_id: string
+  anchor_id: string
+  after: boolean
+  expected_revision: number
+  sort?: NoteFilter['sort']
 }
 
 export interface NoteGateway {
   list(filter: NoteFilter, signal?: AbortSignal): Promise<{items: NoteSummary[]; next_offset?: number}>
   get(id: string, signal?: AbortSignal): Promise<Note>
   save(draft: NoteDraft, existing?: {id: string; revision: number}): Promise<Note>
+  place(id: string, placement: NotePlacement): Promise<void>
   remove(id: string, revision: number): Promise<void>
   groups(signal?: AbortSignal): Promise<NoteGroup[]>
   saveGroup(name: string, existing?: NoteGroup): Promise<NoteGroup>

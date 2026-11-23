@@ -97,14 +97,14 @@ export function NoteForwardCard({block, note, binding}: {
     ? 'notes.forward.changed' : errorCode === 'remote_resource_forbidden' ? 'notes.forward.forbidden' : 'notes.forward.unavailable')
   return <section className={styles['forward-card']}>
     <div className={styles['forward-title']}><Route size={16} /><strong>{spec.name || t('notes.forward.title')}</strong>
-      <Tag>{t('notes.forward.' + spec.mode)}</Tag></div>
+      <Tag>{t(`notes.forward.${spec.mode}`)}</Tag></div>
     <div className={styles['forward-route']}>
       <code>{endpoint(spec.bind_host, spec.bind_port)}</code>
       {spec.target_host && spec.target_port && <><ArrowRight size={14} /><code>{endpoint(spec.target_host, spec.target_port)}</code></>}
     </div>
     <Space wrap>
       {task?.status && <Tag color={task.status === 'running' ? 'success' : task.status === 'failed' ? 'error' : 'default'}>
-        {t('forwards.status.' + task.status)}</Tag>}
+        {t(`forwards.status.${task.status}`)}</Tag>}
       {instance && <Button size="small" onClick={() => binding.openTask(instance)}>{t('notes.forward.task')}</Button>}
       {operation?.status === 'unconfirmed' && <Button size="small" onClick={() => binding.openTask()}>{t('notes.forward.task')}</Button>}
       {(!instance || task && ['stopped', 'failed'].includes(task.status)) && <Button type="primary" size="small" loading={loading === view}

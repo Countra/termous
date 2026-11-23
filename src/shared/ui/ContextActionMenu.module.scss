@@ -1,16 +1,13 @@
+@use '../styles/dropdown-surface' as dropdown;
+
 .root {
   z-index: 2300;
 }
 
 .root :global(.ant-dropdown-menu) {
+  @include dropdown.surface;
+
   min-width: 158px;
-  border: 1px solid color-mix(in srgb, var(--border-strong) 72%, transparent);
-  border-radius: 12px;
-  background: var(--termous-dropdown-bg) !important;
-  padding: 6px;
-  box-shadow:
-    var(--shadow-soft),
-    var(--inner-highlight);
 }
 
 .root :global(.ant-dropdown-menu-item),
@@ -50,4 +47,32 @@
 
 .root :global(.ant-dropdown-menu-submenu-title) {
   padding-inline-end: 26px !important;
+}
+
+.action-menu {
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: min(392px, 58dvh);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--termous-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.action-menu :global(.ant-dropdown-menu-item-group-title) {
+  padding: 8px 8px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.action-menu :global(.ant-dropdown-menu-title-content) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-menu :global(.ant-dropdown-menu-item-extra) {
+  display: inline-flex;
+  margin-inline-start: 14px;
+  color: var(--accent);
 }

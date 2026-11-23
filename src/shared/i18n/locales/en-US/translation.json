@@ -992,6 +992,8 @@
     "expand": "Expand",
     "back": "Back",
     "reorder": "Drag to reorder",
+    "resizeSidebar": "Resize sidebar",
+    "resizeSidebarHint": "Drag or use the arrow keys to resize. Double-click to reset.",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "windowControls": "Window controls",
@@ -1084,6 +1086,8 @@
     "sessions": {
       "remoteOrigin": "Created remotely",
       "title": "Sessions",
+      "collapseSidebar": "Collapse session sidebar",
+      "expandSidebar": "Expand session sidebar",
       "new": "New session",
       "untitled": "New session",
       "search": "Search sessions",
