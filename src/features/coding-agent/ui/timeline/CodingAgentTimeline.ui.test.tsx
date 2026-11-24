@@ -3,8 +3,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentItem } from '#common/coding-agent'
-import type { CodingAgentGateway, CodingAgentHistoryWindow } from '#entities/coding-agent'
+import { applyHistoryEvent, refreshHistory, type CodingAgentGateway, type CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { CodingAgentTimeline } from './CodingAgentTimeline'
+import activityStyles from './CodingAgentActivity.module.scss'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string; detail?: string; duration?: string; attempt?: string }) => options?.defaultValue ?? (options?.detail ? `${key} ${options.detail}` : options?.duration ? `${key} ${options.duration}` : options?.attempt ? `${key} ${options.attempt}` : key) }) }))
 
@@ -143,20 +144,27 @@ test('工具组原位切换当前步骤、思考中和摘要，保留展开状�
   const second = { ...first, id: 'second', title: 'Second command' }
   const f = fixture([first])
   const group = screen.getByRole('button', { name: 'codingAgent.activityRunning First command' })
-  expect(group).not.toHaveAttribute('data-running')
+  const activityText = (title: string) => within(group).getByText(title)
+  const steps = within(document.getElementById(group.getAttribute('aria-controls')!)!)
+  const animation = activityStyles['activity-text']
+  expect(activityText('codingAgent.activityRunning First command')).not.toHaveClass(animation)
   expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
   await user.click(group)
   const update = (values: CodingAgentItem[], status = 'inProgress') => f.rerender(f.view({
     activeTurnId: 'turn', history: { ...f.props.history, items: values, turns: [{ id: 'turn', status }] },
   }))
   update([first, second])
-  expect(group).toHaveAttribute('data-running', 'true')
-  expect(group).toHaveTextContent('codingAgent.activityRunning Second command')
+  expect(activityText('codingAgent.activityRunning Second command')).toHaveClass(animation)
+  expect(activityText('codingAgent.activityRunning Second command')).toHaveAttribute('data-activity-summary', 'true')
+  expect(steps.getByText('codingAgent.activityRunning Second command')).toHaveClass(animation)
+  expect(steps.getByText('codingAgent.activityRunning First command')).not.toHaveClass(animation)
+  expect(group).not.toHaveClass(animation)
   update([first, { ...second, status: 'completed' }])
   expect(group).toHaveTextContent('codingAgent.activityRunning First command')
   const finished = [{ ...first, status: 'completed' }, { ...second, status: 'failed' }]
   update(finished)
-  expect(group).not.toHaveAttribute('data-running')
+  expect(activityText('codingAgent.thinking')).toHaveClass(animation)
+  expect(activityText('codingAgent.thinking')).not.toHaveAttribute('data-activity-summary')
   expect(group).toHaveAccessibleName('codingAgent.thinking')
   expect(screen.getAllByText('codingAgent.thinking')).toHaveLength(1)
   expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
@@ -164,16 +172,37 @@ test('工具组原位切换当前步骤、思考中和摘要，保留展开状�
   expect(group).toHaveFocus()
   const third = { ...first, id: 'third', title: 'Third command' }
   update([...finished, third])
-  expect(group).toHaveAttribute('data-running', 'true')
-  expect(group).toHaveTextContent('codingAgent.activityRunning Third command')
+  expect(activityText('codingAgent.activityRunning Third command')).toHaveClass(animation)
   expect(screen.queryByText('codingAgent.thinking')).toBeNull()
   update([...finished, { ...third, status: 'completed' }], 'failed')
-  expect(group).not.toHaveAttribute('data-running')
-  expect(group).toHaveTextContent('codingAgent.activity.command')
+  expect(activityText('codingAgent.activity.command')).not.toHaveClass(animation)
   expect(group).toHaveAccessibleName(/codingAgent.failed/)
   expect(group).toHaveAttribute('aria-expanded', 'true')
   expect(group).toHaveFocus()
   expect(screen.getByRole('button', { name: /Second command/ })).toBeVisible()
+})
+
+test('中止后历史补读缺少实时步骤，原折叠项仍可展开查看输出', async () => {
+  const tool = { ...items[2], status: 'inProgress' }
+  const f = fixture([items[0], tool])
+  const history = { ...f.props.history, turns: [{ id: 'turn', status: 'inProgress' }] }
+  f.rerender(f.view({ history, activeTurnId: 'turn' }))
+  const group = screen.getByRole('button', { name: 'codingAgent.activityRunning git status' })
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+
+  const stopped = applyHistoryEvent(history, { ...f.props.scope, type: 'turn', turn_id: 'turn', status: 'interrupted', sequence: 2 })
+  f.rerender(f.view({ history: refreshHistory(stopped, {
+    items: [items[0]], mode: 'items', truncated: false, turns: stopped.turns,
+  }, 2, 2, stopped.items) }))
+  expect(screen.getByRole('button', { name: 'codingAgent.activity.command' })).toBe(group)
+  expect(group).toHaveAttribute('aria-expanded', 'false')
+  expect(within(group).getByText('codingAgent.activity.command')).not.toHaveClass(activityStyles['activity-text'])
+
+  const user = userEvent.setup()
+  await user.click(group)
+  await user.click(screen.getByRole('button', { name: 'git status' }))
+  expect(screen.getByText('command output')).toBeVisible()
+  expect(screen.getByText('interrupted')).toBeVisible()
 })
 
 test('活动轮次在可见输出之间显示 Thinking，不占用旧历史窗口', () => {
@@ -182,6 +211,7 @@ test('活动轮次在可见输出之间显示 Thinking，不占用旧历史窗�
   const activity = (changes: CodingAgentItem[], latestEvicted = false) => f.rerender(f.view({ activeTurnId: 'turn', history: { ...f.props.history, items: [items[0], ...changes], latestEvicted, turns: [{ id: 'turn', status: 'inProgress' }] } }))
   activity([{ id: 'reasoning', turn_id: 'turn', kind: 'reasoning', text: 'Hidden summary' }])
   expect(thinking()).toBeVisible()
+  expect(thinking()).toHaveClass(activityStyles['activity-text'])
   expect(screen.queryByText('Hidden summary')).toBeNull()
   activity([{ ...items[2], status: 'inProgress' }])
   expect(thinking()).toBeNull()

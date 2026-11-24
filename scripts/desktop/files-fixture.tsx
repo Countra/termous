@@ -141,7 +141,7 @@ function TransferStatusPreview() {
       </section>
     </div>
   return <TransferRuntimeContext.Provider value={runtime}><RemoteDesktopConnectionMetricsContext.Provider value={metrics}>
-    {parameters.has('shell') ? <UpdateRuntimeProvider bridge={null} notificationStorage={null}><AppShell page="remote-desktop" appVersion="0.0.0" windowCloseBehavior="exit" sidebarCollapsed actionBusy={false}
+    {parameters.has('shell') ? <UpdateRuntimeProvider bridge={null} notificationStorage={null}><AppShell page="remote-desktop" appVersion="0.0.0" sidebarCollapsed actionBusy={false}
       onNavigate={() => {}} onOpenConnectionLauncher={() => {}} onOpenLocalTerminal={() => {}} onOpenProductTour={() => {}} onToggleSidebar={() => {}}>{content}</AppShell></UpdateRuntimeProvider> : content}
   </RemoteDesktopConnectionMetricsContext.Provider></TransferRuntimeContext.Provider>
 }

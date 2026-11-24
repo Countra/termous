@@ -132,6 +132,7 @@ const testState = vi.hoisted(() => {
 })
 
 vi.mock('antd', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => children,
   App: {
     useApp: () => ({
       notification: testState.notifications,

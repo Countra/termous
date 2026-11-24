@@ -1,6 +1,6 @@
 import { AlertTriangle, X } from 'lucide-react'
 import { Button, Modal } from 'antd'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styles from './ConfirmDialog.module.scss'
 import modalSurfaceStyles from './ModalSurface.module.scss'
@@ -45,6 +45,7 @@ export function ConfirmDialog({
   onAfterClose,
 }: ConfirmDialogProps) {
   const { t } = useTranslation()
+  const titleId = useId()
   const busy = confirmLoading || secondaryLoading
 
   return (
@@ -71,12 +72,12 @@ export function ConfirmDialog({
         }
       }}
     >
-      <section className={styles['confirm-dialog']} aria-labelledby="confirm-dialog-title">
+      <section className={styles['confirm-dialog']} aria-labelledby={titleId}>
         <div className={`${styles['dialog-icon']} ${danger ? styles['is-danger'] : ''}`}>
           <AlertTriangle size={20} aria-hidden="true" />
         </div>
         <div className={styles['dialog-copy']}>
-          <h2 id="confirm-dialog-title">{title}</h2>
+          <h2 id={titleId}>{title}</h2>
           <div className={styles['dialog-description']}>{description}</div>
         </div>
         <div className={styles['dialog-actions']}>

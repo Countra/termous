@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
 import type { FileSession, FileSessionClosureState } from '#entities/file'
-import type { ForwardInstance } from '#entities/forward'
 import type { Session } from '../model/sessionTypes'
 import { initialData, sessionInventorySignature } from '../model/appDataState'
 import type { SetAppData } from '../model/runtimeTypes'
@@ -30,28 +29,6 @@ function fileSession(overrides: Partial<FileSession> = {}): FileSession {
     status: 'connected',
     phase: 'ready',
     current_path: '/',
-    started_at: '2026-08-08T00:00:00Z',
-    ...overrides,
-  }
-}
-
-function forward(overrides: Partial<ForwardInstance> = {}): ForwardInstance {
-  return {
-    id: 'forward-1',
-    name: 'Forward 1',
-    mode: 'local',
-    scope: 'background_once',
-    status: 'running',
-    phase: 'ready',
-    progress: 100,
-    bind_host: '127.0.0.1',
-    bind_port: 8022,
-    target_host: '127.0.0.1',
-    target_port: 22,
-    active_connections: 0,
-    total_connections: 0,
-    bytes_in: 0,
-    bytes_out: 0,
     started_at: '2026-08-08T00:00:00Z',
     ...overrides,
   }
@@ -86,11 +63,8 @@ test('精确 SSH Profile 连接复用会话提交逻辑且不回退 Host 默认�
       deleteSession: vi.fn(),
       refreshSessionInventory: vi.fn(),
     },
-    fileSessionApi: { deleteFileSession: vi.fn() },
-    forwardApi: { stopForward: vi.fn() },
     sessions: [],
     fileSessions: [],
-    forwards: [],
     setData: (update) => {
       data = typeof update === 'function' ? update(data) : update
     },
@@ -149,11 +123,8 @@ test('会话删除成功后才清理 inventory、关联文件会话和活动会�
       deleteSession: () => request.promise,
       refreshSessionInventory: vi.fn(),
     },
-    fileSessionApi: { deleteFileSession: vi.fn() },
-    forwardApi: { stopForward: vi.fn() },
     sessions: data.sessions,
     fileSessions: data.fileSessions,
-    forwards: [],
     setData,
     setActiveSession: (update) => {
       activeSession = typeof update === 'function' ? update(activeSession) : update
@@ -219,11 +190,8 @@ test('会话删除失败时不提前清理本地状态和 revision', async () =>
       deleteSession: async () => { throw deleteError },
       refreshSessionInventory: vi.fn(),
     },
-    fileSessionApi: { deleteFileSession: vi.fn() },
-    forwardApi: { stopForward: vi.fn() },
     sessions: data.sessions,
     fileSessions: data.fileSessions,
-    forwards: [],
     setData,
     setActiveSession: vi.fn(),
     setFileSessionClosures: vi.fn(),
@@ -264,11 +232,8 @@ test('较新的 inventory 事件使失败请求稳定转换为 REQUEST_SUPERSEDE
       deleteSession: vi.fn(),
       refreshSessionInventory: () => request.promise,
     },
-    fileSessionApi: { deleteFileSession: vi.fn() },
-    forwardApi: { stopForward: vi.fn() },
     sessions: data.sessions,
     fileSessions: [],
-    forwards: [forward()],
     setData,
     setActiveSession: vi.fn(),
     setFileSessionClosures: vi.fn(),
@@ -287,60 +252,4 @@ test('较新的 inventory 事件使失败请求稳定转换为 REQUEST_SUPERSEDE
 
   await expect(mutation).rejects.toMatchObject({ code: 'REQUEST_SUPERSEDED' } satisfies Partial<TermousApiError>)
   expect(data.sessions).toEqual([current])
-})
-
-test('全部断开任一资源失败时保留本地快照且不触发静默刷新', async () => {
-  const activeSession = session()
-  const activeFileSession = fileSession()
-  const activeForward = forward()
-  const stoppedForward = forward({ id: 'forward-stopped', status: 'stopped' })
-  const deleteError = new Error('delete session failed')
-  let data = {
-    ...structuredClone(initialData),
-    sessions: [activeSession],
-    fileSessions: [activeFileSession],
-    forwards: [activeForward, stoppedForward],
-  }
-  const setData: SetAppData = (update) => {
-    data = typeof update === 'function' ? update(data) : update
-  }
-  const deleteFileSession = vi.fn(async () => undefined)
-  const stopForward = vi.fn(async () => undefined)
-  const load = vi.fn(async () => undefined)
-  const fileSessionRevisions = new Map<string, number>()
-  const commands = createSessionCommands({
-    sessionApi: {
-      createSession: vi.fn(),
-      createSSHSession: vi.fn(),
-      createLocalSession: vi.fn(),
-      deleteSession: async () => { throw deleteError },
-      refreshSessionInventory: vi.fn(),
-    },
-    fileSessionApi: { deleteFileSession },
-    forwardApi: { stopForward },
-    sessions: data.sessions,
-    fileSessions: data.fileSessions,
-    forwards: data.forwards,
-    setData,
-    setActiveSession: vi.fn(),
-    setFileSessionClosures: vi.fn(),
-    sessionEventRevisions: new Map(),
-    fileSessionEventRevisions: fileSessionRevisions,
-    inventoryRequestRevisions: new Map([[activeSession.id, 1]]),
-    inventoryEventRevisions: new Map([[activeSession.id, 2]]),
-    inventoryStateSignatures: new Map([[activeSession.id, sessionInventorySignature(activeSession)]]),
-    load,
-    supersedeFileSessionRecoveryOperation: vi.fn(),
-  })
-
-  await expect(commands.disconnectAllConnections()).rejects.toBe(deleteError)
-
-  expect(deleteFileSession).toHaveBeenCalledWith(activeFileSession.id)
-  expect(stopForward).toHaveBeenCalledOnce()
-  expect(stopForward).toHaveBeenCalledWith(activeForward.id)
-  expect(data.sessions).toEqual([activeSession])
-  expect(data.fileSessions).toEqual([activeFileSession])
-  expect(data.forwards).toEqual([activeForward, stoppedForward])
-  expect(fileSessionRevisions.get(activeFileSession.id)).toBe(1)
-  expect(load).not.toHaveBeenCalled()
 })

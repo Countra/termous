@@ -28,7 +28,6 @@ test('远程桌面页主连接按钮与主机连接菜单共用主机入口', as
       <AppShell
         page="remote-desktop"
         appVersion="1.0.0"
-        windowCloseBehavior="exit"
         sidebarCollapsed={false}
         actionBusy={false}
         onNavigate={vi.fn()}
@@ -59,7 +58,6 @@ test('帮助菜单提供向导与关于窗口入口，并保留可访问名称',
       <AppShell
         page="workbench"
         appVersion="1.0.0"
-        windowCloseBehavior="exit"
         sidebarCollapsed={false}
         actionBusy={false}
         onNavigate={vi.fn()}
@@ -120,7 +118,6 @@ test('折叠侧栏中的帮助按钮支持键盘开关菜单', async () => {
       <AppShell
         page="workbench"
         appVersion="1.0.0"
-        windowCloseBehavior="exit"
         sidebarCollapsed
         actionBusy={false}
         onNavigate={vi.fn()}
@@ -158,7 +155,6 @@ test('窗口尺寸变化时关闭帮助菜单并同步可访问状态', async ()
       <AppShell
         page="workbench"
         appVersion="1.0.0"
-        windowCloseBehavior="exit"
         sidebarCollapsed={false}
         actionBusy={false}
         onNavigate={vi.fn()}

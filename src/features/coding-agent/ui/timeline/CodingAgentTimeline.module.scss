@@ -4,7 +4,7 @@
 .turn { margin-bottom: 28px; min-width: 0; }
 .compaction { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 2px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .compaction > svg { flex: none; }
-.thinking { min-height: 28px; padding-block: 3px; color: var(--text-secondary); font-size: 14px; line-height: 1.5; }
+.thinking { min-height: 28px; padding-block: 3px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 .turn[data-user='true'] { display: flex; justify-content: flex-end; }
 .message { min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); }
 .message[data-kind='userMessage'] { display: flex; flex-direction: column; align-items: flex-end; max-width: min(88%, 680px); }

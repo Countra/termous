@@ -1,11 +1,6 @@
 import { TermousApiError } from '#shared/api'
 import type { FileSession, FileSessionClosureState } from '#entities/file'
-import type { ForwardInstance } from '#entities/forward'
-import type {
-  FileSessionCommandGateway,
-  ForwardCommandGateway,
-  SessionCommandGateway,
-} from '../api/runtimeGatewayContracts'
+import type { SessionCommandGateway } from '../api/runtimeGatewayContracts'
 import {
   bumpSessionRevision,
   sessionInventorySignature,
@@ -19,11 +14,8 @@ import type { SetAppData, SetRuntimeState } from '../model/runtimeTypes'
 
 interface SessionCommandDependencies {
   sessionApi: SessionCommandGateway
-  fileSessionApi: Pick<FileSessionCommandGateway, 'deleteFileSession'>
-  forwardApi: Pick<ForwardCommandGateway, 'stopForward'>
   sessions: Session[]
   fileSessions: FileSession[]
-  forwards: ForwardInstance[]
   setData: SetAppData
   setActiveSession: SetRuntimeState<Session | null>
   setFileSessionClosures: SetRuntimeState<Record<string, FileSessionClosureState>>
@@ -38,11 +30,8 @@ interface SessionCommandDependencies {
 
 export function createSessionCommands({
   sessionApi,
-  fileSessionApi,
-  forwardApi,
   sessions,
   fileSessions,
-  forwards,
   setData,
   setActiveSession,
   setFileSessionClosures,
@@ -151,43 +140,6 @@ export function createSessionCommands({
       setData((current) => ({ ...current, sessions: upsertSession(current.sessions, refreshed) }))
       setActiveSession((current) => (current?.id === refreshed.id ? refreshed : current))
       return refreshed
-    },
-    async disconnectAllConnections() {
-      const sessionsToClose = sessions
-      const fileSessionsToClose = fileSessions
-      const forwardsToClose = forwards.filter((forward) => (
-        forward.status === 'starting' ||
-        forward.status === 'waiting_host_trust' ||
-        forward.status === 'running' ||
-        forward.status === 'reconnecting' ||
-        forward.status === 'stopping'
-      ))
-      fileSessionsToClose.forEach((fileSession) => {
-        bumpSessionRevision(fileSessionEventRevisions, fileSession.id)
-      })
-      const results = await Promise.allSettled([
-        ...sessionsToClose.map((session) => sessionApi.deleteSession(session.id)),
-        ...fileSessionsToClose.map((fileSession) => (
-          fileSessionApi.deleteFileSession(fileSession.id)
-        )),
-        ...forwardsToClose.map((forward) => forwardApi.stopForward(forward.id)),
-      ])
-      const failed = results.find((result) => result.status === 'rejected')
-      if (failed && failed.status === 'rejected') {
-        throw failed.reason
-      }
-      inventoryRequestRevisions.clear()
-      sessionsToClose.forEach((session) => {
-        bumpSessionRevision(sessionEventRevisions, session.id)
-        inventoryEventRevisions.delete(session.id)
-        inventoryStateSignatures.delete(session.id)
-      })
-      fileSessionsToClose.forEach((fileSession) => {
-        bumpSessionRevision(fileSessionEventRevisions, fileSession.id)
-      })
-      setData((current) => ({ ...current, sessions: [], fileSessions: [], forwards: [] }))
-      setActiveSession(null)
-      void load('silent')
     },
     selectSession(sessionId: string) {
       const next = sessions.find((session) => session.id === sessionId)

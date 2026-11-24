@@ -21,6 +21,8 @@ type TranslationTree = Record<string, unknown>
 const sourceRoot = fileURLToPath(new URL('../', import.meta.url))
 const zhCN = readTranslations('zh-CN')
 const enUS = readTranslations('en-US')
+const zhCNPluralRules = new Intl.PluralRules('zh-CN').resolvedOptions().pluralCategories
+const enUSPluralRules = new Intl.PluralRules('en-US').resolvedOptions().pluralCategories
 
 test('中英文翻译资源拥有一致的键集合', () => {
   assert.deepEqual(canonicalKeys(zhCN), canonicalKeys(enUS))
@@ -32,7 +34,7 @@ test('代码中的字面量翻译键均已配置', () => {
     const content = readFileSync(file, 'utf8')
     const pattern = /(?<![A-Za-z0-9_])t\(\s*['"]([^'"]+)['"]/g
     for (const match of content.matchAll(pattern)) {
-      if (!hasTranslation(zhCN, match[1]) || !hasTranslation(enUS, match[1])) {
+      if (!hasTranslation(zhCN, match[1], zhCNPluralRules) || !hasTranslation(enUS, match[1], enUSPluralRules)) {
         missing.add(match[1])
       }
     }
@@ -362,7 +364,7 @@ function readTranslations(locale: string) {
   const analysis = join(sourceRoot, 'shared', 'i18n', 'locales', locale, 'analysis-workspace.json')
   const readModule = (name: string) => JSON.parse(readFileSync(join(sourceRoot, 'shared', 'i18n', 'locales', locale, `${name}.json`), 'utf8'))
   return { ...JSON.parse(readFileSync(path, 'utf8')),
-    notes: readModule('notes'), codingAgent: readModule('coding-agent'), extensions: readModule('extensions'), localTools: readModule('local-tools'), webSearch: readModule('web-search'),
+    appSearch: readModule('app-search'), notes: readModule('notes'), codingAgent: readModule('coding-agent'), extensions: readModule('extensions'), localTools: readModule('local-tools'), webSearch: readModule('web-search'),
     mcpPreparation: readModule('mcp-preparation'), fileReview: readModule('file-review'), agentNavigation: readModule('agent-navigation'), desktopWorkflow: {
     ...JSON.parse(readFileSync(workflow, 'utf8')), analysisWorkspace: JSON.parse(readFileSync(analysis, 'utf8')),
   } } as TranslationTree
@@ -398,7 +400,7 @@ function flattenKeys(tree: TranslationTree, prefix = ''): string[] {
   return keys
 }
 
-function hasTranslation(tree: TranslationTree, key: string) {
+function hasTranslation(tree: TranslationTree, key: string, pluralRules: string[]) {
   let current: unknown = tree
   const segments = key.split('.')
   for (const [index, segment] of segments.entries()) {
@@ -409,8 +411,7 @@ function hasTranslation(tree: TranslationTree, key: string) {
     if (!(segment in node)) {
       if (
         index === segments.length - 1
-        && typeof node[`${segment}_one`] === 'string'
-        && typeof node[`${segment}_other`] === 'string'
+        && pluralRules.every(rule => typeof node[`${segment}_${rule}`] === 'string')
       ) {
         return true
       }

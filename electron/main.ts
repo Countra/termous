@@ -1,6 +1,6 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
 import { registerCodingAgentFileReferenceIPC } from './coding-agent/fileReferenceIPC'
-import { prepareCodingAgentShutdown } from './coding-agent/shutdown'
+import { prepareCodingAgentShutdown, readCodingAgentExitActivity, type CodingAgentShutdownIntent } from './coding-agent/shutdown'
 import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelopmentLease } from './platform/environment'
 import { prepareNativeNotifications } from './platform/nativeNotifications'
 import { nativeNotificationOptions } from './notifications/nativeOptions'
@@ -47,8 +47,11 @@ import { Readable } from 'node:stream'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
 import type {
+  AppExitDecision,
+  AppExitPromptData,
   AppLanguage,
   AppTheme,
+  CodingAgentExitActivity,
   CoreFatalEvent,
   CoreStartupSnapshot,
   DataPortabilityProgress,
@@ -63,7 +66,8 @@ import { createLoginItemAdapter } from './loginItemIPC'
 import { TerminalCompletionCoreClient } from './terminalCompletion/coreClient'
 import { TerminalCompletionRuntime } from './terminalCompletion/runtime'
 import { registerTerminalCompletionIPC } from './terminalCompletion/ipc'
-import { AppExitCoordinator } from './appExitCoordinator'
+import { AppExitCoordinator, type AppExitSource } from './appExitCoordinator'
+import { registerAppExitPrompt } from './appExitPrompt'
 import { CoreProcessManager, type CoreShutdownReason } from './coreProcess'
 import { formatStartupDiagnostics } from './coreDiagnostics'
 import { StartupPresentation, type StartupPresentationView } from './startupPresentation'
@@ -230,6 +234,7 @@ const trayController = new TermousTrayController({
 let win: BrowserWindow | null
 let splashWin: BrowserWindow | null = null
 let updateRuntime: ApplicationUpdateRuntime | null = null
+let appExitPrompt: ReturnType<typeof registerAppExitPrompt> | null = null
 let appTheme: AppTheme = 'dark'
 let remoteControlRuntime: RemoteControlRuntime | undefined
 let appLanguage: AppLanguage = 'zh-CN'
@@ -485,7 +490,7 @@ function isTrustedRendererURL(url: string) {
   }
 }
 
-function isTrustedMainIPCEvent(event: IpcMainInvokeEvent) {
+function isTrustedMainIPCEvent(event: IpcMainInvokeEvent | IpcMainEvent) {
   const target = win
   const senderWindow = BrowserWindow.fromWebContents(event.sender)
   const senderFrame = event.senderFrame
@@ -906,33 +911,109 @@ function prepareApplicationExit() {
   trayController.destroy()
 }
 
-async function shutdownAgentRuntimeAndCore(reason: CoreShutdownReason) {
+function askAppExit(prompt: AppExitPromptData) {
+  return appExitPrompt?.ask(prompt) ?? showNativeExitPrompt(prompt)
+}
+
+async function shutdownAgentRuntimeAndCore(reason: CoreShutdownReason, source?: AppExitSource) {
   let coreStopped = false
   let runtimeShutdownStarted = false
-  let releaseCodingIntent: (() => Promise<void>) | undefined
-  let renewCodingIntent: (() => Promise<void>) | undefined
+  let intent: CodingAgentShutdownIntent | null = null
+  const allowMinimizeToTray = source === 'main_window'
+  const updateOrigin = reason === 'application_update' ? BrowserWindow.getFocusedWindow() : null
+  const confirm = async (activity: CodingAgentExitActivity, activityChanged: boolean) => {
+    const decision = await askAppExit({ kind: 'confirm', reason, allowMinimizeToTray, activity, activityChanged })
+    if (decision === 'minimize_to_tray') {
+      appExitPrompt?.dismiss()
+      if (win && !win.isDestroyed()) win.hide()
+    }
+    return decision === 'confirm'
+  }
   try {
     const config = coreProcess.getConfig()
-    if (config && !coreProcess.getFatal()) {
-      const release = await prepareCodingAgentShutdown(config, async (active, pending) => {
-        const english = appLanguage === 'en-US'
-        const result = await dialog.showMessageBox({ type: 'warning', title: 'Coding Agent', message: english ? 'Stop Coding Agent tasks and exit?' : '停止 Coding Agent 任务并退出？', detail: english ? `${active} active turns; ${pending} pending interactions. Queued messages will remain in Codex.` : `${active} 个活动轮次，${pending} 项待处理交互。待发消息将保留在 Codex 中。`, buttons: english ? ['Exit', 'Return to app'] : ['退出', '返回应用'], defaultId: 1, cancelId: 1, noLink: true })
-        return result.response === 0
-      })
-      if (!release) return false
-      releaseCodingIntent = release.release
-      renewCodingIntent = release.renew
+    if (config.managed && !coreProcess.getFatal()) {
+      while (!intent) {
+        try {
+          intent = await prepareCodingAgentShutdown(coreProcess.getConfig(), { confirmWhenIdle: allowMinimizeToTray, confirm })
+          if (!intent) return false
+        } catch (error) {
+          reportElectronProcessEvent('coding-agent-shutdown-check-failed', {
+            error_name: error instanceof Error ? error.name : 'UnknownError',
+          }, 'warn')
+          const decision = await askAppExit({ kind: 'check_failed', reason, allowMinimizeToTray: false })
+          if (decision !== 'confirm') return false
+        }
+      }
+    } else if (allowMinimizeToTray) {
+      let activity = { active: 0, pending: 0 }
+      if (coreProcess.getStartupStatus().phase === 'external') {
+        // 开发终端拥有外部 Core 的生命周期，桌面退出只读取活动摘要。
+        try {
+          activity = await readCodingAgentExitActivity(config)
+        } catch (error) {
+          reportElectronProcessEvent('external-coding-agent-exit-summary-unavailable', {
+            error_name: error instanceof Error ? error.name : 'UnknownError',
+          }, 'warn')
+        }
+      }
+      if (!await confirm(activity, false)) return false
     }
     runtimeShutdownStarted = true
-    coreStopped = await performAgentRuntimeAndCoreShutdown(reason, renewCodingIntent)
+    coreStopped = await performAgentRuntimeAndCoreShutdown(reason, intent?.renew)
     return coreStopped
   } finally {
-    // 对话框或退出请求自身异常时也必须恢复 Worker，不能只处理布尔失败结果。
-    if (!coreStopped) {
-      if (releaseCodingIntent) await releaseCodingIntent().catch(() => reportElectronProcessEvent('coding-agent-shutdown-intent-release-failed', {}, 'warn'))
-      if (runtimeShutdownStarted) await recoverAgentRuntimeAfterFailedShutdown(true)
+    try {
+      // 对话框或退出请求自身异常时也必须恢复 Worker，不能只处理布尔失败结果。
+      if (!coreStopped) {
+        if (intent) await intent.release().catch(() => reportElectronProcessEvent('coding-agent-shutdown-intent-release-failed', {}, 'warn'))
+        if (runtimeShutdownStarted) await recoverAgentRuntimeAfterFailedShutdown(true)
+      }
+    } finally {
+      appExitPrompt?.dismiss()
+      if (!coreStopped && updateOrigin && !updateOrigin.isDestroyed() && updateOrigin.isVisible()) updateOrigin.focus()
     }
   }
+}
+
+async function showNativeExitPrompt(prompt: AppExitPromptData): Promise<AppExitDecision> {
+  const english = appLanguage === 'en-US'
+  const update = prompt.reason === 'application_update'
+  let action: string
+  let message: string
+  let detail: string
+  if (prompt.kind === 'check_failed') {
+    action = english ? 'Retry' : '重试'
+    message = english ? 'Could not check Coding Agent activity' : '无法核对 Coding Agent 状态'
+    detail = english ? 'Termous is still running. Retry the check to continue.' : 'Termous 仍在运行。请重试检查。'
+  } else if (prompt.kind === 'shutdown_failed') {
+    action = english ? 'Discard unsaved changes and exit' : '放弃未保存修改并退出'
+    message = english ? 'Unable to exit safely' : '暂时无法安全退出'
+    detail = [english ? 'Some file changes may still be unsaved.' : '部分文件修改可能尚未保存。', prompt.detail].filter(Boolean).join('\n\n')
+  } else {
+    action = update ? (english ? 'Continue update' : '继续更新') : (english ? 'Exit and disconnect' : '退出并断开')
+    message = update ? (english ? 'Continue installing the update?' : '继续安装更新？') : (english ? 'Close Termous?' : '关闭 Termous？')
+    detail = english ? 'Connections will close. Transfers and port forwards may be interrupted.' : '退出将断开连接，传输和端口转发可能中断。'
+    const { active, pending } = prompt.activity
+    const activeSummary = english ? `${active} running ${active === 1 ? 'task' : 'tasks'}` : `${active} 个任务在运行`
+    const pendingSummary = english ? `${pending} ${pending === 1 ? 'request' : 'requests'} awaiting a response` : `${pending} 项待答或待确认`
+    const activity = [active > 0 && activeSummary, pending > 0 && pendingSummary].filter(Boolean).join(english ? ' and ' : '，')
+    if (activity) {
+      const prefix = prompt.activityChanged
+        ? (english ? 'Coding Agent activity changed. It now has ' : 'Coding Agent 状态已更新，当前有 ')
+        : (english ? 'Coding Agent has ' : 'Coding Agent 有 ')
+      detail += `\n\n${prefix}${activity}${english ? '.' : '。'}`
+    }
+  }
+  const options: Electron.MessageBoxOptions = {
+    type: 'warning', title: APP_NAME, message, detail, buttons: [english ? 'Cancel' : '取消', action],
+    defaultId: 0, cancelId: 0, noLink: true,
+  }
+  const owner = BrowserWindow.getFocusedWindow()
+  const { response } = owner && !owner.isDestroyed()
+    ? await dialog.showMessageBox(owner, options)
+    : await dialog.showMessageBox(options)
+  if (response !== 1) return 'cancel'
+  return prompt.kind === 'shutdown_failed' ? 'discard' : 'confirm'
 }
 
 async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason, renewCodingIntent?: () => Promise<void>) {
@@ -952,22 +1033,12 @@ async function performAgentRuntimeAndCoreShutdown(reason: CoreShutdownReason, re
   await renewCodingIntent?.()
   let coreStopped = await coreProcess.shutdownGracefully(reason)
   while (!coreStopped && reason === 'frontend_exit') {
-    const english = appLanguage === 'en-US'
-    const choice = await dialog.showMessageBox({
-      type: 'warning',
-      title: english ? 'Unable to exit safely' : '暂时无法安全退出',
-      message: english ? 'Some file changes may still be unsaved.' : '部分文件修改可能尚未保存。',
-      detail: coreProcess.getShutdownFailure(),
-      buttons: english
-        ? ['Retry', 'Return to app', 'Discard unsaved changes and exit']
-        : ['重试', '返回应用', '放弃未保存修改并退出'],
-      defaultId: 1,
-      cancelId: 1,
-      noLink: true,
+    const choice = await askAppExit({
+      kind: 'shutdown_failed', reason, allowMinimizeToTray: false, detail: coreProcess.getShutdownFailure(),
     })
-    if (choice.response === 1) break
+    if (choice === 'cancel') break
     await renewCodingIntent?.()
-    coreStopped = await coreProcess.shutdownGracefully(reason, choice.response === 2)
+    coreStopped = await coreProcess.shutdownGracefully(reason, choice === 'discard')
   }
   return coreStopped
 }
@@ -1008,15 +1079,16 @@ async function restartCoreAfterRestore() {
   }
 }
 
-async function recoverApplicationAfterFailedUpdateInstall() {
+async function recoverApplicationAfterFailedUpdateInstall(canResume: () => Promise<boolean>) {
   await coreProcess.recoverAfterFailedUpdateInstall()
-  if (exitCoordinator.isApplicationExiting()) return false
+  if (!await canResume()) return false
   await agentSupervisor.initialize()
-  if (exitCoordinator.isApplicationExiting()) return false
+  if (!await canResume()) return false
   skillInstaller.resume()
   terminalCompletionRuntime.resume()
   trayController.initialize()
   await initializeNotifications()
+  if (!await canResume()) return false
   if (win && !win.isDestroyed()) {
     win.webContents.reload()
   }
@@ -1163,7 +1235,7 @@ function createWindow() {
       return
     }
     event.preventDefault()
-    win?.webContents.send('window:close-requested')
+    requestMainWindowClose()
   })
   win.on('closed', () => {
     win = null
@@ -1217,6 +1289,17 @@ async function quitFromTray() {
   await exitCoordinator.requestApplicationExit('tray')
 }
 
+function requestMainWindowClose() {
+  if (!win || win.isDestroyed()) return false
+  if (exitCoordinator.isApplicationExiting()) return true
+  if (appExitPrompt?.closeBehavior() === 'minimize_to_tray') {
+    win.hide()
+  } else {
+    void exitCoordinator.requestApplicationExit('main_window')
+  }
+  return true
+}
+
 function registerWindowControls() {
   const currentWindow = () => BrowserWindow.getFocusedWindow() ?? win
   ipcMain.handle('window:minimize', () => {
@@ -1235,22 +1318,10 @@ function registerWindowControls() {
     focused.maximize()
     return true
   })
-  ipcMain.handle('window:request-close', () => {
-    const focused = currentWindow()
-    if (!focused) return false
-    focused.webContents.send('window:close-requested')
-    return true
-  })
-  ipcMain.handle('window:minimize-to-tray', () => {
-    const focused = currentWindow()
-    if (!focused) return false
-    focused.hide()
-    return true
-  })
-  ipcMain.handle('window:confirm-close', async () => {
-    if (!currentWindow()) return false
-    await exitCoordinator.requestApplicationExit('main_window')
-    return true
+  ipcMain.handle('window:request-close', (event) => isTrustedMainIPCEvent(event) && requestMainWindowClose())
+  ipcMain.handle('window:confirm-close', async (event) => {
+    if (!isTrustedMainIPCEvent(event)) return false
+    return (await exitCoordinator.requestApplicationExit('diagnostics')).coreStopped
   })
   ipcMain.handle('window:is-maximized', () => currentWindow()?.isMaximized() ?? false)
 }
@@ -1258,7 +1329,6 @@ function registerWindowControls() {
 function registerCoreProcessControls() {
   ipcMain.handle('core:get-config', () => coreProcess.initialize())
   ipcMain.handle('core:status', () => coreProcess.status())
-  ipcMain.handle('core:shutdown', () => shutdownAgentRuntimeAndCore('frontend_exit'))
   ipcMain.handle('core:get-fatal', () => coreProcess.getFatal())
   coreProcess.onStatusChanged(observeCoreStartup)
   refreshStartupPresentation()
@@ -1324,7 +1394,7 @@ function registerStartupControls() {
       const error = await shell.openPath(logDirectory)
       if (error) throw new Error('diagnostics_open_logs_failed')
     },
-    exit: () => exitCoordinator.requestApplicationExit('main_window'),
+    exit: () => exitCoordinator.requestApplicationExit('diagnostics'),
   })
   app.once('will-quit', dispose)
   ipcMain.handle('startup:ready', (event, result?: unknown) => {
@@ -1793,7 +1863,7 @@ function registerDataPortabilityControls() {
 }
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  if (process.platform !== 'darwin' && !exitCoordinator.isExitCommitted()) {
     void exitCoordinator.requestApplicationExit('window_all_closed')
   }
 })
@@ -1828,7 +1898,7 @@ async function initializeApplication() {
     renderer: path.join(RENDERER_DIST, 'index.html'), preload: path.join(__dirname, 'detached-preload.cjs'), devURL: VITE_DEV_SERVER_URL,
     debugMode: isAppDebugMode(),
   })
-  app.once('before-quit', () => detachedWindows.close())
+  app.once('will-quit', () => detachedWindows.close())
   const closeWorkflowExchange = registerWorkflowExchange({ ipc: ipcMain, config: () => coreProcess.initialize(), trusted: isTrustedMainIPCEvent,
     owner: origin => origin ? detachedWindows.workflowDialogOwner(origin) : win ?? undefined, language: () => appLanguage })
   app.once('will-quit', closeWorkflowExchange)
@@ -1854,7 +1924,7 @@ async function initializeApplication() {
   desktopIndicator.start()
   app.once('will-quit', () => desktopIndicator.close())
   void desktopAutomation.start()
-  app.once('before-quit', () => desktopAutomation.close())
+  app.once('will-quit', () => desktopAutomation.close())
   registerFileSystemClipboardIPC({
     ipc: ipcMain,
     core: new RemoteCore(() => coreProcess.initialize()),
@@ -1875,10 +1945,18 @@ async function initializeApplication() {
     warn: code => reportElectronProcessEvent(code, {}, 'warn'),
     diagnostic: (fields, level) => reportElectronProcessEvent('desktop.remote.connection', fields, level),
   })
-  app.once('before-quit', () => remoteControlRuntime?.close())
+  app.once('will-quit', () => remoteControlRuntime?.close())
   registerAgentRuntimeControls()
   registerStartupControls()
   registerAppearanceControls()
+  appExitPrompt = registerAppExitPrompt({
+    ipcMain,
+    getWindow: () => startupCompleted ? win : null,
+    isTrustedSender: isTrustedMainIPCEvent,
+    isTrustedURL: isTrustedRendererURL,
+    showNative: showNativeExitPrompt,
+  })
+  app.once('will-quit', appExitPrompt.dispose)
   registerWindowControls()
   registerTrayControls()
   registerApplicationBuildControls()

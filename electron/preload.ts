@@ -1,6 +1,6 @@
 import { codingAgentFileReferenceChannel } from '#common/coding-agent'
 import { createWorkflowFileBridge } from './workflow-exchange/preload'
-import { appDebugModeArgument, decodeAppBuildInfo, notificationIPCChannels as notificationChannels } from '#common/contracts'
+import { appDebugModeArgument, appExitChannels, decodeAppBuildInfo, notificationIPCChannels as notificationChannels } from '#common/contracts'
 import { createSystemClipboardCapabilitiesBridge } from './system-clipboard/preload'
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createTextClipboardBridge } from './system-clipboard/text-preload'
@@ -11,6 +11,8 @@ import type {
   AgentRuntimeRunRef,
   AgentRuntimeStatus,
   AgentRuntimeSteerRequest,
+  AppExitPromptMessage,
+  AppExitReply,
   CoreFatalEvent,
   CoreStartupSnapshot,
   DataPortabilityProgress,
@@ -25,6 +27,7 @@ import type {
   UpdateRuntimeSummaryRefreshRequest,
   UpdateRuntimeSummaryReportContext,
   UpdateSnapshot,
+  WindowCloseBehavior,
 } from '#common/contracts'
 import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
 import { settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
@@ -156,7 +159,6 @@ const bridge = {
   platform: process.platform,
   core: {
     status: () => ipcRenderer.invoke('core:status'),
-    shutdown: () => ipcRenderer.invoke('core:shutdown') as Promise<boolean>,
     getFatal: () => ipcRenderer.invoke('core:get-fatal'),
     onStatusChanged: (callback: (snapshot: CoreStartupSnapshot) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, snapshot: CoreStartupSnapshot) => callback(snapshot)
@@ -249,7 +251,6 @@ const bridge = {
     minimize: () => ipcRenderer.invoke('window:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('window:toggle-maximize') as Promise<boolean>,
     requestClose: () => ipcRenderer.invoke('window:request-close'),
-    minimizeToTray: () => ipcRenderer.invoke('window:minimize-to-tray') as Promise<boolean>,
     confirmClose: () => ipcRenderer.invoke('window:confirm-close'),
     isMaximized: () => ipcRenderer.invoke('window:is-maximized') as Promise<boolean>,
     onMaximizeState: (callback: (maximized: boolean) => void) => {
@@ -257,10 +258,14 @@ const bridge = {
       ipcRenderer.on('window:maximize-state', listener)
       return () => ipcRenderer.removeListener('window:maximize-state', listener)
     },
-    onCloseRequest: (callback: () => void) => {
-      const listener = () => callback()
-      ipcRenderer.on('window:close-requested', listener)
-      return () => ipcRenderer.removeListener('window:close-requested', listener)
+  },
+  appExit: {
+    setCloseBehavior: (behavior: WindowCloseBehavior) => ipcRenderer.send(appExitChannels.setCloseBehavior, behavior),
+    reply: (id: string, reply: AppExitReply) => ipcRenderer.send(appExitChannels.reply, id, reply),
+    onPrompt: (callback: (message: AppExitPromptMessage) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, message: AppExitPromptMessage) => callback(message)
+      ipcRenderer.on(appExitChannels.prompt, listener)
+      return () => ipcRenderer.removeListener(appExitChannels.prompt, listener)
     },
   },
   tray: {

@@ -20,7 +20,7 @@ import { CodingAgentQuestionStep } from './CodingAgentQuestionStep'
 import { CodingAgentFileChanges } from './CodingAgentFileChanges'
 import { CodingAgentTurnFailure } from './CodingAgentTurnFailure'
 import { CodingAgentSubagentActivity } from '../subagents/CodingAgentSubagentActivity'
-import activityStyles from './CodingAgentActivity.module.scss'
+import { CodingAgentActivityText } from './CodingAgentActivityText'
 import styles from './CodingAgentTimeline.module.scss'
 
 export function CodingAgentTimeline({ history, reading, older, olderStatus, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, failure, failed, emptyDescription, ...context }: CodingAgentMessageContext & {
@@ -139,7 +139,9 @@ export function CodingAgentTimeline({ history, reading, older, olderStatus, newe
       </button>}
       {!history?.items.length && !reading && !thinking && !showFailure && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription ?? t('codingAgent.empty')} /></div>}
       {timelineRows}
-      {thinking && !thinkingProcess && <div className={`${styles.thinking} ${activityStyles.thinking}`} role="status">{t('codingAgent.thinking')}</div>}
+      {thinking && !thinkingProcess && <div className={styles.thinking} role="status">
+        <CodingAgentActivityText>{t('codingAgent.thinking')}</CodingAgentActivityText>
+      </div>}
       {newer && history?.latestEvicted && <button type="button" className={styles['page-link']} disabled={reading}
         onClick={() => scroll.loadPage('newer')}><ChevronDown size={14} aria-hidden="true" />{t('codingAgent.loadNewerHistory')}</button>}
     </div>

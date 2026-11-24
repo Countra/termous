@@ -54,6 +54,7 @@ export type {
   TrayRecentHost,
 } from './application'
 export { appDebugModeArgument, decodeAppBuildInfo } from './application.ts'
+export { appExitChannels, type AppExitBridge, type AppExitDecision, type AppExitPromptData, type AppExitPromptMessage, type AppExitReply, type CodingAgentExitActivity } from './app-exit.ts'
 export type {
   AppearanceSettings,
   ConnectionSettings,

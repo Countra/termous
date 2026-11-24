@@ -127,7 +127,7 @@ export function Preview() {
     <ShortcutRuntimeContextProvider value={shortcuts}>
       <UpdateRuntimeContext.Provider value={updates}>
       <PreviewMcpProvider>
-      <AppShell page={page} appVersion="0.0.0" windowCloseBehavior="exit" sidebarCollapsed={collapsed}
+      <AppShell page={page} appVersion="0.0.0" sidebarCollapsed={collapsed}
         contentInert={open}
         actionBusy={false} onNavigate={target => { if (target === 'settings') setOpen(true); else setPage(target) }}
         onOpenConnectionLauncher={() => undefined} onOpenLocalTerminal={() => undefined}

@@ -24,6 +24,50 @@ test('历史刷新保留同一消息已知的时间，同时接受权威正文�
   assert.deepEqual(result.items, [{ ...item, started_at_ms: 20 }, other])
 })
 
+test('中止前后的历史补读保留缺失的实时步骤，原生步骤补齐后按身份替换', () => {
+  const user = { id: 'question', turn_id: 'turn', kind: 'userMessage', text: '检查输出' }
+  const tool = { id: 'command', turn_id: 'turn', kind: 'commandExecution', text: '实时输出', status: 'inProgress' }
+  const page = { items: [user], turns: [{ id: 'turn', status: 'inProgress' }], mode: 'items', truncated: false }
+  const scope = { generation: 'g', source_id: 's', turn_id: 'turn' }
+  const seen = applyHistoryEvent(refreshHistory(undefined, page, 1, 1), { ...scope, type: 'item', sequence: 2, item: tool })
+  const beforeStop = refreshHistory(seen, page, 2, 2, seen.items)
+  assert.deepEqual(beforeStop.items, [user, tool])
+
+  const stopped = applyHistoryEvent(beforeStop, { ...scope, type: 'turn', sequence: 3, status: 'interrupted' })
+  const next = { ...user, id: 'next', turn_id: 'next-turn' }
+  const nextPage = { ...page, items: [user, next], turns: [{ id: 'turn', status: 'interrupted' }, { id: 'next-turn', status: 'inProgress' }] }
+  const afterStop = refreshHistory(stopped, nextPage, 3, 3, stopped.items)
+  assert.deepEqual(afterStop.items, [user, tool, next])
+  assert.equal(afterStop.turns?.[0].status, 'interrupted')
+
+  const native = { ...tool, text: '原生历史中的完整输出', status: 'interrupted' }
+  const recovered = refreshHistory(afterStop, { ...nextPage, items: [user, native, next] }, 3, 3, afterStop.items)
+  assert.deepEqual(recovered.items, [user, native, next])
+})
+
+test('补读上一轮的原生回复时保留后一轮的中止步骤在原轮次', () => {
+  const first = { id: 'question', turn_id: 'first', kind: 'userMessage', text: '检查输出' }
+  const reply = { id: 'reply', turn_id: 'first', kind: 'agentMessage', text: '检查结果' }
+  const tool = { id: 'command', turn_id: 'second', kind: 'commandExecution', text: '实时输出', status: 'inProgress' }
+  const current = { items: [first, tool], turns: [{ id: 'second', status: 'interrupted' }],
+    mode: 'items', truncated: false, dirty: true, revision: 3, evicted: false }
+  const page = { items: [first, reply], turns: [{ id: 'first', status: 'completed' }], mode: 'items', truncated: false }
+
+  assert.deepEqual(refreshHistory(current, page, 3, 4, current.items).items, [first, reply, tool])
+})
+
+test('补齐下一轮用户消息时，上一轮中止步骤保留在新的轮次边界前', () => {
+  const first = { id: 'first-question', turn_id: 'first', kind: 'userMessage', text: '检查输出' }
+  const tool = { id: 'command', turn_id: 'first', kind: 'commandExecution', text: '实时输出', status: 'inProgress' }
+  const next = { id: 'second-question', turn_id: 'second', kind: 'userMessage', text: '继续处理' }
+  const reply = { id: 'reply', turn_id: 'second', kind: 'agentMessage', text: '处理完成' }
+  const current = { items: [first, tool, reply], turns: [{ id: 'first', status: 'interrupted' }],
+    mode: 'items', truncated: false, dirty: true, revision: 3, evicted: false }
+  const page = { items: [first, next, reply], mode: 'items', truncated: false }
+
+  assert.deepEqual(refreshHistory(current, page, 3, 4, current.items).items, [first, tool, next, reply])
+})
+
 
 test('首次读到位于页首的提问记录时保留已加载的较旧历史', () => {
   const previous = { id: 'earlier', turn_id: 'earlier-turn', kind: 'userMessage', text: '较旧的消息' }

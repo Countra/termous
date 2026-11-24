@@ -9,6 +9,7 @@ import { App as AntdApp, Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { AppShell } from '#app/app-shell'
+import { AppExitDialog } from './AppExitDialog'
 import { AppSearchDialog, AppSearchTrigger } from '#features/app-search'
 import { useNoteSearchNavigation } from './model/useNoteSearchNavigation'
 import { ConfirmDialog, termousNotificationClassName } from '#shared/ui'
@@ -1120,15 +1121,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     }
   }
 
-  const shutdownBeforeClose = async () => {
-    const coreBridge = getTermousBridge()?.core
-    if (coreBridge) {
-      await coreBridge.shutdown()
-      return
-    }
-    await actions.disconnectAllConnections()
-  }
-
   const openFilesFromSession = async (session: Session) => {
     if (
       session.kind !== 'ssh'
@@ -1517,6 +1509,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   return (
     <ShortcutRuntimeProvider settings={data.settings.shortcuts}>
+      <AppExitDialog closeBehavior={apiReady ? data.settings.window.close_behavior : undefined} />
       {apiReady && !coreFatal && <FileSystemClipboardNotification />}
       <ShortcutWindowAdapter handlers={{
         'app.search.open': () => {
@@ -1587,7 +1580,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
                       page={page}
                       appVersion={appVersion}
-                      windowCloseBehavior={data.settings.window.close_behavior}
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
                       actionBusy={actionBusy || hostSaving}
@@ -1596,7 +1588,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onOpenLocalTerminal={openLocalTerminalFromTopbar}
                       onOpenProductTour={() => { completeAccountWelcome(); setProductTourRequestKey((current) => current + 1) }}
                       onToggleSidebar={() => setSidebarCollapsed((current) => !current)}
-                      onBeforeClose={shutdownBeforeClose}
                       onCloseError={showActionError}
                     >
                       <div

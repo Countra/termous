@@ -37,8 +37,8 @@ function installBridge(options: {
     clipboard: { writeText, readText: async () => '' },
     windowControls: {
       minimize: async () => true, toggleMaximize: async () => true, requestClose: async () => true,
-      minimizeToTray: async () => true, confirmClose: close, isMaximized: async () => false,
-      onMaximizeState: () => () => undefined, onCloseRequest: () => () => undefined,
+      confirmClose: close, isMaximized: async () => false,
+      onMaximizeState: () => () => undefined,
     },
   }
   Object.defineProperty(window, 'termous', { configurable: true, value: bridge })

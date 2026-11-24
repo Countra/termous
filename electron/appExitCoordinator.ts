@@ -4,6 +4,7 @@ export type { CoreShutdownReason } from './coreProcess'
 
 export type AppExitSource =
   | 'main_window'
+  | 'diagnostics'
   | 'tray'
   | 'window_all_closed'
   | 'before_quit'
@@ -26,10 +27,10 @@ export interface AppBeforeQuitEvent {
 }
 
 export interface AppExitCoordinatorDependencies {
-  shutdownCore(reason: CoreShutdownReason): Promise<boolean>
+  shutdownCore(reason: CoreShutdownReason, source?: AppExitSource): Promise<boolean>
   prepareForExit(): void
   flushLogs?(): Promise<unknown>
-  recoverAfterFailedUpdateInstall?(): Promise<boolean>
+  recoverAfterFailedUpdateInstall?(canResume: () => Promise<boolean>): Promise<boolean>
   showRecoveryFailure?(): boolean
   closeAllWindows(): void
   quitApplication(): void
@@ -73,7 +74,7 @@ export class AppExitCoordinator {
   }
 
   prepareUpdateInstall(): Promise<UpdateInstallResult> {
-    if (this.appExitPromise || this.nativeQuitAllowed) {
+    if (this.appExitPromise || this.nativeQuitAllowed || this.updateRecoveryPromise) {
       return Promise.resolve({ status: 'application_exit_in_progress' })
     }
     if (this.updateInstallPromise) {
@@ -97,6 +98,7 @@ export class AppExitCoordinator {
     if (this.nativeQuitAllowed) {
       this.windowTeardownStarted = true
       this.prepareForExitOnce()
+      this.closeAllWindowsOnce()
       return true
     }
     event.preventDefault()
@@ -130,6 +132,7 @@ export class AppExitCoordinator {
     this.dependencies.reportError?.('update-installer-launch-failed', error)
     // 安装器失败后可能重新启动 Core；恢复完成前必须重新拦截原生退出。
     this.nativeQuitAllowed = false
+    this.updateInstallPromise = null
     const pending = this.performFailedUpdateRecovery().finally(() => {
       if (this.updateRecoveryPromise === pending) {
         this.updateRecoveryPromise = null
@@ -148,19 +151,17 @@ export class AppExitCoordinator {
       await this.finishFailedUpdateRecovery()
       return false
     }
+    // 退出确认尚未完成时先等它收口；用户取消后继续恢复应用。
+    const canResume = async () => {
+      const coreStopped = await this.applicationExitCoreStopPromise
+      return !coreStopped && !this.windowTeardownStarted
+    }
     try {
-      const recovered = await this.dependencies.recoverAfterFailedUpdateInstall?.()
-      if (
-        recovered
-        && !this.appExitPromise
-        && !this.exitRequested
-        && !this.windowTeardownStarted
-      ) {
-        // 恢复成功后必须清除安装准备状态，后续重试才能重新关闭 Core 并执行退出准备。
-        this.nativeQuitAllowed = false
+      if (this.dependencies.recoverAfterFailedUpdateInstall) {
+        // 恢复过程中可能重新创建托盘和通知，之后退出时需要重新清理。
         this.preparedForExit = false
-        this.updateInstallPromise = null
-        return true
+        const recovered = await this.dependencies.recoverAfterFailedUpdateInstall(canResume)
+        if (recovered && await canResume()) return true
       }
     } catch (recoveryError) {
       this.dependencies.reportError?.(
@@ -169,12 +170,10 @@ export class AppExitCoordinator {
       )
     }
     // 只有明确接管错误展示并阻断工作区时才保留窗口，否则维持原有退出兜底。
-    if (!this.exitRequested && !this.windowTeardownStarted) {
+    if (await canResume()) {
       try {
         if (this.dependencies.showRecoveryFailure?.()) {
-          this.nativeQuitAllowed = false
           this.preparedForExit = false
-          this.updateInstallPromise = null
           return false
         }
       } catch (error) {
@@ -186,7 +185,10 @@ export class AppExitCoordinator {
   }
 
   private async finishFailedUpdateRecovery() {
-    if (!await this.stopCoreForApplicationExit()) return
+    if (!await this.stopCoreForApplicationExit()) {
+      if (!this.appExitPromise) this.applicationExitCoreStopPromise = null
+      return
+    }
     this.nativeQuitAllowed = true
     this.windowTeardownStarted = true
     this.prepareForExitOnce()
@@ -198,18 +200,19 @@ export class AppExitCoordinator {
   private async performApplicationExit(source: AppExitSource): Promise<AppExitResult> {
     let coreStopped = false
     const updateRecoveryPromise = this.updateRecoveryPromise
+    const updateInstallPromise = this.updateInstallPromise
     if (updateRecoveryPromise) {
       // 恢复中的数据库处理可能很长；退出先中断所属 Core，再等待恢复链收口。
-      const stopping = this.stopCoreForApplicationExit()
+      const stopping = this.stopCoreForApplicationExit(source)
       await updateRecoveryPromise
       coreStopped = await stopping
-    } else if (this.updateInstallPromise) {
-      const updateResult = await this.updateInstallPromise
-      coreStopped = updateResult.status === 'ready_to_install'
+    } else if (updateInstallPromise) {
+      const updateResult = await updateInstallPromise
+      coreStopped = this.updateInstallPromise === updateInstallPromise && updateResult.status === 'ready_to_install'
     }
 
     if (!coreStopped) {
-      coreStopped = await this.stopCoreForApplicationExit()
+      coreStopped = await this.stopCoreForApplicationExit(source)
     }
     if (!coreStopped) return { mode: 'application_exit', source, coreStopped: false }
     this.nativeQuitAllowed = true
@@ -247,18 +250,18 @@ export class AppExitCoordinator {
     return this.logFlushPromise
   }
 
-  private async stopCore(reason: CoreShutdownReason) {
+  private async stopCore(reason: CoreShutdownReason, source?: AppExitSource) {
     try {
-      return await this.dependencies.shutdownCore(reason)
+      return await this.dependencies.shutdownCore(reason, source)
     } catch (error) {
       this.dependencies.reportError?.('core-shutdown-failed', error)
       return false
     }
   }
 
-  private stopCoreForApplicationExit() {
+  private stopCoreForApplicationExit(source?: AppExitSource) {
     if (!this.applicationExitCoreStopPromise) {
-      this.applicationExitCoreStopPromise = this.stopCore('frontend_exit')
+      this.applicationExitCoreStopPromise = this.stopCore('frontend_exit', source)
     }
     return this.applicationExitCoreStopPromise
   }

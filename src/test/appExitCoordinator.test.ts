@@ -298,6 +298,7 @@ test('安装失败恢复期间退出会立即停止 Core 并等待恢复收口',
     'error:update-installer-launch-failed',
     'recover',
     'shutdown:frontend_exit',
+    'prepare',
     'close-windows',
     'quit',
   ])
