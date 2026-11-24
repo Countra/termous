@@ -5931,6 +5931,10 @@
         "files_editor_save": {
           "name": "保存远程文件",
           "description": "保存远程文本编辑器中的当前文件。"
+        },
+        "notes_editor_save": {
+          "name": "保存笔记",
+          "description": "保存独立笔记页或工作台中正在编辑的笔记。"
         }
       },
       "scopes": {
@@ -5942,7 +5946,8 @@
         "terminal_disconnected": "SSH 会话已断开",
         "files_standalone": "独立文件列表",
         "files_list": "文件列表",
-        "files_editor": "远程文本编辑器"
+        "files_editor": "远程文本编辑器",
+        "notes_editor": "笔记编辑器"
       },
       "status": {
         "default": "默认",

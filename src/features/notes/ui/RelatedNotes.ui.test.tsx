@@ -1,4 +1,5 @@
-import { App } from 'antd'
+import { ShortcutTestApp as App } from '../../../test/ShortcutTestApp'
+import { createShortcutChord, type ShortcutSettings } from '#entities/shortcuts'
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -113,8 +114,8 @@ it('从空状态新建笔记，两种编辑模式共用草稿并默认关联当�
   const api: NoteGateway = {
     list: vi.fn(async () => ({ items: saved ? [saved] : [] })),
     get: vi.fn(async () => saved!),
-    save: vi.fn<NoteGateway['save']>(async draft => {
-      saved = { ...draft, id: 'new-note', revision: 1, updated_at: '2026-11-20T10:00:00Z' }
+    save: vi.fn<NoteGateway['save']>(async (draft, existing) => {
+      saved = { ...draft, id: existing?.id ?? 'new-note', revision: (existing?.revision ?? 0) + 1, updated_at: '2026-11-20T10:00:00Z' }
       return saved
     }),
     remove: vi.fn(), place: vi.fn(), groups: vi.fn(async () => []), saveGroup: vi.fn(), removeGroup: vi.fn(),
@@ -144,12 +145,61 @@ it('从空状态新建笔记，两种编辑模式共用草稿并默认关联当�
   const restored = await screen.findByRole('form', { name: 'notes.new' })
   expect(within(restored).getByRole('textbox', { name: 'notes.name' })).toHaveValue('Release steps')
   expect(within(restored).getByRole('heading', {name: 'Verify rollout'})).toBeVisible()
-  fireEvent.click(within(restored).getByRole('button', { name: 'notes.save' }))
+  const saveButton = within(restored).getByRole('button', { name: 'notes.save' })
+  expect(saveButton.closest('header')).toContainElement(within(restored).getByRole('group', { name: 'notes.saveActions' }))
+  fireEvent.keyDown(within(restored).getByRole('textbox', { name: 'notes.editor.body' }), { key: 's', ctrlKey: true, code: 'KeyS' })
 
   await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     title: 'Release steps', body: '## Verify rollout', references: [{ kind: profile.kind, id: profile.id }],
   }), undefined))
-  expect(await screen.findByRole('heading', { name: 'Release steps' })).toBeVisible()
+  const stillEditing = await screen.findByRole('form', { name: 'notes.editing' })
+  expect(stillEditing).toBe(restored)
+  expect(within(stillEditing).getByText('notes.savedState')).toBeVisible()
+  fireEvent.change(within(stillEditing).getByRole('textbox', {name: 'notes.name'}), {target: {value: 'Updated release steps'}})
+  fireEvent.click(saveButton)
+  await waitFor(() => expect(api.save).toHaveBeenNthCalledWith(2,
+    expect.objectContaining({title: 'Updated release steps'}), {id: 'new-note', revision: 1},
+  ))
+  await within(stillEditing).findByText('notes.savedState')
+  fireEvent.click(within(stillEditing).getByRole('button', {name: 'notes.doneEditing'}))
+  expect(await screen.findByRole('heading', { name: 'Updated release steps' })).toBeVisible()
+  expect(screen.queryByRole('form', {name: 'notes.editing'})).not.toBeInTheDocument()
+})
+
+it('工作台保存跳过终端和输入法事件，重复提交合并且失败后保留草稿', async () => {
+  const note: Note = { id: 'n', title: 'Runbook', body: '', group_id: '', tags: [], references: [{kind: 'host', id: 'h'}], revision: 1, updated_at: '' }
+  let decline!: (reason: Error) => void
+  const save = vi.fn<NoteGateway['save']>()
+    .mockImplementationOnce(() => new Promise((_, reject) => { decline = reject }))
+    .mockImplementationOnce(async draft => ({ ...note, ...draft, revision: 2 }))
+  const api: NoteGateway = { list: async () => ({items: [note]}), get: async () => note, save,
+    place: vi.fn(), remove: vi.fn(), groups: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn() }
+  const shortcut = {key: 'F8', code: 'F8'}
+  const settings: ShortcutSettings = {schema_version: 1, overrides: {'notes.editor.save': {bindings: [createShortcutChord('F8', 'F8')]}}}
+  render(<App settings={settings}><input aria-label="terminal" /><RelatedNotes api={api} hostId="h" resources={[]} syncEpoch={0} /></App>)
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.workbench.editItem' }))
+  const editor = within(await screen.findByRole('form', { name: 'notes.editing' }))
+  const title = editor.getByRole('textbox', { name: 'notes.name' })
+  fireEvent.change(title, { target: { value: 'Retry after timeout' } })
+  const terminal = screen.getByRole('textbox', {name: 'terminal'})
+  act(() => terminal.focus())
+  expect(fireEvent.keyDown(terminal, shortcut)).toBe(true)
+  act(() => title.focus())
+  fireEvent.keyDown(title, {...shortcut, isComposing: true})
+  fireEvent.keyDown(title, {...shortcut, repeat: true})
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.keyDown(title, shortcut)
+  fireEvent.keyDown(title, shortcut)
+  fireEvent.click(editor.getByRole('button', {name: 'notes.save'}))
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(editor.getByRole('status')).toHaveTextContent('notes.saving')
+  await act(async () => decline(new Error('Local API timed out')))
+  expect(editor.getByText('notes.saveFailed')).toBeVisible()
+  expect(title).toHaveValue('Retry after timeout')
+
+  fireEvent.click(editor.getByRole('button', {name: 'notes.save'}))
+  expect(await editor.findByText('notes.savedState')).toBeVisible()
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({title: 'Retry after timeout'}), {id: 'n', revision: 1})
 })
 
 it('列表快捷编辑会读取主机级笔记的正文和版本，保存时保留原关联', async () => {
@@ -175,6 +225,8 @@ it('列表快捷编辑会读取主机级笔记的正文和版本，保存时保�
   await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     title: 'Updated', group_id: 'g', tags: ['ops'], references: [{ kind: 'host', id: 'host-a' }],
   }), { id: 'n', revision: 3 }))
+  await within(editor).findByText('notes.savedState')
+  fireEvent.click(within(editor).getByRole('button', {name: 'notes.doneEditing'}))
   expect(await screen.findByRole('heading', { name: 'Updated' })).toBeVisible()
   expect(screen.queryByRole('form', { name: 'notes.editing' })).not.toBeInTheDocument()
 

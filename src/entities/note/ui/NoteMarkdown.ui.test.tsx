@@ -11,7 +11,7 @@ import { serializeForwardBlock } from '../model/forwardBlocks'
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 vi.mock('#shared/clipboard', () => ({writeClipboardText: vi.fn(async () => {})}))
 
-it('笔记只为独立转发块显示启用，确认后将任务交给应用层保留', async () => {
+it('笔记只为独立转发块提供启停，停止受理后跟踪实例的清理状态', async () => {
   const saved = Object.getOwnPropertyDescriptor(crypto, 'subtle')
   Object.defineProperty(crypto, 'subtle', {configurable: true, value: {
     digest: async () => new Uint8Array(32).buffer,
@@ -22,13 +22,18 @@ it('笔记只为独立转发块显示启用，确认后将任务交给应用层�
     const body = serializeForwardBlock(spec)
     const example = '> ' + body.replace(/\n/g, '\n> ')
     const start = vi.fn(async (_source, _version, operation_id: string) => ({operation_id, instance_id: 'task'}))
+    let status = 'running'
+    const stop = vi.fn(async (instance_id: string, operation_id: string) => {
+      status = 'stopping'
+      return {operation_id, instance_id}
+    })
     const runtime = new NoteForwardRuntime({
       preview: async () => ({...spec, version: 'preflight', ssh_profile_name: 'Fixture', ssh_host: '127.0.0.1:22'}),
-      start, receipt: vi.fn(), task: async () => ({status: 'running'}),
+      start, stop, receipt: vi.fn(), task: async () => ({status, bound_address: '[::1]:8080'}),
     })
     const openTask = vi.fn()
-    const reader = () => <App><NoteForwardContext.Provider value={{runtime, remote: false, canStart: true, device: '本机', openTask}}>
-      <NoteMarkdown body={example + '\n\n' + body} noteId="note_fixture" revision={2} />
+    const reader = (revision = 2) => <App><NoteForwardContext.Provider value={{runtime, remote: false, canWrite: true, device: '本机', openTask}}>
+      <NoteMarkdown body={example + '\n\n' + body} noteId="note_fixture" revision={revision} />
     </NoteForwardContext.Provider></App>
     const {rerender} = render(reader())
     const button = await screen.findByRole('button', {name: 'notes.forward.enable'})
@@ -37,14 +42,38 @@ it('笔记只为独立转发块显示启用，确认后将任务交给应用层�
     const confirmation = await screen.findByRole('dialog')
     const dialog = within(confirmation)
     expect(dialog.getByText('本机')).toBeInTheDocument()
+    expect(dialog.getByText('notes.forward.local')).toBeInTheDocument()
+    expect(dialog.getByText('notes.forward.deviceListener')).toBeInTheDocument()
+    expect(dialog.getByText('notes.forward.sshTarget')).toBeInTheDocument()
+    expect(start).not.toHaveBeenCalled()
     rerender(reader())
     expect(screen.getByRole('dialog')).toBe(confirmation)
-    fireEvent.click(dialog.getByRole('button', {name: 'notes.forward.enable'}))
+    fireEvent.click(dialog.getByRole('button', {name: 'notes.forward.start'}))
     fireEvent.click(await screen.findByRole('button', {name: 'notes.forward.task'}))
     expect(start).toHaveBeenCalledExactlyOnceWith(
       {note_id: 'note_fixture', revision: 2, block_digest: '0'.repeat(64)}, 'preflight', expect.any(String),
     )
     expect(openTask).toHaveBeenCalledWith('task')
+    expect(await screen.findByText('[::1]:8080')).toBeInTheDocument()
+    rerender(reader(3))
+
+    fireEvent.click(await screen.findByRole('button', {name: 'forwards.stopForward'}))
+    const confirmStop = within(await screen.findByRole('dialog'))
+    expect(confirmStop.getByText('notes.forward.confirmStop')).toBeInTheDocument()
+    expect(stop).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(confirmStop.getByRole('button', {name: 'forwards.stopForward'})))
+    expect(stop).toHaveBeenCalledExactlyOnceWith('task', expect.any(String))
+    expect(screen.getByRole('status')).toHaveTextContent('forwards.status.stopping')
+    expect(screen.queryByRole('button', {name: 'notes.forward.enable'})).not.toBeInTheDocument()
+
+    status = 'cleanup_pending'
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(screen.getByRole('status')).toHaveTextContent('forwards.status.cleanup_pending')
+    status = 'stopped'
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    expect(screen.getByRole('status')).toHaveTextContent('forwards.status.stopped')
+    expect(screen.getByRole('button', {name: 'notes.forward.enable'})).toBeEnabled()
+
     await act(async () => runtime.invalidate())
     fireEvent.click(screen.getByRole('button', {name: 'notes.forward.enable'}))
     await act(async () => runtime.invalidate())

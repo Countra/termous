@@ -597,14 +597,14 @@ export function TerminalRuntimeProvider({
     return entry && !entry.disposed && canAcceptTerminalInput(entry) && entry.transport.isLive() ? entry.inputBinding : undefined
   }, [canAcceptTerminalInput])
 
-  const writeSessionText = useCallback((sessionId: string, text: string, options?: { execute?: boolean }, binding?: symbol): TerminalSendResult => {
+  const sendTextToSession = useCallback((sessionId: string, text: string, options?: { execute?: boolean }): TerminalSendResult => {
     const entry = entriesRef.current.get(sessionId)
     if (!entry) {
       return 'missing_session'
     }
     if (
       !canAcceptTerminalInput(entry) ||
-      (binding === undefined ? activeSessionIdRef.current !== sessionId : binding !== entry.inputBinding) ||
+      activeSessionIdRef.current !== sessionId ||
       !entry.transport.isLive()
     ) {
       return 'not_ready'
@@ -627,13 +627,6 @@ export function TerminalRuntimeProvider({
     }
     return 'sent'
   }, [canAcceptTerminalInput, completionRuntime])
-
-  const sendTextToSession = useCallback((sessionId: string, text: string, options?: {execute?: boolean}) =>
-    writeSessionText(sessionId, text, options), [writeSessionText])
-
-  // 显式选择的会话可以在后台接收文本；必须仍是预览时的附着与输入权，且不追加回车。
-  const insertBoundSessionText = useCallback((sessionId: string, text: string, binding: symbol) =>
-    writeSessionText(sessionId, text, {execute: false}, binding), [writeSessionText])
 
   const sendTextToActive = useCallback(
     (text: string, options?: { execute?: boolean }) => {
@@ -1665,7 +1658,6 @@ export function TerminalRuntimeProvider({
       focusSession,
       sendTextToSession,
       captureSessionInputBinding,
-      insertBoundSessionText,
       sendTextToActive,
       takeBackSessionInput: sessionId => entriesRef.current.get(sessionId)?.transport.takeBackInput() ?? false,
       subscribeSessionInputLock,
@@ -1715,7 +1707,6 @@ export function TerminalRuntimeProvider({
       sendTextToActive,
       sendTextToSession,
       captureSessionInputBinding,
-      insertBoundSessionText,
       subscribeSessionInputLock,
       setViewportCompletionActive,
       setViewportCompletionVisible,

@@ -81,12 +81,15 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('files.editor.save', 'editor', 'files.editor', [
     chord('KeyS', 's', ['primary']),
   ], { allowInEditable: true }),
+  action('notes.editor.save', 'editor', 'notes.editor', [
+    chord('KeyS', 's', ['primary']),
+  ], { allowInEditable: true }),
 ])
 
 function conflictDomainsForScope(scope: ShortcutScope) {
   if (scope === 'app.global') return ['application'] as const
   if (scope.startsWith('terminal.')) return ['terminal'] as const
-  if (scope === 'files.editor') return ['editor'] as const
+  if (scope === 'files.editor' || scope === 'notes.editor') return ['editor'] as const
   return ['files'] as const
 }
 

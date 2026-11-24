@@ -25,6 +25,25 @@ it('正文切换保持原文，修改普通段落保留表格、脚注、转发�
   expect(changed).toBe('本地 容器运维\n\n' + tail)
 })
 
+it('段落之间新增的空行可保存、重新编辑和删除', () => {
+  const source = '第一段\n\n第二段'
+  const projection = projectRich(source)
+  const state = EditorState.create({doc: projection.document})
+  const paragraph = state.schema.nodes.paragraph.create()
+  const afterFirst = state.doc.firstChild!.nodeSize
+  const edited = state.tr.insert(afterFirst, [paragraph, paragraph]).doc
+  const saved = writeRich(edited, projection)
+  expect(saved).toBe('第一段\n\n&nbsp;\n\n&nbsp;\n\n第二段')
+
+  const reopened = projectRich(saved)
+  expect(reopened.document.childCount).toBe(4)
+  expect(reopened.document.child(1).content.size).toBe(0)
+  expect(reopened.document.child(2).content.size).toBe(0)
+  const next = EditorState.create({doc: reopened.document})
+  const removed = next.tr.delete(afterFirst, afterFirst + 2 * paragraph.nodeSize).doc
+  expect(writeRich(removed, reopened)).toBe(source)
+})
+
 it('保留未闭合围栏，避免富文本在其后新增的正文被吞进代码块', () => {
   const source = '标题\n\n```shell\nunfinished'
   const projection = projectRich(source)

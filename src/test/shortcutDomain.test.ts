@@ -42,6 +42,7 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
       ['files.rename_focused', 'files.standalone', ['|F2']],
       ['files.delete_selection', 'files.standalone', ['|Delete']],
       ['files.editor.save', 'files.editor', ['primary|KeyS']],
+      ['notes.editor.save', 'notes.editor', ['primary|KeyS']],
     ],
   )
   assert.ok(SHORTCUT_ACTIONS.every((action) => (
@@ -73,6 +74,8 @@ test('Primary 按平台映射并使用对应平台格式', () => {
 
 test('冲突域只把可能同时激活的作用域视为重叠', () => {
   assert.equal(shortcutScopesOverlap('app.global', 'files.editor'), true)
+  assert.equal(shortcutScopesOverlap('app.global', 'notes.editor'), true)
+  assert.equal(shortcutScopesOverlap('files.editor', 'notes.editor'), false)
   assert.equal(shortcutScopesOverlap('terminal.selection', 'terminal.disconnected'), true)
   assert.equal(shortcutScopesOverlap('terminal.completion.visible', 'terminal.active'), true)
   assert.equal(shortcutScopesOverlap('terminal.completion.visible', 'terminal.selection'), true)

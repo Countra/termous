@@ -99,18 +99,21 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('终端剪贴板事件与生命周期', () => {
-  it('笔记填入精确绑定输入权，失权、重连和队列拒绝后保留真实结果', () => {
+  it('终端失权或重连时更新输入绑定，填入保留队列返回结果', () => {
     const {runtimeRef} = setup()
     const runtime = runtimeRef.current!
-    const binding = runtime.captureSessionInputBinding('s1')!
-    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('sent')
+    const binding = runtime.captureSessionInputBinding('s1')
+    expect(typeof binding).toBe('symbol')
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('sent')
     expect(new TextDecoder().decode(transportMock.sendInput.mock.lastCall?.[0])).toBe('pwd')
     transportMock.sendInput.mockReturnValue(false)
-    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('not_ready')
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('not_ready')
     act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: true}}}))
+    expect(runtime.captureSessionInputBinding('s1')).toBeUndefined()
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('not_ready')
     act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: false}}}))
-    expect(runtime.insertBoundSessionText('s1', 'pwd', binding)).toBe('not_ready')
-    const renewed = runtime.captureSessionInputBinding('s1')!
+    const renewed = runtime.captureSessionInputBinding('s1')
+    expect(typeof renewed).toBe('symbol')
     expect(renewed).not.toBe(binding)
     act(() => transportMock.onEvent!({type:'transport_state',state:'live',attempt:1}))
     expect(runtime.captureSessionInputBinding('s1')).not.toBe(renewed)

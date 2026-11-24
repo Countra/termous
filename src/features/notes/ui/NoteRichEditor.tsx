@@ -1,4 +1,4 @@
-import {useEffect, useEffectEvent, useLayoutEffect, useRef} from 'react'
+import {useEffectEvent, useLayoutEffect, useRef} from 'react'
 import {EditorState, TextSelection, type Command} from 'prosemirror-state'
 import {EditorView, type NodeView} from 'prosemirror-view'
 import {baseKeymap, toggleMark} from 'prosemirror-commands'
@@ -7,7 +7,8 @@ import {keymap} from 'prosemirror-keymap'
 import {liftListItem, sinkListItem, splitListItem} from 'prosemirror-schema-list'
 import {tableEditing} from 'prosemirror-tables'
 import type {Node} from 'prosemirror-model'
-import {parseForwardSpec} from '#entities/note'
+import {formatNoteForwardEndpoint, parseForwardSpec} from '#entities/note'
+import type {ForwardMode} from '#entities/forward'
 import {noteCaretLine} from '../model/rich/caretLine'
 import {projectRich, type RichProjection} from '../model/rich/project'
 import {noteRichSchema} from '../model/rich/schema'
@@ -24,7 +25,7 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
   openForward: (at: number, payload: string) => void
   openSource: () => void
   onError: (value: boolean) => void
-  editLabels: {forward: string; source: string}
+  editLabels: {forward: string; source: string; forwardModes: Record<ForwardMode, string>}
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const projected = useRef<RichProjection>(undefined)
@@ -77,7 +78,7 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
         forward_block: (node, _, getPos) => retainedBlock(node, inputs.current.editLabels.forward, () => {
           const at = getPos()
           if (at !== undefined && !inputs.current.disabled) edit(at, node.attrs.payload)
-        }),
+        }, inputs.current.editLabels.forwardModes),
         raw_markdown: node => retainedBlock(node, inputs.current.editLabels.source, markdown),
       },
       dispatchTransaction(transaction) {
@@ -124,9 +125,10 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
       schema: noteRichSchema, doc: projection.document, plugins: view.state.plugins,
       selection: TextSelection.near(projection.document.resolve(at)),
     }))
+    error(false)
     activity()
   }, [active, body, editor])
-  useEffect(() => {editor.current?.view.setProps({editable: () => !disabled})}, [editor, disabled])
+  useLayoutEffect(() => {editor.current?.view.setProps({editable: () => !disabled})}, [editor, disabled])
 
   function continueWriting() {
     editor.current?.run((state, dispatch) => {
@@ -150,7 +152,7 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
   </div>
 }
 
-function retainedBlock(node: Node, label: string, action: () => void): NodeView {
+function retainedBlock(node: Node, label: string, action: () => void, forwardModes?: Record<ForwardMode, string>): NodeView {
   const dom = document.createElement('div')
   dom.contentEditable = 'false'
   dom.className = styles.retained
@@ -160,8 +162,15 @@ function retainedBlock(node: Node, label: string, action: () => void): NodeView 
   button.onclick = action
   const content = document.createElement('code')
   const spec = node.type.name === 'forward_block' ? parseForwardSpec(node.attrs.payload) : undefined
-  const endpoint = spec ? spec.bind_host + ':' + spec.bind_port + (spec.target_host ? ' → ' + spec.target_host + ':' + spec.target_port : '') : ''
-  content.textContent = spec ? [spec.name, endpoint].filter(Boolean).join(' · ') : node.attrs.markdown
+  if (spec) {
+    const listener = formatNoteForwardEndpoint(spec.bind_host, spec.bind_port)
+    const target = spec.mode !== 'dynamic' && spec.target_host && spec.target_port
+      ? formatNoteForwardEndpoint(spec.target_host, spec.target_port) : undefined
+    const route = target ? `${listener} → ${target}` : listener
+    content.textContent = [spec.name, forwardModes?.[spec.mode], route].filter(Boolean).join(' · ')
+  } else {
+    content.textContent = node.attrs.markdown
+  }
   dom.append(content, button)
   return {dom, stopEvent: event => event.target === button}
 }

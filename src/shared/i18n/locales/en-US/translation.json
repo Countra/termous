@@ -5960,6 +5960,10 @@
         "files_editor_save": {
           "name": "Save remote file",
           "description": "Saves the current file in the remote text editor."
+        },
+        "notes_editor_save": {
+          "name": "Save note",
+          "description": "Saves the note being edited in the notes library or workbench."
         }
       },
       "scopes": {
@@ -5971,7 +5975,8 @@
         "terminal_disconnected": "Disconnected SSH session",
         "files_standalone": "Standalone file list",
         "files_list": "File list",
-        "files_editor": "Remote text editor"
+        "files_editor": "Remote text editor",
+        "notes_editor": "Note editor"
       },
       "status": {
         "default": "Default",

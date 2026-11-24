@@ -3,6 +3,7 @@ import type {
   ForwardStartRequest,
   ForwardStatus,
 } from '#entities/forward'
+import { canStopForward } from '#entities/forward'
 
 export type ForwardRuntimeAction = 'restart' | 'stop'
 
@@ -90,9 +91,6 @@ export function shouldApplyForwardPollResponse(
 export function forwardRuntimeActionAvailability(status: ForwardStatus) {
   return {
     restart: status === 'running',
-    stop: status === 'starting'
-      || status === 'waiting_host_trust'
-      || status === 'running'
-      || status === 'reconnecting',
+    stop: canStopForward(status),
   }
 }

@@ -1,159 +1,189 @@
-import {Alert, Button, Modal, Space, Tag} from 'antd'
-import {ArrowRight, Route} from 'lucide-react'
-import {useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react'
-import {useTranslation} from 'react-i18next'
-import {forwardBlockDigest, type NoteForwardBlock} from '../model/forwardBlocks'
-import {NoteForwardContext, noteForwardKey, type NoteForwardPreview, type NoteForwardSource, type NoteForwardTask} from '../model/forwardRuntime'
-import styles from './NoteMarkdown.module.scss'
+import { Button } from 'antd'
+import { ArrowUpRight, Play, Route, Square } from 'lucide-react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ContextType } from 'react'
+import { useTranslation } from 'react-i18next'
+import { canStopForward, isForwardMode } from '#entities/forward'
+import { ConfirmDialog } from '#shared/ui'
+import { forwardBlockDigest, type NoteForwardBlock } from '../model/forwardBlocks'
+import { noteForwardError, noteForwardKey, type NoteForwardContext, type NoteForwardPreview, type NoteForwardSource, type NoteForwardTask } from '../model/forwardRuntime'
+import styles from './NoteForwardCard.module.scss'
+import { NoteForwardRoute } from './NoteForwardRoute'
+import { NoteForwardStartDialog } from './NoteForwardStartDialog'
 
-type Binding = NonNullable<React.ContextType<typeof NoteForwardContext>>
-const endpoint = (address: string, port: number) => (address.includes(':') ? '[' + address + ']' : address) + ':' + port
+type Binding = NonNullable<ContextType<typeof NoteForwardContext>>
 
-export function NoteForwardCard({block, note, binding}: {
-  block: NoteForwardBlock; note: {id: string; revision: number}; binding: Binding
+export function NoteForwardCard({ block, note, binding }: {
+  block: NoteForwardBlock
+  note: {id: string; revision: number}
+  binding: Binding
 }) {
-  const {t} = useTranslation()
+  const { t } = useTranslation()
+  const { runtime, canWrite, device } = binding
+  const { payload, spec } = block
+  const { id, revision } = note
   const [source, setSource] = useState<NoteForwardSource>()
-  const {id, revision} = note
-  const {payload, spec} = block
-  const {runtime, canStart} = binding
+  const [digestFailed, setDigestFailed] = useState(false)
   const access = useSyncExternalStore(runtime.subscribe, runtime.accessVersion)
-  const view = useMemo(() => ({runtime, access, canStart, source}), [runtime, access, canStart, source])
+  const operation = useSyncExternalStore(runtime.subscribe, () => source && runtime.get(noteForwardKey(source)))
+  const pending = useSyncExternalStore(runtime.subscribe, runtime.pending)
+  const view = useMemo(() => ({ runtime, access, canWrite, source, operation }), [runtime, access, canWrite, source, operation])
   const currentView = useRef<typeof view>(undefined)
   const preparing = useRef<typeof view>(undefined)
   const [loading, setLoading] = useState<typeof view>()
-  const [confirmation, setConfirmation] = useState<{view: typeof view; value: NoteForwardPreview}>()
-  const [taskSnapshot, setTask] = useState<{view: typeof view; instance: string; value?: NoteForwardTask}>()
+  const [previewState, setPreview] = useState<{view: typeof view; value: NoteForwardPreview}>()
+  const [stopConfirmation, confirmStop] = useState<typeof view>()
+  const [taskState, setTask] = useState<{view: typeof view; snapshot: NoteForwardTask} | {view: typeof view; error: string}>()
   const [failure, setFailure] = useState<{view: typeof view; code: string}>()
-  const [digestFailed, setDigestFailed] = useState(false)
-  const operation = useSyncExternalStore(runtime.subscribe, () => source && runtime.get(noteForwardKey(source)))
-  const pending = useSyncExternalStore(runtime.subscribe, runtime.pending)
   const instance = operation?.instance
-  const preview = confirmation?.view === view ? confirmation.value : undefined
-  const task = taskSnapshot?.view === view && taskSnapshot.instance === instance ? taskSnapshot.value : undefined
+  const preview = previewState?.view === view ? previewState.value : undefined
+  const currentTask = taskState?.view === view ? taskState : undefined
+  const task = currentTask && 'snapshot' in currentTask ? currentTask.snapshot : undefined
 
   useLayoutEffect(() => {
     currentView.current = view
-    return () => {currentView.current = undefined}
+    return () => { currentView.current = undefined }
   }, [view])
 
   function isCurrent() {
-    return currentView.current === view && runtime.accessVersion() === access
+    return currentView.current === view && runtime.accessVersion() === access &&
+      !!source && runtime.get(noteForwardKey(source)) === operation
   }
 
   useEffect(() => {
     let active = true
     void forwardBlockDigest(payload).then(block_digest => {
       if (active) setSource({note_id: id, revision, block_digest})
-    }).catch(() => {if (active) setDigestFailed(true)})
-    return () => {active = false}
+    }).catch(() => { if (active) setDigestFailed(true) })
+    return () => { active = false }
   }, [payload, id, revision])
+
   useEffect(() => {
-    if (!instance || !view.canStart) return
+    if (!instance || !view.canWrite) return
     let active = true
     let reading = false
-    const read = () => {
-      if (document.hidden || reading) return
-      reading = true
-      const publish = (value?: NoteForwardTask) => {
-        if (active && view.runtime.accessVersion() === view.access) setTask({view, instance, value})
+    let finished = false
+    function publish(result: {snapshot: NoteForwardTask} | {error: string}) {
+      if (!active || currentView.current !== view || view.runtime.accessVersion() !== view.access) return
+      setTask({ view, ...result })
+      const status = 'snapshot' in result ? result.snapshot.status : undefined
+      if (!canStopForward(status)) confirmStop(open => open === view ? undefined : open)
+      if (status === 'failed' || status === 'stopped') {
+        finished = true
+        window.clearInterval(timer)
       }
-      void view.runtime.gateway.task(instance).then(publish)
-        .catch(reason => {
-          const code = reason && typeof reason === 'object' && 'code' in reason ? String(reason.code).toLowerCase() : ''
-          publish(code === 'forward_not_found' ? {status: 'stopped'} : undefined)
-        })
-        .finally(() => {reading = false})
     }
-    read()
+    const read = () => {
+      if (document.hidden || reading || finished) return
+      reading = true
+      void view.runtime.gateway.task(instance).then(snapshot => publish({snapshot}))
+        .catch(reason => {
+          const error = noteForwardError(reason)
+          publish(error === 'forward_not_found' ? {snapshot: {status: 'stopped'}} : {error: error || 'unavailable'})
+        })
+        .finally(() => { reading = false })
+    }
     const timer = window.setInterval(read, 3500)
-    return () => {active = false; clearInterval(timer)}
+    document.addEventListener('visibilitychange', read)
+    window.addEventListener('focus', read)
+    read()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', read)
+      window.removeEventListener('focus', read)
+    }
   }, [instance, view])
+
   async function prepare() {
-    if (!source || !canStart || runtime.pending() || preparing.current === view || !isCurrent()) return
+    if (!source || !canWrite || runtime.pending() || preparing.current === view || !isCurrent()) return
     preparing.current = view
     setLoading(view)
     setFailure(undefined)
     try {
-      const result = await runtime.gateway.preview(source)
-      if (isCurrent()) setConfirmation({view, value: result})
-    } catch (reason) {
-      if (isCurrent()) {
-        const code = reason && typeof reason === 'object' && 'code' in reason ? String(reason.code).toLowerCase() : 'unavailable'
-        setFailure({view, code})
+      const value = await runtime.gateway.preview(source)
+      if (!isCurrent()) return
+      if (!isForwardMode(value.mode)) {
+        setFailure({view, code: 'unavailable'})
+        return
       }
+      setPreview({view, value})
+    } catch (reason) {
+      if (isCurrent()) setFailure({view, code: noteForwardError(reason) || 'unavailable'})
     } finally {
       if (preparing.current === view) preparing.current = undefined
       if (isCurrent()) setLoading(undefined)
     }
   }
-  const errorCode = (digestFailed ? 'unavailable' : failure?.view === view ? failure.code : undefined) ?? operation?.error
-  const caption = errorCode && t(errorCode === 'service_operation_conflict' || errorCode === 'remote_policy_changed'
-    ? 'notes.forward.changed' : errorCode === 'remote_resource_forbidden' ? 'notes.forward.forbidden' : 'notes.forward.unavailable')
-  return <section className={styles['forward-card']}>
-    <div className={styles['forward-title']}><Route size={16} /><strong>{spec.name || t('notes.forward.title')}</strong>
-      <Tag>{t(`notes.forward.${spec.mode}`)}</Tag></div>
-    <div className={styles['forward-route']}>
-      <code>{endpoint(spec.bind_host, spec.bind_port)}</code>
-      {spec.target_host && spec.target_port && <><ArrowRight size={14} /><code>{endpoint(spec.target_host, spec.target_port)}</code></>}
-    </div>
-    <Space wrap>
-      {task?.status && <Tag color={task.status === 'running' ? 'success' : task.status === 'failed' ? 'error' : 'default'}>
-        {t(`forwards.status.${task.status}`)}</Tag>}
-      {instance && <Button size="small" onClick={() => binding.openTask(instance)}>{t('notes.forward.task')}</Button>}
-      {operation?.status === 'unconfirmed' && <Button size="small" onClick={() => binding.openTask()}>{t('notes.forward.task')}</Button>}
-      {(!instance || task && ['stopped', 'failed'].includes(task.status)) && <Button type="primary" size="small" loading={loading === view}
-        disabled={!canStart || !source || !!pending} onClick={() => void prepare()}>{t('notes.forward.enable')}</Button>}
-    </Space>
-    {caption && <div role="status" className={styles['forward-warning']}>{caption}</div>}
-    {operation?.status === 'unconfirmed' && <div role="status" className={styles['forward-warning']}>{t('notes.forward.unconfirmed')}</div>}
-    {preview && <Modal open title={t('notes.forward.confirm')} okText={t('notes.forward.enable')} cancelText={t('notes.cancel')}
-      okButtonProps={{disabled: !source || !canStart || !!pending}} onCancel={() => setConfirmation(undefined)} onOk={() => {
-        if (!source || !canStart || runtime.pending() || !isCurrent()) return
+
+  const title = spec.name || t('notes.forward.title')
+  const mode = task?.mode ?? spec.mode
+  const submitting = operation?.status === 'submitting'
+  const awaitingResult = operation?.status === 'pending'
+  const stopRequested = operation?.action === 'stop'
+  const canStop = canStopForward(task?.status)
+  const canEnable = !instance || task?.status === 'stopped' || task?.status === 'failed'
+  const unconfirmed = operation?.status === 'unconfirmed' && (!stopRequested || !task || canStop)
+  const showStop = canStop || (stopRequested && (submitting || awaitingResult))
+  const firstStatus = instance ? 'syncing' : 'inactive'
+  let status = task?.status ?? firstStatus
+  if (submitting) status = stopRequested ? 'stopping' : 'starting'
+  else if (!task && stopRequested && operation.status === 'accepted' && canWrite) status = 'stopping'
+  const statusLabel = awaitingResult ? t(stopRequested ? 'notes.forward.stopPending' : 'notes.forward.pending')
+    : status === 'inactive' || status === 'syncing' ? t(`notes.forward.${status}`)
+      : t(`forwards.status.${status}`, {defaultValue: t('notes.forward.syncing')})
+  const statusTone = awaitingResult ? 'warning' : statusTones[status]
+  const taskError = currentTask && 'error' in currentTask ? currentTask.error : undefined
+  const previewError = digestFailed ? 'unavailable' : failure?.view === view ? failure.code : undefined
+  const errorCode = previewError ?? operation?.error ?? taskError
+  let feedback = errorCode && t('notes.forward.unavailable')
+  if (errorCode === 'service_operation_conflict' || errorCode === 'remote_policy_changed' || errorCode === 'forward_state_changed' || errorCode === 'remote_profile_changed') {
+    feedback = t('notes.forward.changed')
+  } else if (errorCode === 'remote_resource_forbidden') {
+    feedback = t('notes.forward.forbidden')
+  } else if (operation?.error && !previewError) {
+    feedback = t(stopRequested ? 'notes.forward.stopFailed' : 'notes.forward.startFailed')
+  }
+
+  return <section className={styles.card} aria-label={title}>
+    <header className={styles.header}>
+      <div className={styles.heading}>
+        <span className={styles.emblem}><Route size={17} aria-hidden="true" /></span>
+        <div className={styles.identity}>
+          <strong title={title}>{title}</strong>
+          <div className={styles.metadata}><span>{t(`notes.forward.${mode}`)}</span><span title={device}>{device}</span></div>
+        </div>
+      </div>
+      <span className={styles.status} data-tone={statusTone} role="status">{statusLabel}</span>
+    </header>
+    <NoteForwardRoute spec={{...spec, mode}} actual={task?.status === 'running' ? task.bound_address : undefined} />
+    <footer className={styles.actions}>
+      {canEnable && <Button type="primary" size="small" icon={<Play size={14} aria-hidden="true" />} loading={loading === view || submitting}
+        disabled={!canWrite || !source || !!pending} onClick={() => void prepare()}>{t('notes.forward.enable')}</Button>}
+      {showStop && <Button danger size="small" icon={<Square size={12} aria-hidden="true" />}
+        loading={stopRequested && submitting} disabled={!canWrite || !canStop || !!pending}
+        onClick={() => { if (isCurrent() && !runtime.pending()) confirmStop(view) }}>{t('forwards.stopForward')}</Button>}
+      <Button className={styles['task-link']} size="small" type="text" icon={<ArrowUpRight size={14} aria-hidden="true" />}
+        iconPlacement="end" onClick={() => binding.openTask(instance)}>{t(instance ? 'notes.forward.task' : 'notes.forward.tasks')}</Button>
+    </footer>
+    {feedback && <div role="status" className={styles.feedback}>{feedback}</div>}
+    {unconfirmed && <div role="status" className={styles.feedback}>{t(stopRequested ? 'notes.forward.stopUnconfirmed' : 'notes.forward.unconfirmed')}</div>}
+    {preview && <NoteForwardStartDialog task={preview} device={device} disabled={!source || !canWrite || !!pending}
+      onClose={() => setPreview(undefined)} onConfirm={() => {
+        if (!source || !canWrite || runtime.pending() || !isCurrent()) return
+        setPreview(undefined)
         void runtime.start(source, preview.version)
-        setConfirmation(undefined)
-      }}>
-      <dl className={styles['forward-preview']}>
-        <dt>{t('notes.forward.device')}</dt><dd>{binding.device}</dd>
-        <dt>{t('notes.ssh_profile')}</dt><dd>{preview.ssh_profile_name || preview.ssh_profile_id} · <code>{preview.ssh_host}</code></dd>
-        <dt>{t(preview.mode === 'remote' ? 'notes.forward.requestBind' : 'notes.forward.listener')}</dt><dd><code>{endpoint(preview.bind_host, preview.bind_port)}</code></dd>
-        {preview.target_host && preview.target_port && <><dt>{t('notes.forward.target')}</dt><dd><code>{endpoint(preview.target_host, preview.target_port)}</code></dd></>}
-      </dl>
-      {preview.mode === 'remote' && <Alert type="info" title={t('notes.forward.reverseScope')} />}
-    </Modal>}
+      }} />}
+    {stopConfirmation === view && canWrite && canStop && !pending && <ConfirmDialog open danger
+      title={t('notes.forward.confirmStop')} description={t('notes.forward.stopDescription', {name: title, device})}
+      cancelLabel={t('notes.cancel')} confirmLabel={t('forwards.stopForward')} onCancel={() => confirmStop(undefined)}
+      onConfirm={() => {
+        confirmStop(undefined)
+        if (source && instance && canStop && canWrite && isCurrent()) void runtime.stop(source, instance)
+      }} />}
   </section>
 }
 
-export function NoteForwardMonitor({showPending = false}: {showPending?: boolean}) {
-  const binding = useContext(NoteForwardContext)
-  const pending = useSyncExternalStore(binding?.runtime.subscribe ?? emptySubscription, binding?.runtime.pending ?? noPending)
-  const reconcile = useEffectEvent(() => {if (binding?.canStart && !document.hidden) void binding.runtime.reconcile()})
-  useEffect(() => {
-    if (!binding?.canStart || pending?.status !== 'pending') return
-    const check = () => reconcile()
-    check()
-    const timer = window.setInterval(check, 4000)
-    window.addEventListener('focus', check)
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      clearInterval(timer)
-      window.removeEventListener('focus', check)
-      document.removeEventListener('visibilitychange', check)
-    }
-  }, [binding?.canStart, binding?.runtime, pending?.operation, pending?.status])
-  return showPending ? <NoteForwardPendingActions /> : null
+const statusTones: Readonly<Record<string, string>> = {
+  starting: 'active', reconnecting: 'active', stopping: 'active', running: 'success',
+  waiting_host_trust: 'warning', cleanup_pending: 'warning', failed: 'danger',
 }
-
-export function NoteForwardPendingActions() {
-  const {t} = useTranslation()
-  const binding = useContext(NoteForwardContext)
-  const pending = useSyncExternalStore(binding?.runtime.subscribe ?? emptySubscription, binding?.runtime.pending ?? noPending)
-  if (!binding || pending?.status !== 'pending') return null
-  return <Space wrap>
-    <Button size="small" type="text" onClick={() => binding.openTask()}>{t('notes.forward.pending')}</Button>
-    <Button size="small" type="text" onClick={() => binding.runtime.dismissPending(pending.operation)}>{t('notes.forward.endCheck')}</Button>
-  </Space>
-}
-
-const emptySubscription = () => () => undefined
-const noPending = () => undefined

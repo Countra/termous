@@ -3,18 +3,22 @@ import {gfmToMarkdown} from 'mdast-util-gfm'
 import type {BlockContent, PhrasingContent, RootContent, Table} from 'mdast'
 import type {Mark, Node} from 'prosemirror-model'
 import {parseNoteMarkdown} from '#entities/note'
-import type {RichProjection} from './project'
+import {blankParagraphMarkdown, type RichProjection} from './project'
 
 export function writeRich(document: Node, projection: RichProjection) {
   if (document.eq(projection.document)) return projection.source
   const chunks: {raw: string; source?: number; opaque?: boolean}[] = []
-  document.forEach(node => {
+  document.forEach((node, _offset, childIndex) => {
     const index: number = node.attrs.source
     const original = projection.blocks[index]
     const opaque = node.type.name === 'raw_markdown'
     if (original?.node.eq(node)) chunks.push({raw: original.raw, source: index, opaque})
     else if (opaque) chunks.push({raw: node.attrs.markdown, opaque})
     else if (node.type.name === 'forward_block') chunks.push({raw: '```termous-forward\n' + node.attrs.payload + '\n```'})
+    else if (node.type.name === 'paragraph' && node.content.size === 0 && childIndex > 0 && childIndex < document.childCount - 1) {
+      // Markdown 会折叠段间空白，通过标准实体保留富文本中间的空段落。
+      chunks.push({raw: blankParagraphMarkdown})
+    }
     else {
       const raw = toMarkdown({type: 'root', children: [block(node)]}, {extensions: [gfmToMarkdown()]}).replace(/\n$/, '')
       if (raw) chunks.push({raw})

@@ -1,6 +1,6 @@
 import {Alert, Button, Input, Modal} from 'antd'
 import {Bold, Braces, ChevronDown, Code, CodeXml, Ellipsis, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2, Type} from 'lucide-react'
-import {useId, useLayoutEffect, useRef, useState} from 'react'
+import {useId, useImperativeHandle, useLayoutEffect, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {setBlockType, toggleMark, wrapIn} from 'prosemirror-commands'
 import {wrapInList} from 'prosemirror-schema-list'
@@ -11,6 +11,7 @@ import {parseForwardSpec, serializeForwardBlock, type NoteForwardSpec, type Note
 import {ActionDropdown, SelectControl} from '#shared/ui'
 import {editableHref, noteRichSchema as schema} from '../model/rich/schema'
 import {noteSlashMatches} from '../model/commandShortcut'
+import type {NoteSaveInput} from '../model/useNoteSave'
 import {NoteBodyEditor, noteCommandCaret, noteCommandFence, type SourceEditor} from './NoteBodyEditor'
 import {NoteForwardForm} from './NoteForwardForm'
 import {NoteRichEditor, type RichHandle} from './NoteRichEditor'
@@ -21,9 +22,10 @@ type Mode = 'rich' | 'source'
 const preference = 'termous.notes.editor'
 type Form = {value?: NoteForwardSpec; apply: (value: NoteForwardSpec) => void}
 
-export function NoteDocumentEditor({value, resources, disabled, onChange, variant}: {
+export function NoteDocumentEditor({value, resources, disabled, onChange, variant, checkSave}: {
   value: string; resources: NoteResource[]; disabled: boolean; onChange: (body: string) => void
   variant?: 'workbench'
+  checkSave?: NoteSaveInput['checkBody']
 }) {
   const {t} = useTranslation()
   const modeGroup = useId()
@@ -38,6 +40,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
   const [form, setForm] = useState<Form>()
   const [link, setLink] = useState<string>()
   const [error, setError] = useState(false)
+  const formatError = useRef(false)
   const [, refreshToolbar] = useState(0)
   const [slashIndex, setSlashIndex] = useState(0)
   const rich = useRef<RichHandle>(undefined)
@@ -46,6 +49,11 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
   const modePositions = useRef<Partial<Record<Mode, number>>>({})
   const nextScrollTop = useRef<number>(undefined)
   const suppressed = useRef('')
+  useImperativeHandle(checkSave, () => () => {
+    const composing = mode === 'rich' ? rich.current?.view.composing : source.current?.composing()
+    if (composing) return 'composing'
+    if (mode === 'rich' && formatError.current) return 'format'
+  }, [mode])
   const view = rich.current?.view
   const state = view?.state
   const at = state?.selection.$from
@@ -54,6 +62,10 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
   const matches = mode === 'rich' && !disabled && query.startsWith('/') && !view?.composing && suppressed.current !== query
     ? noteSlashMatches(query.slice(1)) : []
   const run = (command: Command) => rich.current?.run(command)
+  const reportFormatError = (failed: boolean) => {
+    formatError.current = failed
+    setError(failed)
+  }
   const switchMode = (next: Mode) => {
     if (disabled || next === mode || rich.current?.view.composing || source.current?.composing()) return
     const scroll = writingSurface.current?.closest<HTMLElement>('[data-note-document-scroll]')
@@ -63,7 +75,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
     }
     if (next === 'rich') setMountedRich(true)
     setMode(next)
-    setError(false)
+    reportFormatError(false)
     suppressed.current = ''
     try {
       localStorage.setItem(preference, next)
@@ -232,8 +244,10 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
           onActivity={() => {
             if (rich.current?.view.state.selection.$from.parent.textContent !== suppressed.current) suppressed.current = ''
             refreshToolbar(value => value + 1)
-          }} onError={setError} openSource={() => switchMode('source')} openForward={editForward}
-          editLabels={{forward: t('notes.edit'), source: t('notes.editor.editSource')}} />
+          }} onError={reportFormatError} openSource={() => switchMode('source')} openForward={editForward}
+          editLabels={{forward: t('notes.edit'), source: t('notes.editor.editSource'), forwardModes: {
+            local: t('notes.forward.local'), remote: t('notes.forward.remote'), dynamic: t('notes.forward.dynamic'),
+          }}} />
         {matches.length > 0 && <NoteShortcutMenu items={matches} selected={matches[slashIndex] ? slashIndex : 0}
           choose={kind => insert(kind, true)} />}
       </div>}
@@ -241,7 +255,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
         editor={source} disabled={disabled} onChange={onChange} variant={variant}
         onForward={apply => setForm({apply: spec => apply(serializeForwardBlock(spec))})} /></div>
     </div>
-    {error && <Alert type="warning" title={t('notes.editor.formatError')} />}
+    {mode === 'rich' && error && <Alert type="warning" title={t('notes.editor.formatError')} />}
     {form && <NoteForwardForm resources={resources} value={form.value} close={() => setForm(undefined)} save={spec => {
       form.apply(spec); setForm(undefined)
     }} />}

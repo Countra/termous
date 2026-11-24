@@ -1,11 +1,14 @@
 import {undo} from '@codemirror/commands'
 import {EditorView} from '@codemirror/view'
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import {Activity, useState} from 'react'
 import {afterEach, expect, it, vi} from 'vitest'
 import {noteSlashShortcut} from '../model/commandShortcut'
+import type {NoteSaveInput} from '../model/useNoteSave'
 import {NoteBodyEditor} from './NoteBodyEditor'
 import {NoteDocumentEditor} from './NoteDocumentEditor'
+import {forwardBlock, parseNoteMarkdown, serializeForwardBlock} from '#entities/note'
+import richStyles from './NoteRichEditor.module.scss'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 
@@ -72,6 +75,24 @@ it('在富文本和 Markdown 之间切换后保留原文、光标和撤销位置
   expect(restored.state.doc.toString()).toBe(original)
 })
 
+it('退回 Markdown 核对原文后，富文本不会留下隐藏的保存拦截', async () => {
+  const source = '标题\n\n```shell\nunfinished'
+  const checkSave: NoteSaveInput['checkBody'] = {current: undefined}
+  const change = vi.fn()
+  const {container} = render(<NoteDocumentEditor value={source} resources={[]} disabled={false} onChange={change} checkSave={checkSave} />)
+  fireEvent.click(container.querySelector(`.${richStyles['trailing-space']}`)!)
+  fireEvent.click(screen.getByRole('button', {name: 'notes.editor.insert'}))
+  fireEvent.click(await screen.findByRole('menuitem', {name: 'notes.commandBlock'}))
+  expect(await screen.findByText('notes.editor.formatError')).toBeVisible()
+  expect(checkSave.current?.()).toBe('format')
+  expect(change).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('radio', {name: 'Markdown'}))
+  fireEvent.click(screen.getByRole('radio', {name: 'notes.editor.rich'}))
+  expect(screen.queryByText('notes.editor.formatError')).not.toBeInTheDocument()
+  expect(checkSave.current?.()).toBeUndefined()
+})
+
 it('本地编辑偏好不可读写时仍能进入编辑并切换模式', () => {
   const stored = Storage.prototype.getItem
   const persist = Storage.prototype.setItem
@@ -121,4 +142,47 @@ it('隐藏再恢复页面后，斜杠转发表单仍可插入原段落', () => {
   expect(restored.state.doc.toString()).toBe('Text\n\n' + block)
   act(() => apply(block))
   expect(restored.state.doc.toString()).toBe('Text\n\n' + block)
+})
+
+it('编辑时选中正文原有的转发类型，切换为动态后只写入监听参数', async () => {
+  const original = serializeForwardBlock({version: 1, mode: 'remote', name: '开发后台', ssh_profile_id: 'profile',
+    bind_host: '::1', bind_port: 8080, target_host: '127.0.0.1', target_port: 80})
+  const change = vi.fn<(body: string) => void>()
+  function Editor() {
+    const [value, setValue] = useState(original)
+    return <NoteDocumentEditor value={value} disabled={false} resources={[{kind: 'ssh_profile', id: 'profile', label: 'Development'}]}
+      onChange={body => {setValue(body); change(body)}} />
+  }
+  render(<Editor />)
+  expect(screen.getByText(/notes.forward.remote.*\[::1\]:8080/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.getByText('notes.forward.editTitle')).toBeInTheDocument()
+  expect(dialog.getByRole('radio', {name: 'notes.forward.remote'})).toBeChecked()
+  expect(dialog.getByText('notes.forward.sshListener')).toBeInTheDocument()
+  expect(dialog.getByRole('textbox', {name: 'forwards.targetHost'})).toHaveValue('127.0.0.1')
+  const dynamic = dialog.getByRole('radio', {name: 'notes.forward.dynamic'})
+  fireEvent.click(dynamic)
+  expect(dialog.queryByRole('textbox', {name: 'forwards.targetHost'})).not.toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('radio', {name: 'notes.forward.remote'}))
+  expect(dialog.getByRole('textbox', {name: 'forwards.targetHost'})).toHaveValue('127.0.0.1')
+  const update = dialog.getByRole('button', {name: 'notes.forward.update'})
+  fireEvent.change(dialog.getByRole('textbox', {name: 'forwards.targetHost'}), {target: {value: 'https://127.0.0.1/admin'}})
+  expect(update).toBeDisabled()
+  const bindHost = dialog.getByRole('textbox', {name: 'notes.forward.requestBind'})
+  fireEvent.change(bindHost, {target: {value: '[::1]:8080'}})
+  fireEvent.click(dynamic)
+  expect(update).toBeDisabled()
+  fireEvent.change(dialog.getByRole('textbox', {name: 'forwards.localBindHost'}), {target: {value: '[::1]'}})
+  expect(update).toBeEnabled()
+  fireEvent.click(update)
+
+  expect(change).toHaveBeenCalledTimes(1)
+  const body = change.mock.calls[0][0]
+  const node = parseNoteMarkdown(body).children[0]
+  expect(node.type === 'code' && forwardBlock(body, node)?.spec).toEqual({
+    version: 1, mode: 'dynamic', name: '开发后台', ssh_profile_id: 'profile', bind_host: '::1', bind_port: 8080,
+  })
+  expect(body).not.toMatch(/target_host|target_port/)
+  expect(screen.getByText(/notes.forward.dynamic.*\[::1\]:8080/)).toBeInTheDocument()
 })

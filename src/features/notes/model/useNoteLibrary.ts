@@ -93,10 +93,18 @@ export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {
     return () => abort.abort()
   }, [id, read, epoch])
   if (result?.scope !== scope) return
-  return {...result, verify: async (signal: AbortSignal) => {
-    const current = await read(signal)
-    return !!current && current.revision === result.note?.revision && current.body === result.note.body
-  }}
+  return {
+    ...result,
+    acceptSaved: (note: Note) => {
+      if (note.id !== scope.id) return
+      sequence.current++
+      setResult({scope, note})
+    },
+    verify: async (signal: AbortSignal) => {
+      const current = await read(signal)
+      return !!current && current.revision === result.note?.revision && current.body === result.note.body
+    },
+  }
 }
 
 export function useNoteGroups(api: NoteGateway, epoch: number) {

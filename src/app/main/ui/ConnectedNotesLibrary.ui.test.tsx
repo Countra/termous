@@ -1,13 +1,12 @@
-import { App } from 'antd'
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
 import { NoteNavigation, type Note, type NoteGateway, type NoteLibraryIntent } from '#entities/note'
 import { RelatedNotes } from '#features/notes'
+import { ShortcutTestApp as App } from '../../../test/ShortcutTestApp'
 import { ConnectedNotesLibrary } from './ConnectedNotesLibrary'
 
-vi.mock('#features/terminal', () => ({useTerminalRuntime: () => ({})}))
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 
 it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源', async () => {
@@ -24,8 +23,7 @@ it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源'
   const target = {kind: 'host' as const, id: 'host', label: 'Build host'}
   const tree = (active: boolean, epoch = 0, resourceIntent?: {target: typeof target}) => <App>
     {!active && <h1>Forwarding</h1>}
-    <ConnectedNotesLibrary active={active} api={api} resources={[target]} sessions={[]}
-      resourceIntent={resourceIntent} syncEpoch={epoch} onInserted={vi.fn()} />
+    <ConnectedNotesLibrary active={active} api={api} resources={[target]} resourceIntent={resourceIntent} syncEpoch={epoch} />
   </App>
   const view = render(tree(false))
   expect(api.list).not.toHaveBeenCalled()
@@ -59,10 +57,11 @@ it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源'
 it('完整编辑接管工作台草稿，笔记页已有未保存内容时先确认', async () => {
   const profile = { kind: 'ssh_profile' as const, id: 'profile', label: 'Deployment', hostId: 'host' }
   const note: Note = {
-    id: 'note', title: 'Checklist', body: 'Original text', group_id: 'group',
+    id: 'note', title: 'Checklist', body: '~~~sh\npwd\n~~~', group_id: 'group',
     tags: ['deploy'], references: [{ kind: profile.kind, id: profile.id }], revision: 4, updated_at: '2026-11-21T12:00:00Z',
   }
   const save = vi.fn<NoteGateway['save']>(async draft => ({ ...note, ...draft, revision: 5 }))
+  const insert = vi.fn(() => true)
   const api: NoteGateway = {
     list: vi.fn(async () => ({ items: [note] })), groups: vi.fn(async () => []), get: vi.fn(async () => note),
     save, place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
@@ -78,19 +77,24 @@ it('完整编辑接管工作台草稿，笔记页已有未保存内容时先确�
         setLibrary(true)
         setIntent({ target, editor })
       }}>
-        <RelatedNotes active={!library} api={api} hostId="host" sshId={profile.id} resources={[profile]} syncEpoch={0} />
-        <ConnectedNotesLibrary active={library} api={api} resources={[profile]} resourceIntent={intent} syncEpoch={0}
-          sessions={[]} onInserted={vi.fn()} />
+        <RelatedNotes active={!library} api={api} hostId="host" sshId={profile.id} resources={[profile]} syncEpoch={0}
+          capture={() => 'binding'} insert={insert} />
+        <ConnectedNotesLibrary active={library} api={api} resources={[profile]} resourceIntent={intent} syncEpoch={0} />
       </NoteNavigation.Provider>
     </App>
   }
 
   render(<Harness />)
   fireEvent.click(await screen.findByRole('button', { name: note.title }))
+  expect(await screen.findByRole('button', { name: 'notes.copy' })).toBeVisible()
+  expect(screen.queryByRole('combobox', { name: 'notes.chooseTerminal' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'notes.insert' })).not.toBeInTheDocument()
   fireEvent.click(await screen.findByRole('button', { name: 'notes.edit' }))
   fireEvent.change(screen.getByRole('textbox', { name: 'notes.name' }), { target: { value: 'Existing library draft' } })
   fireEvent.click(screen.getByRole('button', { name: 'Workbench' }))
   fireEvent.click(await screen.findByRole('button', { name: note.title }))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.insert' }))
+  await waitFor(() => expect(insert).toHaveBeenCalledExactlyOnceWith('pwd', 'binding'))
   fireEvent.click(await screen.findByRole('button', { name: 'notes.edit' }))
   const form = screen.getByRole('form', { name: 'notes.editing' })
   fireEvent.change(within(form).getByRole('textbox', { name: 'notes.name' }), { target: { value: 'Workbench draft' } })

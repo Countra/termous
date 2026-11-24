@@ -28,31 +28,44 @@ export interface NoteForwardReceipt {
 
 export interface NoteForwardTask {
   status: string
+  mode?: ForwardMode
+  bound_address?: string
 }
+
+type NoteForwardAction = 'start' | 'stop'
 
 export interface NoteForwardGateway {
   preview(source: NoteForwardSource): Promise<NoteForwardPreview>
   start(source: NoteForwardSource, version: string, operation: string): Promise<NoteForwardReceipt>
-  receipt(operation: string): Promise<NoteForwardReceipt>
+  stop(id: string, operation: string): Promise<NoteForwardReceipt>
+  receipt(operation: string, action: NoteForwardAction): Promise<NoteForwardReceipt | undefined>
   task(id: string): Promise<NoteForwardTask>
 }
 
 type Operation = {
   key: string
   operation: string
+  action: NoteForwardAction
   status: 'submitting' | 'pending' | 'accepted' | 'rejected' | 'unconfirmed'
   instance?: string
   error?: string
 }
 
-function noteForwardError(reason: unknown) {
+export function noteForwardError(reason: unknown) {
   if (reason && typeof reason === 'object' && 'code' in reason && typeof reason.code === 'string') {
     return reason.code.toLowerCase()
   }
   return ''
 }
 
-export const noteForwardKey = (source: NoteForwardSource) => JSON.stringify([source.note_id, source.revision, source.block_digest])
+// 启动仍校验笔记版本。正文其他段落改变时，原转发块继续跟踪已确认的实例。
+export const noteForwardKey = (source: NoteForwardSource) => JSON.stringify([source.note_id, source.block_digest])
+
+const definitiveErrors = new Set([
+  'remote_resource_forbidden', 'remote_profile_changed', 'validation_error', 'not_found',
+  'service_operation_conflict', 'ssh_access_profile_not_found', 'remote_operation_conflict', 'forward_state_changed',
+])
+const stopObservedStatuses = new Set(['stopping', 'cleanup_pending', 'stopped', 'failed'])
 
 export class NoteForwardRuntime {
   private listeners = new Set<() => void>()
@@ -93,25 +106,47 @@ export class NoteForwardRuntime {
 
   private settle(value: Operation, receipt: NoteForwardReceipt) {
     if (this.get(value.key) !== value) return
-    if (receipt.operation_id !== value.operation || !receipt.instance_id && !receipt.error_code) {
+    const error = receipt.error_code?.toLowerCase()
+    const matchingInstance = receipt.instance_id && (value.action === 'start' || receipt.instance_id === value.instance)
+    if (receipt.operation_id !== value.operation || (!error && !matchingInstance)) {
       if (value.status === 'submitting') this.put({...value, status: 'pending'})
-    } else {
-      this.put({...value, status: receipt.error_code ? 'rejected' : 'accepted', error: receipt.error_code, instance: receipt.instance_id})
+      return
     }
+    const rejected = error && !(value.action === 'stop' && error === 'forward_not_found')
+    this.put({
+      ...value,
+      status: rejected ? 'rejected' : 'accepted',
+      error: rejected ? error : undefined,
+      instance: value.action === 'start' && !rejected ? receipt.instance_id : value.instance,
+    })
   }
 
   async start(source: NoteForwardSource, version: string) {
     if (this.pending()) return
-    const value: Operation = {key: noteForwardKey(source), operation: crypto.randomUUID(), status: 'submitting'}
+    const value: Operation = {key: noteForwardKey(source), operation: crypto.randomUUID(), action: 'start', status: 'submitting'}
+    await this.submit(value, () => this.gateway.start(source, version, value.operation))
+  }
+
+  async stop(source: NoteForwardSource, instance: string) {
+    const key = noteForwardKey(source)
+    if (!instance || this.pending() || this.get(key)?.instance !== instance) return
+    const value: Operation = {key, operation: crypto.randomUUID(), action: 'stop', status: 'submitting', instance}
+    await this.submit(value, () => this.gateway.stop(instance, value.operation))
+  }
+
+  private async submit(value: Operation, request: () => Promise<NoteForwardReceipt>) {
     this.put(value)
     try {
-      this.settle(value, await this.gateway.start(source, version, value.operation))
+      this.settle(value, await request())
     } catch (reason) {
       if (this.get(value.key) !== value) return
       const code = noteForwardError(reason)
       const uncertain = reason && typeof reason === 'object' && 'uncertain' in reason && reason.uncertain === true
-      const rejected = !uncertain && ['remote_resource_forbidden', 'remote_profile_changed', 'validation_error', 'not_found',
-        'service_operation_conflict', 'ssh_access_profile_not_found', 'remote_operation_conflict'].includes(code)
+      if (!uncertain && value.action === 'stop' && code === 'forward_not_found') {
+        this.put({...value, status: 'accepted'})
+        return
+      }
+      const rejected = !uncertain && definitiveErrors.has(code)
       this.put({...value, status: rejected ? 'rejected' : 'pending', error: rejected ? code : undefined})
     }
   }
@@ -121,9 +156,22 @@ export class NoteForwardRuntime {
     if (!value || this.reconciling === value || value.status !== 'pending') return
     this.reconciling = value
     try {
-      this.settle(value, await this.gateway.receipt(value.operation))
-    } catch {
-      // 回执读取失败无法判断原操作结果，等待下一次核对或用户结束核对。
+      try {
+        const receipt = await this.gateway.receipt(value.operation, value.action)
+        if (receipt) this.settle(value, receipt)
+      } catch {
+        // 回执不可用时，停止请求仍可通过原实例的状态核对。
+      }
+      if (value.action === 'stop' && value.instance && this.get(value.key) === value) {
+        try {
+          const task = await this.gateway.task(value.instance)
+          if (stopObservedStatuses.has(task.status) && this.get(value.key) === value) this.put({...value, status: 'accepted'})
+        } catch (reason) {
+          if (noteForwardError(reason) === 'forward_not_found' && this.get(value.key) === value) {
+            this.put({...value, status: 'accepted'})
+          }
+        }
+      }
     } finally {
       if (this.reconciling === value) this.reconciling = undefined
     }
@@ -134,6 +182,6 @@ export const NoteForwardContext = createContext<{
   runtime: NoteForwardRuntime
   device: string
   remote: boolean
-  canStart: boolean
+  canWrite: boolean
   openTask: (id?: string) => void
 } | undefined>(undefined)

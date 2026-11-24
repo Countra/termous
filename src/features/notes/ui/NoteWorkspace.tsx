@@ -4,6 +4,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } f
 import { useTranslation } from 'react-i18next'
 import { useElementWidth, usePersistentBooleanState } from '#shared/hooks'
 import { PanelToggleButton } from '#shared/ui'
+import type { NoteSaveShortcutProps } from '../model/useNoteSaveShortcut'
 import styles from './NoteWorkspace.module.scss'
 
 const detailsDockWidth = 810
@@ -11,7 +12,6 @@ const detailsDockWidth = 810
 interface NoteWorkspaceProps {
   editing: boolean
   busy: boolean
-  dirty?: boolean
   title?: string
   groupName?: string
   actions?: ReactNode
@@ -19,12 +19,13 @@ interface NoteWorkspaceProps {
   detailsActions?: ReactNode
   feedback?: ReactNode
   onBack?: () => void
+  shortcutProps?: NoteSaveShortcutProps
   documentKey: string
   children: ReactNode
 }
 
 export function NoteWorkspace({
-  editing, busy, dirty, title, groupName, actions, details, detailsActions, feedback, onBack, documentKey, children,
+  editing, busy, title, groupName, actions, details, detailsActions, feedback, onBack, shortcutProps, documentKey, children,
 }: NoteWorkspaceProps) {
   const { t } = useTranslation()
   const workspace = useRef<HTMLElement>(null)
@@ -56,7 +57,7 @@ export function NoteWorkspace({
   </>
 
   return (
-    <section ref={workspace} className={styles.workspace} data-editing={editing || undefined}
+    <section ref={workspace} className={styles.workspace} data-editing={editing || undefined} {...shortcutProps}
       aria-label={t(editing ? 'notes.editing' : 'notes.reading')}>
       {title !== undefined && (
         <header className={styles.toolbar}>
@@ -71,7 +72,6 @@ export function NoteWorkspace({
             <span className={styles['location-title']} title={title}>{title}</span>
           </div>
           <div className={styles.actions}>
-            {dirty && <span className={styles['save-status']}>{t('notes.unsaved')}</span>}
             {actions}
             {hasDetails && <Tooltip title={toggleLabel} placement="bottomRight">
               <PanelToggleButton side="right" expanded={detailsExpanded} aria-label={toggleLabel}
@@ -109,7 +109,7 @@ export function NoteWorkspace({
       {!docked && hasDetails && <Drawer placement="right" size="min(340px, 100vw)" open={drawerOpen}
         title={<span id={drawerTitleId}>{detailsLabel}</span>} aria-labelledby={drawerTitleId}
         destroyOnHidden className={styles.drawer} onClose={() => setDrawerOpen(false)}>
-        <div id={detailsId} className={styles['drawer-content']}>{detailContent}</div>
+        <div id={detailsId} className={styles['drawer-content']} {...shortcutProps}>{detailContent}</div>
       </Drawer>}
     </section>
   )

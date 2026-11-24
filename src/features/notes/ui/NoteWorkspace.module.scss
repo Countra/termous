@@ -51,8 +51,7 @@
 }
 
 .group > span,
-.location-title,
-.save-status {
+.location-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -74,24 +73,6 @@
   min-height: 30px;
   flex: none;
   border-radius: 8px;
-}
-
-.save-status {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 6px;
-  margin-inline-end: 3px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.save-status::before {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  content: '';
 }
 
 .layout {
@@ -252,7 +233,7 @@
 @container note-workspace (width < 560px) {
   .toolbar { gap: 7px; padding-inline-end: 9px; }
   .actions { gap: 4px; }
-  .group, .save-status { display: none; }
+  .group { display: none; }
 }
 
 @container note-workspace (width < 440px) {

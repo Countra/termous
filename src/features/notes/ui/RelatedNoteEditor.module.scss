@@ -6,15 +6,17 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  container: related-note-editor / inline-size;
 }
 
 .header {
-  display: flex;
+  display: grid;
+  min-width: 0;
   min-height: 51px;
   flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   padding-block-end: 10px;
   border-block-end: 1px solid var(--border);
 }
@@ -29,14 +31,13 @@
   text-overflow: ellipsis;
 }
 
-.header > :global(.ant-btn) {
-  min-height: 28px;
+.full-editor:global(.ant-btn) {
+  width: 29px;
+  height: 30px;
   flex: none;
-  gap: 5px;
-  padding-inline: 8px;
-  border-radius: 7px;
+  padding: 0;
+  border-radius: 8px;
   color: var(--text-secondary);
-  font-size: 12px;
 }
 
 .scroll {
@@ -75,12 +76,7 @@
   margin-block-start: 8px;
 }
 
-.actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 7px;
-  padding-block: 9px 1px;
-  border-block-start: 1px solid var(--border);
+@container related-note-editor (width < 355px) {
+  .header { grid-template-columns: minmax(0, 1fr); }
+  .header > :last-child { width: 100%; }
 }

@@ -1,0 +1,59 @@
+.actions {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: end;
+  gap: 6px;
+}
+
+.state {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  margin-inline-end: auto;
+  padding-inline: 3px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.state:empty { display: none; }
+.state-label { overflow: hidden; text-overflow: ellipsis; }
+
+.dot {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--warning);
+}
+
+.state[data-state='saving'] .dot { background: var(--accent); }
+.state[data-state='saved'] .dot { background: var(--success); }
+
+.done:global(.ant-btn) {
+  height: 30px;
+  flex: none;
+  padding-inline: 10px;
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.trigger { display: inline-flex; flex: none; }
+
+.save:global(.ant-btn) {
+  min-width: 69px;
+  height: 30px;
+  gap: 5px;
+  padding-inline: 9px;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 12px;
+  font-weight: 630;
+}

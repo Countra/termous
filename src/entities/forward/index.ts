@@ -1,3 +1,5 @@
+export { canStopForward } from './model/availability.ts'
+export { isForwardMode } from './model/types.ts'
 export type {
   ForwardEvent,
   ForwardInstance,

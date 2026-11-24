@@ -2,7 +2,7 @@ import {unified} from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import type {Code} from 'mdast'
-import type {ForwardMode} from '#entities/forward'
+import {isForwardMode, type ForwardMode} from '#entities/forward'
 
 export const noteForwardLanguage = 'termous-forward'
 const trimBlock = (value: string) => value.replace(/\r\n/g, '\n').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '')
@@ -30,7 +30,7 @@ export function parseForwardSpec(payload: string): NoteForwardSpec | undefined {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
     const {version, mode, name, ssh_profile_id, bind_host, bind_port, target_host, target_port} = value as Partial<NoteForwardSpec>
     if (version !== 1 || typeof ssh_profile_id !== 'string' || !ssh_profile_id ||
-        (mode !== 'local' && mode !== 'remote' && mode !== 'dynamic') || !validPort(bind_port)) return
+        !isForwardMode(mode) || !validPort(bind_port)) return
     if (mode !== 'dynamic' && (!target_host || !validPort(target_port))) return
     for (const field of [name, bind_host, target_host]) {
       if (field !== undefined && typeof field !== 'string') return
@@ -68,4 +68,9 @@ export async function forwardBlockDigest(payload: string) {
 
 export function serializeForwardBlock(spec: NoteForwardSpec) {
   return '```termous-forward\n' + JSON.stringify(spec, null, 2) + '\n```'
+}
+
+export function formatNoteForwardEndpoint(host: string, port: number) {
+  const address = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host
+  return `${address}:${port}`
 }

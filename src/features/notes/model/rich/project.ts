@@ -3,6 +3,8 @@ import type {Mark, Node} from 'prosemirror-model'
 import {forwardBlock, noteForwardLanguage, parseNoteMarkdown} from '#entities/note'
 import {editableHref, noteRichSchema as schema} from './schema'
 
+export const blankParagraphMarkdown = '&nbsp;'
+
 type SourceFragment = {node: Node; raw: string; start: number; end: number}
 export interface RichProjection {
   document: Node
@@ -34,7 +36,9 @@ export function projectRich(body: string): RichProjection {
     const raw = body.slice(start, end)
     let node: Node
     try {
-      node = projectBlock(block, body, source)
+      node = block.type === 'paragraph' && raw === blankParagraphMarkdown
+        ? schema.nodes.paragraph.create({source})
+        : projectBlock(block, body, source)
     } catch (reason) {
       if (!(reason instanceof RangeError)) throw reason
       node = schema.nodes.raw_markdown.create({source, markdown: raw})

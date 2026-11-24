@@ -1,5 +1,9 @@
 export type ForwardMode = 'local' | 'remote' | 'dynamic'
 
+export function isForwardMode(value: unknown): value is ForwardMode {
+  return value === 'local' || value === 'remote' || value === 'dynamic'
+}
+
 export type ForwardScope = 'session' | 'background_once' | 'background_profile'
 
 export type ForwardStatus = 'starting' | 'waiting_host_trust' | 'running' | 'reconnecting' | 'stopping' | 'cleanup_pending' | 'stopped' | 'failed'

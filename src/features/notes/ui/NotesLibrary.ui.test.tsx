@@ -1,9 +1,10 @@
-import { App } from 'antd'
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
 import type { Note, NoteGateway } from '#entities/note'
+import { createShortcutChord, defaultShortcutSettings, type ShortcutSettings } from '#entities/shortcuts'
+import { ShortcutTestApp as App } from '../../../test/ShortcutTestApp'
 import { NotesLibrary } from './NotesLibrary'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
@@ -116,7 +117,8 @@ it('恢复最近打开时跳过损坏的时间和重复记录，并保留暂时�
 it('编辑草稿在云刷新后仍使用打开时的修订，冲突时可另存', async () => {
   const note: Note = {id: 'n1', revision: 3, group_id: '', title: 'Service console', body: 'Original', tags: [], references: [], updated_at: '2025-10-01T00:00:00Z'}
   const api: NoteGateway = { list: vi.fn(async () => ({items: [note]})), groups: vi.fn(async () => []), get: vi.fn(async () => ({...note})),
-    save: vi.fn().mockRejectedValueOnce(new TermousApiError('conflict', 'conflict', 409)).mockResolvedValueOnce({...note, id: 'copy'}),
+    save: vi.fn().mockRejectedValueOnce(new TermousApiError('conflict', 'conflict', 409))
+      .mockImplementationOnce(async draft => ({...note, ...draft, id: 'copy', revision: 1})),
     place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn() }
   const props = {api, resources: []}
   const view = render(<App><NotesLibrary {...props} syncEpoch={0} /></App>)
@@ -125,11 +127,118 @@ it('编辑草稿在云刷新后仍使用打开时的修订，冲突时可另存'
   changeBody('Draft')
   note.revision = 4
   view.rerender(<App><NotesLibrary {...props} syncEpoch={1} /></App>)
-  fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
+  const body = screen.getByRole('textbox', {name: 'notes.body'})
+  act(() => body.focus())
+  fireEvent.keyDown(body, {key: 's', code: 'KeyS', ctrlKey: true})
   expect(await screen.findByText('notes.conflict')).toBeTruthy()
   expect(api.save).toHaveBeenCalledWith(expect.objectContaining({body: 'Draft'}), {id: note.id, revision: 3})
+  fireEvent.keyDown(body, {key: 's', code: 'KeyS', ctrlKey: true})
+  expect(api.save).toHaveBeenCalledTimes(1)
   fireEvent.click(screen.getByRole('button', {name: 'notes.saveCopy'}))
   await waitFor(() => expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({body: 'Draft'}), undefined))
+  expect(await screen.findByText('notes.savedCopy')).toBeInTheDocument()
+  expect(screen.getByRole('region', {name: 'notes.editing'})).toBeVisible()
+  expect(markdownEditor().state.doc.toString()).toBe('Draft')
+})
+
+it('顶栏保存与快捷键共用校验，改键与解绑立即生效', async () => {
+  const original: Note = {id: 'n', title: 'Runbook', body: 'Steps', group_id: '', tags: [], references: [], revision: 1, updated_at: ''}
+  let created: Note | undefined
+  const save = vi.fn<NoteGateway['save']>(async (draft, existing) => {
+    created = {...original, ...draft, id: existing?.id ?? 'new', revision: (existing?.revision ?? 0) + 1}
+    return created
+  })
+  const api: NoteGateway = { list: vi.fn(async () => ({items: created ? [original, created] : [original]})),
+    get: vi.fn(async id => created && id === created.id ? created : original), save,
+    groups: vi.fn(async () => []), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn() }
+  const tree = (settings: ShortcutSettings) => <App settings={settings}><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>
+  const view = render(tree(defaultShortcutSettings))
+  const ctrlS = {key: 's', code: 'KeyS', ctrlKey: true}
+  const custom = {key: 'S', code: 'KeyS', ctrlKey: true, shiftKey: true}
+  const bindings = [createShortcutChord('KeyS', 'S', ['primary', 'shift'])]
+  fireEvent.click(await screen.findByRole('button', {name: original.title}))
+  fireEvent.keyDown(await screen.findByRole('heading', {name: original.title}), ctrlS)
+  fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
+  expect(screen.getByRole('button', {name: 'notes.save'})).toBeDisabled()
+  fireEvent.keyDown(screen.getByRole('textbox', {name: 'notes.name'}), ctrlS)
+  expect(await screen.findByText('notes.noChanges')).toBeInTheDocument()
+  expect(save).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', {name: 'notes.new'}))
+  const title = screen.getByRole('textbox', {name: 'notes.name'})
+  const saveButton = screen.getByRole('button', {name: 'notes.save'})
+  expect(saveButton).toHaveTextContent(/^notes\.save$/)
+  expect(saveButton.closest('header')).toContainElement(screen.getByRole('group', {name: 'notes.saveActions'}))
+  fireEvent.click(saveButton)
+  expect(title).toHaveFocus()
+  expect(title).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByText('notes.titleRequired')).toBeVisible()
+  fireEvent.keyDown(title, ctrlS)
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.change(title, {target: {value: 'New note'}})
+  expect(title).not.toHaveAttribute('aria-invalid')
+  changeBody('Draft body')
+  const editor = markdownEditor()
+  const scroll = title.closest('[data-note-document-scroll]')!
+  scroll.scrollTop = 45
+  fireEvent.scroll(scroll)
+  act(() => title.focus())
+  view.rerender(tree({schema_version: 1, overrides: {'notes.editor.save': {bindings}}}))
+  fireEvent.keyDown(title, ctrlS)
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.keyDown(title, custom)
+  expect(await screen.findByText('notes.savedState')).toBeInTheDocument()
+  expect(save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({title: 'New note'}), undefined)
+  expect(screen.getByRole('textbox', {name: 'notes.name'})).toBe(title)
+  expect(markdownEditor()).toBe(editor)
+  expect(scroll.scrollTop).toBe(45)
+  fireEvent.change(title, {target: {value: 'Updated note'}})
+  view.rerender(tree({schema_version: 1, overrides: {'notes.editor.save': {bindings: []}}}))
+  fireEvent.keyDown(title, custom)
+  expect(save).toHaveBeenCalledTimes(1)
+  fireEvent.click(saveButton)
+  await waitFor(() => expect(save).toHaveBeenNthCalledWith(2,
+    expect.objectContaining({title: 'Updated note'}), {id: 'new', revision: 1},
+  ))
+  await screen.findByText('notes.savedState')
+  fireEvent.click(screen.getByRole('button', {name: 'notes.doneEditing'}))
+  expect(await screen.findByRole('heading', {name: 'Updated note'})).toBeVisible()
+  expect(screen.queryByRole('dialog', {name: 'notes.exitTitle'})).not.toBeInTheDocument()
+  expect(save).toHaveBeenCalledTimes(2)
+})
+
+it('完成时可继续编辑或放弃改动，保存并退出失败时仍保留草稿', async () => {
+  let saved: Note = {id: 'n', title: 'Runbook', body: 'Original', group_id: '', tags: [], references: [], revision: 1, updated_at: ''}
+  const save = vi.fn<NoteGateway['save']>()
+    .mockRejectedValueOnce(new Error('request timeout'))
+    .mockImplementationOnce(async draft => { saved = {...saved, ...draft, revision: 2}; return saved })
+  const api: NoteGateway = {list: async () => ({items: [saved]}), get: async () => saved, save, groups: async () => [],
+    place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn()}
+  render(<App><NotesLibrary api={api} resources={[]} syncEpoch={0} /></App>)
+  fireEvent.click(await screen.findByRole('button', {name: saved.title}))
+  fireEvent.click(await screen.findByRole('button', {name: 'notes.edit'}))
+  const title = screen.getByRole('textbox', {name: 'notes.name'})
+  fireEvent.change(title, {target: {value: 'Updated runbook'}})
+  async function openExit() {
+    fireEvent.click(screen.getByRole('button', {name: 'notes.doneEditing'}))
+    const heading = await screen.findByText('notes.exitTitle')
+    return within(heading.closest<HTMLElement>('[role="dialog"]')!)
+  }
+  fireEvent.click((await openExit()).getByRole('button', {name: 'notes.keepEditing'}))
+  expect(title).toHaveValue('Updated runbook')
+  expect(save).not.toHaveBeenCalled()
+  fireEvent.click((await openExit()).getByRole('button', {name: 'notes.saveAndExit'}))
+  expect(await screen.findByText('notes.saveFailed')).toBeVisible()
+  expect(title).toHaveValue('Updated runbook')
+  fireEvent.click((await openExit()).getByRole('button', {name: 'notes.saveAndExit'}))
+  expect(await screen.findByRole('heading', {name: 'Updated runbook'})).toBeVisible()
+  expect(screen.queryByRole('textbox', {name: 'notes.name'})).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
+  fireEvent.change(screen.getByRole('textbox', {name: 'notes.name'}), {target: {value: 'Discard this'}})
+  fireEvent.click((await openExit()).getByRole('button', {name: 'notes.discardChanges'}))
+  expect(await screen.findByRole('heading', {name: 'Updated runbook'})).toBeVisible()
+  expect(save).toHaveBeenCalledTimes(2)
 })
 
 it('当前分组被其他窗口删除后，列表和新笔记切到有效范围', async () => {
@@ -290,13 +399,15 @@ it('详情栏切换为抽屉后，属性和正文仍保存到同一份草稿', a
   const drawer = await screen.findByRole('dialog', {name: 'notes.details'})
   expect(within(drawer).getByText('operations')).toBeInTheDocument()
   expect(localStorage.getItem(detailsCollapsedKey)).toBe('false')
-  width = 920
-  fireEvent(window, new Event('resize'))
-  expect(screen.queryByRole('dialog', {name: 'notes.details'})).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
+  const tags = within(drawer).getByRole('combobox', {name: 'notes.tags'})
+  act(() => tags.focus())
+  fireEvent.keyDown(tags, {key: 's', code: 'KeyS', ctrlKey: true})
   await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     body: 'Draft body', tags: ['operations'], references: [{kind: 'forward_profile', id: 'f1'}],
   }), {id: note.id, revision: 3}))
+  width = 920
+  fireEvent(window, new Event('resize'))
+  expect(screen.queryByRole('dialog', {name: 'notes.details'})).not.toBeInTheDocument()
 })
 
 it('折叠再展开侧栏会结束上一次笔记拖拽和筛选弹层', async () => {

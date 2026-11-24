@@ -9,7 +9,8 @@ import { isTerminalDraftSafe } from '../model/noteActions'
 import { NoteCommandDraft, type NoteCommandReview, type NoteCommandTarget } from './NoteCommandDraft'
 import {forwardBlock, parseNoteMarkdown, type NoteForwardBlock} from '../model/forwardBlocks'
 import {NoteForwardContext} from '../model/forwardRuntime'
-import {NoteForwardCard, NoteForwardPendingActions} from './NoteForwardCard'
+import {NoteForwardCard} from './NoteForwardCard'
+import {NoteForwardPendingActions} from './NoteForwardMonitor'
 import styles from './NoteMarkdown.module.scss'
 
 const commandLanguage = /^language-(shell|sh|bash|zsh|fish|powershell|pwsh|cmd|bat|batch)$/i

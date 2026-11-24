@@ -318,7 +318,11 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const noteForwardRuntime = useMemo(() => new NoteForwardRuntime({
     preview: source => gateways.notes.previewForward(source),
     start: (source, version, operation) => gateways.notes.startForward(source, version, operation),
-    receipt: operation => gateways.notes.forwardReceipt(operation),
+    stop: async (id, operation) => {
+      await gateways.forwards.stopForward(id)
+      return {operation_id: operation, instance_id: id}
+    },
+    receipt: async (operation, action) => action === 'start' ? gateways.notes.forwardReceipt(operation) : undefined,
     task: id => gateways.forwards.getForward(id),
   }), [gateways.notes, gateways.forwards])
   const [noteEpoch, setNoteEpoch] = useState(0)
@@ -1559,7 +1563,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                     <NoteNavigation.Provider value={openRelatedNotes}>
                     <NoteForwardNavigation.Provider value={openNoteForward}>
                     <NoteForwardContext.Provider value={{runtime: noteForwardRuntime, device: t('notes.forward.localDevice'),
-                      canStart: true, remote: false, openTask: openNoteForwardTask}}>
+                      canWrite: true, remote: false, openTask: openNoteForwardTask}}>
                       <NoteForwardMonitor />
                     <AppShell
                       account={{ authenticated: cloudStatus?.authenticated === true, email: cloudStatus?.email, name: cloudProfile.profile?.name, avatar: cloudProfile.profile?.avatar }}
@@ -1805,8 +1809,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       <ConnectedNotesLibrary active={page === 'notes'} api={gateways.notes} resources={noteResources}
-                        resourceIntent={noteResourceIntent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch}
-                        sessions={data.sessions} onInserted={id => {actions.selectSession(id); setPage('workbench')}} />
+                        resourceIntent={noteResourceIntent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch} />
                       {page === 'snippets' ? (
                         <SnippetsPage
                           data={snippetManagementData}

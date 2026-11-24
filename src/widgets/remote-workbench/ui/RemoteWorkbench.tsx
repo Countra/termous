@@ -227,7 +227,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }
   const noteForwarding = forwardingAvailable && !closed && inventory && noteForwardRuntime &&
     connection?.capabilities?.includes('notes-v1') && connection.capabilities.includes(noteForwardingCapability)
-    ? {runtime: noteForwardRuntime, device: bootstrap.deviceName, remote: true, canStart: ready,
+    ? {runtime: noteForwardRuntime, device: bootstrap.deviceName, remote: true, canWrite: ready,
       openTask: (id?: string) => {
         setForwardingTask({id: id ?? '', connection: connection.id, policy: inventory.revision})
         openForwarding()

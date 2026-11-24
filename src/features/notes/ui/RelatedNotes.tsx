@@ -122,7 +122,7 @@ function SessionNotes({ api, sshId, hostId, scopeTitle, resources, capture, inse
       <RelatedNoteEditor api={api} initial={editor} resources={resources} scopeName={scopeName} active={active} onClose={close}
         onOpenFullEditor={openLibrary ? request => openLibrary(scope, request) : undefined}
         onSaved={saved => {
-          close()
+          detail?.acceptSaved(saved)
           readNote(matchesNoteTerminal(saved.references, connection) ? saved.id : '')
           refresh()
         }} />
@@ -207,9 +207,8 @@ function SessionNotes({ api, sshId, hostId, scopeTitle, resources, capture, inse
       {notice && <Alert showIcon closable type="warning" title={notice} onClose={() => setNotice('')} />}
       {id ? <>
         {detail?.error && <Alert showIcon type={note ? 'warning' : 'error'} title={detail.error} action={retry} />}
-        {note ? <NoteReader key={id} note={note} variant="workbench" capture={capture} verify={detail?.verify}
-          references={<NoteReferences references={note.references} resources={resources} />}
-          insert={insert && ((text, _id, binding) => insert(text, binding))} />
+        {note ? <NoteReader key={id} note={note} variant="workbench" capture={capture} verify={detail?.verify} insert={insert}
+          references={<NoteReferences references={note.references} resources={resources} />} />
           : detail?.note ? <WorkspaceEmptyState icon={<FileText size={20} aria-hidden="true" />} title={t('notes.unlinked')} />
           : !detail?.error && <Skeleton active title={false} paragraph={{ rows: 4 }} />}
       </> : <>

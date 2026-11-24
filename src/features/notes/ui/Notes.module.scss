@@ -90,22 +90,6 @@
 .reader[data-variant='library'] .reader-body :is(h1, h2, h3, h4) { margin-block: 1.18em .42em; font-weight: 640; }
 .reader[data-variant='library'] .reader-body > div > :first-child { margin-block-start: 0; }
 
-.targets {
-  display: flex;
-  max-width: 360px;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-secondary);
-}
-
-.targets > svg { flex: none; }
-.targets > :global(.ant-select) { min-width: 0; flex: 1; }
-.reader:not(:has([data-note-command])) .targets { display: none; }
-
-.reader[data-variant='library'] .targets {
-  max-width: 320px;
-}
-
 .editor {
   display: flex;
   flex-direction: column;
@@ -131,6 +115,15 @@
 
 .editor-title::placeholder { color: var(--text-muted); }
 .editor-title:focus { border-block-end-color: var(--accent); outline: none; }
+.editor-title[aria-invalid='true'] { border-block-end-color: var(--warning); }
+
+.title-field { min-width: 0; }
+
+.title-error {
+  margin: 4px 0 0;
+  color: var(--warning);
+  font-size: 12px;
+}
 
 .shortcut-anchor {
   position: sticky;
@@ -316,8 +309,6 @@
 }
 
 .writing-mode { position: relative; }
-.forward-form { display: grid; gap: 12px; }
-.forward-form label { display: grid; gap: 6px; min-width: 0; }
 
 .document-editor[data-variant='workbench'] {
   .document-toolbar {
