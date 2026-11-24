@@ -61,8 +61,8 @@ export function useNoteList(api: NoteGateway, filter: NoteFilter, epoch: number,
   return {items, loading, error, next, load}
 }
 
-export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {
-  const scope = useMemo(() => ({api, id}), [api, id])
+export function useNoteDetail(api: NoteGateway, id: string, epoch: number, selection?: object) {
+  const scope = useMemo(() => ({api, id, selection}), [api, id, selection])
   const [result, setResult] = useState<{scope: typeof scope; note?: Note; error?: string; unavailable?: boolean}>()
   const sequence = useRef(0)
   const read = useCallback(async (signal: AbortSignal) => {

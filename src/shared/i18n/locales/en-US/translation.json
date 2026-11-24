@@ -5889,6 +5889,10 @@
         "editor": "Editor"
       },
       "actions": {
+        "app_search_open": {
+          "name": "Open global search",
+          "description": "Open global search in the main window to find app content and jump to a result."
+        },
         "app_host_launcher_open": {
           "name": "Open host launcher",
           "description": "Opens the host connection panel in the current app window."

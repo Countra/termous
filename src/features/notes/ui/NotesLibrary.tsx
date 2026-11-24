@@ -2,7 +2,7 @@ import { Alert, App, Button, Drawer, Popconfirm, Skeleton, Tooltip } from 'antd'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createNoteEdit, noteResourceKey, ungroupedNoteScope, type Note, type NoteDraft, type NoteEditState, type NoteFilter, type NoteGateway, type NoteLibraryIntent, type NoteResource, type NoteSummary } from '#entities/note'
+import { createNoteEdit, noteResourceKey, ungroupedNoteScope, type Note, type NoteDraft, type NoteEditState, type NoteFilter, type NoteGateway, type NoteLibraryIntent, type NoteResource, type NoteSearchIntent, type NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 import { useElementWidth, usePersistentBooleanState, usePersistentJsonState, useRafResizablePanelWidth } from '#shared/hooks'
 import { ConfirmDialog, PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
@@ -10,6 +10,7 @@ import { useNoteGroupOrder } from '../model/useNoteGroupOrder'
 import { useNoteGroups } from '../model/useNoteGroups'
 import { useNoteDetail, useNoteList } from '../model/useNoteLibrary'
 import { useNoteSave } from '../model/useNoteSave'
+import { useNoteSearchLocation } from '../model/useNoteSearchLocation'
 import { useRecentNotes } from '../model/useRecentNotes'
 import type { NoteDropTarget } from '../model/useNoteSidebarDrag'
 import { NoteEditor } from './NoteEditor'
@@ -30,8 +31,9 @@ const maxSidebarWidth = 480
 const documentMinWidth = 380
 const sidebarBreakpoint = 660
 
-export function NotesLibrary({api, resources, resourceIntent, onBusyChange, syncEpoch}: {
+export function NotesLibrary({api, resources, resourceIntent, searchIntent, onBusyChange, syncEpoch}: {
   api: NoteGateway; resources: NoteResource[]; resourceIntent?: NoteLibraryIntent
+  searchIntent?: NoteSearchIntent
   syncEpoch: number
   onBusyChange?: (busy: boolean) => void
 }) {
@@ -46,13 +48,15 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const resourceKey = target && noteResourceKey(target)
   const [id, setId] = useState('')
   const [editing, setEditing] = useState<NoteEditState & {key: number}>()
+  const [search, setSearch] = useState<NoteSearchIntent>()
+  const handledSearch = useRef<NoteSearchIntent>(undefined)
   const [editConfirmation, setEditConfirmation] = useState<NoteLibraryIntent>()
   const pendingEdit = editConfirmation === resourceIntent ? editConfirmation : undefined
   const editorSequence = useRef(0)
   const [operation, setOperation] = useState<'delete' | 'organize'>()
   const [groupDialog, setGroupDialog] = useState(false)
   const [groupsOpen, setGroupsOpen] = useState(true)
-  const detail = useNoteDetail(api, id, epoch + syncEpoch)
+  const detail = useNoteDetail(api, id, epoch + syncEpoch, search)
   const refresh = () => setEpoch(value => value + 1)
   const noteSave = useNoteSave({
     api, edit: editing, blocked: Boolean(operation || groupDialog || pendingEdit),
@@ -87,6 +91,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const list = useNoteList(api, filter, epoch + syncEpoch, sort)
   const reorderable = !busy && !list.loading && !list.error && !q && !tagQuery && !target && !query.trim() && !tag.trim()
   const note = detail?.note
+  const searchLocation = useNoteSearchLocation(note, search)
   const showEditor = Boolean(editing)
   const reading = showEditor || Boolean(id)
   const recent = useRecentNotes({api, id, note, unavailable: detail?.unavailable, catalogEpoch: epoch + syncEpoch, home: !reading})
@@ -120,6 +125,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
       return
     }
     setTarget(intent.target)
+    setSearch(undefined)
     setGroup('')
     setQuery('')
     setTag('')
@@ -155,6 +161,24 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     }
   }, [resourceIntent, busy, confirmingExit, editing, applyIntent])
 
+  const requestExit = noteSave.requestExit
+  useEffect(() => {
+    if (!searchIntent || handledSearch.current === searchIntent || busy || confirmingExit) return
+    const accepted = requestExit(() => {
+      setEditing(undefined)
+      resetSave()
+      setTarget(undefined)
+      setQuery('')
+      setTag('')
+      setGroup('')
+      setId(searchIntent.noteId)
+      setSearch(searchIntent)
+      setSidebarDrawerOpen(false)
+      searchIntent.settle('opened')
+    }, searchIntent.settle)
+    if (accepted) handledSearch.current = searchIntent
+  }, [searchIntent, busy, confirmingExit, requestExit, resetSave])
+
   function leaveEditor(action: () => void) {
     noteSave.requestExit(() => {
       setEditing(undefined)
@@ -163,6 +187,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     })
   }
   function begin(value?: Note) {
+    setSearch(undefined)
     startEditing(createNoteEdit(value, {
       group_id: group === ungroupedNoteScope ? '' : group,
       references: resource ? [{kind: resource.kind, id: resource.id}] : [],
@@ -233,6 +258,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     closeSidebarDrawer()
   })
   const selectNote = (next: string) => leaveEditor(() => {
+    setSearch(undefined)
     setId(next)
     closeSidebarDrawer()
   })
@@ -289,10 +315,10 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
           details={documentDetails} detailsActions={detailActions} feedback={feedback}
           documentKey={editing ? `edit:${editing.key}` : id}
           shortcutProps={noteSave.shortcutProps}
-          onBack={reading ? () => leaveEditor(() => setId('')) : undefined}>
+          onBack={reading ? () => leaveEditor(() => { setSearch(undefined); setId('') }) : undefined}>
           {editing ? <NoteEditor key={editing.key} draft={editing.draft} resources={resources} busy={busy} change={changeDraft}
             saveInput={noteSave.input} /> : note ? (
-            <NoteReader key={note.id} variant="library" note={note} />
+            <NoteReader key={note.id} variant="library" note={note} search={searchLocation} />
           ) : id ? (
             !readingError && <div className={workspaceStyles.skeleton} aria-busy="true"><Skeleton active paragraph={{rows: 5}} /></div>
           ) : (

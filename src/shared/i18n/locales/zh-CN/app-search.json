@@ -1,0 +1,22 @@
+{
+  "title": "全局搜索",
+  "placeholder": "搜索应用内内容",
+  "empty": "当前可搜索笔记正文、代码和地址",
+  "clear": "清空搜索词",
+  "close": "关闭搜索",
+  "noMatch": "没有找到匹配内容",
+  "indexing": "正在更新笔记索引…",
+  "loading": "正在搜索…",
+  "unavailable": "笔记搜索暂不可用",
+  "failed": "搜索失败，请重试",
+  "retry": "重试",
+  "results": "搜索结果",
+  "matchCount": "{{count}} 处匹配",
+  "more": "加载更多结果",
+  "loadingMore": "正在加载更多结果…",
+  "moreFailed": "后续结果加载失败",
+  "keyboardMove": "选择",
+  "keyboardOpen": "打开",
+  "keyboardClose": "关闭",
+  "outdated": "正文已更新，已打开笔记开头"
+}

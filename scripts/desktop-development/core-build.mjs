@@ -11,7 +11,8 @@ export async function buildDevelopmentCore({ workspace, env, run, platform = pro
   const tags = env.TERMOUS_DESKTOP_CAPTURE_NATIVE === '0' ? 'termous_dev' : 'termous_dev,desktopcapture_native'
   const buildEnv = await captureBuildEnvironment({ workspace, env, run, platform, arch })
   for (const name of ['termous-desktop', 'termous-core']) {
-    await run('go', ['build', `-tags=${tags}`, '-o', path.join(directory, name + suffix), `./cmd/${name}`], { env: buildEnv })
+    const buildTags = name === 'termous-core' ? `${tags},sqlite_fts5` : tags
+    await run('go', ['build', `-tags=${buildTags}`, '-o', path.join(directory, name + suffix), `./cmd/${name}`], { env: buildEnv })
   }
   if (includeDaemon && platform === 'win32') {
     await buildDevelopmentDaemon({ workspace, env, run, platform, arch })

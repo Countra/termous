@@ -11,7 +11,11 @@ export type NoteSaveInput = {
   titleRequired: boolean
 }
 
-type RequestedExit = { proceed: () => void; focused?: HTMLElement }
+type RequestedExit = {
+  proceed: () => void
+  cancel?: (reason: 'cancelled' | 'save-failed') => void
+  focused?: HTMLElement
+}
 
 export function useNoteSave({ api, edit, blocked = false, onSaving, onSaved }: {
   api: NoteGateway
@@ -55,14 +59,15 @@ export function useNoteSave({ api, edit, blocked = false, onSaving, onSaved }: {
   const feedback = failure ? { type: 'error' as const, title: t('notes.saveFailed'), description: failure.detail || undefined }
     : saveAsCopy ? { type: 'warning' as const, title: t('notes.conflict') } : undefined
 
-  function requestExit(proceed: () => void) {
-    if (blocked || inFlight.current || exit) return
+  function requestExit(proceed: () => void, cancel?: RequestedExit['cancel']) {
+    if (blocked || inFlight.current || exit) return false
     if (!dirty && !saveAsCopy) {
       proceed()
-      return
+      return true
     }
     const focused = document.activeElement
-    setExit({ proceed, focused: focused instanceof HTMLElement ? focused : undefined })
+    setExit({ proceed, cancel, focused: focused instanceof HTMLElement ? focused : undefined })
+    return true
   }
 
   async function save(source: 'button' | 'shortcut' | 'exit', focused?: HTMLElement) {
@@ -77,19 +82,23 @@ export function useNoteSave({ api, edit, blocked = false, onSaving, onSaved }: {
     const body = checkBody.current?.()
     if (body === 'composing') {
       void message.info(t('notes.finishComposition'))
+      leave?.cancel?.('save-failed')
       return
     }
     if (body === 'format') {
       void message.warning(t('notes.editor.formatError'))
+      leave?.cancel?.('save-failed')
       return
     }
     if (!edit.draft.title.trim()) {
       setTitleRequired(true)
       title.current?.focus()
+      leave?.cancel?.('save-failed')
       return
     }
     if (unchanged) {
       void message.info(t('notes.noChanges'))
+      leave?.proceed()
       return
     }
 
@@ -107,6 +116,7 @@ export function useNoteSave({ api, edit, blocked = false, onSaving, onSaved }: {
       } else {
         setFailure({ detail: reason instanceof Error ? reason.message : typeof reason === 'string' ? reason : '' })
       }
+      leave?.cancel?.('save-failed')
       return
     } finally {
       inFlight.current = false
@@ -131,7 +141,10 @@ export function useNoteSave({ api, edit, blocked = false, onSaving, onSaved }: {
         setExit(undefined)
         exit.proceed()
       },
-      onCancel: () => setExit(undefined),
+      onCancel: () => {
+        setExit(undefined)
+        exit.cancel?.('cancelled')
+      },
     },
     controls: {
       saving, saveAsCopy, dirty, unchanged,

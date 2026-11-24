@@ -31,7 +31,7 @@ test('快捷键设置行稳定按目录分组并区分默认未绑定与主动�
   assert.deepEqual(
     groupShortcutSettingsRows(defaultRows).map(({ group, rows }) => [group, rows.length]),
     [
-      ['global', 1],
+      ['global', 2],
       ['terminal', 5],
       ['completion', 5],
       ['files', 6],

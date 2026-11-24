@@ -37,6 +37,7 @@ export interface AppShellProps {
   account?: SidebarAccountIdentity
   onOpenAccount?: (tab: CloudTab) => void
   notificationControl?: ReactNode
+  searchControl?: ReactNode
   page: PageKey
   appVersion: string
   windowCloseBehavior: WindowCloseBehavior
@@ -82,6 +83,7 @@ export function AppShell({
   account,
   onOpenAccount,
   notificationControl,
+  searchControl,
   page,
   appVersion,
   windowCloseBehavior,
@@ -319,10 +321,13 @@ export function AppShell({
                 </Dropdown>
               </Space.Compact>
             </div>
-            {notificationControl ? <>
+            {(searchControl || notificationControl) && <>
               <span className={styles['topbar-action-divider']} aria-hidden="true" />
-              <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>
-            </> : null}
+              <div className={styles['topbar-utilities']}>
+                {searchControl}
+                {notificationControl && <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>}
+              </div>
+            </>}
             {showWindowControls ? (
               <WindowControls
                 closeBehavior={windowCloseBehavior}

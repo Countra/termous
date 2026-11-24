@@ -176,3 +176,4 @@ export * from './web-search.ts'
 
 export { workflowExchangeChannels, isWorkflowFileRequest, isWorkflowExportLocationRequest } from './workflow-exchange.ts'
 export type { WorkflowFileBridge, WorkflowFileRequest, WorkflowFileResponse, WorkflowFileProgress, WorkflowExportLayout, WorkflowFileErrorDetails, WorkflowExportLocationRequest } from './workflow-exchange.ts'
+export type * from './app-search.ts'

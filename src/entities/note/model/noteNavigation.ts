@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { NoteSearchLocation } from '#common/contracts'
 import type { NoteEditState, NoteReference } from './types'
 
 export interface NoteEditorRequest extends NoteEditState {
@@ -10,6 +11,13 @@ export interface NoteEditorRequest extends NoteEditState {
 export interface NoteLibraryIntent {
   target: NoteReference
   editor?: NoteEditorRequest
+}
+
+export interface NoteSearchIntent {
+  noteId: string
+  location: NoteSearchLocation
+  relocate: (signal: AbortSignal) => Promise<NoteSearchLocation | undefined>
+  settle: (result: 'opened' | 'cancelled' | 'save-failed') => void
 }
 
 export const NoteNavigation = createContext<((target: NoteReference, editor?: NoteEditorRequest) => void) | null>(null)

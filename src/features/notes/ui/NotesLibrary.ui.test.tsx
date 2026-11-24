@@ -2,7 +2,7 @@ import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
-import type { Note, NoteGateway } from '#entities/note'
+import type { Note, NoteGateway, NoteSearchIntent } from '#entities/note'
 import { createShortcutChord, defaultShortcutSettings, type ShortcutSettings } from '#entities/shortcuts'
 import { ShortcutTestApp as App } from '../../../test/ShortcutTestApp'
 import { NotesLibrary } from './NotesLibrary'
@@ -239,6 +239,41 @@ it('完成时可继续编辑或放弃改动，保存并退出失败时仍保留�
   fireEvent.click((await openExit()).getByRole('button', {name: 'notes.discardChanges'}))
   expect(await screen.findByRole('heading', {name: 'Updated runbook'})).toBeVisible()
   expect(save).toHaveBeenCalledTimes(2)
+})
+
+it('搜索跳转区分主动取消和保存失败，保留编辑内容及反馈', async () => {
+  const note: Note = { id: 'n1', title: 'Runbook', body: 'Original', group_id: '', tags: [], references: [], revision: 1, updated_at: '' }
+  const api: NoteGateway = {
+    list: async () => ({ items: [note] }), get: vi.fn(async () => note), groups: async () => [],
+    save: vi.fn().mockRejectedValue(new Error('保存请求超时')),
+    place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const intent: NoteSearchIntent = {
+    noteId: 'n2', location: {
+      revision: 1, body_digest: '', block_digest: '', occurrence: 0,
+      block: { start: 0, end: 2 }, visible: { start: 0, end: 2 }, text: '端口',
+    },
+    relocate: vi.fn(), settle: vi.fn(),
+  }
+  const tree = (searchIntent?: NoteSearchIntent) =>
+    <App><NotesLibrary api={api} resources={[]} syncEpoch={0} searchIntent={searchIntent} /></App>
+  const view = render(tree())
+  fireEvent.click(await screen.findByRole('button', { name: note.title }))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.edit' }))
+  const title = screen.getByRole('textbox', { name: 'notes.name' })
+  fireEvent.change(title, { target: { value: 'Draft' } })
+
+  view.rerender(tree(intent))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.keepEditing' }))
+  expect(intent.settle).toHaveBeenCalledWith('cancelled')
+  expect(title).toHaveValue('Draft')
+
+  view.rerender(tree({ ...intent }))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.saveAndExit' }))
+  expect(await screen.findByText('保存请求超时')).toBeVisible()
+  expect(intent.settle).toHaveBeenLastCalledWith('save-failed')
+  expect(title).toHaveValue('Draft')
+  expect(api.get).not.toHaveBeenCalledWith('n2', expect.anything())
 })
 
 it('当前分组被其他窗口删除后，列表和新笔记切到有效范围', async () => {

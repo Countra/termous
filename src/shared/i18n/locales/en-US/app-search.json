@@ -1,0 +1,23 @@
+{
+  "title": "Global search",
+  "placeholder": "Search in Termous",
+  "empty": "You can currently search note text, code, and addresses.",
+  "clear": "Clear search",
+  "close": "Close search",
+  "noMatch": "No matching content",
+  "indexing": "Updating the notes index…",
+  "loading": "Searching…",
+  "unavailable": "Note search is temporarily unavailable",
+  "failed": "Search failed",
+  "retry": "Retry",
+  "results": "Search results",
+  "matchCount_one": "{{count}} match",
+  "matchCount_other": "{{count}} matches",
+  "more": "Load more results",
+  "loadingMore": "Loading more results…",
+  "moreFailed": "Could not load more results",
+  "keyboardMove": "Select",
+  "keyboardOpen": "Open",
+  "keyboardClose": "Close",
+  "outdated": "The note changed. Opened it from the beginning."
+}

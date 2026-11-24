@@ -54,6 +54,7 @@ import { SessionClient } from './gateways/sessionsClient'
 import { SettingsClient } from './gateways/settingsClient'
 import { SnippetClient } from './gateways/snippetsClient'
 import { NotesClient } from './gateways/notesClient'
+import { SearchClient } from './gateways/searchClient'
 import type { NoteGateway } from '#entities/note'
 import { TransferClient } from './gateways/transferClient'
 
@@ -78,6 +79,7 @@ export interface RuntimeGateways {
   readonly settings: DomainGateway<SettingsClient>
   readonly snippets: DomainGateway<SnippetClient>
   readonly notes: NoteGateway & Pick<NotesClient, 'previewForward' | 'startForward' | 'forwardReceipt'>
+  readonly search: SearchClient
   readonly fileCatalog: DomainGateway<FileCatalogClient>
   readonly mounts: DomainGateway<MountClient>
   readonly forwards: DomainGateway<ForwardClient>
@@ -140,6 +142,7 @@ export function createRuntimeGatewaysFromConfig(
   return {
     codingAgent: new CodingAgentClient(config),
     notes: new NotesClient(config),
+    search: new SearchClient(config),
     codingWorkbench: new CodingWorkbenchClient(config),
     codingWorkspace: new CodingAgentWorkspaceClient(config),
     aiRuntime: new AIRuntimeClient(config),

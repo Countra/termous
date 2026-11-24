@@ -12,10 +12,11 @@ import { NoteForwardStartDialog } from './NoteForwardStartDialog'
 
 type Binding = NonNullable<ContextType<typeof NoteForwardContext>>
 
-export function NoteForwardCard({ block, note, binding }: {
+export function NoteForwardCard({ block, note, binding, searchPositions }: {
   block: NoteForwardBlock
   note: {id: string; revision: number}
   binding: Binding
+  searchPositions?: boolean
 }) {
   const { t } = useTranslation()
   const { runtime, canWrite, device } = binding
@@ -149,13 +150,14 @@ export function NoteForwardCard({ block, note, binding }: {
       <div className={styles.heading}>
         <span className={styles.emblem}><Route size={17} aria-hidden="true" /></span>
         <div className={styles.identity}>
-          <strong title={title}>{title}</strong>
+          <strong title={title} data-note-search-part={(searchPositions && Boolean(spec.name)) || undefined}>{title}</strong>
           <div className={styles.metadata}><span>{t(`notes.forward.${mode}`)}</span><span title={device}>{device}</span></div>
         </div>
       </div>
       <span className={styles.status} data-tone={statusTone} role="status">{statusLabel}</span>
     </header>
-    <NoteForwardRoute spec={{...spec, mode}} actual={task?.status === 'running' ? task.bound_address : undefined} />
+    <NoteForwardRoute spec={{...spec, mode}} actual={task?.status === 'running' ? task.bound_address : undefined}
+      searchPositions={searchPositions} />
     <footer className={styles.actions}>
       {canEnable && <Button type="primary" size="small" icon={<Play size={14} aria-hidden="true" />} loading={loading === view || submitting}
         disabled={!canWrite || !source || !!pending} onClick={() => void prepare()}>{t('notes.forward.enable')}</Button>}

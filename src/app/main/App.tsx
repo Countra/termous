@@ -9,6 +9,8 @@ import { App as AntdApp, Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { AppShell } from '#app/app-shell'
+import { AppSearchDialog, AppSearchTrigger } from '#features/app-search'
+import { useNoteSearchNavigation } from './model/useNoteSearchNavigation'
 import { ConfirmDialog, termousNotificationClassName } from '#shared/ui'
 import { HostsPage, type HostsPageProps } from '#pages/hosts'
 import { AgentPage } from '#pages/agent'
@@ -553,6 +555,10 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     return Promise.resolve(true)
   }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
 
+  const noteSearch = useNoteSearchNavigation({
+    api: gateways.search, page, navigate: navigateToPage, restorePage: setPage,
+    clearRelated: () => setNoteResourceIntent(undefined), onError: showActionError,
+  })
   const openRelatedNotes = useCallback((target: NoteReference, editor?: NoteEditorRequest) => {
     void navigateToPage('notes').then(opened => {
       if (!opened) return
@@ -1428,6 +1434,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     message: error,
     code: 'LOCAL_API_UNAVAILABLE',
   } : null)
+  const searchBlocked = !apiReady || Boolean(coreFatal) || actionBusy || hostSaving || settingsOpen || accountAuthOpen
   const productTourReady = !initializing && apiReady && !coreFatal
   const agentReferenceResourcesReady = apiReady && !coreFatal && sessionSnapshotReady
   const agentFileResourcesReady = apiReady && !coreFatal && !initializing
@@ -1509,6 +1516,11 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     <ShortcutRuntimeProvider settings={data.settings.shortcuts}>
       {apiReady && !coreFatal && <FileSystemClipboardNotification />}
       <ShortcutWindowAdapter handlers={{
+        'app.search.open': () => {
+          if (searchBlocked || noteSavingRef.current) return 'blocked'
+          noteSearch.show()
+          return 'handled'
+        },
         'app.host_launcher.open': () => {
           if (actionBusy || hostSavingRef.current || settingsOpen) {
             return 'blocked'
@@ -1569,6 +1581,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       account={{ authenticated: cloudStatus?.authenticated === true, email: cloudStatus?.email, name: cloudProfile.profile?.name, avatar: cloudProfile.profile?.avatar }}
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
                       notificationControl={<NotificationControl api={gateways.notifications} enabled={runtimeConfigReady && !coreFatal} navigate={navigateNotification} />}
+                      searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
                       page={page}
                       appVersion={appVersion}
                       windowCloseBehavior={data.settings.window.close_behavior}
@@ -1809,7 +1822,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       <ConnectedNotesLibrary active={page === 'notes'} api={gateways.notes} resources={noteResources}
-                        resourceIntent={noteResourceIntent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch} />
+                        resourceIntent={noteResourceIntent} searchIntent={noteSearch.intent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch} />
                       {page === 'snippets' ? (
                         <SnippetsPage
                           data={snippetManagementData}
@@ -1863,6 +1876,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       </div> : null}
                     </AppShell>
+                    <AppSearchDialog api={gateways.search} open={noteSearch.open} epoch={noteEpoch}
+                      close={noteSearch.close} beginSelection={noteSearch.beginSelection} openMatch={noteSearch.openMatch} />
                     </NoteForwardContext.Provider>
                     </NoteForwardNavigation.Provider>
                     </NoteNavigation.Provider>

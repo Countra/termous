@@ -53,7 +53,7 @@ export function buildShortcutSettingsRows(
   settings: ShortcutSettings,
   platform: ShortcutPlatform,
 ): readonly ShortcutSettingsRow[] {
-  const effective = resolveEffectiveShortcutBindings(settings)
+  const effective = resolveEffectiveShortcutBindings(settings, platform)
   const effectiveByAction = new Map(effective.map((binding) => [binding.actionId, binding]))
   const conflicts = findShortcutConflicts(effective, platform)
 

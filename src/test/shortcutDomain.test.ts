@@ -25,6 +25,7 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
     ]),
     [
       ['app.host_launcher.open', 'app.global', ['control+shift|KeyH']],
+      ['app.search.open', 'app.global', ['primary+shift|KeyF']],
       ['terminal.copy_selection', 'terminal.selection', ['primary|KeyC', 'primary+shift|KeyC']],
       ['terminal.paste', 'terminal.writable', ['primary|KeyV', 'primary+shift|KeyV']],
       ['terminal.completion.trigger', 'terminal.writable', ['control|KeyJ']],
@@ -54,6 +55,22 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
     SHORTCUT_ACTIONS.find((action) => action.id === 'terminal.completion.next')?.allowRepeat,
     true,
   )
+})
+
+test('全局搜索默认键为已有的同平台自定义绑定让位', () => {
+  for (const [platform, modifier, label] of [
+    ['win32', 'control', 'Ctrl+Shift+F'],
+    ['darwin', 'meta', '⇧⌘F'],
+  ] as const) {
+    const binding = createShortcutChord('KeyF', 'F', [modifier, 'shift'])
+    const existing = setShortcutBindingOverride({}, 'terminal.search.open', [binding])
+    const defaultSearch = resolveEffectiveShortcutBindings({}, platform).find(entry => entry.actionId === 'app.search.open')
+    assert.equal(formatShortcutChord(defaultSearch!.bindings[0], platform), label)
+    const active = resolveEffectiveShortcutBindings(existing, platform)
+    assert.deepEqual(active.find(entry => entry.actionId === 'app.search.open')?.bindings, [])
+    assert.deepEqual(active.find(entry => entry.actionId === 'terminal.search.open')?.bindings, [binding])
+    assert.deepEqual(findShortcutConflicts(existing, platform), [])
+  }
 })
 
 test('Primary 按平台映射并使用对应平台格式', () => {

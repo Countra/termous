@@ -33,9 +33,10 @@ export const MAX_SHORTCUT_BINDINGS = 2
 
 export function resolveEffectiveShortcutBindings(
   input: ShortcutSettings | ShortcutBindingOverrides = {},
+  platform?: ShortcutPlatform,
 ): readonly EffectiveShortcutBinding[] {
   const overrides = readOverrides(input)
-  return SHORTCUT_ACTIONS.map((action) => {
+  const effective = SHORTCUT_ACTIONS.map((action): EffectiveShortcutBinding => {
     const hasOverride = Object.prototype.hasOwnProperty.call(overrides, action.id)
     const override = overrides[action.id]
     const normalized = hasOverride
@@ -47,6 +48,16 @@ export function resolveEffectiveShortcutBindings(
       bindings: hasOverride ? normalized ?? [] : action.defaultBindings,
       source: hasOverride ? 'override' : 'default',
     }
+  })
+  if (!platform) return effective
+  // 新增的全局搜索默认键让位于升级前已保存的有效绑定。
+  const customized = effective.filter(entry => entry.source === 'override')
+  return effective.map(entry => {
+    if (entry.actionId !== 'app.search.open' || entry.source !== 'default') return entry
+    const bindings = entry.bindings.filter(chord => !customized.some(other => shortcutScopesOverlap(entry.scope, other.scope)
+      && other.bindings.some(value => !getShortcutReservation(other.actionId, value, platform)
+        && shortcutChordsEqual(chord, value, platform))))
+    return {...entry, bindings}
   })
 }
 
@@ -136,7 +147,7 @@ export function findShortcutConflicts(
   input: ShortcutBindingsInput,
   platform: ShortcutPlatform,
 ): readonly ShortcutConflict[] {
-  const effective = effectiveBindingsFromInput(input)
+  const effective = effectiveBindingsFromInput(input, platform)
   const conflicts: ShortcutConflict[] = []
   const seen = new Set<string>()
 
@@ -176,7 +187,7 @@ export function findShortcutBindingConflicts(
   input: ShortcutSettings | ShortcutBindingOverrides,
   platform: ShortcutPlatform,
 ) {
-  const effective = resolveEffectiveShortcutBindings(input).map((entry) => (
+  const effective = resolveEffectiveShortcutBindings(input, platform).map((entry) => (
     entry.actionId === actionId ? { ...entry, bindings } : entry
   ))
   return findShortcutConflicts(effective, platform).filter((conflict) => (
@@ -193,7 +204,7 @@ export function compileShortcutIndex(
     SHORTCUT_ACTIONS.map((action, index) => [action.id, index]),
   )
 
-  for (const effective of effectiveBindingsFromInput(input)) {
+  for (const effective of effectiveBindingsFromInput(input, platform)) {
     for (const value of effective.bindings) {
       const chord = normalizeShortcutChord(value)
       if (!chord) continue
@@ -244,6 +255,7 @@ export function matchShortcutAction(
 
 function effectiveBindingsFromInput(
   input: ShortcutBindingsInput,
+  platform: ShortcutPlatform,
 ): readonly EffectiveShortcutBinding[] {
   if (isEffectiveShortcutBindingList(input)) {
     return input.flatMap((entry) => {
@@ -258,7 +270,7 @@ function effectiveBindingsFromInput(
       } satisfies EffectiveShortcutBinding]
     })
   }
-  return resolveEffectiveShortcutBindings(input)
+  return resolveEffectiveShortcutBindings(input, platform)
 }
 
 function normalizeBindingList(value: unknown): ShortcutChord[] | null {

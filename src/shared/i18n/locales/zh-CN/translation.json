@@ -5860,6 +5860,10 @@
         "editor": "编辑器"
       },
       "actions": {
+        "app_search_open": {
+          "name": "打开全局搜索",
+          "description": "在主窗口中打开全局搜索，查找应用内内容并跳转到结果。"
+        },
         "app_host_launcher_open": {
           "name": "打开主机连接",
           "description": "在当前应用窗口中打开主机连接面板。"

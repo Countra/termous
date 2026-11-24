@@ -5,7 +5,9 @@ import styles from './NoteForwardRoute.module.scss'
 
 type RouteSpec = Pick<NoteForwardSpec, 'mode' | 'bind_host' | 'bind_port' | 'target_host' | 'target_port'>
 
-export function NoteForwardRoute({ spec, actual, preview = false }: {spec: RouteSpec; actual?: string; preview?: boolean}) {
+export function NoteForwardRoute({ spec, actual, preview = false, searchPositions }: {
+  spec: RouteSpec; actual?: string; preview?: boolean; searchPositions?: boolean
+}) {
   const { t } = useTranslation()
   const reverse = spec.mode === 'remote'
   const dynamic = spec.mode === 'dynamic'
@@ -21,12 +23,12 @@ export function NoteForwardRoute({ spec, actual, preview = false }: {spec: Route
   return <dl className={styles.route} data-preview={preview || undefined} data-single-endpoint={!target || undefined}>
     <div className={styles.endpoint}>
       <dt>{preview && <ListenerIcon size={14} aria-hidden="true" />}{t(`notes.forward.${listenKey}`)}</dt>
-      <dd><code>{listening || formatNoteForwardEndpoint(spec.bind_host, spec.bind_port)}</code></dd>
+      <dd><code data-note-search-part={searchPositions || undefined}>{listening || formatNoteForwardEndpoint(spec.bind_host, spec.bind_port)}</code></dd>
     </div>
     {target && <div className={styles.endpoint}>
       {preview && <ArrowRight className={styles.arrow} size={15} aria-hidden="true" />}
       <dt>{preview && <TargetIcon size={14} aria-hidden="true" />}{t(`notes.forward.${targetKey}`)}</dt>
-      <dd><code>{target}</code></dd>
+      <dd><code data-note-search-part={searchPositions || undefined}>{target}</code></dd>
     </div>}
   </dl>
 }

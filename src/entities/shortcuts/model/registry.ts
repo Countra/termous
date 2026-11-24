@@ -38,6 +38,9 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('app.host_launcher.open', 'global', 'app.global', [
     chord('KeyH', 'H', ['control', 'shift']),
   ], { allowInEditable: true }),
+  action('app.search.open', 'global', 'app.global', [
+    chord('KeyF', 'F', ['primary', 'shift']),
+  ], { allowInEditable: true }),
   action('terminal.copy_selection', 'terminal', 'terminal.selection', [
     chord('KeyC', 'c', ['primary']),
     chord('KeyC', 'C', ['primary', 'shift']),

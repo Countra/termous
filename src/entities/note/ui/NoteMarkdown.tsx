@@ -11,13 +11,16 @@ import {forwardBlock, parseNoteMarkdown, type NoteForwardBlock} from '../model/f
 import {NoteForwardContext} from '../model/forwardRuntime'
 import {NoteForwardCard} from './NoteForwardCard'
 import {NoteForwardPendingActions} from './NoteForwardMonitor'
+import {noteSearchAnchors, searchBlockAttributes} from './noteSearchAnchors'
 import styles from './NoteMarkdown.module.scss'
 
 const commandLanguage = /^language-(shell|sh|bash|zsh|fish|powershell|pwsh|cmd|bat|batch)$/i
 const markdownPlugins = [remarkGfm]
+const searchPlugins = [noteSearchAnchors]
 const noteRendering = createContext<{
   forwards: Map<number, NoteForwardBlock>; noteId?: string; revision?: string | number
   target?: NoteCommandTarget; busy: boolean; choose: (text: string) => void; onOpenLink?: (url: string) => void
+  searchPositions?: boolean
 } | undefined>(undefined)
 
 const markdownComponents: Components = {
@@ -26,23 +29,25 @@ const markdownComponents: Components = {
     const {message} = App.useApp()
     const forwarding = useContext(NoteForwardContext)
     const rendering = useContext(noteRendering)
+    const position = rendering?.searchPositions ? searchBlockAttributes(node) : undefined
     const offset = node?.position?.start.offset
     const block = offset === undefined ? undefined : rendering?.forwards.get(offset)
     if (block && forwarding && rendering?.noteId && typeof rendering.revision === 'number') {
       const {noteId, revision} = rendering
-      return <NoteForwardCard key={JSON.stringify([noteId, revision, block.payload])}
-        block={block} note={{id: noteId, revision}} binding={forwarding} />
+      const card = <NoteForwardCard key={JSON.stringify([noteId, revision, block.payload])}
+        block={block} note={{id: noteId, revision}} binding={forwarding} searchPositions={rendering.searchPositions} />
+      return position ? <div {...position}>{card}</div> : card
     }
     const code = node?.children[0]
     const classes = code?.type === 'element' && code.tagName === 'code' && code.properties.className
     const language = Array.isArray(classes) && classes.find(item => typeof item === 'string' && commandLanguage.test(item))
     const value = code?.type === 'element' && code.children[0]
-    if (typeof language !== 'string' || (value && value.type !== 'text')) return <pre>{children}</pre>
+    if (typeof language !== 'string' || (value && value.type !== 'text')) return <pre {...position}>{children}</pre>
     // mdast 转为 HTML 时额外追加一个换行，其余空白属于用户正文。
     const text = (value ? value.value : '').replace(/\r\n/g, '\n').replace(/\n$/, '')
     const copyLabel = t('notes.copy')
     const insertLabel = t('notes.insert')
-    return <div className={styles.command} data-note-command>
+    return <div className={styles.command} data-note-command {...position}>
       <div className={styles.toolbar}><span><Terminal size={13} />{language.slice(9)}</span><div>
         <Tooltip title={copyLabel} trigger={['hover', 'focus']}>
           <Button type="text" size="small" aria-label={copyLabel} icon={<Copy size={14} aria-hidden="true" />}
@@ -55,7 +60,7 @@ const markdownComponents: Components = {
           </span>
         </Tooltip>}
       </div></div>
-      <pre><code>{text}</code></pre>
+      <pre data-note-search-content={rendering?.searchPositions || undefined}><code>{text}</code></pre>
     </div>
   },
   img: ({alt}) => <span>{alt}</span>,
@@ -67,9 +72,10 @@ const markdownComponents: Components = {
   },
 }
 
-export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
+export function NoteMarkdown({body, onOpenLink, target, revision, noteId, searchPositions}: {
   body: string; onOpenLink?: (url: string) => void; target?: NoteCommandTarget; revision?: string | number
   noteId?: string
+  searchPositions?: boolean
 }) {
   const forwarding = useContext(NoteForwardContext)
   const hasForwarding = Boolean(forwarding)
@@ -132,8 +138,9 @@ export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
   }
   return <div className={styles.body}>
     {forwarding && !forwarding.remote && <NoteForwardPendingActions />}
-    <noteRendering.Provider value={{forwards, noteId, revision, target, busy, choose, onOpenLink}}>
-      <Markdown skipHtml remarkPlugins={markdownPlugins} components={markdownComponents}>{body}</Markdown>
+    <noteRendering.Provider value={{forwards, noteId, revision, target, busy, choose, onOpenLink, searchPositions}}>
+      <Markdown skipHtml remarkPlugins={markdownPlugins} rehypePlugins={searchPositions ? searchPlugins : undefined}
+        components={markdownComponents}>{body}</Markdown>
     </noteRendering.Provider>
     {review && <NoteCommandDraft review={review} current={isCurrent(review)} busy={busy} maxBytes={target?.maxBytes}
       change={text => setReview({...review, text, error: undefined})} cancel={() => {

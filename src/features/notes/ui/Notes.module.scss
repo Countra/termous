@@ -3,6 +3,16 @@
 .reader small { color: var(--text-muted); }
 .reader { display: grid; align-content: start; gap: 16px; overflow-wrap: anywhere; }
 
+.reader::highlight(termous-note-search) {
+  background: var(--accent);
+  color: var(--app-bg);
+}
+
+.reader [data-note-search-active='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .reader-heading h2 {
   margin: 0 0 5px;
   color: var(--text-primary);
