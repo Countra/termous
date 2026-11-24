@@ -6,7 +6,9 @@ import { createNoteEdit, noteResourceKey, ungroupedNoteScope, type Note, type No
 import { TermousApiError } from '#shared/api'
 import { useElementWidth, usePersistentBooleanState, usePersistentJsonState, useRafResizablePanelWidth } from '#shared/hooks'
 import { ConfirmDialog, PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
-import { useNoteDetail, useNoteGroups, useNoteList } from '../model/useNoteLibrary'
+import { useNoteGroupOrder } from '../model/useNoteGroupOrder'
+import { useNoteGroups } from '../model/useNoteGroups'
+import { useNoteDetail, useNoteList } from '../model/useNoteLibrary'
 import { useNoteSave } from '../model/useNoteSave'
 import { useRecentNotes } from '../model/useRecentNotes'
 import type { NoteDropTarget } from '../model/useNoteSidebarDrag'
@@ -49,6 +51,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const editorSequence = useRef(0)
   const [operation, setOperation] = useState<'delete' | 'organize'>()
   const [groupDialog, setGroupDialog] = useState(false)
+  const [groupsOpen, setGroupsOpen] = useState(true)
   const detail = useNoteDetail(api, id, epoch + syncEpoch)
   const refresh = () => setEpoch(value => value + 1)
   const noteSave = useNoteSave({
@@ -73,7 +76,8 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const resource = resources.find(item => noteResourceKey(item) === resourceKey)
   const q = useDeferredValue(query.trim())
   const tagQuery = useDeferredValue(tag.trim())
-  const { groups, error: groupError } = useNoteGroups(api, epoch + syncEpoch)
+  const {groups: groupCatalog, error: groupError, loading: groupsLoading, saveGroup, removeGroup} = useNoteGroups(api, epoch + syncEpoch)
+  const { groups, moveGroup } = useNoteGroupOrder(groupCatalog)
   const group = selectedGroup === ungroupedNoteScope || groups.some(item => item.id === selectedGroup) ? selectedGroup : ''
   const groupName = group === ungroupedNoteScope ? t('notes.ungrouped') : groups.find(item => item.id === group)?.name ?? t('notes.all')
   const sort = manualScopes.includes(group) ? 'manual' : undefined
@@ -252,6 +256,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const renderSidebar = (inDrawer: boolean) => (
     <NotesSidebar id={inDrawer ? drawerSidebarId : sidebarId} collapsed={inDrawer ? !drawerVisible : sidebarCollapsed}
       close={inDrawer ? closeSidebarDrawer : undefined} busy={busy} groups={groups} group={group}
+      groupsOpen={groupsOpen} toggleGroups={() => setGroupsOpen(open => !open)} moveGroup={moveGroup}
       groupName={groupName} groupError={groupError} list={list} selectedId={editing?.original?.id ?? (editing ? '' : id)}
       query={query} tag={tag} resourceKey={resourceKey} resources={resources} manual={sort === 'manual'} reorderable={reorderable}
       changeQuery={setQuery} changeTag={setTag} changeSort={changeSort} moveNote={(source, destination) => void moveNote(source, destination)}
@@ -300,8 +305,17 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
         aria-label={t('notes.sidebar')} className={styles.drawer} closable={false} destroyOnHidden onClose={closeSidebarDrawer}>
         {renderSidebar(true)}
       </Drawer>
-      {groupDialog && <NoteGroupsDialog api={api} groups={groups} close={() => setGroupDialog(false)}
-        changed={removed => { if (removed === group) setGroup(''); refresh() }} />}
+      {groupDialog && <NoteGroupsDialog saveGroup={saveGroup} removeGroup={removeGroup}
+        groups={groups} loading={groupsLoading} catalogError={groupError}
+        moveGroup={moveGroup} close={() => setGroupDialog(false)} changed={removed => {
+          if (removed) {
+            setGroup(current => current === removed ? '' : current)
+            setEditing(current => current && !current.original && current.draft.group_id === removed
+              ? {...current, draft: {...current.draft, group_id: ''}}
+              : current)
+          }
+          refresh()
+        }} />}
       {noteSave.exitDialog && <NoteExitDialog {...noteSave.exitDialog} />}
       {pendingEdit && <ConfirmDialog open={!busy} title={t('notes.discard')} description={t('notes.workbench.replaceDraft')}
         danger confirmLabel={t('notes.workbench.continueEditing')} cancelLabel={t('notes.cancel')}

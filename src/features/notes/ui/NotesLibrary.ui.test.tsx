@@ -254,7 +254,7 @@ it('当前分组被其他窗口删除后，列表和新笔记切到有效范围'
   expect(screen.getByRole('button',{name:'notes.all'})).toHaveAttribute('aria-pressed','true')
 })
 
-it('分组版本变化后保留输入，重新选择分组后使用最新版本保存', async () => {
+it('分组版本变化后保留输入，载入最新名称后按最新版本保存', async () => {
   const original = {id: 'g', name: 'Runbooks', revision: 1}
   const updated = {...original, name: 'Operations', revision: 2}
   const saveGroup = vi.fn(async (name: string) => ({...updated, name, revision: 3}))
@@ -266,7 +266,7 @@ it('分组版本变化后保留输入，重新选择分组后使用最新版本�
   await screen.findByRole('button', {name: original.name})
   fireEvent.click(screen.getByRole('button', {name: 'notes.manage'}))
   fireEvent.click(screen.getByRole('button', {name: 'notes.renameGroup'}))
-  const field = screen.getByRole('textbox', {name: 'notes.groupName'})
+  const field = screen.getByRole('textbox', {name: 'notes.newGroupName'})
   fireEvent.change(field, {target: {value: '待保存的分组名'}})
 
   view.rerender(<App><NotesLibrary {...props} syncEpoch={1} /></App>)
@@ -276,8 +276,9 @@ it('分组版本变化后保留输入，重新选择分组后使用最新版本�
   expect(save).toBeDisabled()
   expect(saveGroup).not.toHaveBeenCalled()
 
-  fireEvent.click(screen.getByRole('button', {name: 'notes.renameGroup'}))
+  fireEvent.click(screen.getByRole('button', {name: 'notes.reloadGroup'}))
   expect(field).toHaveValue(updated.name)
+  expect(field).toHaveFocus()
   fireEvent.change(field, {target: {value: 'Production'}})
   fireEvent.click(save)
   await waitFor(() => expect(saveGroup).toHaveBeenCalledExactlyOnceWith('Production', updated))
@@ -294,6 +295,9 @@ it('折叠分组和筛选时保留筛选条件，清除标签只影响该筛选'
   fireEvent.click(await screen.findByRole('button', {name: 'Runbooks'}))
   fireEvent.click(screen.getByRole('button', {name: 'notes.group'}))
   expect(screen.getByRole('button', {name: 'notes.group'})).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('button', {name: 'Runbooks'})).toBeNull()
+  expect(screen.getByRole('button', {name: 'notes.all'})).toBeVisible()
+  expect(screen.getByRole('button', {name: 'notes.ungrouped'})).toBeVisible()
   expect(screen.getByRole('heading', {name: 'Runbooks'})).toBeInTheDocument()
   const filters = screen.getByRole('button', {name: 'notes.filters'})
   fireEvent.click(filters)
@@ -479,11 +483,12 @@ it('拖入折叠的分组后保留当前视图，并以新的分组和版本继�
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
   expect(dataTransfer.setDragImage.mock.calls[0][0]).toBe(row)
   const group = screen.getByRole('button', {name: 'Runbooks'})
+  const destination = group.closest('li')
   fireEvent.dragOver(group, {dataTransfer})
-  expect(group).toHaveAttribute('data-target', 'true')
+  expect(destination).toHaveAttribute('data-target', 'true')
   fireEvent.dragOver(row, {dataTransfer})
   expect(dataTransfer.dropEffect).toBe('move')
-  expect(group).toHaveAttribute('data-target', 'false')
+  expect(destination).toHaveAttribute('data-target', 'false')
   fireEvent.drop(row, {dataTransfer})
   expect(toggle).toHaveAttribute('aria-expanded', 'false')
   expect(save).not.toHaveBeenCalled()

@@ -1,9 +1,7 @@
 @use '../../../shared/styles/dropdown-surface' as dropdown;
 
-.group-row { display: flex; align-items: center; gap: 8px; }
 .reader small { color: var(--text-muted); }
-.reader, .group-dialog { display: grid; align-content: start; gap: 16px; }
-.reader { overflow-wrap: anywhere; }
+.reader { display: grid; align-content: start; gap: 16px; overflow-wrap: anywhere; }
 
 .reader-heading h2 {
   margin: 0 0 5px;
@@ -166,24 +164,6 @@
 .shortcut-menu button:hover { background: var(--row-hover-bg); }
 .shortcut-menu button[data-active='true'] { background: var(--row-active-bg); }
 .shortcut-enter { color: var(--text-muted); }
-.group-form { display: flex; align-items: center; gap: 7px; }
-.group-form > :global(.ant-input) { min-width: 0; }
-.group-form > :global(.ant-btn) { flex: none; }
-
-.managed-groups {
-  display: grid;
-  max-height: min(45vh, 360px);
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  overflow: auto;
-  list-style: none;
-}
-
-.group-row { min-height: 38px; padding: 4px 6px 4px 9px; border-radius: 7px; }
-.group-row[data-editing='true'] { background: var(--row-active-bg); }
-.group-row > svg { flex: none; color: var(--text-muted); }
-.group-row > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .document-editor,
 .writing-surface,

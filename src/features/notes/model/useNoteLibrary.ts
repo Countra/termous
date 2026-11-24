@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Note, NoteFilter, NoteGateway, NoteGroup, NoteSummary } from '#entities/note'
+import type { Note, NoteFilter, NoteGateway, NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 
 export function isNoteUnavailable(reason: unknown) {
@@ -105,17 +105,4 @@ export function useNoteDetail(api: NoteGateway, id: string, epoch: number) {
       return !!current && current.revision === result.note?.revision && current.body === result.note.body
     },
   }
-}
-
-export function useNoteGroups(api: NoteGateway, epoch: number) {
-  const [groups, setGroups] = useState<NoteGroup[]>([])
-  const [error, setError] = useState('')
-  useEffect(() => {
-    const abort = new AbortController()
-    void api.groups(abort.signal).then(items => {
-      if (!abort.signal.aborted) { setGroups(items ?? []); setError('') }
-    }).catch(reason => { if (!abort.signal.aborted) setError(String(reason)) })
-    return () => abort.abort()
-  }, [api, epoch])
-  return { groups, error }
 }
