@@ -36,6 +36,18 @@
 .body { min-height: 0; padding: 0 var(--edge) 8px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .header h3 { flex: 1; min-width: 0; max-height: min(18dvh, 6lh); margin: 4px 0 0; overflow: auto; overflow-wrap: anywhere; overscroll-behavior: contain; font-size: 15px; font-weight: 600; line-height: 1.5; scrollbar-width: thin; }
 .header h3:focus { outline: none; }
+
+.dock[data-inline='true'] {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+}
+
+.dock[data-inline='true'] .body, .dock[data-inline='true'] .header h3 {
+  max-height: none;
+  overflow: visible;
+}
+
 .options { display: grid; align-content: start; margin: 0 -4px; padding: 0; list-style: none; }
 
 .options li { min-width: 0; }

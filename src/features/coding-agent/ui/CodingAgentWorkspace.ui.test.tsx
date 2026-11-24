@@ -251,7 +251,9 @@ test('断开需明确确认，失败展示原因，重试成功后回到连接�
     disconnect: vi.fn().mockRejectedValueOnce(new Error('断开请求失败，请重试')).mockImplementationOnce(() => new Promise<void>((resolve) => { finish = () => { disconnected = true; resolve() } })),
   }
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} /></App></ConfigProvider>)
-  await user.click(await screen.findByRole('button', { name: 'codingAgent.disconnect' }))
+  const disconnect = await screen.findByRole('button', { name: 'codingAgent.disconnect' })
+  expect(disconnect.textContent?.trim()).toBe('')
+  await user.click(disconnect)
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'codingAgent.cancel' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(api.disconnect).not.toHaveBeenCalled()

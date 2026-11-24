@@ -38,14 +38,50 @@
 .image { display: inline-flex; max-width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; vertical-align: middle; --image-thumbnail-width: 80px; --image-thumbnail-height: 76px; }
 .image:hover > span { border-color: var(--border-strong); }
 .image[data-inline='true'] { --image-thumbnail-width: min(298px, 100%); --image-thumbnail-height: 158px; width: min(298px, 100%); }
-.spinner { animation: activity-spin 1.2s linear infinite; }
+
+.row[data-running='true'] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--row-hover-bg);
+  color: var(--text-primary);
+}
+
+.row[data-running='true'] .arrow {
+  opacity: 0.64;
+}
+
+.row[data-running='true']::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  inline-size: 36%;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / var(--activity-sweep-alpha, 16%)), transparent);
+  content: '';
+  pointer-events: none;
+  animation: activity-sweep 2.6s ease-in-out infinite;
+}
+
+[data-theme='light'] .row[data-running='true'] {
+  --activity-sweep-alpha: 92%;
+
+  background: var(--app-bg-elevated);
+}
+
 .thinking { animation: activity-thinking-pulse 1.8s ease-in-out infinite alternate; }
 
-@keyframes activity-spin { to { transform: rotate(360deg); } }
+@keyframes activity-sweep {
+  0%, 8% { transform: translateX(-100%); }
+  76%, 100% { transform: translateX(280%); }
+}
 
 @keyframes activity-thinking-pulse { from { opacity: 0.74; } to { opacity: 1; } }
 
-@media (prefers-reduced-motion: reduce) { .spinner, .thinking { animation: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .row[data-running='true']::before { content: none; }
+  .thinking { animation: none; }
+}
 
 .work > .row { width: fit-content; min-height: 26px; gap: 4px; padding-inline: 0; color: var(--text-secondary); font-weight: 500; font-variant-numeric: tabular-nums; }
 .work > .row .arrow { margin: 0; opacity: 1; }

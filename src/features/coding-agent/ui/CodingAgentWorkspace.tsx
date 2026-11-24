@@ -1,6 +1,6 @@
-import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState } from 'react'
-import { Alert, Button, Drawer, Input, Modal } from 'antd'
-import { Folder, FolderOpen, RefreshCw, Settings2 } from 'lucide-react'
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Alert, Button, Drawer, Input, Modal, Tooltip } from 'antd'
+import { Folder, FolderOpen, RefreshCw, Settings2, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import type { CodingAgentProject } from '#common/coding-workspace'
@@ -39,12 +39,13 @@ const minSidebarWidth = 216
 const maxSidebarWidth = 480
 const conversationMinWidth = 420
 
-export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, settingsVersion }: {
+export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, settingsVersion, workbenchAction }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
   target?: { engine_id?: string; source_id: string; session_id: string }
   onOpenSettings?: () => void
   settingsVersion?: number
+  workbenchAction?: ReactNode
 }) {
   const { t } = useTranslation(), state = useCodingAgent(api, target, workspaceApi, settingsVersion), [modal, holder] = Modal.useModal()
   const host = useContext(CodingAgentHost)
@@ -236,15 +237,46 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
         else void command(action).catch(() => undefined)
       }} />}
   </>
+  const showSettings = (state.connected || !state.initialized) && (session ? can('settings') : !!onOpenSettings)
+  const settingsLabel = t(state.connected && session ? 'codingAgent.sessionSettings' : 'codingAgent.settingsTitle')
+  const refreshLabel = t('codingAgent.refresh')
+  const disconnectLabel = t('codingAgent.disconnect')
   return <section ref={workspaceRef} className={styles.workspace} aria-label={t('codingAgent.title')}>
-    {holder}<header className={styles.header}><div className={styles.heading}>
-      {state.connected && <PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['desktop-list-button']} aria-label={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} title={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} />}
-      {state.connected ? <><presentation.Icon size={18} /><h1>{presentation.name}</h1>
-        <span className={styles['connection-status']} role="img" aria-label={connectionStatus} title={connectionStatus} data-connected />
-      </> : <h1>{t('codingAgent.title')}</h1>}
-    </div><div className={styles.actions}>{(state.connected || !state.initialized) && (session ? can('settings') : onOpenSettings) && <Button type="text"
-      aria-label={t(state.connected && session ? 'codingAgent.sessionSettings' : 'codingAgent.settingsTitle')}
-      icon={<Settings2 size={16} />} onClick={openSettings} />}{state.connected && <PanelToggleButton side="left" expanded={listOpen} iconSize={16} className={styles['mobile-list-button']} aria-label={t('codingAgent.history')} onClick={() => setListOpen(true)} />}{state.connected && <><Button type="text" aria-label={t('codingAgent.refresh')} icon={<RefreshCw size={15} />} onClick={() => { state.refresh(); organization.refresh(); configuration.refresh() }} />{(!host || host.full) && <Button type="text" size="small" loading={state.disconnecting} onClick={() => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.disconnect'), content: t('codingAgent.confirmDisconnect'), okText: t('codingAgent.confirm'), cancelText: t('codingAgent.cancel'), onOk: state.disconnect })}>{t('codingAgent.disconnect')}</Button>}</>}</div></header>
+    {holder}
+    <header className={styles.header}>
+      <div className={styles.heading}>
+        {state.connected && <>
+          <PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['desktop-list-button']}
+            aria-label={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')}
+            title={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} aria-controls={sidebarId}
+            onClick={() => setSidebarCollapsed(value => !value)} />
+          <PanelToggleButton side="left" expanded={listOpen} className={styles['mobile-list-button']}
+            aria-label={t('codingAgent.history')} title={t('codingAgent.history')} onClick={() => setListOpen(true)} />
+        </>}
+        {state.connected ? <><presentation.Icon size={18} /><h1 title={presentation.name}>{presentation.name}</h1>
+          <span className={styles['connection-status']} role="img" aria-label={connectionStatus} title={connectionStatus} data-connected />
+        </> : <h1>{t('codingAgent.title')}</h1>}
+      </div>
+      <div className={styles.actions}>
+        {(showSettings || state.connected) && <div className={styles['engine-actions']}>
+          {showSettings && <Tooltip title={settingsLabel}><Button type="text" aria-label={settingsLabel}
+            className={styles['header-action']} icon={<Settings2 size={16} aria-hidden="true" />} onClick={openSettings} /></Tooltip>}
+          {state.connected && <>
+            <Tooltip title={refreshLabel}><Button type="text" aria-label={refreshLabel}
+              className={styles['header-action']} icon={<RefreshCw size={16} aria-hidden="true" />}
+              onClick={() => { state.refresh(); organization.refresh(); configuration.refresh() }} /></Tooltip>
+            {(!host || host.full) && <Tooltip title={state.disconnecting ? t('codingAgent.disconnecting') : disconnectLabel}>
+              <Button type="text" danger aria-label={disconnectLabel} aria-busy={state.disconnecting} loading={state.disconnecting}
+                className={styles['header-action']} icon={<Unplug size={17} aria-hidden="true" />} onClick={() => modal.confirm({
+                  rootClassName: modalSurfaceStyles.root, title: disconnectLabel, content: t('codingAgent.confirmDisconnect'),
+                  okText: t('codingAgent.confirm'), cancelText: t('codingAgent.cancel'), onOk: state.disconnect,
+                })} />
+            </Tooltip>}
+          </>}
+        </div>}
+        {workbenchAction && <div className={styles['workbench-action']}>{workbenchAction}</div>}
+      </div>
+    </header>
     {state.snapshot.interactions.length > 0 && <div className={styles.pending}>{state.snapshot.interactions.map((i) => <Button key={i.id} size="small" onClick={() => { setSessionSettings(undefined); state.select(i.session_id) }}>{t('codingAgent.pending')}</Button>)}</div>}
     {state.initialized && state.error && <Alert className={styles.error} type="error" title={state.error === 'coding_request_too_large' ? t('codingAgent.remoteRequestTooLarge') : state.error} closable={{ onClose: () => state.setError('') }} action={<Button size="small" onClick={() => void state.reload()}>{t('codingAgent.retry')}</Button>} />}
     {state.connected && state.settingsError && <Alert className={styles.error} type="warning" title={state.settingsError} action={<Button size="small" onClick={state.retrySettings}>{t('codingAgent.retry')}</Button>} />}

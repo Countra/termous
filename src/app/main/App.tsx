@@ -416,6 +416,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const [accountTab, setAccountTab] = useState<CloudTab>('sync')
   const [codingAgentTarget, setCodingAgentTarget] = useState<{ engine_id?: string; source_id: string; session_id: string }>()
   const [inboxIntent, setInboxIntent] = useState<InboxTarget & { generation: string }>()
+  const handleInboxIntent = useCallback((target: InboxTarget) => {
+    setInboxIntent(current => current === target ? undefined : current)
+  }, [])
   const inboxGeneration = apiReady && cloudStatus?.authenticated && cloudStatus.device_status === 'active' ? cloudStatus.generation : undefined
   const inbox = useCodingWorkbenchInbox(gateways.codingWorkbench, gateways.cloud, inboxGeneration)
   const inboxSeen = useRef<{ generation: string; keys: Set<string> }>(undefined)
@@ -1845,7 +1848,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
                       {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
-                        inbox={gateways.codingWorkbench} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} drafts={inbox.drafts}
+                        inbox={gateways.codingWorkbench} cloud={gateways.cloud} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} onInboxIntentHandled={handleInboxIntent} drafts={inbox.drafts}
                         onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 

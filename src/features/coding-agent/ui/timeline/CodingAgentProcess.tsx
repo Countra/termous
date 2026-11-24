@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { CircleAlert, LoaderCircle } from 'lucide-react'
+import { CircleAlert } from 'lucide-react'
 import type { CodingAgentItem } from '#common/coding-agent'
 import { CodingAgentDisclosure } from './CodingAgentDisclosure'
 import type { CodingAgentMessageContext } from './messageContext'
@@ -7,8 +7,8 @@ import { activityKind, activityIcons, activitySubject } from './activityPresenta
 import { CodingAgentToolStep } from './CodingAgentToolStep'
 import styles from './CodingAgentActivity.module.scss'
 
-export function CodingAgentProcess({ items, anchor, turnStatus, thinking, expanded, onExpand, ...context }: CodingAgentMessageContext & {
-  items: CodingAgentItem[]; anchor: string; turnStatus?: string; thinking: boolean; expanded?: boolean; onExpand: (expanded: boolean) => void
+export function CodingAgentProcess({ items, anchor, turnStatus, live, thinking, expanded, onExpand, ...context }: CodingAgentMessageContext & {
+  items: CodingAgentItem[]; anchor: string; turnStatus?: string; live: boolean; thinking: boolean; expanded?: boolean; onExpand: (expanded: boolean) => void
 }) {
   const { t } = useTranslation()
   const terminal = turnStatus === 'completed' || turnStatus === 'failed' || turnStatus === 'interrupted'
@@ -23,11 +23,11 @@ export function CodingAgentProcess({ items, anchor, turnStatus, thinking, expand
   else if (thinking) title = t('codingAgent.thinking')
   else title = [...new Set(items.map(activityKind))].map(kind => t(`codingAgent.activity.${kind}`)).join(t('codingAgent.activitySeparator'))
   const failed = !active && !thinking && items.some(item => ['failed', 'error', 'declined'].includes(item.status ?? ''))
-  return <CodingAgentDisclosure anchor={anchor} expanded={expanded} onExpand={onExpand} detailClass={styles.branch} label={<>
+  return <CodingAgentDisclosure anchor={anchor} expanded={expanded} onExpand={onExpand}
+    running={live && !!active} detailClass={styles.branch} label={<>
     <Icon size={14} aria-hidden="true" />
     <span className={thinking ? `${styles.summary} ${styles.thinking}` : styles.summary} aria-live="polite">{title}</span>
     {failed && <CircleAlert size={13} className={styles.failure} aria-label={t('codingAgent.failed')} />}
-    {active && <LoaderCircle size={13} className={styles.spinner} aria-hidden="true" />}
   </>}>
     {items.map(item => <CodingAgentToolStep key={item.id} item={item} running={isRunning(item)} {...context} />)}
   </CodingAgentDisclosure>

@@ -8,12 +8,13 @@ import rowStyles from '../CodingAgentDecisionRow.module.scss'
 
 type Answers = Record<string, string[]>
 
-export function CodingAgentQuestions({ value, disabled, answer, onError, deferredContent }: {
+export function CodingAgentQuestions({ value, disabled, answer, onError, deferredContent, inline }: {
   value: CodingAgentInteraction
   disabled: boolean
   answer: (fields: Answers) => Promise<void>
   onError: (error: string) => void
   deferredContent?: ReactNode
+  inline?: boolean
 }) {
   const { t } = useTranslation()
   const titleId = useId()
@@ -126,7 +127,7 @@ export function CodingAgentQuestions({ value, disabled, answer, onError, deferre
   }
 
   return <>
-    <div className={styles.dock}>
+    <div className={styles.dock} data-inline={inline || undefined}>
     {waiting ? <div className={`${styles.panel} ${styles.summary}`} role="status">
       <LoaderCircle aria-hidden="true" size={15} className={styles.spinner} />
       <span>{t('codingAgent.submitted')}</span>

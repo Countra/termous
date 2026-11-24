@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Input, Segmented } from 'antd'
 import { ArrowUp, Paperclip, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +18,7 @@ export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, o
   const [text, setText] = useState(draftMemory?.text || ''), [selectedPlan, setPlan] = useState(allowPlan && !!draftMemory?.plan), [sending, setSending] = useState(false)
   const plan = allowPlan && selectedPlan
   const live = useRef<{ disabled?: boolean; allowPlan: boolean; optionsKey: string } | undefined>(undefined)
-  useEffect(() => {
+  useLayoutEffect(() => {
     live.current = { disabled, allowPlan, optionsKey }
     return () => { live.current = undefined }
   }, [disabled, allowPlan, optionsKey])
@@ -47,10 +47,21 @@ export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, o
       if (context.disabled || context.optionsKey !== optionsKey || plan && !context.allowPlan) throw new Error('coding_state_changed')
       await onSubmit(text, plan, submission.id, ids)
       pending.current = undefined
-      if (draftMemory) { draftMemory.text = ''; draftMemory.plan = false; draftMemory.submission = undefined }
-      draft.clear()
-      setText('')
-    } catch (error) { onError(error instanceof Error ? error.message : String(error)) }
+      if (draftMemory?.submission === submission) {
+        draftMemory.submission = undefined
+        // 关闭后可以重新编辑同一项目的草稿，旧请求只清除它提交的内容。
+        if (draftMemory.text === text && draftMemory.plan === plan) {
+          draftMemory.text = ''
+          draftMemory.plan = false
+        }
+      }
+      if (live.current) {
+        draft.clear()
+        setText('')
+      }
+    } catch (error) {
+      if (live.current) onError(error instanceof Error ? error.message : String(error))
+    }
     finally { lock.current = false; setSending(false) }
   }
   return <form className={styles.compose} onSubmit={e => { e.preventDefault(); void send() }}>

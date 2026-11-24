@@ -1,34 +1,65 @@
-import { useEffect, useState, type ComponentProps } from 'react'
-import { Segmented } from 'antd'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Tooltip } from 'antd'
+import { MonitorSmartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { CodingAgentWorkspace, CodingWorkbenchInbox } from '#features/coding-agent'
+import { CodingAgentWorkspace, CodingWorkbenchInbox, countWorkbenchPending } from '#features/coding-agent'
+import type { CloudGateway } from '#entities/cloud'
 import type { InboxGateway, InboxSnapshot, InboxTarget, InboxTaskDraft } from '#common/coding-workbench'
 import styles from './CodingAgentPage.module.scss'
 
-type Props = ComponentProps<typeof CodingAgentWorkspace> & {
+type Props = Omit<ComponentProps<typeof CodingAgentWorkspace>, 'workbenchAction'> & {
   inbox: InboxGateway
+  cloud?: Pick<CloudGateway, 'devices' | 'subscribeChanges'>
   generation?: string
   inboxIntent?: InboxTarget
+  onInboxIntentHandled?: (target: InboxTarget) => void
   drafts?: Map<string, InboxTaskDraft>
   snapshot?: InboxSnapshot
   readError?: string
   refresh: () => void
 }
 
-export function CodingAgentPage({ inbox, generation, inboxIntent, snapshot, readError, refresh, drafts, ...local }: Props) {
-  const zh = useTranslation().i18n.language.startsWith('zh')
-  const [view, setView] = useState('local')
-  useEffect(() => { setView('local') }, [local.target])
-  useEffect(() => { if (inboxIntent) setView('inbox') }, [inboxIntent])
-  const remote = !!generation && view === 'inbox'
-  const count = snapshot?.cards.filter(card => card.status === 'pending').length || 0
+export function CodingAgentPage({ inbox, cloud, generation, inboxIntent, onInboxIntentHandled, snapshot, readError, refresh, drafts, ...local }: Props) {
+  const { t } = useTranslation()
+  const [view, setView] = useState<{ generation: string; open: boolean } | undefined>(
+    () => generation && inboxIntent ? { generation, open: true } : undefined,
+  )
+  const entry = useRef<HTMLButtonElement>(null)
+  const inboxSurface = useRef<HTMLDivElement>(null)
+  const previous = useRef(false)
+  const visited = !!generation && view?.generation === generation
+  const remote = visited && view.open
+  const count = useMemo(() => countWorkbenchPending(snapshot), [snapshot])
+  const label = count ? t('codingAgent.workbench.openWithPending', { count }) : t('codingAgent.workbench.title')
+
+  useEffect(() => {
+    setView(current => current && current.generation === generation ? { ...current, open: false } : undefined)
+  }, [generation, local.target])
+  useEffect(() => {
+    if (generation && inboxIntent) setView({ generation, open: true })
+  }, [generation, inboxIntent])
+  useEffect(() => {
+    if (remote) inboxSurface.current?.focus({ preventScroll: true })
+    else if (previous.current) entry.current?.focus({ preventScroll: true })
+    previous.current = remote
+  }, [remote])
+
   return <div className={styles.page}>
-    {generation && <Segmented className={styles.switcher} value={remote ? 'inbox' : 'local'} onChange={setView} options={[
-      { value: 'local', label: zh ? '本机' : 'This device' },
-      { value: 'inbox', label: (zh ? '跨设备工作台' : 'Device workbench') + (count ? ' · ' + count : '') },
-    ]} />}
-    <div className={styles.surface} hidden={remote}><CodingAgentWorkspace {...local} /></div>
-    {remote && <div className={styles.surface}><CodingWorkbenchInbox key={generation} gateway={inbox} generation={generation}
-      snapshot={snapshot} readError={readError} refresh={refresh} target={inboxIntent} drafts={drafts} /></div>}
+    <div className={styles.surface} hidden={remote} inert={remote}>
+      <CodingAgentWorkspace {...local} workbenchAction={generation && <Tooltip title={label} placement="bottomRight">
+        <button ref={entry} type="button" className={styles.entry} aria-label={label} onClick={() => setView({ generation, open: true })}>
+          <MonitorSmartphone size={17} aria-hidden="true" />
+          {count > 0 && <span aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+        </button>
+      </Tooltip>} />
+    </div>
+    {visited && <div className={styles.surface} ref={inboxSurface} tabIndex={-1} hidden={!remote} inert={!remote}>
+      <CodingWorkbenchInbox key={generation} gateway={inbox} cloud={cloud} generation={generation}
+        snapshot={snapshot} readError={readError} refresh={refresh} target={inboxIntent} drafts={drafts}
+        onTargetHandled={onInboxIntentHandled} onBack={() => {
+          if (inboxIntent) onInboxIntentHandled?.(inboxIntent)
+          setView({ generation, open: false })
+        }} />
+    </div>}
   </div>
 }

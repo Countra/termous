@@ -61,6 +61,8 @@ export function CodingAgentTimeline({ history, reading, older, olderStatus, newe
     if (!user && !segments.length) return null
     const files = summaries.get(block.key)
     const turn = turns.get(block.turn)
+    // 旧历史可能保留未收尾的工具状态，动效只跟随当前活动轮次。
+    const live = !history?.latestEvicted && block.turn === activeTurnId && !currentFailure && !failed
     const answer = turn?.answer
     function disclosure(kind: string, id: string) {
       const key = `${codingAgentViewPrefix(codingAgentSourceKey(context.scope), context.session)}${JSON.stringify([block.turn, kind, id])}`
@@ -80,7 +82,8 @@ export function CodingAgentTimeline({ history, reading, older, olderStatus, newe
       const anchor = JSON.stringify([block.turn, segment.key])
       return segment.kind === 'image'
         ? <CodingAgentImageView key={segment.key} anchor={anchor} items={segment.items} {...props} {...context} />
-        : <CodingAgentProcess key={segment.key} anchor={anchor} items={segment.items} turnStatus={turn?.status} thinking={segment === thinkingProcess} {...props} {...context} />
+        : <CodingAgentProcess key={segment.key} anchor={anchor} items={segment.items}
+          turnStatus={turn?.completed ? 'completed' : turn?.status} live={live} thinking={segment === thinkingProcess} {...props} {...context} />
     }
     const rows: ReactNode[] = []
     let work: typeof segments = []

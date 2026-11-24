@@ -117,7 +117,8 @@ export function RemoteCodingSession({ client, project, id, zh }: { client: Remot
     {notice}
     {failure && <Alert type="warning" title={failure} closable onClose={() => setFailure('')} />}
     <CodingAgentTimeline api={media} scope={scope} session={id} directory={session.directory} reading={reading} history={visibleHistory}
-      activeTurnId={active ? session.turn_id : undefined} failure={session.failure} failed={session.status === 'failed'}
+      activeTurnId={active && !interactions.some(i => i.blocking && (!i.turn_id || !session.turn_id || i.turn_id === session.turn_id))
+        ? session.turn_id : undefined} failure={session.failure} failed={session.status === 'failed'}
       older={() => more('older')} newer={() => more('newer')} latest={() => setHistory(current => current && refreshHistory(latestHistory(current), value.page, current.revision, current.revision))} />
     {interactions.filter(i => i !== question).map(i => <CodingAgentInteraction key={i.id} value={i} disabled={i.kind === 'questions' ? !canExecute : !canApprove}
       answer={(decision, fields) => answer(i, decision, fields)} onError={setFailure} />)}

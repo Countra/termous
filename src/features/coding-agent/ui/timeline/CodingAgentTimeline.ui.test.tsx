@@ -143,17 +143,20 @@ test('工具组原位切换当前步骤、思考中和摘要，保留展开状�
   const second = { ...first, id: 'second', title: 'Second command' }
   const f = fixture([first])
   const group = screen.getByRole('button', { name: 'codingAgent.activityRunning First command' })
+  expect(group).not.toHaveAttribute('data-running')
   expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
   await user.click(group)
   const update = (values: CodingAgentItem[], status = 'inProgress') => f.rerender(f.view({
     activeTurnId: 'turn', history: { ...f.props.history, items: values, turns: [{ id: 'turn', status }] },
   }))
   update([first, second])
+  expect(group).toHaveAttribute('data-running', 'true')
   expect(group).toHaveTextContent('codingAgent.activityRunning Second command')
   update([first, { ...second, status: 'completed' }])
   expect(group).toHaveTextContent('codingAgent.activityRunning First command')
   const finished = [{ ...first, status: 'completed' }, { ...second, status: 'failed' }]
   update(finished)
+  expect(group).not.toHaveAttribute('data-running')
   expect(group).toHaveAccessibleName('codingAgent.thinking')
   expect(screen.getAllByText('codingAgent.thinking')).toHaveLength(1)
   expect(screen.queryByRole('button', { name: 'codingAgent.activity.command' })).toBeNull()
@@ -161,9 +164,11 @@ test('工具组原位切换当前步骤、思考中和摘要，保留展开状�
   expect(group).toHaveFocus()
   const third = { ...first, id: 'third', title: 'Third command' }
   update([...finished, third])
+  expect(group).toHaveAttribute('data-running', 'true')
   expect(group).toHaveTextContent('codingAgent.activityRunning Third command')
   expect(screen.queryByText('codingAgent.thinking')).toBeNull()
   update([...finished, { ...third, status: 'completed' }], 'failed')
+  expect(group).not.toHaveAttribute('data-running')
   expect(group).toHaveTextContent('codingAgent.activity.command')
   expect(group).toHaveAccessibleName(/codingAgent.failed/)
   expect(group).toHaveAttribute('aria-expanded', 'true')

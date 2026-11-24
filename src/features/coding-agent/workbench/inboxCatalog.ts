@@ -9,6 +9,7 @@ export function inboxCatalog(snapshot: InboxSnapshot | undefined) {
   const projects = snapshot?.projects ?? []
   const owners = new Map(projects.map(project => [inboxGrantKey(project.host, project.grant_id), project]))
   const cardsByGroup = new Map<string, InboxCard[]>()
+  const pending: InboxCard[] = []
   const receipts = new Map<string, InboxProject | null>()
 
   function indexSession(owner: InboxProject, session: string) {
@@ -27,11 +28,17 @@ export function inboxCatalog(snapshot: InboxSnapshot | undefined) {
     const group = groupId(owner)
     const cards = cardsByGroup.get(group) ?? []
     const permitted = owner.generation === card.generation && (['questions', 'plan'].includes(card.kind) ? owner.execute : owner.approve)
-    cards.push(permitted ? card : { ...card, decisions: [] })
+    const visible = permitted ? card : { ...card, decisions: [] }
+    cards.push(visible)
+    if (visible.status === 'pending') pending.push(visible)
     cardsByGroup.set(group, cards)
     indexSession(owner, card.session)
   }
-  return { groups: groupProjects(projects), owners, cardsByGroup, receipts }
+  return { groups: groupProjects(projects), owners, cardsByGroup, receipts, pending }
+}
+
+export function countWorkbenchPending(snapshot?: InboxSnapshot) {
+  return inboxCatalog(snapshot).pending.length
 }
 
 export function inboxSessions(entries: InboxProject[], cards: InboxCard[]) {
