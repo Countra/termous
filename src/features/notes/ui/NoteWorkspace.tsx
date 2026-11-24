@@ -38,7 +38,7 @@ export function NoteWorkspace({
   const [detailsCollapsed, setDetailsCollapsed] = usePersistentBooleanState('termous.notes.details-collapsed.v1', false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const detailsExpanded = hasDetails && (docked ? !detailsCollapsed : drawerOpen)
-  const detailsLabel = t(editing ? 'notes.editor.properties' : 'notes.details')
+  const detailsLabel = t('notes.details')
   const toggleLabel = t(detailsExpanded ? 'notes.hideDetails' : 'notes.showDetails')
   const DetailIcon = editing ? SlidersHorizontal : FileText
 
@@ -75,7 +75,7 @@ export function NoteWorkspace({
             {actions}
             {hasDetails && <Tooltip title={toggleLabel} placement="bottomRight">
               <PanelToggleButton side="right" expanded={detailsExpanded} aria-label={toggleLabel}
-                aria-controls={detailsExpanded ? detailsId : undefined}
+                aria-controls={docked || detailsExpanded ? detailsId : undefined}
                 onClick={() => {
                   if (docked) setDetailsCollapsed(value => !value)
                   else setDrawerOpen(value => !value)
@@ -86,7 +86,8 @@ export function NoteWorkspace({
           </div>
         </header>
       )}
-      <div className={styles.layout} data-details-expanded={docked && detailsExpanded || undefined}>
+      <div className={styles.layout} data-details-docked={docked && hasDetails || undefined}
+        data-details-expanded={docked && detailsExpanded || undefined}>
         <div className={styles.document}>
           {feedback && <div className={styles.feedback}>{feedback}</div>}
           <div className={styles.scroll} data-note-document-scroll ref={scroll} onScroll={event => {
@@ -95,13 +96,15 @@ export function NoteWorkspace({
             <div className={styles.page}>{children}</div>
           </div>
         </div>
-        {docked && detailsExpanded && <aside id={detailsId} className={styles.details} aria-label={detailsLabel}>
-          <header className={styles['details-heading']}>
-            <DetailIcon size={16} strokeWidth={1.7} aria-hidden="true" />
-            <h3>{detailsLabel}</h3>
-          </header>
-          {detailContent}
-        </aside>}
+        {docked && hasDetails && <div className={styles['details-slot']} inert={!detailsExpanded} aria-hidden={!detailsExpanded || undefined}>
+          <aside id={detailsId} className={styles.details} aria-label={detailsLabel}>
+            <header className={styles['details-heading']}>
+              <DetailIcon size={16} strokeWidth={1.7} aria-hidden="true" />
+              <h3>{detailsLabel}</h3>
+            </header>
+            {detailContent}
+          </aside>
+        </div>}
       </div>
       {!docked && hasDetails && <Drawer placement="right" size="min(340px, 100vw)" open={drawerOpen}
         title={<span id={drawerTitleId}>{detailsLabel}</span>} aria-labelledby={drawerTitleId}

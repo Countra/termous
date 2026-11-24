@@ -13,7 +13,7 @@ export function NoteReader({ note, insert, capture, verify, terminalTargets, ref
   capture?: (sessionId?: string) => NoteInputBinding | undefined
   verify?: (signal: AbortSignal) => Promise<boolean>
   terminalTargets?: {value: string; label: string}[]
-  variant?: 'library'
+  variant?: 'library' | 'workbench'
 }) {
   const { t, i18n } = useTranslation()
   const { message } = App.useApp()
@@ -21,9 +21,9 @@ export function NoteReader({ note, insert, capture, verify, terminalTargets, ref
   const sessionId = terminalTargets?.length === 1 ? terminalTargets[0].value :
     terminalTargets?.find(target => target.value === chosen)?.value
   const updatedAt = new Date(note.updated_at)
-  const formattedDate = variant === 'library'
+  const formattedDate = Number.isFinite(updatedAt.getTime())
     ? updatedAt.toLocaleString(i18n?.language, { dateStyle: 'medium', timeStyle: 'short' })
-    : updatedAt.toLocaleString()
+    : ''
 
   async function openUrl(url: string) {
     try {
@@ -39,7 +39,7 @@ export function NoteReader({ note, insert, capture, verify, terminalTargets, ref
       <header className={styles['reader-heading']}>
         <h2>{note.title}</h2>
         <div className={styles['reader-meta']}>
-          <small>{t('notes.updated')} <time dateTime={note.updated_at}>{formattedDate}</time></small>
+          {formattedDate && <small>{t('notes.updated')} <time dateTime={note.updated_at}>{formattedDate}</time></small>}
           {!!note.tags?.length && <div className={styles.tags}>
             {note.tags.map(tag => <span key={tag}>#{tag}</span>)}
           </div>}

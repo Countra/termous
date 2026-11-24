@@ -72,6 +72,7 @@ export function FeatureSidePanel<Key extends string>({
       {onResizePointerDown ? (
         <div
           className={`${sidePanelStyles['resize-edge']} ${sidePanelStyles['resize-edge-left']}`}
+          data-panel-resize-edge
           aria-hidden="true"
           onPointerDown={onResizePointerDown}
         />

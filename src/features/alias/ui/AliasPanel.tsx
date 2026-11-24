@@ -663,7 +663,7 @@ export function AliasPanel<TSession extends AliasSessionContext>({
           <Input
             id={`${controlScope}-search`}
             name={`${controlScope}-search`}
-            className={`${uiStyles['search-input']} termous-search-input ${styles['alias-search-input']}`}
+            className={`${uiStyles['search-input']} ${uiStyles['compact-search-input']} termous-search-input`}
             value={query}
             allowClear
             variant="borderless"

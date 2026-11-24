@@ -61,7 +61,7 @@ export function WorkbenchDetailsPanel({
         },
         {
           key: 'notes',
-          label: t('notes.related'),
+          label: t('notes.title'),
           icon: <NotebookPen size={17} aria-hidden="true" />,
           children: panels.notes,
         },

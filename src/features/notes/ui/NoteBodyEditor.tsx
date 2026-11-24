@@ -30,8 +30,9 @@ function inputExtensions(disabled: boolean, label: string, hint: string, menu?: 
   ]
 }
 
-export function NoteBodyEditor({value, active = true, disabled, onChange, editor, onForward}: {
+export function NoteBodyEditor({value, active = true, disabled, onChange, editor, onForward, variant}: {
   value: string; active?: boolean; disabled: boolean; onChange: (text: string) => void
+  variant?: 'workbench'
   editor?: {current: SourceEditor | undefined}
   onForward?: (apply: (markdown: string) => void) => void
 }) {
@@ -174,7 +175,7 @@ export function NoteBodyEditor({value, active = true, disabled, onChange, editor
       show()
     }
   }}>
-    <div ref={host} className={styles.host} />
+    <div ref={host} className={styles.host} data-variant={variant} />
     {!disabled && shortcut && <NoteShortcutMenu id={menuId} items={shortcut.matches} selected={shortcut.selected} choose={choose} />}
   </div>
 }

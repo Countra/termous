@@ -49,7 +49,7 @@ import { useAccountWelcome } from './model/useAccountWelcome'
 import { snippetToInput } from '#entities/snippet'
 import { SnippetsPage, type SnippetsPageProps } from '#pages/snippets'
 import { ConnectedNotesLibrary } from './ui/ConnectedNotesLibrary'
-import { NoteNavigation, NoteForwardNavigation, NoteForwardContext, NoteForwardMonitor, NoteForwardRuntime, watchLocalNoteChanges, type NoteReference } from '#entities/note'
+import { NoteNavigation, NoteForwardNavigation, NoteForwardContext, NoteForwardMonitor, NoteForwardRuntime, watchLocalNoteChanges, type NoteEditorRequest, type NoteLibraryIntent, type NoteReference } from '#entities/note'
 import { buildNoteResources } from './model/noteResources'
 import { VaultPage } from '#pages/vault'
 import {
@@ -312,7 +312,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const [vaultDirty, setVaultDirty] = useState(false)
   const [hostsDirty, setHostsDirty] = useState(false)
   const [snippetsDirty, setSnippetsDirty] = useState(false)
-  const [noteResourceIntent, setNoteResourceIntent] = useState<{target: NoteReference}>()
+  const [noteResourceIntent, setNoteResourceIntent] = useState<NoteLibraryIntent>()
   const [noteForwardId, setNoteForwardId] = useState('')
   const [noteForwardTaskId, setNoteForwardTaskId] = useState('')
   const noteForwardRuntime = useMemo(() => new NoteForwardRuntime({
@@ -549,9 +549,18 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     return Promise.resolve(true)
   }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
 
-  const openRelatedNotes = useCallback((target: NoteReference) => {
+  const openRelatedNotes = useCallback((target: NoteReference, editor?: NoteEditorRequest) => {
     void navigateToPage('notes').then(opened => {
-      if (opened) setNoteResourceIntent({target})
+      if (!opened) return
+      if (!editor) {
+        setNoteResourceIntent({target})
+        return
+      }
+      const intent: NoteLibraryIntent = {target, editor: {...editor, settle: accepted => {
+        setNoteResourceIntent(current => current === intent ? undefined : current)
+        return editor.settle?.(accepted) ?? true
+      }}}
+      setNoteResourceIntent(intent)
     })
   }, [navigateToPage])
   const openNoteForward = useCallback((id: string) => {

@@ -1,5 +1,5 @@
 import {Alert, Button, Input, Modal} from 'antd'
-import {Bold, Braces, ChevronDown, Code, CodeXml, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2, Type} from 'lucide-react'
+import {Bold, Braces, ChevronDown, Code, CodeXml, Ellipsis, Italic, Link2, List, ListChecks, ListOrdered, Plus, Quote, Route, SquareTerminal, Strikethrough, Table2, Type} from 'lucide-react'
 import {useId, useLayoutEffect, useRef, useState} from 'react'
 import {useTranslation} from 'react-i18next'
 import {setBlockType, toggleMark, wrapIn} from 'prosemirror-commands'
@@ -21,8 +21,9 @@ type Mode = 'rich' | 'source'
 const preference = 'termous.notes.editor'
 type Form = {value?: NoteForwardSpec; apply: (value: NoteForwardSpec) => void}
 
-export function NoteDocumentEditor({value, resources, disabled, onChange}: {
+export function NoteDocumentEditor({value, resources, disabled, onChange, variant}: {
   value: string; resources: NoteResource[]; disabled: boolean; onChange: (body: string) => void
+  variant?: 'workbench'
 }) {
   const {t} = useTranslation()
   const modeGroup = useId()
@@ -150,11 +151,12 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
     {key: 'command', label: t('notes.commandBlock'), icon: <SquareTerminal size={16} />},
     {key: 'forward', label: t('notes.forward.title'), icon: <Route size={16} />},
   ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}}>
-    <Button type="text" size="small" aria-haspopup="menu" icon={<Plus size={16} />} disabled={disabled}>
-      {t('notes.editor.insert')}<ChevronDown size={12} aria-hidden="true" />
+    <Button type="text" size="small" className={styles['insert-trigger']} aria-haspopup="menu" aria-label={t('notes.editor.insert')}
+      icon={<Plus size={16} />} disabled={disabled}>
+      <span className={styles['insert-label']}>{t('notes.editor.insert')}</span><ChevronDown size={12} aria-hidden="true" />
     </Button>
   </ActionDropdown>
-  return <section className={styles['document-editor']} aria-label={t('notes.editor.body')}>
+  return <section className={styles['document-editor']} data-variant={variant} aria-label={t('notes.editor.body')}>
     <div className={styles['document-toolbar']} data-mode={mode} role="group" aria-label={t('notes.editor.toolbar')}>
         {mode === 'rich' && <div className={styles['format-tools']}>
           <SelectControl<number> size="small" className={styles['paragraph-select']} popupMatchSelectWidth={160}
@@ -188,8 +190,10 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
             else if (key === 'table') newTable()
             else if (tableCommands[key]) run(tableCommands[key])
           }}}>
-            <Button type="text" size="small" aria-haspopup="menu" disabled={disabled}>
-              {t('notes.editor.format')}<ChevronDown size={12} aria-hidden="true" />
+            <Button type="text" size="small" aria-haspopup="menu" disabled={disabled}
+              aria-label={t('notes.editor.format')} title={variant ? t('notes.editor.format') : undefined}
+              icon={variant ? <Ellipsis size={16} /> : undefined}>
+              {variant ? undefined : <>{t('notes.editor.format')}<ChevronDown size={12} aria-hidden="true" /></>}
             </Button>
           </ActionDropdown>
         </div>}
@@ -234,7 +238,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange}: {
           choose={kind => insert(kind, true)} />}
       </div>}
       <div hidden={mode !== 'source'} className={styles['writing-mode']}><NoteBodyEditor value={value} active={mode === 'source'}
-        editor={source} disabled={disabled} onChange={onChange}
+        editor={source} disabled={disabled} onChange={onChange} variant={variant}
         onForward={apply => setForm({apply: spec => apply(serializeForwardBlock(spec))})} /></div>
     </div>
     {error && <Alert type="warning" title={t('notes.editor.formatError')} />}

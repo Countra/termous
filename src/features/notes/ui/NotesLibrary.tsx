@@ -1,11 +1,11 @@
 import { Alert, App, Button, Drawer, Popconfirm, Skeleton, Tooltip } from 'antd'
 import { Check, Pencil, Trash2 } from 'lucide-react'
-import { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { noteResourceKey, ungroupedNoteScope, type Note, type NoteDraft, type NoteFilter, type NoteGateway, type NoteInputBinding, type NoteReference, type NoteResource, type NoteSummary } from '#entities/note'
+import { createNoteEdit, noteResourceKey, ungroupedNoteScope, type Note, type NoteDraft, type NoteEditState, type NoteFilter, type NoteGateway, type NoteInputBinding, type NoteLibraryIntent, type NoteResource, type NoteSummary } from '#entities/note'
 import { TermousApiError } from '#shared/api'
 import { useElementWidth, usePersistentBooleanState, usePersistentJsonState, useRafResizablePanelWidth } from '#shared/hooks'
-import { PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
+import { ConfirmDialog, PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
 import { useNoteDetail, useNoteGroups, useNoteList } from '../model/useNoteLibrary'
 import { useRecentNotes } from '../model/useRecentNotes'
 import type { NoteDropTarget } from '../model/useNoteSidebarDrag'
@@ -25,14 +25,8 @@ const maxSidebarWidth = 480
 const documentMinWidth = 380
 const sidebarBreakpoint = 660
 
-interface EditingNote {
-  original?: {id: string; revision: number}
-  draft: NoteDraft
-  dirty: boolean
-}
-
 export function NotesLibrary({api, resources, resourceIntent, onBusyChange, syncEpoch, terminal}: {
-  api: NoteGateway; resources: NoteResource[]; resourceIntent?: {target: NoteReference}
+  api: NoteGateway; resources: NoteResource[]; resourceIntent?: NoteLibraryIntent
   syncEpoch: number
   onBusyChange?: (busy: boolean) => void
   terminal?: {targets: (note: Note) => {value: string; label: string}[]; capture: (sessionId?: string) => NoteInputBinding | undefined;
@@ -45,10 +39,12 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
   const [target, setTarget] = useState(resourceIntent?.target)
-  const handledResourceIntent = useRef(resourceIntent)
+  const handledResourceIntent = useRef(resourceIntent?.editor ? undefined : resourceIntent)
   const resourceKey = target && noteResourceKey(target)
   const [id, setId] = useState('')
-  const [editing, setEditing] = useState<EditingNote>()
+  const [editing, setEditing] = useState<NoteEditState & {key: number}>()
+  const [editConfirmation, setEditConfirmation] = useState<NoteLibraryIntent>()
+  const editorSequence = useRef(0)
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState(false)
   const [operation, setOperation] = useState<'save' | 'delete' | 'organize'>()
@@ -99,6 +95,31 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     ? groups.find(item => item.id === documentGroup)?.name ?? t('notes.missingGroup')
     : t('notes.ungrouped')
   const refresh = () => setEpoch(value => value + 1)
+  const startEditing = useCallback((state: NoteEditState, saveAsCopy = false) => {
+    setEditing({...state, key: ++editorSequence.current})
+    setConflict(saveAsCopy)
+    setError(saveAsCopy ? t('notes.conflict') : '')
+  }, [t])
+  const applyIntent = useCallback((intent: NoteLibraryIntent) => {
+    const incoming = intent.editor
+    if (incoming?.settle?.(true) === false) {
+      void message.warning(t('notes.workbench.draftChanged'))
+      return
+    }
+    setTarget(intent.target)
+    setGroup('')
+    setQuery('')
+    setTag('')
+    if (incoming) {
+      const {original, draft, dirty, saveAsCopy} = incoming
+      setId(original?.id ?? '')
+      startEditing({original, draft, dirty}, saveAsCopy)
+      setSidebarDrawerOpen(false)
+    } else if (!editing) {
+      setId('')
+      if (sidebarInDrawer) setSidebarDrawerOpen(true)
+    }
+  }, [editing, message, sidebarInDrawer, startEditing, t])
   useEffect(() => {
     if (sidebarDocked) setSidebarDrawerOpen(false)
   }, [sidebarDocked])
@@ -107,17 +128,19 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     return () => onBusyChange?.(false)
   }, [busy, onBusyChange])
   useEffect(() => {
-    if (!resourceIntent || handledResourceIntent.current === resourceIntent || busy) return
-    handledResourceIntent.current = resourceIntent
-    setTarget(resourceIntent.target)
-    setGroup('')
-    setQuery('')
-    setTag('')
-    if (!editing) {
-      setId('')
-      if (sidebarInDrawer) setSidebarDrawerOpen(true)
+    if (!resourceIntent) {
+      handledResourceIntent.current = undefined
+      return
     }
-  }, [resourceIntent, busy, editing, sidebarInDrawer])
+    if (handledResourceIntent.current === resourceIntent || busy) return
+    handledResourceIntent.current = resourceIntent
+    if (resourceIntent.editor && editing?.dirty) {
+      setEditConfirmation(resourceIntent)
+    } else {
+      setEditConfirmation(undefined)
+      applyIntent(resourceIntent)
+    }
+  }, [resourceIntent, busy, editing, applyIntent])
   useEffect(() => () => discardDialog.current?.destroy(), [])
 
   function leaveEditor(action: () => void) {
@@ -132,10 +155,10 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
     else proceed()
   }
   function begin(value?: Note) {
-    const draft = {title: value?.title ?? '', body: value?.body ?? '', group_id: value?.group_id ?? (group === ungroupedNoteScope ? '' : group),
-      tags: value?.tags ?? [], references: value?.references ?? (resource ? [{kind: resource.kind, id: resource.id}] : [])}
-    setEditing({original: value && {id: value.id, revision: value.revision}, draft, dirty: false})
-    setError(''); setConflict(false)
+    startEditing(createNoteEdit(value, {
+      group_id: group === ungroupedNoteScope ? '' : group,
+      references: resource ? [{kind: resource.kind, id: resource.id}] : [],
+    }))
   }
   function changeDraft(patch: Partial<NoteDraft>) {
     setEditing(current => current && {...current, draft: {...current.draft, ...patch}, dirty: true})
@@ -147,7 +170,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
       const saved = await api.save(editing.draft, copy ? undefined : editing.original)
       setEditing(undefined); setId(saved.id); setError(''); setConflict(false); refresh()
     } catch (reason) {
-      setConflict(reason instanceof TermousApiError && [404, 409].includes(reason.status))
+      setConflict(copy || (Boolean(editing.original) && reason instanceof TermousApiError && [404, 409, 410].includes(reason.status)))
       setError(String(reason))
     } finally { setOperation(undefined) }
   }
@@ -236,6 +259,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
   const feedback = (editing ? error : readingError) ? <Alert showIcon type={readingError && note ? 'warning' : 'error'}
     title={editing && conflict ? t('notes.conflict') : error || readingError}
     action={readingError ? <Button size="small" type="text" onClick={refresh}>{t('notes.retry')}</Button> : undefined} /> : undefined
+  const pendingEdit = editConfirmation === resourceIntent ? editConfirmation : undefined
   const renderSidebar = (inDrawer: boolean) => (
     <NotesSidebar id={inDrawer ? drawerSidebarId : sidebarId} collapsed={inDrawer ? !drawerVisible : sidebarCollapsed}
       close={inDrawer ? closeSidebarDrawer : undefined} busy={busy} groups={groups} group={group}
@@ -271,7 +295,7 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
           details={documentDetails} detailsActions={detailActions} feedback={feedback}
           documentKey={editing && !editing.original ? 'new-note' : id}
           onBack={reading ? () => leaveEditor(() => setId('')) : undefined}>
-          {editing ? <NoteEditor draft={editing.draft} isNew={!editing.original} resources={resources} busy={busy} change={changeDraft} /> : note ? (
+          {editing ? <NoteEditor key={editing.key} draft={editing.draft} isNew={!editing.original} resources={resources} busy={busy} change={changeDraft} /> : note ? (
             <NoteReader key={note.id} variant="library" note={note} verify={detail.verify}
               terminalTargets={terminal?.targets(note)} capture={terminal?.capture}
               insert={terminal && ((text, sessionId, binding) => terminal.insert(note, text, sessionId, binding))} />
@@ -289,6 +313,10 @@ export function NotesLibrary({api, resources, resourceIntent, onBusyChange, sync
       </Drawer>
       {groupDialog && <NoteGroupsDialog api={api} groups={groups} close={() => setGroupDialog(false)}
         changed={removed => { if (removed === group) setGroup(''); refresh() }} />}
+      {pendingEdit && <ConfirmDialog open={!busy} title={t('notes.discard')} description={t('notes.workbench.replaceDraft')}
+        danger confirmLabel={t('notes.workbench.continueEditing')} cancelLabel={t('notes.cancel')}
+        onCancel={() => { setEditConfirmation(undefined); pendingEdit.editor?.settle?.(false) }}
+        onConfirm={() => { setEditConfirmation(undefined); applyIntent(pendingEdit) }} />}
     </section>
   )
 }

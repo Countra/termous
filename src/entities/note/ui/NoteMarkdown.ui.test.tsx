@@ -1,5 +1,6 @@
 import { App } from 'antd'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { Activity } from 'react'
 import { expect, it, vi } from 'vitest'
 import { NoteMarkdown } from './NoteMarkdown'
 import cases from '../model/command-blocks.fixture.json'
@@ -69,11 +70,19 @@ for (const fixture of cases) {
   })
 }
 
+it('复制图标悬停时显示与按钮名称一致的提示', async () => {
+  render(<App><NoteMarkdown body={'~~~sh\npwd\n~~~'} /></App>)
+  fireEvent.mouseEnter(screen.getByRole('button', {name: 'notes.copy'}))
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('notes.copy')
+})
+
 it('输入队列拒绝后保留草稿，换代后不能确认或自动重放', async () => {
   let binding = 'first'
   const target = {id: 'session', capture: () => binding, insert: vi.fn(() => false)}
   const {rerender} = render(<App><NoteMarkdown body={'~~~sh\n  pwd  \n~~~'} revision={2} target={target} /></App>)
-  fireEvent.click(screen.getByRole('button', {name: 'notes.insert'}))
+  const insertAction = screen.getByRole('button', {name: 'notes.insert'})
+  expect(insertAction.textContent).toBe('')
+  fireEvent.click(insertAction)
   const modal = within(await screen.findByRole('dialog'))
   expect(modal.getByRole('textbox')).toHaveValue('  pwd  ')
   expect(modal.getByText('notes.terminalUnavailable')).toBeInTheDocument()
@@ -94,6 +103,28 @@ it('重复点击只核验一次，未完成的校验在离开后不能填入', a
   await act(async () => done(true))
   expect(target.verify).toHaveBeenCalledTimes(1)
   expect(target.insert).not.toHaveBeenCalled()
+})
+
+it('隐藏阅读区会撤销核验，重新显示后可以立即填入', async () => {
+  let finishFirst!: (allowed: boolean) => void
+  const verify = vi.fn<(signal: AbortSignal) => Promise<boolean>>()
+    .mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve }))
+    .mockResolvedValueOnce(true)
+  const target = {id: 'session', capture: () => 'binding', insert: vi.fn(() => true), verify}
+  const tree = (visible: boolean) => <App><Activity mode={visible ? 'visible' : 'hidden'}>
+    <NoteMarkdown body={'~~~sh\npwd\n~~~'} target={target} />
+  </Activity></App>
+  const view = render(tree(true))
+  fireEvent.click(screen.getByRole('button', {name: 'notes.insert'}))
+  view.rerender(tree(false))
+  expect(verify.mock.calls[0][0].aborted).toBe(true)
+  view.rerender(tree(true))
+  const button = screen.getByRole('button', {name: 'notes.insert'})
+  expect(button).toBeEnabled()
+  fireEvent.click(button)
+  await waitFor(() => expect(target.insert).toHaveBeenCalledExactlyOnceWith('pwd', 'binding'))
+  await act(async () => finishFirst(true))
+  expect(target.insert).toHaveBeenCalledTimes(1)
 })
 
 it('临时核验失败时保留原文，只有用户重试才填入', async () => {

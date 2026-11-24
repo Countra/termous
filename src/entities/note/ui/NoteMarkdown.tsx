@@ -1,8 +1,8 @@
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { App, Button } from 'antd'
-import { Copy, Terminal } from 'lucide-react'
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { App, Button, Tooltip } from 'antd'
+import { Copy, SquareTerminal, Terminal } from 'lucide-react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { writeClipboardText } from '#shared/clipboard'
 import { isTerminalDraftSafe } from '../model/noteActions'
@@ -39,12 +39,20 @@ const markdownComponents: Components = {
     if (typeof language !== 'string' || (value && value.type !== 'text')) return <pre>{children}</pre>
     // mdast 转为 HTML 时额外追加一个换行，其余空白属于用户正文。
     const text = (value ? value.value : '').replace(/\r\n/g, '\n').replace(/\n$/, '')
+    const copyLabel = t('notes.copy')
+    const insertLabel = t('notes.insert')
     return <div className={styles.command} data-note-command>
       <div className={styles.toolbar}><span><Terminal size={13} />{language.slice(9)}</span><div>
-        <Button type="text" size="small" aria-label={t('notes.copy')} title={t('notes.copy')} icon={<Copy size={14} />}
-          onClick={() => void writeClipboardText(text).catch(reason => message.error(String(reason)))} />
-        {rendering?.target && <Button size="small" type="text" disabled={rendering.busy || !rendering.target.id || !text.trim()}
-          onClick={() => rendering.choose(text)}>{t('notes.insert')}</Button>}
+        <Tooltip title={copyLabel} trigger={['hover', 'focus']}>
+          <Button type="text" size="small" aria-label={copyLabel} icon={<Copy size={14} aria-hidden="true" />}
+            onClick={() => void writeClipboardText(text).catch(reason => message.error(String(reason)))} />
+        </Tooltip>
+        {rendering?.target && <Tooltip title={insertLabel} trigger={['hover', 'focus']}>
+          <span className={styles['toolbar-action']}>
+            <Button size="small" type="text" aria-label={insertLabel} icon={<SquareTerminal size={15} aria-hidden="true" />}
+              disabled={rendering.busy || !rendering.target.id || !text.trim()} onClick={() => rendering.choose(text)} />
+          </span>
+        </Tooltip>}
       </div></div>
       <pre><code>{text}</code></pre>
     </div>
@@ -79,7 +87,15 @@ export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
   const sourceRevision = noteId && revision !== undefined ? JSON.stringify([noteId, revision]) : revision ?? body
   const latest = useRef({target, revision: sourceRevision})
   latest.current = {target, revision: sourceRevision}
-  useEffect(() => () => active.current?.abort(), [])
+  const cancelSubmission = useCallback(() => {
+    const request = active.current
+    if (!request) return
+    // 隐藏的面板仍保留状态，需立即释放旧核验，避免恢复后被挂起的请求占住。
+    active.current = undefined
+    request.abort()
+    setBusy(false)
+  }, [])
+  useEffect(() => cancelSubmission, [cancelSubmission])
   function choose(text: string) {
     if (!target || active.current) return
     const binding = target.capture()
@@ -107,7 +123,10 @@ export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
     } catch {
       if (!abort.signal.aborted) setReview({...draft, error: 'verifyFailed'})
     } finally {
-      if (active.current === abort) {active.current = undefined; if (!abort.signal.aborted) setBusy(false)}
+      if (active.current === abort) {
+        active.current = undefined
+        setBusy(false)
+      }
     }
   }
   return <div className={styles.body}>
@@ -117,7 +136,8 @@ export function NoteMarkdown({body, onOpenLink, target, revision, noteId}: {
     </noteRendering.Provider>
     {review && <NoteCommandDraft review={review} current={isCurrent(review)} busy={busy} maxBytes={target?.maxBytes}
       change={text => setReview({...review, text, error: undefined})} cancel={() => {
-        active.current?.abort(); active.current = undefined; setBusy(false); setReview(undefined)
+        cancelSubmission()
+        setReview(undefined)
       }} confirm={() => void submit(review)} />}
   </div>
 }

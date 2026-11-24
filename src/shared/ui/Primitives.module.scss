@@ -354,6 +354,12 @@
     box-shadow 0.16s ease;
 }
 
+.search-input.compact-search-input:global(.ant-input-affix-wrapper) {
+  height: 31px;
+  min-width: 0;
+  border-radius: 8px;
+}
+
 .search-input:global(.ant-input-affix-wrapper)::after {
   content: "";
   position: absolute;

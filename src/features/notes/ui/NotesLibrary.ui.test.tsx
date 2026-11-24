@@ -273,6 +273,11 @@ it('详情栏切换为抽屉后，属性和正文仍保存到同一份草稿', a
   fireEvent.click(await screen.findByRole('button', {name: note.title}))
   const details = await screen.findByRole('complementary', {name: 'notes.details'})
   expect(within(details).getByText(resource.label)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'notes.hideDetails'}))
+  expect(screen.queryByRole('complementary', {name: 'notes.details'})).not.toBeInTheDocument()
+  expect(details.closest('[inert]')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', {name: 'notes.showDetails'}))
+  expect(screen.getByRole('complementary', {name: 'notes.details'})).toBe(details)
 
   fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
   fireEvent.change(within(workspace).getByRole('combobox', {name: 'notes.tags'}), {target: {value: 'operations,'}})
@@ -282,12 +287,12 @@ it('详情栏切换为抽屉后，属性和正文仍保存到同一份草稿', a
   const toggle = screen.getByRole('button', {name: 'notes.showDetails'})
   fireEvent.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const drawer = await screen.findByRole('dialog', {name: 'notes.editor.properties'})
+  const drawer = await screen.findByRole('dialog', {name: 'notes.details'})
   expect(within(drawer).getByText('operations')).toBeInTheDocument()
   expect(localStorage.getItem(detailsCollapsedKey)).toBe('false')
   width = 920
   fireEvent(window, new Event('resize'))
-  expect(screen.queryByRole('dialog', {name: 'notes.editor.properties'})).not.toBeInTheDocument()
+  expect(screen.queryByRole('dialog', {name: 'notes.details'})).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
   await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     body: 'Draft body', tags: ['operations'], references: [{kind: 'forward_profile', id: 'f1'}],

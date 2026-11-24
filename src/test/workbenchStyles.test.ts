@@ -39,7 +39,7 @@ test('工作台模块保留终端布局与响应式合同', () => {
   )
   assert.match(
     pageStyles,
-    /@media \(width <= 1240px\)\s*\{[\s\S]*?--workbench-details-layout-width:\s*clamp\(214px, var\(--workbench-details-width, 238px\), 238px\);[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) 64px;/,
+    /@media \(width <= 1240px\)\s*\{[\s\S]*?--workbench-details-layout-width:\s*238px;[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) 64px;[\s\S]*?\[data-panel-resize-edge\]\s*\{\s*display:\s*none;/,
   )
   assert.match(
     pageStyles,

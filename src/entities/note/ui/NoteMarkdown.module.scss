@@ -20,6 +20,8 @@
 .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 30px; padding: 3px 7px 3px 12px; border-bottom: 1px solid var(--border); }
 .toolbar > span, .toolbar > div { display: inline-flex; align-items: center; gap: 5px; }
 .toolbar > span { color: var(--text-muted); font-size: 12px; }
+.toolbar-action { display: inline-flex; }
+.toolbar-action > :disabled { pointer-events: none; }
 .forward-card { display: grid; gap: 9px; margin-block: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-subtle); }
 .forward-title, .forward-route { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .forward-title strong { flex: 1; }

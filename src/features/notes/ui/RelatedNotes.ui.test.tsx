@@ -1,11 +1,54 @@
 import { App } from 'antd'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { type NoteGateway, type Note } from '#entities/note'
 import { RelatedNotes } from './RelatedNotes'
 import { TermousApiError } from '#shared/api'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
+
+afterEach(() => localStorage.removeItem('termous.notes.editor'))
+
+it('在当前连接范围内搜索笔记，分页和返回保留关键词，清除后恢复列表', async () => {
+  const original: Note = { id: 'original', title: '部署手册', body: '部署流程', references: [{ kind: 'host', id: 'host-a' }],
+    tags: [], group_id: '', revision: 1, updated_at: '' }
+  const first = { ...original, id: 'first', title: '值班手册', body: '执行健康检查' }
+  const second = { ...original, id: 'second', title: '回滚手册', tags: ['发布', '容器', '健康检查'] }
+  const list = vi.fn<NoteGateway['list']>(async ({ q, offset }) => {
+    if (q === '健康检查') return offset ? { items: [second] } : { items: [first], next_offset: 1 }
+    return { items: q ? [] : [original] }
+  })
+  const api: NoteGateway = {
+    list, get: vi.fn(async () => second), save: vi.fn(), place: vi.fn(), remove: vi.fn(),
+    groups: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const filter = { kind: 'ssh_profile', resource_id: 'profile-a', host_id: 'host-a', q: '健康检查' }
+  render(<App><RelatedNotes api={api} hostId="host-a" sshId="profile-a" resources={[]} syncEpoch={0} /></App>)
+  await screen.findByRole('button', { name: original.title })
+  const searchField = () => screen.getByRole('textbox', { name: 'notes.search' })
+  fireEvent.change(searchField(), { target: { value: ' 健康检查 ' } })
+  expect(screen.queryByRole('button', { name: original.title })).not.toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: first.title })).toBeVisible()
+  expect(list).toHaveBeenLastCalledWith({ ...filter, offset: undefined }, expect.any(AbortSignal))
+  fireEvent.click(screen.getByRole('button', { name: 'notes.loadMore' }))
+  const match = await screen.findByRole('button', { name: second.title })
+  expect(within(match).getByText('健康检查').tagName).toBe('MARK')
+  fireEvent.click(match)
+  expect(list).toHaveBeenLastCalledWith({ ...filter, offset: 1 }, expect.any(AbortSignal))
+  expect(await screen.findByRole('heading', { name: second.title })).toBeVisible()
+
+  fireEvent.click(screen.getByRole('button', { name: 'notes.back' }))
+  expect(searchField()).toHaveValue(' 健康检查 ')
+  expect(screen.getByRole('button', { name: second.title })).toHaveFocus()
+  fireEvent.change(searchField(), { target: { value: '找不到' } })
+  expect(await screen.findByText('notes.noResults')).toBeVisible()
+  expect(screen.queryByText('notes.workbench.emptyTitle')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'notes.workbench.clearSearch' }))
+  expect(searchField()).toHaveValue('')
+  expect(searchField()).toHaveFocus()
+  expect(await screen.findByRole('button', { name: original.title })).toBeVisible()
+})
 
 it('工作站已打开笔记时应用同步更新，取消关联后撤下命令', async () => {
   let note: Note = {id: 'a', title: 'Tasks', body: 'Old body', references: [{kind: 'host', id: 'h'}], tags: [], revision: 1, group_id: '', updated_at: '2026-11-20T10:00:00Z'}
@@ -58,6 +101,88 @@ it('填入前发现笔记已删除时立即释放旧正文，重新打开需重�
   await waitFor(() => expect(screen.queryByText('pwd')).toBeNull())
   expect(insert).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button',{name:'notes.back'}))
-  fireEvent.click(await screen.findByRole('button',{name:'Tools'}))
+  const returned = await screen.findByRole('button',{name:'Tools'})
+  expect(returned).toHaveFocus()
+  fireEvent.click(returned)
   expect(screen.queryByText('pwd')).toBeNull()
+})
+
+it('从空状态新建笔记，两种编辑模式共用草稿并默认关联当前 SSH 配置', async () => {
+  const profile = { kind: 'ssh_profile' as const, id: 'profile-a', label: 'build / deploy' }
+  let saved: Note | undefined
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({ items: saved ? [saved] : [] })),
+    get: vi.fn(async () => saved!),
+    save: vi.fn<NoteGateway['save']>(async draft => {
+      saved = { ...draft, id: 'new-note', revision: 1, updated_at: '2026-11-20T10:00:00Z' }
+      return saved
+    }),
+    remove: vi.fn(), place: vi.fn(), groups: vi.fn(async () => []), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const tree = (active: boolean, hasSession = true) => <App><RelatedNotes api={api} hostId={hasSession ? 'host-a' : undefined} sshId={profile.id}
+    resources={[profile]} syncEpoch={0} active={active} /></App>
+  const view = render(tree(true, false))
+  expect(screen.getByText('notes.workbench.introTitle')).toBeVisible()
+  expect(screen.getByText('notes.workbench.emptyHint')).toBeVisible()
+  expect(api.list).not.toHaveBeenCalled()
+  view.rerender(tree(true))
+  expect((await screen.findByText('notes.workbench.emptyTitle')).closest('.workbench-empty-state')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'notes.new' }))
+  const editor = await screen.findByRole('form', { name: 'notes.new' })
+  expect(within(editor).getByText(profile.label)).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  fireEvent.change(within(editor).getByRole('textbox', { name: 'notes.name' }), { target: { value: 'Release steps' } })
+  fireEvent.click(within(editor).getByRole('radio', {name: 'Markdown'}))
+  const source = EditorView.findFromDOM(within(editor).getByRole('textbox', {name: 'notes.body'}).closest('.cm-editor') as HTMLElement)!
+  act(() => source.dispatch({changes: {from: 0, insert: '## Verify rollout'}}))
+  fireEvent.click(within(editor).getByRole('radio', {name: 'notes.editor.rich'}))
+  expect(within(editor).getByRole('heading', {name: 'Verify rollout'})).toBeVisible()
+
+  view.rerender(tree(false))
+  expect(screen.queryByRole('form', { name: 'notes.new' })).not.toBeInTheDocument()
+  view.rerender(tree(true))
+  const restored = await screen.findByRole('form', { name: 'notes.new' })
+  expect(within(restored).getByRole('textbox', { name: 'notes.name' })).toHaveValue('Release steps')
+  expect(within(restored).getByRole('heading', {name: 'Verify rollout'})).toBeVisible()
+  fireEvent.click(within(restored).getByRole('button', { name: 'notes.save' }))
+
+  await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    title: 'Release steps', body: '## Verify rollout', references: [{ kind: profile.kind, id: profile.id }],
+  }), undefined))
+  expect(await screen.findByRole('heading', { name: 'Release steps' })).toBeVisible()
+})
+
+it('列表快捷编辑会读取主机级笔记的正文和版本，保存时保留原关联', async () => {
+  let note: Note | undefined = { id: 'n', title: 'Original', body: 'Checklist', tags: ['ops'], group_id: 'g',
+    references: [{ kind: 'host', id: 'host-a' }], revision: 3, updated_at: '2026-11-20T10:00:00Z' }
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({ items: note ? [note] : [] })),
+    get: vi.fn(async () => note!),
+    save: vi.fn<NoteGateway['save']>(async draft => {
+      note = { ...note!, ...draft, revision: 4 }
+      return note
+    }),
+    remove: vi.fn(async () => { note = undefined }), place: vi.fn(),
+    groups: vi.fn(async () => [{ id: 'g', name: 'Operations', revision: 1 }]), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  render(<App><RelatedNotes api={api} hostId="host-a" sshId="profile-a" resources={[]} syncEpoch={0} /></App>)
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.workbench.editItem' }))
+  const editor = await screen.findByRole('form', { name: 'notes.editing' })
+  expect(api.get).toHaveBeenCalledWith('n', expect.any(AbortSignal))
+  expect(within(editor).getByRole('textbox', { name: 'notes.editor.body' })).toHaveTextContent('Checklist')
+  fireEvent.change(within(editor).getByRole('textbox', { name: 'notes.name' }), { target: { value: 'Updated' } })
+  fireEvent.click(within(editor).getByRole('button', { name: 'notes.save' }))
+  await waitFor(() => expect(api.save).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    title: 'Updated', group_id: 'g', tags: ['ops'], references: [{ kind: 'host', id: 'host-a' }],
+  }), { id: 'n', revision: 3 }))
+  expect(await screen.findByRole('heading', { name: 'Updated' })).toBeVisible()
+  expect(screen.queryByRole('form', { name: 'notes.editing' })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: 'notes.workbench.more' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'notes.removeNote' }))
+  const confirmation = await screen.findByRole('region', { name: 'notes.deleteNote' })
+  expect(api.remove).not.toHaveBeenCalled()
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'notes.remove' }))
+  await waitFor(() => expect(api.remove).toHaveBeenCalledExactlyOnceWith('n', 4))
+  expect(await screen.findByText('notes.workbench.emptyTitle')).toBeVisible()
 })

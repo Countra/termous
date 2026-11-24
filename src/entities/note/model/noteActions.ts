@@ -1,4 +1,18 @@
-import type { NoteReference } from './types.ts'
+import type { Note, NoteDraft, NoteEditState, NoteReference } from './types.ts'
+
+export function createNoteEdit(note?: Note, defaults?: Pick<NoteDraft, 'group_id' | 'references'>): NoteEditState {
+  return {
+    original: note && { id: note.id, revision: note.revision },
+    draft: {
+      title: note?.title ?? '',
+      body: note?.body ?? '',
+      group_id: note?.group_id ?? defaults?.group_id ?? '',
+      tags: note?.tags ?? [],
+      references: note ? note.references ?? [] : defaults?.references ?? [],
+    },
+    dirty: false,
+  }
+}
 
 export function noteResourceKey(reference: NoteReference) {
   return `${reference.kind}:${reference.id}`

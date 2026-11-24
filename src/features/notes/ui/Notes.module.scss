@@ -1,39 +1,7 @@
 @use '../../../shared/styles/dropdown-surface' as dropdown;
 
-.related {
-  min-width: 0;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px;
-}
-
-.group-header, .actions, .group-row { display: flex; align-items: center; gap: 8px; }
-.group-header { justify-content: space-between; margin-block-end: 12px; }
-.group-header h3 { margin: 0; font-size: 15px; }
-
-.list-item {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  align-items: start;
-  gap: 9px;
-  padding: 12px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  text-align: start;
-  font: inherit;
-
-  > svg { flex: none; margin-block-start: 2px; color: var(--text-muted); }
-  > span { min-width: 0; overflow-wrap: anywhere; }
-  &:hover { background: var(--surface-subtle); }
-}
-
-.list-item strong, .list-item small { display: block; }
-.reader small, .list-item small, .muted { color: var(--text-muted); }
-.list-item small { margin-block-start: 3px; }
+.group-row { display: flex; align-items: center; gap: 8px; }
+.reader small { color: var(--text-muted); }
 .reader, .group-dialog { display: grid; align-content: start; gap: 16px; }
 .reader { overflow-wrap: anywhere; }
 
@@ -55,6 +23,14 @@
   padding-block: clamp(25px, 4.6cqi, 48px) 38px;
 }
 
+.editor[data-variant='workbench'] {
+  --note-title-size: clamp(19px, 5cqi, 26px);
+
+  flex: 1 0 auto;
+  gap: 5px;
+  padding-block: 12px 7px;
+}
+
 .reader[data-variant='library'] { gap: 19px; }
 
 .reader[data-variant='library'] .reader-heading {
@@ -67,6 +43,21 @@
   font-size: var(--note-title-size);
   line-height: var(--note-title-line-height);
   letter-spacing: -0.018em;
+}
+
+.reader[data-variant='workbench'] {
+  gap: 14px;
+}
+
+.reader[data-variant='workbench'] .reader-heading {
+  padding-block-end: 12px;
+  border-block-end: 1px solid var(--border);
+}
+
+.reader[data-variant='workbench'] .reader-heading h2 {
+  margin-block-end: 7px;
+  font-size: 19px;
+  line-height: 1.35;
 }
 
 .reader-meta {
@@ -327,6 +318,34 @@
 .writing-mode { position: relative; }
 .forward-form { display: grid; gap: 12px; }
 .forward-form label { display: grid; gap: 6px; min-width: 0; }
+
+.document-editor[data-variant='workbench'] {
+  .document-toolbar {
+    min-height: 36px;
+    grid-template-areas: 'actions';
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-block: 4px 6px;
+  }
+
+  .document-toolbar::before { display: none; }
+  .document-toolbar[data-mode='rich'] { grid-template-areas: 'actions' 'formats'; }
+  .document-actions { justify-content: space-between; gap: 4px; }
+  .format-tools { gap: 2px 4px; padding-block-start: 0; }
+  .format-group { flex-wrap: wrap; gap: 0; }
+  .format-group > :global(.ant-btn) { width: 27px; min-width: 27px; padding-inline: 0; }
+  .paragraph-select:global(.ant-select) { width: 74px; }
+  .mode-tabs { padding-inline-start: 0; border-inline-start: 0; }
+  .mode-tab { min-height: 28px; padding-inline: 6px; }
+  .shortcut-menu { inset-inline-start: 0; width: min(216px, 100%); }
+}
+
+@container note-document (width < 255px) {
+  .document-editor[data-variant='workbench'] .insert-trigger:global(.ant-btn) { padding-inline: 5px; }
+
+  .document-editor[data-variant='workbench'] .insert-trigger .insert-label,
+  .document-editor[data-variant='workbench'] .insert-trigger > svg { display: none; }
+}
 
 @container note-document (width < 775px) {
   .document-toolbar {

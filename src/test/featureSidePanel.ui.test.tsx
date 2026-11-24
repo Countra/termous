@@ -115,7 +115,7 @@ describe('FeatureSidePanel 样式与常驻合同', () => {
     )
 
     const panel = view.container.querySelector('aside')
-    const resizeEdge = panel?.querySelector('[aria-hidden="true"]')
+    const resizeEdge = panel?.querySelector('[data-panel-resize-edge]')
     const toggle = screen.getByRole('button', { name: '收起' })
     const toggleZone = toggle.parentElement
 

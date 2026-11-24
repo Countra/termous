@@ -111,7 +111,7 @@ import { termousNotificationClassName } from '#shared/ui'
 const workbenchDetailsPanelWidth = {
   default: 300,
   min: 260,
-  max: 420,
+  max: 500,
 }
 
 type TerminalSearchState = WorkbenchTerminalSearchState
@@ -408,6 +408,7 @@ export function WorkbenchPage({
     sessionView.terminalSettings,
   ])
   const canSendSnippet = Boolean(activeSession?.kind === 'ssh' && activeSession.status === 'connected')
+  const noteSession = activeSession?.kind === 'ssh' ? activeSession : undefined
   const snippetTags = useMemo(() => buildSnippetTags(snippetView.snippets), [snippetView.snippets])
   const filteredSnippets = useMemo(
     () => filterSnippets(snippetView.snippets, {
@@ -1395,11 +1396,14 @@ export function WorkbenchPage({
         onCollapsedChange={setDetailsCollapsed}
         onResizePointerDown={detailsPanelResize.beginResize}
         panels={{
-          notes: active && !detailsCollapsed && detailsActiveTab === 'notes' && notes && activeSession?.kind === 'ssh' && activeSession.host_id
-            ? <RelatedNotes key={activeSession.id} {...notes} hostId={activeSession.host_id} sshId={activeSession.ssh_profile_id}
-                capture={() => captureSessionInputBinding(activeSession.id)} insert={canSendSnippet ? (text, binding) =>
-                  captureSessionInputBinding(activeSession.id) === binding && sendTextToSession(activeSession.id, text, {execute: false}) === 'sent' : undefined} />
-            : <p>{t('notes.noSession')}</p>,
+          notes: notes ? <RelatedNotes key={noteSession?.id} {...notes}
+            active={active && !detailsCollapsed && detailsActiveTab === 'notes'}
+            hostId={noteSession?.host_id} sshId={noteSession?.ssh_profile_id}
+            scopeTitle={noteSession?.ssh_profile_id ? sessionSSHProfile?.name : sessionHost?.name}
+            capture={noteSession && (() => captureSessionInputBinding(noteSession.id))}
+            insert={noteSession && canSendSnippet ? (text, binding) =>
+              captureSessionInputBinding(noteSession.id) === binding && sendTextToSession(noteSession.id, text, {execute: false}) === 'sent' : undefined} />
+            : null,
           overview: (
               <WorkbenchConnectionOverview
                 data={hostView}

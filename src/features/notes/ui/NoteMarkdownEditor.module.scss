@@ -58,6 +58,17 @@
   padding-inline: 0 13px;
 }
 
+// 让 CodeMirror 按行号位数分配窄栏宽度，侧栏正文无需固定缩进。
+.host[data-variant='workbench'] :global(.cm-gutters-before) {
+  position: static;
+  inline-size: auto;
+}
+
+.host[data-variant='workbench'] :global(.cm-gutters-before) [class~='cm-lineNumbers'] [class~='cm-gutterElement'] {
+  min-inline-size: 0;
+  padding-inline: 0 7px;
+}
+
 .host [class~='cm-activeLine'],
 .host [class~='cm-activeLineGutter'] {
   background: transparent;

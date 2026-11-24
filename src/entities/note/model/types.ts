@@ -38,6 +38,12 @@ export interface Note extends NoteSummary {
 
 export type NoteDraft = Pick<Note, 'title' | 'group_id' | 'tags' | 'references' | 'body'>
 
+export interface NoteEditState {
+  original?: Pick<Note, 'id' | 'revision'>
+  draft: NoteDraft
+  dirty: boolean
+}
+
 export interface NoteFilter {
   q?: string
   group_id?: string
