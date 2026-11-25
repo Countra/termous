@@ -4,6 +4,7 @@ import { CodingAgentSessionMetadata } from './sessionMetadata'
 import { CodingAgentSessionState } from './sessionState'
 import { SubagentEvents } from './subagentEvents'
 import { CodingAgentDraftStore } from './draftStore'
+import { CodingAgentTurnInterrupts } from './turnInterrupts'
 import { CodingAgentSettingsUpdates, inheritSessionSettings } from './executionSettings'
 import { TermousApiError } from '#shared/api'
 import { CodingAgentPendingOperation, submitCodingAgentCommand } from './operation'
@@ -12,7 +13,16 @@ import { applyHistoryEvent, cachedHistoryPage, latestHistory, prependHistory, un
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
 import type { CodingAgentAction, CodingAgentCommand, CodingAgentModel, CodingAgentOperation, CodingAgentScope, CodingAgentSession, CodingAgentSettings, CodingAgentSnapshot, CodingAgentUsage, CodingAgentSettingsPatch } from '#common/coding-agent'
 
-interface Presentation { target?: { engine_id?: string; source_id: string; session_id: string }; sourceId: string; selected: string; histories: TranscriptCache; drafts: CodingAgentDraftStore; operations: Map<string, CodingAgentOperation>; processViews: Map<string, boolean> }
+interface Presentation {
+  target?: { engine_id?: string; source_id: string; session_id: string }
+  sourceId: string
+  selected: string
+  histories: TranscriptCache
+  drafts: CodingAgentDraftStore
+  interrupts: CodingAgentTurnInterrupts
+  operations: Map<string, CodingAgentOperation>
+  processViews: Map<string, boolean>
+}
 interface SessionInspection { scope: CodingAgentScope; session: CodingAgentSession; sequence: number; settingsVersion: number }
 const presentations = new WeakMap<CodingAgentGateway, Presentation>()
 const empty: CodingAgentSnapshot = { connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} }, sequence: 0, sessions: [], interactions: [], closing: false }
@@ -22,7 +32,10 @@ function sameScope(a: CodingAgentScope, b: CodingAgentScope) {
 }
 
 export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: string; source_id: string; session_id: string }, workspaceApi?: CodingAgentWorkspaceGateway, preferencesVersion = 0) {
-  const presentation = useRef<Presentation>(presentations.get(api) ?? { sourceId: '', selected: '', histories: new TranscriptCache(), drafts: new CodingAgentDraftStore(), operations: new Map(), processViews: new Map() })
+  const presentation = useRef<Presentation>(presentations.get(api) ?? {
+    sourceId: '', selected: '', histories: new TranscriptCache(), drafts: new CodingAgentDraftStore(),
+    interrupts: new CodingAgentTurnInterrupts(), operations: new Map(), processViews: new Map(),
+  })
   const [operations, setOperations] = useState([...presentation.current.operations.values()])
   const [snapshot, setSnapshot] = useState(empty)
   const [initialized, setInitialized] = useState(false)
@@ -410,10 +423,17 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
     const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectionVersion.current
     const sourceKey = codingAgentSourceKey(snapshot.connection), sessionKey = key(id)
     const resume = action === 'resume'
+    const interrupt = action === 'interrupt'
     const queueAction = action.startsWith('queue-')
-    if (action !== 'interrupt' && (commandBusy.current || (resume ? activeResumes.current.has(sessionKey) : activeResumes.current.size > 0))) {
+    if (!interrupt && (commandBusy.current || (resume ? activeResumes.current.has(sessionKey) : activeResumes.current.size > 0))) {
       throw new Error('CODING_AGENT_BUSY')
     }
+    const interrupts = presentation.current.interrupts
+    const turnId = body.turn_id
+    if (action === 'steer' && turnId && interrupts.has(snapshot.connection, id, turnId)) throw new Error('CODING_AGENT_BUSY')
+    // 中断可与普通提交并发，但同一轮次的请求在切换会话或切页后仍需去重。
+    const finishInterrupt = interrupt && turnId ? interrupts.begin(snapshot.connection, id, turnId) : undefined
+    if (interrupt && turnId && !finishInterrupt) throw new Error('CODING_AGENT_BUSY')
     const belongsToConnection = () => {
       const connection = current.current.connection
       return mounted.current && connection.state === 'connected' && connection.generation === generation
@@ -423,7 +443,7 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
       // 继续操作按会话提交，与后端会话锁一致。切换会话不会排队补发，重复点击也不会重复提交。
       activeResumes.current.add(sessionKey)
       setResuming([...activeResumes.current])
-    } else if (action !== 'interrupt') {
+    } else if (!interrupt) {
       commandBusy.current = true
       const session = action === 'send'
         ? selectedSession?.id === id ? selectedSession : sessions.find(session => session.id === id) ?? current.current.sessions.find(session => session.id === id)
@@ -509,9 +529,10 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
       }
       throw e
     } finally {
+      finishInterrupt?.()
       if (resume) {
         if (activeResumes.current.delete(sessionKey) && mounted.current) setResuming([...activeResumes.current])
-      } else if (action !== 'interrupt') {
+      } else if (!interrupt) {
         commandBusy.current = false
         if (mounted.current) setPendingCommand(undefined)
       }

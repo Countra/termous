@@ -1,4 +1,4 @@
-import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Alert, Button, Drawer, Input, Modal, Tooltip } from 'antd'
 import { Folder, FolderOpen, RefreshCw, Settings2, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -109,6 +109,8 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   }, [activeSessionSettings])
   const fullAccessEnabled = !!state.settings && fullAccessModeEnabled(state.settings.value)
   const running = session?.status === 'inProgress' || session?.status === 'active'
+  const interrupts = state.presentation.interrupts
+  const stopping = useSyncExternalStore(interrupts.subscribe, () => running && !!session?.turn_id && interrupts.has(scope, session.id, session.turn_id))
   const interactions = state.snapshot.interactions.filter(item => item.session_id === state.selected)
   const isQuestionnaire = (item: typeof interactions[number]) => item.kind === 'questions' && item.supported && item.questions.length > 0 && item.decisions.includes('submit')
   const questionnaires = interactions.filter(isQuestionnaire)
@@ -167,7 +169,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     settings={{ model: session.model, ...session.execution_settings }} context={configuration.data} usage={state.usage ?? session.usage}
     compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh}
     fullAccessEnabled={fullAccessEnabled} openMcpDetails={() => openSessionDetails(session, 'mcp')}
-    running={!!running} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
+    running={running} stopping={stopping} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
     turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} reviewDocument={reviewDocument} drafts={state.presentation.drafts}
     draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={(file, signal) => api.upload(scope, file, session.id, signal)} onError={state.setError} /> : null
   const guarded = (action: 'archive' | 'delete') => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t(`codingAgent.${action}`), content: t('codingAgent.confirmShared'), okButtonProps: { danger: action === 'delete' }, onOk: () => command(action, { confirmed: true }) })

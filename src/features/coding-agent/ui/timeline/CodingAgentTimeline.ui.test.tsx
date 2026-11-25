@@ -182,6 +182,33 @@ test('工具组原位切换当前步骤、思考中和摘要，保留展开状�
   expect(screen.getByRole('button', { name: /Second command/ })).toBeVisible()
 })
 
+test('跑马灯只为展示的长命令提速，读取文件仍沿用基础速度', async () => {
+  const user = userEvent.setup()
+  const command = { ...items[2], title: 'Long shell command', status: 'inProgress' }
+  const read = { ...command, activity: 'read', subject: '/workspace/long/path/to/source.ts' }
+  const f = fixture([read])
+  const update = (item: CodingAgentItem) => f.rerender(f.view({
+    activeTurnId: 'turn', history: { ...f.props.history, items: [item], turns: [{ id: 'turn', status: 'inProgress' }] },
+  }))
+  const width = 420
+  function checkSpeed(title: string, speed: number) {
+    const labels = screen.getAllByText(`codingAgent.activityRunning ${title}`)
+    expect(labels).toHaveLength(2)
+    for (const label of labels) Object.defineProperty(label, 'clientWidth', { configurable: true, value: width })
+    act(() => window.dispatchEvent(new Event('resize')))
+    for (const label of labels) {
+      const duration = Number.parseFloat(label.style.getPropertyValue('--activity-sweep-duration'))
+      const bandWidth = Number.parseFloat(label.style.getPropertyValue('--activity-band-width'))
+      expect((width + bandWidth) / duration).toBeCloseTo(speed)
+    }
+  }
+  update(read)
+  await user.click(screen.getByRole('button', { name: `codingAgent.activityRunning ${read.subject}` }))
+  checkSpeed(read.subject, 42)
+  update(command)
+  checkSpeed(command.title, 72)
+})
+
 test('中止后历史补读缺少实时步骤，原折叠项仍可展开查看输出', async () => {
   const tool = { ...items[2], status: 'inProgress' }
   const f = fixture([items[0], tool])

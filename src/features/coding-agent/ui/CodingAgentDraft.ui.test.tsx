@@ -117,6 +117,75 @@ test('一起选择两张图片和启动日志时，消息保留两张原图及�
   }
 })
 
+test('发送按钮在执行时直接显示停止方块，并保留后续草稿', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  const primary = screen.getByRole('button', { name: 'codingAgent.send' })
+  await user.type(input, 'begin task{Enter}')
+  expect(primary).toHaveAccessibleName('codingAgent.sending')
+  expect(primary).toHaveAttribute('aria-busy', 'true')
+  expect(primary).toBeDisabled()
+  expect(primary.querySelector('svg')).toHaveClass('lucide-arrow-up')
+
+  let finishStop!: (result: { operation: { state: string } }) => void
+  f.api.command.mockImplementationOnce(() => new Promise(resolve => { finishStop = resolve }))
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'active-turn' }
+  act(() => f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' }))
+  expect(screen.getByRole('button', { name: 'codingAgent.stop' })).toBe(primary)
+  expect(primary.querySelectorAll('svg')).toHaveLength(1)
+  expect(primary.querySelector('svg')).toHaveClass('lucide-square')
+  expect(screen.queryByRole('button', { name: 'codingAgent.send' })).not.toBeInTheDocument()
+  fireEvent.change(input, { target: { value: 'keep this draft' } })
+  await user.click(primary)
+  expect(primary).toHaveAccessibleName('codingAgent.stopping')
+  expect(primary).toBeDisabled()
+  expect(primary.querySelector('svg')).toHaveClass('lucide-square')
+  fireEvent.click(primary)
+  expect(f.api.command).toHaveBeenCalledTimes(2)
+  expect(f.api.command).toHaveBeenLastCalledWith('interrupt', 'Alpha', expect.objectContaining({ turn_id: 'active-turn' }))
+
+  act(() => f.event({ ...scope, type: 'turn', sequence: 3, status: 'interrupted' }))
+  await act(async () => {
+    finishStop({ operation: { state: 'completed' } })
+    f.finish()
+  })
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBe(primary)
+  expect(primary).toBeEnabled()
+  expect(input).toHaveValue('keep this draft')
+})
+
+test('切换会话和重新进入工作区后，同一轮次仍等待已有停止请求', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await screen.findByPlaceholderText('codingAgent.placeholder')
+  const alpha = (await f.api.session({}, 'Alpha'))!
+  const beta = (await f.api.session({}, 'Beta'))!
+  const active = { ...alpha, status: 'inProgress', turn_id: 'active-turn' }
+  const snapshot = await f.api.snapshot()
+  f.api.snapshot.mockResolvedValue({ ...snapshot, sequence: 2, sessions: [active, beta] })
+  f.api.session.mockImplementation(async (_scope, id) => id === 'Alpha' ? active : beta)
+  act(() => f.event({ ...snapshot.connection, type: 'turn', sequence: 2, session_id: alpha.id, turn_id: active.turn_id, status: 'inProgress' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.stop' }))
+  expect(screen.getByRole('button', { name: 'codingAgent.stopping' })).toBeDisabled()
+
+  await user.click(screen.getByRole('button', { name: /^Beta/ }))
+  fireEvent.change(screen.getByPlaceholderText('codingAgent.placeholder'), { target: { value: 'A different session' } })
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: /^Alpha/ }))
+  expect(await screen.findByRole('button', { name: 'codingAgent.stopping' })).toBeDisabled()
+
+  f.view.unmount()
+  render(f.element)
+  expect(await screen.findByRole('button', { name: 'codingAgent.stopping' })).toBeDisabled()
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  fireEvent.change(input, { target: { value: 'Keep this during stop' } })
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(input).toHaveValue('Keep this during stop')
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+
+  await act(async () => f.finish())
+  expect(await screen.findByRole('button', { name: 'codingAgent.stop' })).toBeEnabled()
+})
+
 test('发送等待原生状态时立即显示 Thinking，并且不会跨会话或在轮次结束后残留', async () => {
   const user = userEvent.setup(), f = fixture()
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
@@ -351,7 +420,7 @@ test('整个页面卸载后仍保留发送状态，回执只清理已发送内�
   f.view.unmount()
   render(f.element)
   expect(await screen.findByPlaceholderText('codingAgent.placeholder')).toHaveValue('sent once')
-  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'codingAgent.sending' })).toBeDisabled()
   await act(async () => f.finish())
   expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('')
   expect(f.api.command).toHaveBeenCalledTimes(1)
@@ -409,7 +478,7 @@ test('运行中的 Plan 命令保留正文并提示，选中失败保留命令�
   expect(screen.queryByRole('button', { name: 'codingAgent.planExit' })).not.toBeInTheDocument()
   act(() => f.event({ type: 'turn', source_id: 'source', generation: 'one', sequence: 2, session_id: 'Alpha', turn_id: 'turn', status: 'inProgress' }))
   await user.clear(input); await user.type(input, '/plan keep my task')
-  await user.click(screen.getByRole('button', { name: 'codingAgent.steer' }))
+  await user.keyboard('{Enter}')
   expect(await screen.findByText('codingAgent.commandIdleOnly')).toBeVisible()
   expect(input).toHaveValue('/plan keep my task')
   expect(f.api.command).toHaveBeenCalledTimes(1)
@@ -462,6 +531,7 @@ test('方案补充在确认卡内编辑，Enter 仅发送可见文字并沿用 P
   await user.type(input, 'Use fewer dependencies')
   expect(input).toHaveValue('/compact 作为备选\nUse fewer dependencies')
   fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
   expect(f.api.command).not.toHaveBeenCalled()
   await user.keyboard('{Enter}{Enter}')
   expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({

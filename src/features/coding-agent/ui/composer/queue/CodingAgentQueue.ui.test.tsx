@@ -7,6 +7,7 @@ import type { CodingAgentAction, CodingAgentCommand, CodingAgentQueuePage } from
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { TermousApiError } from '#shared/api'
 import { CodingAgentDraftStore } from '../../../model/draftStore'
+import { CodingAgentHost, type CodingAgentHostControls } from '../../hostControls'
 import { CodingAgentComposer } from '../CodingAgentComposer'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en-US' } }) }))
@@ -17,7 +18,7 @@ const first = entry('first', 'First queued input')
 const second = entry('second', 'Second queued input')
 const region = () => screen.getByRole('region', { name: 'codingAgent.queueTitle' })
 
-function fixture(read = vi.fn().mockResolvedValue({ items: [first, second] }), send = vi.fn().mockResolvedValue(undefined), running = true) {
+function fixture(read = vi.fn().mockResolvedValue({ items: [first, second] }), send = vi.fn().mockResolvedValue(undefined), running = true, host?: CodingAgentHostControls) {
   const queueImage = vi.fn().mockResolvedValue({ mime: 'image/png', data: 'aW1hZ2U=' })
   const api = { queue: read, queueImage, catalog: vi.fn().mockResolvedValue([]) } as unknown as CodingAgentGateway
   const drafts = new CodingAgentDraftStore()
@@ -29,14 +30,14 @@ function fixture(read = vi.fn().mockResolvedValue({ items: [first, second] }), s
       await send(action, body)
       setMutations(value => value + 1)
     }
-    return <ConfigProvider theme={{ token: { motion: false } }}><App>
+    return <ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentHost.Provider value={host}>
       <CodingAgentComposer api={api} scope={scope} sessionId="session" directory="/fixture" models={[]} running={running} loaded busy={false}
         turnId="turn" drafts={drafts} draftKey="session" send={command} upload={vi.fn()} onError={onError}
         planAvailable={true} openMcpDetails={vi.fn()} queueVersion={version + mutations} queuePending={false} />
-    </App></ConfigProvider>
+    </CodingAgentHost.Provider></App></ConfigProvider>
   }
   const { rerender } = render(<View version={0} />)
-  return { send, queueImage, refresh: () => rerender(<View version={1} />) }
+  return { send, queueImage, refresh: (version = 1) => rerender(<View version={version} />) }
 }
 
 test('待恢复队列在列表上方显示入口，确认后调用原生队列启动', async () => {
@@ -77,11 +78,33 @@ test('空闲会话首次读取队列失败时可在输入区重试并恢复队�
 
 test('原生版本不支持队列时保留普通输入区', async () => {
   const read = vi.fn().mockRejectedValue(new TermousApiError('queue unsupported', 'CODING_AGENT_QUEUE_UNSUPPORTED', 400))
-  fixture(read)
+  const { send } = fixture(read)
   await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
   expect(screen.queryByRole('region', { name: 'codingAgent.queueTitle' })).not.toBeInTheDocument()
-  expect(screen.getByPlaceholderText('codingAgent.placeholder')).toBeEnabled()
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  expect(input).toBeEnabled()
   expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBeDisabled()
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  expect(send).not.toHaveBeenCalled()
+  expect(input).toHaveValue('Unsent draft')
+})
+
+test.each([true, false])('Ctrl+Enter 和相邻图标使用同一入队动作（执行中为 %s）', async running => {
+  const user = userEvent.setup(), { send } = fixture(undefined, undefined, running)
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  const queueButton = screen.getByRole('button', { name: 'codingAgent.queue' })
+  await waitFor(() => expect(queueButton).toBeEnabled())
+  expect(queueButton).toHaveAttribute('aria-keyshortcuts', 'Control+Enter')
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true })
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(send).toHaveBeenCalledExactlyOnceWith('queue-add', expect.objectContaining({ input: expect.objectContaining({ text: 'Unsent draft' }) }))
+  fireEvent.change(input, { target: { value: 'second draft' } })
+  await user.click(queueButton)
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send).toHaveBeenLastCalledWith('queue-add', expect.objectContaining({ input: expect.objectContaining({ text: 'second draft' }) }))
 })
 
 test('原生变动取消旧队列翻页，重复点击仅发出一次分页请求', async () => {
@@ -125,7 +148,10 @@ test('更多只提供编辑，发送原位更新后续页的同一条消息并�
   expect(send).not.toHaveBeenCalled()
   const text = '/plan keep this queued\nsecond line'
   expect(editor).toHaveValue(text)
-  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  expect(screen.getByRole('button', { name: 'codingAgent.stop' })).toBeEnabled()
+  fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: true })
+  expect(send).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.save' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('update failed')
   expect(editor).toHaveValue(text)
   fireEvent.keyDown(editor, { key: 'Enter' })
@@ -134,6 +160,33 @@ test('更多只提供编辑，发送原位更新后续页的同一条消息并�
   expect(send).toHaveBeenCalledTimes(2)
   expect(send).toHaveBeenLastCalledWith('queue-update', { queue_id: second.id, input: { text } })
   expect(within(region()).getAllByRole('listitem').map(row => row.textContent)).toEqual([first.text, text])
+})
+
+test('编辑期间撤销队列写权限时保留文字并阻止保存', async () => {
+  const user = userEvent.setup()
+  let canEdit = true
+  const { send, refresh } = fixture(vi.fn().mockResolvedValue({ items: [first] }), undefined, true, {
+    full: true, create: true, manageProject: () => true, createInProject: () => true, attachments: true, storageKey: 'host',
+    permits: (_id, action) => action !== 'queue-update' || canEdit,
+    pick: vi.fn(), select: vi.fn(),
+  })
+  await user.click(await screen.findByRole('button', { name: 'codingAgent.queueActions' }))
+  await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.queueEdit' }))
+  const editor = screen.getByRole('textbox', { name: 'codingAgent.queueEdit' })
+  fireEvent.change(editor, { target: { value: 'Unsaved queue edit' } })
+  expect(screen.getByRole('button', { name: 'codingAgent.save' })).toBeEnabled()
+
+  canEdit = false
+  fireEvent.keyDown(editor, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  refresh(0)
+  expect(await screen.findByText('codingAgent.queueEditReadOnly')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'codingAgent.save' })).toBeDisabled()
+  fireEvent.keyDown(editor, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  expect(editor).toHaveValue('Unsaved queue edit')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.cancel' }))
+  expect(screen.getByPlaceholderText('codingAgent.placeholder')).toHaveValue('Unsent draft')
 })
 
 test('拖拽提交完整原生顺序，分页未完整时禁止排序', async () => {

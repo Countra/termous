@@ -50,7 +50,7 @@ test('归档只读会话复用目录和时间线，可查看原生队列与未�
   expect(coding.mock.calls.some(([r]) => r.action === Action.SETTINGS_CONTEXT || r.action === Action.PROJECTS)).toBe(false)
 })
 
-test.each(['coding_peer_unavailable', 'coding_document_changed'])('%s 时保留草稿，撤销访问清除工作区，运行中的协作者可回车排队', async code => {
+test.each(['coding_peer_unavailable', 'coding_document_changed'])('%s 时保留草稿，撤销访问清除工作区，协作者只通过显式操作入队', async code => {
   let fault: RemoteError | undefined
   const executing = { ...session, status: 'inProgress', turn_id: 'turn' }
   const coding = vi.fn(async (r: Request) => {
@@ -81,7 +81,12 @@ test.each(['coding_peer_unavailable', 'coding_document_changed'])('%s 时保留�
   fireEvent.focus(window)
   await waitFor(() => expect(screen.queryByText(code)).not.toBeInTheDocument())
   await waitFor(() => expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBeEnabled())
+  expect(screen.queryByRole('button', { name: 'codingAgent.stop' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'codingAgent.inProgress' })).toBeDisabled()
   fireEvent.keyDown(input, { key: 'Enter' })
+  expect(coding.mock.calls.some(([r]) => r.action === Action.COMMAND)).toBe(false)
+  expect(input).toHaveValue('queued text')
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
   await waitFor(() => expect(coding.mock.calls.filter(([r]) => r.action === Action.COMMAND).map(([r]) => [r.management?.command, r.text])).toEqual([['queue-add', 'queued text']]))
   fault = new RemoteError('coding_access_denied')
   fireEvent.focus(window)

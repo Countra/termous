@@ -39,7 +39,7 @@ export function CodingAgentPlanDecision({ disabled, submitting, canImplement, te
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
               event.preventDefault()
-              if (canRefine && !event.repeat) refine()
+              if (canRefine && !event.ctrlKey && !event.repeat) refine()
             }} />
         </label>
         <Button type="text" htmlType="submit" className={styles.send} icon={<ArrowUp size={15} aria-hidden="true" />}

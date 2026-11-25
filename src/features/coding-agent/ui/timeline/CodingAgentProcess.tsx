@@ -29,7 +29,9 @@ export function CodingAgentProcess({ items, anchor, turnStatus, live, thinking, 
   return <CodingAgentDisclosure anchor={anchor} expanded={expanded} onExpand={onExpand} detailClass={styles.branch} label={<>
     <Icon size={14} aria-hidden="true" />
     <span className={styles.summary} aria-live="polite">
-      {activeSummary || live && thinking ? <CodingAgentActivityText summary={activeSummary}>{title}</CodingAgentActivityText> : title}
+      {activeSummary || live && thinking
+        ? <CodingAgentActivityText summary={activeSummary} command={kind === 'command'}>{title}</CodingAgentActivityText>
+        : title}
     </span>
     {failed && <CircleAlert size={13} className={styles.failure} aria-label={t('codingAgent.failed')} />}
   </>}>

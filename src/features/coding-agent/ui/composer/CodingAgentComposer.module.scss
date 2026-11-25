@@ -10,9 +10,16 @@
 .composer-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; margin-top: 8px; }
 .queue-edit-label { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 4px; color: var(--text-secondary); font-size: 12px; }
 .add:global(.ant-btn) { width: 30px; padding-inline: 0; color: var(--text-secondary); }
-.send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; margin-left: 4px; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
+.submit-actions { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-inline-start: 4px; }
+.secondary-action:global(.ant-btn) { width: 30px; height: 32px; padding: 0; color: var(--text-secondary); }
+.secondary-action:global(.ant-btn):not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
+.secondary-action:global(.ant-btn):disabled { color: var(--text-muted); }
+.send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; padding: 0; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
 .send:global(.ant-btn):not(:disabled):hover { background: var(--text-secondary); color: var(--surface-strong); }
-.send:global(.ant-btn):disabled { background: var(--row-hover-bg); color: var(--text-muted); }
+.send:global(.ant-btn):disabled { background: var(--row-hover-bg); color: var(--text-secondary); }
+.send:global(.ant-btn)[data-state='idle']:disabled { color: var(--text-muted); }
+.send:global(.ant-btn):focus-visible, .secondary-action:global(.ant-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.action-shortcut { margin-inline-start: 8px; font: inherit; font-size: 11px; opacity: 0.7; white-space: nowrap; }
 .draft-skills { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; margin: 0 4px 8px; }
 .draft-skill { display: inline-flex; max-width: 100%; min-width: 0; align-items: center; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-subtle); }
 .draft-skill-label, .remove-skill { display: inline-flex; min-width: 0; min-height: 25px; align-items: center; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; }

@@ -1,7 +1,7 @@
 import { useContext, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Dropdown, Input } from 'antd'
+import { Alert, Button, Dropdown, Input, Tooltip } from 'antd'
 import type { GetRef } from 'antd'
-import { ArrowUp, Pencil, Plus, Square } from 'lucide-react'
+import { Check, ListPlus, Pencil, Plus } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import { localFilePathStyle, type CodingAgentFileReference, type CodingAgentExecutionSettings, type CodingAgentModel, type CodingAgentOptions, type CodingAgentResource, type CodingAgentAction, type CodingAgentDocument, type CodingAgentCommand, type CodingAgentSettingsContext, type CodingAgentUsage, type CodingAgentGoalState, type CodingAgentConnection } from '#common/coding-agent'
@@ -19,6 +19,7 @@ import { CodingAgentPlanDecision } from './CodingAgentPlanDecision'
 import { CodingAgentDraftAttachments } from './CodingAgentDraftAttachments'
 import { CodingAgentDraftSkills } from './CodingAgentDraftSkills'
 import { CodingAgentComposerSuggestions, CodingAgentComposerSuggestionStatus, type CodingAgentComposerOption } from './CodingAgentComposerSuggestions'
+import { CodingAgentComposerPrimaryAction } from './CodingAgentComposerPrimaryAction'
 import { codingAgentImageBlob } from '../../model/imageData'
 import { attachedTextBytes, attachedTextTotalLimit, readCodingAgentAttachedText } from '../../model/attachedText'
 import { CodingAgentModelPicker } from '../model-picker/CodingAgentModelPicker'
@@ -37,12 +38,12 @@ const encoder = new TextEncoder()
 const imageSelection = /\.(?:png|jpe?g|webp|gif)$/i
 const rasterImage = /^image\/(?:png|jpeg|webp|gif)$/i
 
-export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, reviewDocument, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openMcpDetails, queueVersion, queuePending }: {
+export function CodingAgentComposer({ api, scope, sessionId, directory, models, running, stopping = false, loaded, busy, turnId, drafts, draftKey, send, upload, onError, planAvailable, planReview, reviewDocument, settings = {}, context, usage, compacting, goal, goalCapability, retry = () => undefined, fullAccessEnabled = true, openMcpDetails, queueVersion, queuePending }: {
   queueVersion: number; queuePending: boolean
   goal?: CodingAgentGoalState; goalCapability?: CodingAgentConnection['capabilities'][string]; retry?: () => void
   settings?: CodingAgentExecutionSettings
   context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openMcpDetails: () => void
-  api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
+  api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; stopping?: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
   send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File, signal?: AbortSignal) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string; reviewDocument?: CodingAgentDocument
 }) {
   const { t } = useTranslation(), [uploading, setUploading] = useState(false)
@@ -139,6 +140,15 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const displayed = displayExecutionOptions(settings, options)
   const parsed = parseCodingAgentCommand(text)
   const disabled = !loaded || busy || !!compacting || entry.submitting
+  const canStop = running && !!turnId && permits('interrupt')
+  const sendingAction = running ? 'steer' : 'send'
+  const canSendMessage = permits(sendingAction) && (!running || !!turnId && !stopping)
+  const hasAttachments = images.length + fileRefs.length > 0
+  const enabled = !disabled && !uploading && (text.trim().length > 0 || !goalMode && hasAttachments)
+  const canQueue = permits('queue-add')
+  const queueEnabled = canQueue && enabled && queue.available && !queuePending && !parsed && !goalMode
+  const sendEnabled = enabled && (canSendMessage || !!parsed || goalMode)
+  const attachmentPickerDisabled = host?.attachments === false || disabled || uploading || images.length + fileRefs.length >= attachmentLimit
   const suggestions = useMemo<CodingAgentComposerOption[]>(() => {
     if (!trigger || queueEdit || disabled || uploading) return []
     if (trigger.kind === 'command') return suggestedCodingAgentCommands(trigger.query).filter(key => key === 'mcp' || (key === 'plan' ? canSelectOptions : permits(key === 'goal' ? 'goal-set' : 'compact'))).map(key => ({ kind: 'command', key }))
@@ -165,7 +175,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const showPlanDecision = !!planReview && planReview !== dismissedPlan && loaded && !running && !compacting && !goalMode && !queueEdit
   const queuedItem = queueEdit && queue.page?.items.find(item => item.id === queueEdit.id)
   const queueItemChanged = !!queueEdit && (!queuedItem?.editable || queuedItem.text !== queueEdit.original && queuedItem.text !== queueEdit.text)
-  const queueEditEnabled = !!queueEdit && !disabled && !queuePending && !queue.loading && queue.available
+  const canEditQueue = permits('queue-update')
+  const queueEditEnabled = !!queueEdit && canEditQueue && !disabled && !queuePending && !queue.loading && queue.available
     && !queueItemChanged && !savingQueueEdit && !!queueEdit.text.trim() && encoder.encode(queueEdit.text).length <= messageByteLimit
   const queueEditId = queueEdit?.id
   useEffect(() => {
@@ -173,6 +184,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }, [queueEditId])
 
   function editQueuedMessage(item: { id: string; text: string }) {
+    if (!permits('queue-update')) return
     setTrigger(undefined)
     setQueueEdit({ ...item, original: item.text })
     setQueueEditError('')
@@ -186,7 +198,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   }
 
   async function submitQueueEdit() {
-    if (!queueEdit || !queueEditEnabled || queueEditSubmitting.current) return
+    if (!queueEdit || !queueEditEnabled || queueEditSubmitting.current || !permits('queue-update')) return
     if (queueEdit.text === queuedItem?.text) {
       closeQueueEdit()
       return
@@ -271,19 +283,24 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     catch { /* 失败由命令入口展示，保留原生模式。 */ }
     finally { drafts.finish(draftKey) }
   }
-  async function submit(action: CodingAgentAction, sendLiteral = false, selectedCommand?: { name: CodingAgentSlashCommand; trigger: CodingAgentInputTrigger }) {
-    if (disabled) return
-    const command = selectedCommand ? { name: selectedCommand.name, argument: '', known: true } : !sendLiteral ? parseCodingAgentCommand(text) : undefined
+  async function interrupt() {
+    if (!running || stopping || !turnId || !permits('interrupt')) return
+    try { await send('interrupt', { turn_id: turnId }) }
+    catch { /* 命令层展示错误或待确认回执。 */ }
+  }
+  async function submit(action: 'send' | 'steer' | 'queue-add', sendLiteral = false, selectedCommand?: { name: CodingAgentSlashCommand; trigger: CodingAgentInputTrigger }) {
+    if (disabled || action === 'queue-add' && !queueEnabled) return
+    const command = selectedCommand ? { name: selectedCommand.name, argument: '', known: true } : sendLiteral ? undefined : parsed
     const creatingGoal = command?.name === 'goal' && !!command.argument || !command && !sendLiteral && goalMode
     if (host && (command?.name === 'goal' && !permits('goal-set') || command?.name === 'compact' && !permits('compact') || command?.name === 'plan' && !canSelectOptions)) { onError(t('codingAgent.unsupported')); return }
-    if ((!command || sendLiteral || command.name === 'plan' && command.argument) && !creatingGoal && !permits(action)) return
+    const sendingMessage = !creatingGoal && (!command || command.name === 'plan' && !!command.argument)
+    if (sendingMessage && (!permits(action) || action === 'steer' && (!turnId || stopping))) return
     if (command && !command.known) { setLiteral(true); return }
-    if (command && ((!['plan', 'goal'].includes(command.name) && !!command.argument) || action === 'queue-add')) { onError(t('codingAgent.commandArguments')); return }
+    if (command && !['plan', 'goal'].includes(command.name) && command.argument) { onError(t('codingAgent.commandArguments')); return }
     if (command && (command.name === 'plan' || command.name === 'compact') && running) { onError(t('codingAgent.commandIdleOnly')); return }
     if (command?.name === 'plan' && (!planAvailable || !displayed.model)) { onError(t('codingAgent.planUnavailable')); return }
     if ((command?.name === 'goal' || creatingGoal) && (!goalCapability?.available || goal?.available === false || goal?.error)) { onError(goal?.error || goalCapability?.reason || t('codingAgent.goalUnavailable')); return }
     if ((command?.name === 'goal' || creatingGoal) && displayed.mode === 'plan' && running) { onError(t('codingAgent.commandIdleOnly')); return }
-    if (creatingGoal && action === 'queue-add') { onError(t('codingAgent.commandArguments')); return }
     if (creatingGoal && (!(command?.argument || text).trim() || [...(command?.argument || text).trim()].length > 4000)) { onError(t('codingAgent.goalObjectiveHint')); return }
     const submitted = drafts.begin(draftKey)
     if (!submitted) return
@@ -325,14 +342,11 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       setLiteral(false); setTrigger(undefined)
     } catch { drafts.finish(draftKey) }
   }
-  const hasAttachments = images.length + fileRefs.length > 0
-  const attachmentPickerDisabled = host?.attachments === false || disabled || uploading || images.length + fileRefs.length >= attachmentLimit
-  const enabled = !disabled && !uploading && (text.trim().length > 0 || !goalMode && hasAttachments)
-  const sendingAction = running ? permits('steer') ? 'steer' : 'queue-add' : 'send'
-  const queueEnabled = permits('queue-add') && enabled && queue.available && !queuePending && !parsed && !goalMode
-  const sendEnabled = sendingAction === 'queue-add' ? queueEnabled : enabled && permits(sendingAction)
-  const stopButton = running && permits('interrupt') && <Button danger aria-label={t('codingAgent.stop')} icon={<Square size={13} />}
-    onClick={() => { void send('interrupt', { turn_id: turnId }).catch(() => undefined) }} />
+  const primaryEnabled = queueEdit ? queueEditEnabled : sendEnabled
+  const primaryAction = <CodingAgentComposerPrimaryAction running={running} stopping={stopping}
+    submitting={queueEdit ? savingQueueEdit : entry.submitting} editing={!!queueEdit}
+    onStop={canStop ? () => void interrupt() : undefined}
+    onSubmit={primaryEnabled ? () => void (queueEdit ? submitQueueEdit() : submit(sendingAction)) : undefined} />
   return <div className={styles.composer}>
     <CodingAgentGoalPanel state={goal} activeTurnId={running && displayed.mode !== 'plan' ? turnId : undefined} disabled={disabled || !goalCapability?.available || !permits('goal-set')} send={send} retry={retry} />
     <CodingAgentQueue permits={permits} queue={queue} running={running} disabled={disabled || queuePending} pending={queuePending}
@@ -374,7 +388,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
           setTrigger(next)
         }
       }} placeholder={t(queueEdit ? 'codingAgent.queueEdit' : goalMode ? 'codingAgent.goalPlaceholder' : displayed.mode === 'plan' ? 'codingAgent.planPlaceholder' : 'codingAgent.placeholder')}
-      autoSize={{ minRows: 3, maxRows: 10 }} maxLength={messageByteLimit} disabled={!loaded} readOnly={savingQueueEdit}
+      autoSize={{ minRows: 3, maxRows: 10 }} maxLength={messageByteLimit} disabled={!loaded} readOnly={savingQueueEdit || !!queueEdit && !canEditQueue}
       aria-controls={suggestion ? suggestionId : undefined} aria-activedescendant={suggestion ? `${suggestionId}-${activeIndex}` : undefined}
       onSelect={event => {
         if (!trigger) return
@@ -394,7 +408,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
           }
           if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault()
-            if (!e.repeat) void submitQueueEdit()
+            if (!e.ctrlKey && !e.repeat) void submitQueueEdit()
           }
           return
         }
@@ -413,10 +427,14 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
           choose(suggestion)
           return
         }
-        if (e.key !== 'Enter' || e.shiftKey) return
+        if (e.key !== 'Enter' || e.shiftKey || e.altKey) return
         e.preventDefault()
         if (!enabled || e.repeat) return
-        if (!e.ctrlKey && !e.metaKey) {
+        if (e.ctrlKey) {
+          if (!e.metaKey && queueEnabled) void submit('queue-add')
+          return
+        }
+        if (!e.metaKey) {
           if (suggestion) { choose(suggestion); return }
           if (showSkillFeedback && skillsLoading) return
         }
@@ -424,18 +442,24 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       }} />
     {queueEdit ? <>
       {queueEditError && <Alert type="error" title={queueEditError} />}
-      {queueItemChanged && !queue.loading && !queue.error && <Alert type="info" title={t('codingAgent.queueEditChanged')} />}
+      {!canEditQueue ? <Alert type="info" title={t('codingAgent.queueEditReadOnly')} />
+        : queueItemChanged && !queue.loading && !queue.error && <Alert type="info" title={t('codingAgent.queueEditChanged')} />}
       <div className={styles['composer-actions']}>
         <span className={styles['queue-edit-label']}><Pencil size={14} aria-hidden="true" />{t('codingAgent.queueEdit')}</span>
         <div className={controls['footer-side']}>
-          {stopButton}
           <Button type="text" disabled={savingQueueEdit} onClick={closeQueueEdit}>{t('codingAgent.cancel')}</Button>
-          <Button type="primary" shape="circle" className={styles.send} aria-label={t('codingAgent.send')} icon={<ArrowUp size={18} />}
-            loading={savingQueueEdit} disabled={!queueEditEnabled} onClick={() => void submitQueueEdit()} />
+          <div className={styles['submit-actions']}>
+            {running && <Tooltip title={t('codingAgent.save')} trigger={['hover', 'focus']}>
+              <Button type="text" className={styles['secondary-action']} aria-label={t('codingAgent.save')} aria-keyshortcuts="Enter"
+                icon={<Check size={17} aria-hidden="true" />} loading={savingQueueEdit} disabled={!queueEditEnabled}
+                onClick={() => void submitQueueEdit()} />
+            </Tooltip>}
+            {primaryAction}
+          </div>
         </div>
       </div>
     </> : <>
-    {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!enabled} onClick={() => void submit(sendingAction, true)}>{t('codingAgent.sendLiteral')}</Button>} />}
+    {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!enabled || !canSendMessage} onClick={() => void submit(sendingAction, true)}>{t('codingAgent.sendLiteral')}</Button>} />}
     {goalMode && (hasAttachments || skillIds.length > 0) && <small className={controls['goal-input-hint']}>{t('codingAgent.goalTextOnlyHint')}</small>}
     <div className={styles['composer-actions']}>
       <input ref={picker} type="file" accept={host || getTermousBridge()?.codingAgentFiles?.pathForFile ? undefined : 'image/png,image/jpeg,image/gif,image/webp'}
@@ -456,11 +480,15 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       <div className={controls['footer-side']}>
         <CodingAgentContextUsage usage={usage} compacting={compacting} />
         <CodingAgentModelPicker value={displayed} models={models} disabled={disabled || !canSelectOptions} open={modelOpen} onOpenChange={setModelOpen} apply={applyOptions} />
-        {stopButton}
-        {running && sendingAction !== 'queue-add' && permits('queue-add') && <Button disabled={!queueEnabled}
-          title={!queue.available ? t('codingAgent.queueUnavailable') : t('codingAgent.nativeNextTurn')}
-          onClick={() => void submit('queue-add')}>{t('codingAgent.queue')}</Button>}
-        <Button type="primary" shape="circle" className={styles.send} aria-label={t(sendingAction === 'queue-add' ? 'codingAgent.queue' : sendingAction === 'steer' ? 'codingAgent.steer' : 'codingAgent.send')} icon={<ArrowUp size={18} />} loading={entry.submitting} disabled={!sendEnabled} onClick={() => void submit(sendingAction)} />
+        <div className={styles['submit-actions']}>
+          {canQueue && <Tooltip trigger={['hover', 'focus']} title={queue.available
+            ? <>{t('codingAgent.queue')}<kbd className={styles['action-shortcut']}>Ctrl+Enter</kbd></>
+            : t(queue.loading ? 'codingAgent.loading' : 'codingAgent.queueUnavailable')}>
+            <Button type="text" className={styles['secondary-action']} aria-label={t('codingAgent.queue')} aria-keyshortcuts="Control+Enter"
+              icon={<ListPlus size={17} aria-hidden="true" />} disabled={!queueEnabled} onClick={() => void submit('queue-add')} />
+          </Tooltip>}
+          {primaryAction}
+        </div>
       </div>
     </div>
     </>}
