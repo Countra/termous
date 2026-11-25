@@ -13,6 +13,7 @@ import { desktopControlUnconfirmed } from './runtimeDesktopObservation.ts'
 import { isRecord } from '../contracts/validation.ts'
 import { localFileEvidence, projectLocalToolResult } from './runtimeLocalToolResult.ts'
 import type { ToolDeclarationState } from '../contracts/toolCapabilities.ts'
+import { isInterruptedAgentToolResult } from '#common/contracts'
 
 interface Observation { fingerprint: string; count: number; name: string; resource: string; epoch: number }
 // 进展提示与可关闭预算独立；只有已完成资源的生命周期约束会阻止再次派发。
@@ -245,11 +246,13 @@ export class RuntimeToolProgress {
     for (const message of messages) {
       if (message.role === 'assistant') for (const part of message.content) if (part.type === 'toolCall') args.set(part.id, part.arguments)
       if (message.role !== 'toolResult') continue
+      const parameters = args.get(message.toolCallId)
+      args.delete(message.toolCallId)
+      if (isInterruptedAgentToolResult(message.isError, message.content)) continue
       const name = decodeMCPToolName(message.toolName) ?? message.toolName
       const result = { content: message.content, details: undefined }
       const raw = progressData(result)
       const data = name.startsWith('termous.local.') ? projectLocalToolResult(raw) : raw
-      const parameters = args.get(message.toolCallId)
       const resource = progressResource(parameters, data, name)
       const code = progressFailure(data, name)?.code
       const failed = message.isError || code !== undefined
@@ -259,7 +262,6 @@ export class RuntimeToolProgress {
       if (navigation?.recovery) this.state.historicalRecovery({ tool: name, resource, guidance: navigation.guidance,
         next_tools: navigation.names.filter(this.available), empty: navigation.empty, observation_only: navigation.observationOnly, failure_code: code })
       if (!failed) this.confirmRecovery(name, resource, data, true, message.timestamp, grantChanged)
-      args.delete(message.toolCallId)
     }
     this.completed.clear(); this.cleanupSuspended.clear(); this.prerequisites.clear(); this.pending = []; this.previousFailure = undefined
   }

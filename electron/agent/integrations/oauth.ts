@@ -41,28 +41,47 @@ export class IntegrationOAuth {
     const abort = new AbortController()
     const combined = AbortSignal.any([abort.signal, AbortSignal.timeout(5 * 60_000), ...(signal ? [signal] : [])])
     const callback = await OAuthCallbackServer.listen({ host: '127.0.0.1', port: 0, path: '/termous/oauth/callback', timeoutMs: 5 * 60_000 })
-    const stop = () => { void callback.close() }
+    let closing: Promise<void> | undefined
+    // SDK 的回调服务只能关闭一次，取消和 finally 等待同一份清理结果。
+    const closeCallback = () => closing ??= callback.close().catch(() => {
+      this.report?.('INTEGRATION_OAUTH_CALLBACK_CLOSE_FAILED')
+    })
+    const stop = () => { void closeCallback() }
     combined.addEventListener('abort', stop, { once: true })
-    let returned: ReturnType<OAuthCallbackServer['waitForCallback']> | undefined
+    let callbackResult: ReturnType<OAuthCallbackServer['waitForCallback']> | undefined
     try {
       combined.throwIfAborted()
       const { provider, fetch } = this.create(config, callback.redirectUrl, combined, async url => {
         const state = url.searchParams.get('state')
         if (!state) throw new Error('INTEGRATION_OAUTH_STATE_MISSING')
-        returned = callback.waitForCallback(state)
+        if (url.searchParams.get('redirect_uri') !== callback.redirectUrl) throw new Error('INTEGRATION_OAUTH_ENDPOINT_INVALID')
+        callbackResult = callback.waitForCallback(state)
         // 在浏览器打开期间也接管拒绝，避免取消产生未处理 rejection。
-        void returned.catch(() => undefined)
+        void callbackResult.catch(() => undefined)
         await open(url.href)
       })
       const options = { serverUrl: config.source.mcp!.url!, fetch, signal: combined }
       const result = await authorizeMcp(provider, { ...options, skipRefresh: true })
       if (result === 'REDIRECT') {
-        if (!returned) throw new Error('INTEGRATION_OAUTH_CALLBACK_MISSING')
-        const response = await returned
-        await authorizeMcp(provider, { ...options, authorizationCode: response.code, iss: response.iss })
+        if (!callbackResult) throw new Error('INTEGRATION_OAUTH_CALLBACK_MISSING')
+        const response = await callbackResult
+        combined.throwIfAborted()
+        await authorizeMcp(provider, {
+          ...options,
+          authorizationCode: response.code,
+          authorizationRedirectUrl: callback.redirectUrl,
+          iss: response.iss,
+        })
       }
       return { revision: config.source.revision }
-    } finally { combined.removeEventListener('abort', stop); abort.abort(); await callback.close() }
+    } catch (error) {
+      combined.throwIfAborted()
+      throw error
+    } finally {
+      combined.removeEventListener('abort', stop)
+      abort.abort()
+      await closeCallback()
+    }
   }
 
   invalidate(source: string) {

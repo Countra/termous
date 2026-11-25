@@ -8,7 +8,7 @@ import {
   type AssistantMessageEvent,
 } from '@earendil-works/pi-ai'
 import { RuntimeBoundedStream } from './runtimeBoundedStream.ts'
-import { runtimeProviderFailure, runtimeProviderRetryDetail, sanitizeRuntimeProviderError } from './runtimeProviderFailure.ts'
+import { runtimeProviderClassificationDetail, runtimeProviderFailure, sanitizeRuntimeProviderError } from './runtimeProviderFailure.ts'
 import { projectPiUsage, type RuntimeUsage } from './runtimeUsage.ts'
 import type { RuntimeRetryEvent } from '../contracts/runtimeEvents.ts'
 
@@ -189,17 +189,16 @@ export function createRuntimeRetryStreamFunction(
       const message = await stream.result()
       previous = message
       previousAccounted = false
+      if (message.stopReason !== 'error') return message
+      const detail = runtimeProviderClassificationDetail(message.errorMessage)
+      const classified = detail === message.errorMessage ? message : { ...message, errorMessage: detail }
       // 确定性错误可能附带上游故障提示，须先排除，避免文本分类误触发重试。
-      if (message.stopReason === 'error' && (isContextOverflow(message)
-        || ['AGENT_MODEL_AUTH_FAILED', 'AGENT_MODEL_CONTENT_FILTERED'].includes(runtimeProviderFailure(message.errorMessage).code)
-        || /\b(?:400|404|405|413|415|422)\b|invalid_request_error/iu.test(message.errorMessage ?? ''))) {
+      if (isContextOverflow(classified)
+        || ['AGENT_MODEL_AUTH_FAILED', 'AGENT_MODEL_CONTENT_FILTERED'].includes(runtimeProviderFailure(detail).code)
+        || /\b(?:400|404|405|413|415|422)\b|invalid_request_error/iu.test(detail ?? '')) {
         throw new RuntimeTerminalAssistantError(message)
       }
-      if (message.stopReason === 'error') {
-        const detail = runtimeProviderRetryDetail(message.errorMessage)
-        if (detail !== message.errorMessage) return { ...message, errorMessage: detail }
-      }
-      return message
+      return classified
     }
     const forward = async (event: AssistantMessageEvent) => {
       // 多次物理请求对 pi 仍是一个逻辑 Assistant，第二个 start 会把失败 partial 插入 loop 上下文。

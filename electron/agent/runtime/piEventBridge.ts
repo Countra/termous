@@ -21,6 +21,7 @@ import { projectToolTimelineValue } from './toolTimelineProjection.ts'
 import { runtimeProviderFailure, sanitizeRuntimeProviderError } from '../provider/runtimeProviderFailure.ts'
 import type { RuntimeEventSink } from '../contracts/runtimeEvents.ts'
 import type { DesktopTaskReceipt } from '../contracts/desktopTasks.ts'
+import { agentToolInterruptedCode, isInterruptedAgentToolResult } from '#common/contracts'
 
 const maximumDeltaBytes = 240 * 1024
 
@@ -78,7 +79,7 @@ export class PiEventBridge {
     this.responses = new AssistantResponseRecorder(this.writer, this.assistantMessageID, this.providerErrorSecrets)
   }
 
-  handle(event: AgentEvent) {
+  handle(event: AgentEvent, aborted = false) {
     switch (event.type) {
       case 'message_start':
         if (event.message.role === 'assistant') {
@@ -94,14 +95,16 @@ export class PiEventBridge {
       case 'tool_execution_start':
         this.handleToolStart(event.toolCallId, event.toolName, event.args)
         return
-      case 'tool_execution_end':
+      case 'tool_execution_end': {
+        const interrupted = aborted && event.durationMs === undefined && isInterruptedAgentToolResult(event.isError, event.result.content)
         this.handleToolEnd(
           event.toolCallId,
           event.toolName,
           event.result,
-          event.isError,
+          interrupted ? agentToolInterruptedCode : event.isError ? 'MCP_TOOL_FAILED' : undefined,
         )
         return
+      }
       default:
         return
     }
@@ -305,7 +308,7 @@ export class PiEventBridge {
     toolCallID: string,
     encodedName: string,
     result: unknown,
-    isError: boolean,
+    errorCode?: string,
   ) {
     const startedAt = this.toolStartedAt.get(toolCallID)
     this.toolStartedAt.delete(toolCallID)
@@ -313,13 +316,13 @@ export class PiEventBridge {
       ? 0
       : Math.max(0, Math.round(this.now() - startedAt.at))
     const projected = projectToolResult(result)
-    this.writer.push(isError ? 'tool_failed' : 'tool_completed', {
+    this.writer.push(errorCode ? 'tool_failed' : 'tool_completed', {
       tool: {
         tool_call_id: toolCallID,
         tool_name: this.requireOriginalToolName(encodedName),
         result: projected,
-        duration_ms: duration,
-        ...(isError ? { error_code: 'MCP_TOOL_FAILED' } : {}),
+        ...(errorCode === agentToolInterruptedCode ? {} : { duration_ms: duration }),
+        ...(errorCode ? { error_code: errorCode } : {}),
       },
     })
   }

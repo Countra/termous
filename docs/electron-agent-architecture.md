@@ -60,7 +60,7 @@ Agent 按进程边界与运行职责组织。目录调整不改变 Core HTTP、I
 
 类型导入、转导出、可静态解析的动态导入与 `require()` 都参与架构检查。`scripts/architecture/agent-rules.mjs` 使用现有 AST 依赖图检查模块方向、外部入口和运行环境；统一规则继续检查循环、路径大小写和生产代码引用测试的问题。
 
-Worker 源码入口为 `electron/agent/worker/worker.ts`，产物名称仍为 `agent-worker.js`。构建检查按完整本地 chunk 依赖闭包计算体积，继续执行 Provider 与运行时依赖白名单以及 1,441,792 字节上限（含能力导航和执行摘要，依赖白名单不变）。
+Worker 源码入口为 `electron/agent/worker/worker.ts`，产物名称为 `agent-worker.js`。构建按完整本地 chunk 依赖闭包计算体积，校验产物完整性及 Provider 和运行时依赖允许名单。超过体积参考值时输出提示。 [体积与依赖检查规则](./worker-bundle-budget.md)
 
 ## 验证
 

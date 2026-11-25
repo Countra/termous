@@ -1,23 +1,27 @@
 import { redactSensitiveText } from './redactSensitiveText.ts'
 
+const socketFailure = /^(?:Connection error\.?:\s*)?(?:(?:read|write|connect)\s+)?(ECONNRESET|ECONNABORTED|ECONNREFUSED|EPIPE|ETIMEDOUT)\b/iu
+
 const failureRules = [
   ['AGENT_MODEL_CONTEXT_LIMIT', /context[_ -]?(?:length|window)|maximum context|too many (?:input )?tokens|input.{0,24}(?:too long|exceeds)|prompt (?:is )?too long/iu, '模型上下文超出服务端限制'],
   ['AGENT_MODEL_AUTH_FAILED', /\b40[13]\b|authentication|unauthorized|invalid[_ -]?api[_ -]?key|permission denied/iu, '模型服务鉴权失败'],
   ['AGENT_MODEL_RATE_LIMITED', /\b429\b|rate[_ -]?limit|too many requests|insufficient[_ -]?quota|quota.{0,20}exceed/iu, '模型服务限流或额度不足'],
   ['AGENT_MODEL_TIMEOUT', /timed?\s*out|timeout|ETIMEDOUT|\b(?:408|504)\b/iu, '模型请求超时'],
   ['AGENT_MODEL_CONTENT_FILTERED', /content[_ -]?filter|content[_ -]?policy|safety.{0,20}(?:block|filter)/iu, '模型服务未返回内容：触发内容限制'],
-  ['AGENT_MODEL_STREAM_INTERRUPTED', /stream.{0,100}(?:ended|closed|interrupt)|terminal response event|stop reason|unexpected (?:end|eof)|ECONNRESET|socket hang up|connection error|fetch failed|terminated/iu, '模型响应连接中断，未收到完整结束事件'],
+  ['AGENT_MODEL_STREAM_INTERRUPTED', /stream.{0,100}(?:ended|closed|interrupt)|terminal response event|stop reason|unexpected (?:end|eof)|\b(?:ECONNRESET|ECONNABORTED|ECONNREFUSED|EPIPE)\b|socket hang up|connection (?:error|closed|refused)|fetch failed|terminated/iu, '模型响应连接中断，未收到完整结束事件'],
   ['AGENT_MODEL_PROVIDER_FAILED', /\b5\d\d\b|server[_ -]?error|upstream[_ -]error|upstream request failed|internal[_ -]?(?:server[_ -]?)?error|service unavailable|overloaded/iu, '模型服务端处理失败'],
 ] as const
 
-// 部分兼容网关的 upstream_error 未被官方分类覆盖；别名只供分类，诊断保留原文。
-export function runtimeProviderRetryDetail(message: string | undefined) {
-  return message?.replace(/\bupstream[_ -]error\b/giu, 'server_error')
+export function runtimeProviderClassificationDetail(message: string | undefined) {
+  // Node 网络错误末尾的端口可能与 HTTP 状态码重合。仅识别明确的传输错误前缀，诊断仍保留原文。
+  const socketCode = message?.trimStart().match(socketFailure)?.[1]
+  return socketCode ?? message?.replace(/\bupstream[_ -]error\b/giu, 'server_error')
 }
 
 export function runtimeProviderFailure(message: string | undefined, secrets: readonly string[] = []) {
   const source = message ?? ''
-  const rule = failureRules.find(([, pattern]) => pattern.test(source))
+  const classification = runtimeProviderClassificationDetail(source) ?? ''
+  const rule = failureRules.find(([, pattern]) => pattern.test(classification))
   const code = rule?.[0] ?? 'AGENT_MODEL_REQUEST_FAILED'
   const title = rule?.[2] ?? '模型请求失败'
   const detail = sanitizeRuntimeProviderError(source, secrets)

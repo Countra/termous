@@ -6,10 +6,12 @@ import { IntegrationOAuth } from './oauth.ts'
 import type { IntegrationHostConfig } from '../contracts/integrations.ts'
 import type { McpOAuthState } from '@earendil-works/pi-mcp/oauth'
 
-test('官方 OAuth 完成 PKCE 登录，并合并并发刷新且保留未返回的 refresh_token',async()=>{
+test('官方 OAuth 完成 PKCE 登录，并合并并发刷新且保留未返回的 refresh_token',async(t)=>{
   let base=''
   let refreshes=0
   let verifier=''
+  let authorizationRedirect=''
+  let tokenRedirect=''
   const server=createServer((request,response)=>{
     void (async()=>{
       const chunks:Buffer[]=[]
@@ -22,7 +24,11 @@ test('官方 OAuth 完成 PKCE 登录，并合并并发刷新且保留未返回�
       else if (request.url==='/token') {
         const parameters=new URLSearchParams(body)
         if (parameters.get('grant_type')==='refresh_token') {refreshes++;response.end(JSON.stringify({access_token:'new-access',token_type:'Bearer',expires_in:3600}))}
-        else {verifier=parameters.get('code_verifier') ?? '';response.end(JSON.stringify({access_token:'old-access',refresh_token:'refresh',token_type:'Bearer',expires_in:3600}))}
+        else {
+          verifier=parameters.get('code_verifier') ?? ''
+          tokenRedirect=parameters.get('redirect_uri') ?? ''
+          response.end(JSON.stringify({access_token:'old-access',refresh_token:'refresh',token_type:'Bearer',expires_in:3600}))
+        }
       } else {response.statusCode=404;response.end('{}')}
     })().catch(()=>{response.statusCode=500;response.end('{}')})
   })
@@ -34,16 +40,32 @@ test('官方 OAuth 完成 PKCE 登录，并合并并发刷新且保留未返回�
   const core={beginOAuth:async()=>config,saveOAuth:async(_id:string,_revision:number,next:unknown)=>{state=structuredClone(next) as McpOAuthState}}
   const oauth=new IntegrationOAuth(core)
   try {
+    await t.test('浏览器等待期间取消登录，保留取消原因并释放回调端口', async () => {
+      const abort = new AbortController()
+      let callbackURL: URL | undefined
+      await assert.rejects(oauth.login('fixture', 1, async address => {
+        const redirect = new URL(address).searchParams.get('redirect_uri')
+        assert.ok(redirect)
+        callbackURL = new URL(redirect)
+        abort.abort()
+      }, abort.signal), error => error === abort.signal.reason)
+      assert.ok(callbackURL)
+      await assert.rejects(fetch(callbackURL, { signal: AbortSignal.timeout(1000) }), { name: 'TypeError' })
+      assert.equal(verifier, '')
+      assert.equal(state?.tokens, undefined)
+    })
     await oauth.login('fixture',1,async address=>{
       const authorization=new URL(address)
       assert.equal(authorization.searchParams.get('code_challenge_method'),'S256')
-      const callback=new URL(authorization.searchParams.get('redirect_uri')!)
+      authorizationRedirect=authorization.searchParams.get('redirect_uri') ?? ''
+      const callback=new URL(authorizationRedirect)
       callback.searchParams.set('state',authorization.searchParams.get('state')!)
       callback.searchParams.set('code','fixture-code')
       const response=await fetch(callback)
       await response.text()
     })
     assert.ok(verifier.length>=43)
+    assert.equal(tokenRedirect,authorizationRedirect)
     assert.equal(state?.tokens?.refresh_token,'refresh')
     config.secret.oauth=state
     const auth=oauth.provider(config)

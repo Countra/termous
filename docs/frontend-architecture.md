@@ -106,7 +106,7 @@ Electron Agent 的模块归属、进程边界和外部入口见 [Electron Agent 
 - 回答中的图片引用只解析当前会话截至该消息的工具图片，不访问模型给出的任意网络地址、本地路径或 data URL。`shared/ui` 的 `ImageThumbnail` 和 `ImagePreview` 统一服务工具图片、正文引用及发送附件，负责延迟加载、取消、Blob URL 回收和大图缩放；业务层负责资源归属、数据校验和读取授权。
 - Markdown 图片渲染器保持稳定，通过组件上下文读取会话资源。流式文字和资源目录更新保留已有图片节点及预览状态；图片来源或版本变化时才重新挂载，避免重复读取和意外关闭大图。
 - pi 的 `TranscriptContext` 只在 Worker 模型请求边界组装：系统提示和工具声明取自当前 Run 的可信配置，压缩、用量估算与 Core 快照只处理业务历史，避免重复计量或恢复旧系统约束。
-- pi-ai 与 pi-agent-core 固定使用同一发布版本（当前 1.2.0），只依赖公开的 Agent 和 Provider API。新版移除实验性 Harness 后，Worker 的 `runtimeContextTokens`、`runtimeCompactionPreparation`、`runtimeCompactionGeneration` 分别负责用量估算、完整工具调用边界切分及摘要生成；不引入 Pi CLI、第三方会话目录或另一套凭据管理。
+- pi-agent-core、pi-ai 与 pi-mcp 使用同一发布版本，以依赖锁文件为准。Worker 通过公开的 Agent 和 Provider API 运行，`runtimeContextTokens`、`runtimeCompactionPreparation`、`runtimeCompactionGeneration` 分别负责用量估算、完整工具调用边界切分及摘要生成。Core 管理会话和凭据。
 - 压缩继续先由 Core 原子提交 checkpoint，再替换请求投影；旧摘要、近期尾部和用量恢复合同保持兼容。摘要请求省略思考正文与图片正文，保留可见回复、调用标识、参数和结果状态。消息估算复用 pi-ai 的公开接口，与 Provider 请求保持同一尺度；协议中的 `pi_estimate` 仍表示估算值。真实 Provider 用量优先，是否失效由模型身份、上下文指纹和 checkpoint 边界判断，不依赖重建摘要的本地时间戳。
 - 在建立等价性测试前，不调整 Props、状态更新顺序、revision、恢复和取消语义。
 

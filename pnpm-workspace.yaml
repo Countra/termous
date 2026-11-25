@@ -7,9 +7,6 @@ allowBuilds:
   esbuild: true
   protobufjs: false
 minimumReleaseAgeExclude:
-  - '@earendil-works/pi-agent-core@1.2.0'
-  - '@earendil-works/pi-ai@1.2.0'
-  - '@earendil-works/pi-telemetry@1.2.0'
   - eslint-plugin-react-refresh@0.5.8
   - i18next@27.1.2
   - react-resizable-panels@4.23.0
