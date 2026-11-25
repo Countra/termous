@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { ForwardingPage } from '@termous/remote-protocol/forwarding'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
-import { forwardingPage, readForwardingReceipt, type ForwardingAction, type ForwardingTab } from './forwarding'
+import { forwardingPage, forwardingProfile, readForwardingReceipt, type ForwardingAction, type ForwardingTab } from './forwarding'
 
 const lookupCodes = new Set(['remote_request_cancelled', 'remote_connection_unavailable', 'remote_disconnected', 'remote_recovering', 'remote_policy_changed'])
 const unavailableCodes = new Set(['remote_resource_forbidden', 'remote_profile_changed'])
@@ -17,7 +17,18 @@ export function useRemoteForwarding(
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<PendingOperation>()
   const submitting = useRef(false)
+  const writeWindow = useRef<AbortSignal | undefined>(undefined)
   const refresh = useRef<() => void>(() => undefined)
+
+  useLayoutEffect(() => {
+    if (!active || !connected) return
+    const ready = new AbortController()
+    writeWindow.current = ready.signal
+    return () => {
+      ready.abort()
+      writeWindow.current = undefined
+    }
+  }, [client, active, connected, policyRevision])
 
   useEffect(() => {
     setPage(undefined)
@@ -104,13 +115,22 @@ export function useRemoteForwarding(
     }
   }, [client, pending, active, connected])
 
-  async function run(action: ForwardingAction) {
-    if (!connected || !active || submitting.current || pending) return false
+  async function run(action: ForwardingAction, restartProfileId?: string) {
+    const availability = writeWindow.current
+    if (!availability || submitting.current || pending) return false
     submitting.current = true
     setBusy(true)
     setError(undefined)
     const operationId = crypto.randomUUID()
+    let sent = false
     try {
+      if (action.case === 'restart' && restartProfileId) {
+        const profile = await forwardingProfile(client, restartProfileId)
+        // 预读期间可能已离开页面、重连或撤权，旧请求不能在新的操作环境中发出。
+        if (availability.aborted) return false
+        action = { case: 'restart', value: { ...action.value, version: profile.version } }
+      }
+      sent = true
       const receipt = await readForwardingReceipt(client, action, operationId)
       if (receipt.errorCode) {
         setError(new RemoteError(receipt.errorCode))
@@ -119,7 +139,8 @@ export function useRemoteForwarding(
       refresh.current()
       return true
     } catch (reason) {
-      if (reason instanceof RemoteError && (reason.uncertain || lookupCodes.has(reason.code))) {
+      if (!sent && availability.aborted) return false
+      if (sent && reason instanceof RemoteError && (reason.uncertain || lookupCodes.has(reason.code))) {
         setPending({ id: operationId, action: action.case, cancellation: new AbortController() })
       }
       else setError(reason)

@@ -17,6 +17,7 @@ const scopedClassName = (...classNames: string[]) => classNames
 interface ForwardRuntimeActionsProps {
   forward: ForwardInstance
   disabled?: boolean
+  showLabels?: boolean
   onRestart: () => Promise<void>
   onStop: () => Promise<void>
 }
@@ -24,6 +25,7 @@ interface ForwardRuntimeActionsProps {
 export function ForwardRuntimeActions({
   forward,
   disabled = false,
+  showLabels = false,
   onRestart,
   onStop,
 }: ForwardRuntimeActionsProps) {
@@ -32,6 +34,8 @@ export function ForwardRuntimeActions({
   const pendingActionRef = useRef<ForwardRuntimeAction | null>(null)
   const availability = forwardRuntimeActionAvailability(forward.status)
   const busy = disabled || pendingAction !== null
+  const restartLabel = t('forwards.restartForward')
+  const stopLabel = t('forwards.stopForward')
 
   const runAction = async (
     action: ForwardRuntimeAction,
@@ -52,44 +56,45 @@ export function ForwardRuntimeActions({
 
   return (
     <div
-      className={scopedClassName('forward-runtime-actions')}
+      className={showLabels ? styles['forward-runtime-labeled-actions'] : scopedClassName('forward-runtime-actions')}
       role="group"
       aria-label={t('forwards.runtimeActions')}
       aria-busy={pendingAction !== null}
     >
       <Tooltip
-        title={t('forwards.restartForward')}
+        title={showLabels ? undefined : restartLabel}
         mouseEnterDelay={0.3}
         classNames={{ root: scopedClassName('forward-route-tooltip') }}
       >
-        <span className={scopedClassName('forward-runtime-action-trigger')}>
+        <span className={showLabels ? undefined : scopedClassName('forward-runtime-action-trigger')}>
           <Button
-            type="text"
-            className={scopedClassName('forward-runtime-action', 'is-restart')}
-            aria-label={t('forwards.restartForward')}
+            type={showLabels ? 'default' : 'text'}
+            className={showLabels ? undefined : scopedClassName('forward-runtime-action', 'is-restart')}
+            aria-label={restartLabel}
             disabled={busy || !availability.restart}
             loading={pendingAction === 'restart'}
             icon={<RefreshCw size={13} />}
             onClick={() => void runAction('restart', onRestart)}
-          />
+          >{showLabels && restartLabel}</Button>
         </span>
       </Tooltip>
-      <span className={scopedClassName('forward-runtime-action-divider')} aria-hidden="true" />
+      {!showLabels && <span className={scopedClassName('forward-runtime-action-divider')} aria-hidden="true" />}
       <Tooltip
-        title={t('forwards.stopForward')}
+        title={showLabels ? undefined : stopLabel}
         mouseEnterDelay={0.3}
         classNames={{ root: scopedClassName('forward-route-tooltip') }}
       >
-        <span className={scopedClassName('forward-runtime-action-trigger')}>
+        <span className={showLabels ? undefined : scopedClassName('forward-runtime-action-trigger')}>
           <Button
-            type="text"
-            className={scopedClassName('forward-runtime-action', 'is-stop')}
-            aria-label={t('forwards.stopForward')}
+            type={showLabels ? 'default' : 'text'}
+            danger={showLabels}
+            className={showLabels ? undefined : scopedClassName('forward-runtime-action', 'is-stop')}
+            aria-label={stopLabel}
             disabled={busy || !availability.stop}
             loading={pendingAction === 'stop'}
             icon={<Square size={12} />}
             onClick={() => void runAction('stop', onStop)}
-          />
+          >{showLabels && stopLabel}</Button>
         </span>
       </Tooltip>
     </div>

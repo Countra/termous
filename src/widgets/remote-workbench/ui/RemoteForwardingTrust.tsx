@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
-import { Button, Modal, Space, Spin } from 'antd'
+import { Button, Modal, Spin } from 'antd'
+import { ShieldAlert, ShieldCheck } from 'lucide-react'
 import type { ForwardingInstance } from '@termous/remote-protocol/forwarding'
 import { RemoteError, type HostKeyChallenge, type RemoteClient } from '#entities/remote-control'
 import { RemoteFeedback, remoteErrorText, type RemoteCopy } from '#features/remote-control'
-import { forwardingRequest, type ForwardingAction } from '../model/forwarding'
+import { modalSurfaceStyles } from '#shared/ui'
+import { endpoint, forwardingRequest, type ForwardingAction } from '../model/forwarding'
+import workbenchStyles from './RemoteForwarding.module.scss'
+import styles from './RemoteForwardingPanel.module.scss'
 
-export function RemoteForwardingTrust({ client, task, copy, busy, disabled, close, run }: {
+export function RemoteForwardingTrust({ client, task, copy, busy, disabled, operationMessage, onDismissPending, close, run }: {
   client: RemoteClient; task: ForwardingInstance; copy: RemoteCopy; busy: boolean; disabled: boolean
+  operationMessage?: string; onDismissPending?(): void
   close(): void; run(action: ForwardingAction): Promise<boolean>
 }) {
   const [key, setKey] = useState<HostKeyChallenge>()
@@ -25,15 +30,21 @@ export function RemoteForwardingTrust({ client, task, copy, busy, disabled, clos
     if (!key) return
     if (await run({ case: 'hostKey', value: { instanceId, challengeId, decision, fingerprint: key.fingerprint } })) close()
   }
-  return <Modal open centered title={copy.trustTitle} onCancel={close}
-    footer={key ? <Space>
+  const TrustIcon = key?.reason === 'changed' ? ShieldAlert : ShieldCheck
+  return <Modal open centered title={<div className={styles['panel-title']}><TrustIcon size={18} aria-hidden="true" />{copy.trustTitle}</div>}
+    onCancel={close} rootClassName={modalSurfaceStyles.root}
+    closable={!busy} mask={{ closable: !busy }} keyboard={!busy} footer={key ? <div className={styles['editor-actions']}>
       <Button disabled={busy || disabled} onClick={() => void decide('reject')}>{copy.reject}</Button>
       <Button type="primary" danger={key.reason === 'changed'} loading={busy} disabled={disabled}
         onClick={() => void decide(key.reason === 'changed' ? 'replace' : 'trust')}>{key.reason === 'changed' ? copy.replace : copy.trust}</Button>
-    </Space> : null}>
-    {key ? <Space orientation="vertical">
-      <strong>{key.host}:{key.port}</strong><span>{key.algorithm}</span><code>{key.fingerprint}</code>
-      {key.previousFingerprint && <span>{copy.previousKey} <code>{key.previousFingerprint}</code></span>}
-    </Space> : error ? <RemoteFeedback message={remoteErrorText(copy, error)} /> : <Spin />}
+    </div> : null}>
+    {key ? <div className={styles['trust-body']}>
+      <div className={styles['trust-host']}><strong>{endpoint(key.host, key.port)}</strong><span>{key.algorithm}</span></div>
+      <dl className={styles.fingerprints}>
+        <div><dt>{copy.fingerprint}</dt><dd><code>{key.fingerprint}</code></dd></div>
+        {key.previousFingerprint && <div><dt>{copy.previousKey}</dt><dd><code>{key.previousFingerprint}</code></dd></div>}
+      </dl>
+      {operationMessage && <RemoteFeedback tone={onDismissPending ? 'info' : 'warning'} message={operationMessage} onClose={onDismissPending} closeLabel={copy.close} />}
+    </div> : error ? <RemoteFeedback message={remoteErrorText(copy, error)} /> : <div className={workbenchStyles['loading-state']}><Spin size="small" /></div>}
   </Modal>
 }

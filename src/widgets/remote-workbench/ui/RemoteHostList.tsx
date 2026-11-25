@@ -1,7 +1,7 @@
-import { useId, useState } from 'react'
-import { Button, Empty, Tag, Tooltip } from 'antd'
-import { ArrowUpRight, Folder, Monitor, Terminal } from 'lucide-react'
-import { DisclosureIcon } from '#shared/ui'
+import { useId, useState, type ReactNode } from 'react'
+import { Button, Tag, Tooltip } from 'antd'
+import { ArrowUpRight, Folder, Monitor, SearchX, Server, Terminal } from 'lucide-react'
+import { DisclosureIcon, WorkspaceEmptyState } from '#shared/ui'
 import type { Host, RemoteHostIcons } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { RemoteHostIcon } from './RemoteHostIcon'
@@ -13,10 +13,11 @@ interface Props {
   filter: string
   disabled: boolean
   copy: RemoteCopy
+  clearSearchAction?: ReactNode
   create(id: string, kind: 'ssh' | 'files' | 'desktop'): void
 }
 
-export function RemoteHostList({ hosts, icons, filter, disabled, copy, create }: Props) {
+export function RemoteHostList({ hosts, icons, filter, disabled, copy, clearSearchAction, create }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
   const listId = useId()
   const query = filter.trim().toLowerCase()
@@ -26,14 +27,20 @@ export function RemoteHostList({ hosts, icons, filter, disabled, copy, create }:
       (profile.kind === 'ssh' || profile.kind === 'files' || profile.kind === 'desktop') &&
       `${host.name} ${profile.name} ${profile.kind} ${profile.engine} ${profile.kind === 'desktop' ? copy.desktop : profile.kind === 'ssh' ? copy.terminal : copy.files}`.toLowerCase().includes(query)),
   })).filter(host => !query || host.connections.length > 0)
+  if (!visible.length) {
+    const Icon = query ? SearchX : Server
+    return <WorkspaceEmptyState className={styles['sidebar-empty']} icon={<Icon size={18} strokeWidth={1.7} aria-hidden="true" />}
+      title={query ? copy.noMatchingConnections : copy.noConnections}
+      description={query ? undefined : copy.remoteHostsEmptyHint} action={query ? clearSearchAction : undefined} />
+  }
   return <div className={styles.resources}>
-    {!visible.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={query ? copy.noResults : copy.noConnections} /> : null}
     {visible.map(host => <section className={styles.profile} key={host.id} aria-label={host.name}>
-      <button className={styles['profile-name']} aria-label={host.name} aria-controls={`${listId}-${host.id}`} aria-expanded={!!query || !collapsed.has(host.id)} onClick={() => setCollapsed(previous => {
+      <button type="button" className={styles['profile-name']} aria-label={host.name} aria-controls={`${listId}-${host.id}`}
+        aria-expanded={!!query || !collapsed.has(host.id)} disabled={Boolean(query)} onClick={() => setCollapsed(previous => {
         const next = new Set(previous)
         if (next.has(host.id)) next.delete(host.id); else next.add(host.id)
         return next
-      })}><RemoteHostIcon hostId={host.id} iconId={host.iconId} icons={icons} /><strong title={host.name}>{host.name}</strong><small>{host.connections.length}</small><DisclosureIcon expanded={!!query || !collapsed.has(host.id)} className={styles['host-arrow']} /></button>
+      })}><RemoteHostIcon hostId={host.id} iconId={host.iconId} icons={icons} /><strong title={host.name}>{host.name}</strong><small>{host.connections.length}</small>{!query && <DisclosureIcon expanded={!collapsed.has(host.id)} className={styles['host-arrow']} />}</button>
       <div id={`${listId}-${host.id}`} className={styles['host-connections']} hidden={!query && collapsed.has(host.id)}>{host.connections.map(profile => {
         const kind = profile.kind === 'desktop' ? 'desktop' : profile.kind === 'ssh' ? 'ssh' : 'files'
         const action = kind === 'desktop' ? copy.newDesktop : kind === 'ssh' ? copy.newTerminal : copy.newFiles

@@ -1,3 +1,5 @@
+import { create, toBinary } from '@bufbuild/protobuf'
+import { EnvelopeSchema } from '@termous/remote-protocol'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
@@ -13,6 +15,19 @@ vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, select
   return <div data-testid="session">{client.connection.id}:{selected}<button onClick={() => close(selected)}>关闭视图</button></div>
 } }))
 
+const toolsButton = { name: /^功能(?: · .+)?$/ }
+
+async function openTool(name: string) {
+  fireEvent.click(await screen.findByRole('button', toolsButton))
+  const entry = await screen.findByRole('menuitem', { name })
+  await waitFor(() => expect(entry).not.toHaveAttribute('aria-disabled', 'true'))
+  fireEvent.click(entry)
+}
+
+function showSessions() {
+  fireEvent.click(screen.getByRole('tab', { name: '会话' }))
+}
+
 test.each([[false, true], [true, false]])('端口转发入口同时要求协议协商和转发授权（%s、%s）', async (negotiated, enabled) => {
   await changeLanguage('zh-CN')
   const connection = {
@@ -26,9 +41,13 @@ test.each([[false, true], [true, false]])('端口转发入口同时要求协议�
     connection: async () => ({ ok: true, value: connection }), request,
     subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
   } as unknown as RemoteWindowBridge
-  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} renderAgent={() => null} />)
   await screen.findByRole('heading', { name: '远程工作台' })
-  expect(screen.queryByRole('button', { name: '端口转发' })).not.toBeInTheDocument()
+  const entry = screen.getByRole('button', toolsButton)
+  fireEvent.click(entry)
+  expect(entry).toHaveAttribute('aria-expanded', 'true')
+  expect(await screen.findByRole('menuitem', { name: 'AI 助手' })).toBeInTheDocument()
+  expect(screen.queryByRole('menuitem', { name: '端口转发' })).not.toBeInTheDocument()
 })
 
 test.each(['accepted', 'dismissed', 'rejected'])('临时转发丢失响应后按原回执更新状态（%s）', async outcome => {
@@ -60,7 +79,7 @@ test.each(['accepted', 'dismissed', 'rejected'])('临时转发丢失响应后按
     subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
   } as unknown as RemoteWindowBridge
   render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
-  fireEvent.click(await screen.findByRole('button', { name: '端口转发' }))
+  await openTool('端口转发')
   fireEvent.click(await screen.findByRole('button', { name: '新建临时转发' }))
   const dialog = within(await screen.findByRole('dialog', { name: '新建临时转发' }))
   await dialog.findByText('SSH · deploy')
@@ -93,11 +112,114 @@ test.each(['accepted', 'dismissed', 'rejected'])('临时转发丢失响应后按
   expect(submissions).toHaveLength(1)
 })
 
+test('转发任务整行打开详情，独立重启操作留在列表，抽屉停止后立即更新', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['forwarding-management-v1'] } as RemoteConnection
+  const listed = { id: 'task', status: 'running', config: { name: '内网控制台', mode: 'local', bindPort: 8080, targetHost: 'service.internal', targetPort: 80 }, boundAddress: '127.0.0.1:8080' }
+  let status = 'running'
+  let reads = 0
+  let restarts = 0
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): ReturnType<RemoteWindowBridge['request']> => {
+    const { forwarding } = input as { forwarding?: { operationId: string; list?: { kind: string }; get?: { id: string }; restart?: { id: string }; stop?: { id: string } } }
+    if (!forwarding) return { ok: true, value: { inventory: { forwardingEnabled: true, revision: '1' } } }
+    if (forwarding.get) {
+      reads++
+      return { ok: true, value: { forwarding: { instance: { ...listed, status, boundAddress: '127.0.0.1:8081', activeConnections: 4, totalConnections: '19' } } } }
+    }
+    if (forwarding.restart?.id === listed.id) {
+      restarts++
+      return { ok: true, value: { forwarding: { receipt: { operationId: forwarding.operationId } } } }
+    }
+    if (forwarding.stop?.id === listed.id) {
+      status = 'stopped'
+      return { ok: true, value: { forwarding: { receipt: { operationId: forwarding.operationId } } } }
+    }
+    return { ok: true, value: { forwarding: { page: { instances: forwarding.list?.kind === 'instances' ? [listed] : [] } } } }
+  })
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), request,
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
+  await openTool('端口转发')
+  fireEvent.click(screen.getByRole('tab', { name: '任务' }))
+  const trigger = await screen.findByRole('button', { name: '转发详情 · 内网控制台' })
+  const restart = screen.getByRole('button', { name: '重启转发' })
+  expect(trigger).not.toContainElement(restart)
+  fireEvent.click(restart)
+  await waitFor(() => expect(restarts).toBe(1))
+  expect(screen.queryByRole('dialog', { name: '转发详情' })).not.toBeInTheDocument()
+
+  trigger.focus()
+  fireEvent.click(within(trigger).getByText('127.0.0.1:8080'))
+  const drawer = within(await screen.findByRole('dialog', { name: '转发详情' }))
+  expect(await drawer.findByText('127.0.0.1:8081')).toBeVisible()
+  expect(drawer.getByRole('button', { name: '点击复制 127.0.0.1:8081' })).toBeVisible()
+  expect(drawer.getByText('当前连接')).toBeVisible()
+  expect(drawer.getByText('累计连接')).toBeVisible()
+  expect(drawer.getByText('19')).toBeVisible()
+  fireEvent.click(drawer.getByRole('button', { name: '停止转发' }))
+  expect(await drawer.findByText('已停止')).toBeVisible()
+  expect(drawer.getByRole('button', { name: '停止转发' })).toBeDisabled()
+  expect(drawer.getByRole('heading', { name: '内网控制台' })).toHaveFocus()
+  expect(reads).toBeGreaterThanOrEqual(2)
+  fireEvent.keyDown(window, { key: 'Escape' })
+  await waitFor(() => expect(trigger).toHaveFocus())
+})
+
+test('转发重启预读阻止并发写入，撤权时清理详情并丢弃迟到的预读', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['forwarding-management-v1'] } as RemoteConnection
+  const task = { id: 'task', profileId: 'saved', status: 'running', config: { name: '内网控制台', mode: 'local', bindPort: 8080 } }
+  type Reply = Awaited<ReturnType<RemoteWindowBridge['request']>>
+  let receive!: Parameters<RemoteWindowBridge['subscribe']>[0]
+  let finishPreflight!: (reply: Reply) => void
+  let finishInventory!: (reply: Reply) => void
+  const preflight = new Promise<Reply>(resolve => { finishPreflight = resolve })
+  const inventory = new Promise<Reply>(resolve => { finishInventory = resolve })
+  const writes = vi.fn()
+  const localTransfers = vi.fn(async () => ({ ok: true, value: [] }))
+  let revoking = false
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): Promise<Reply> => {
+    const { forwarding } = input as { forwarding?: { list?: { kind: string }; get?: { kind: string }; restart?: unknown; stop?: unknown } }
+    if (!forwarding) return revoking ? inventory : { ok: true, value: { inventory: { forwardingEnabled: true, revision: '1' } } }
+    if (forwarding.get?.kind === 'profiles') return preflight
+    if (forwarding.get?.kind === 'instances') return { ok: true, value: { forwarding: { instance: task } } }
+    if (forwarding.restart || forwarding.stop) writes(forwarding)
+    return { ok: true, value: { forwarding: { page: { instances: forwarding.list?.kind === 'instances' ? [task] : [] } } } }
+  })
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), request, consume: () => {}, localTransfers,
+    subscribe: (callback: typeof receive) => { receive = callback; return () => {} },
+  } as unknown as RemoteWindowBridge
+  render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
+  await openTool('端口转发')
+  fireEvent.click(screen.getByRole('tab', { name: '任务' }))
+  fireEvent.click(await screen.findByRole('button', { name: '转发详情 · 内网控制台' }))
+  const drawer = within(await screen.findByRole('dialog', { name: '转发详情' }))
+  fireEvent.click(drawer.getByRole('button', { name: '重启转发' }))
+  expect(request).toHaveBeenCalledWith({ forwarding: { get: { kind: 'profiles', id: 'saved' } } }, connection.id)
+  expect(drawer.getByRole('button', { name: '停止转发' })).toBeDisabled()
+
+  revoking = true
+  await act(async () => receive(1, toBinary(EnvelopeSchema, create(EnvelopeSchema, {
+    connectionId: connection.id, generation: 1n, payload: { case: 'event', value: { type: 'forwarding_access_changed' } },
+  }))))
+  expect(screen.queryByRole('dialog', { name: '转发详情' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '转发详情 · 内网控制台' })).not.toBeInTheDocument()
+  await act(async () => finishPreflight({ ok: true, value: { forwarding: { profile: { id: 'saved', version: 'version' } } } }))
+  expect(writes).not.toHaveBeenCalled()
+  await act(async () => finishInventory({ ok: true, value: { inventory: { forwardingEnabled: false, revision: '2' } } }))
+  expect(await screen.findByRole('heading', { name: '远程工作台' })).toBeVisible()
+  expect(localTransfers).toHaveBeenCalledTimes(1)
+})
+
 test('选中终端时展示分屏中的唯一可见桌面，忽略旧连接并实时撤销隐藏媒体', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
   const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: { sessions: [{ id: 'ssh', name: 'Existing SSH', kind: 'ssh', generation: '1', state: 'connected' }] } } })
   const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
   render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
+  showSessions()
   fireEvent.click(await screen.findByRole('button', { name: 'Existing SSH' }))
   act(() => {
     mediaFixture.changed?.('desktop', { connectionId: 'connection', title: '分屏桌面', transport: 'h264', phase: 'viewing' })
@@ -122,10 +244,9 @@ test.each([true, false, undefined])('AI 入口不依赖本机配置或清单权�
   }
   const renderAgent = vi.fn(() => <div>被控端 AI 工作区</div>)
   render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} renderAgent={renderAgent} />)
-  const entry = await screen.findByRole('button', { name: 'AI 助手' })
-  await waitFor(() => expect(entry).toBeEnabled())
   expect(renderAgent).not.toHaveBeenCalled()
-  fireEvent.click(entry)
+  await openTool('AI 助手')
+  expect(screen.getByRole('button', { name: '功能 · AI 助手' })).toBeVisible()
   expect(screen.getByText('被控端 AI 工作区')).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '刷新' }))
   await waitFor(() => expect(bridge.request).toHaveBeenCalledTimes(2))
@@ -150,6 +271,7 @@ test('断开后在同一窗口重连，保留选中会话且旧回调不能关�
     disconnect: vi.fn(), close: vi.fn(), onAppearance: () => () => {},
   }
   const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
   await screen.findByRole('button', { name: 'Existing SSH' })
   fireEvent.click(screen.getByRole('button', { name: 'Existing SSH' }))
   expect(screen.getByTestId('session')).toHaveTextContent('first:ssh')
@@ -183,7 +305,8 @@ test.each(['disconnected', 'new-generation', 'capability-removed'])('同一连�
   const poll = () => act(() => vi.advanceTimersByTimeAsync(2000))
   try {
     await act(async () => {})
-    fireEvent.click(screen.getByRole('button', { name: '编程智能体' }))
+    fireEvent.click(screen.getByRole('button', toolsButton))
+    fireEvent.click(screen.getByRole('menuitem', { name: '编程智能体' }))
     const input = screen.getByRole('textbox', { name: '工作区草稿' })
     fireEvent.change(input, { target: { value: '尚未发送' } })
     connection = { ...initial, state: 'recovering', capabilities: undefined }
@@ -211,6 +334,7 @@ test('首次清单读取失败不误判断连，原地刷新即可恢复', async
   expect(screen.getByRole('heading', { name: '资源加载失败' })).toBeVisible()
   expect(screen.getByRole('button', { name: '重新连接' })).toBeDisabled()
   fireEvent.click(screen.getAllByRole('button', { name: '刷新' })[0]!)
+  showSessions()
   expect(await screen.findByRole('button', { name: 'Existing SSH' })).toBeVisible()
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
@@ -221,6 +345,7 @@ test.each([true, false])('较早清单读取的迟到结果不能覆盖较新的
   const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue(inventory('初始会话'))
   const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
   render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
   await screen.findByRole('button', { name: '初始会话' })
   let finish!: (value: Awaited<ReturnType<RemoteWindowBridge['request']>>) => void
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
@@ -250,7 +375,9 @@ test.each([true, false])('重连后旧创建及断开回执不能覆盖新连接
     disconnect: () => new Promise(resolve => { finishDisconnect = resolve }),
   } as unknown as RemoteWindowBridge
   render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
   fireEvent.click(await screen.findByRole('button', { name: '已有会话' }))
+  fireEvent.click(screen.getByRole('tab', { name: '主机' }))
   let finishOld!: (value: Awaited<ReturnType<RemoteWindowBridge['request']>>) => void
   request.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve }))
   fireEvent.click(screen.getByRole('button', { name: '打开终端 · 主机 · 配置' }))
@@ -299,6 +426,7 @@ test('已加载清单刷新失败时保留会话，提示内重试恢复后撤�
   const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValueOnce({ ok: true, value }).mockResolvedValueOnce({ ok: false, code: 'remote_invalid' }).mockResolvedValue({ ok: true, value })
   const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
   render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
   await screen.findByRole('button', { name: 'Existing SSH' })
   fireEvent.click(screen.getByRole('button', { name: '刷新' }))
   const feedback = await screen.findByRole('alert')
@@ -346,7 +474,85 @@ test('概览继续会话与关闭视图只影响本地视图，不创建或结�
   fireEvent.click(screen.getByRole('button', { name: '查看会话 · Existing SSH' }))
   fireEvent.click(screen.getByRole('button', { name: '关闭视图' }))
   expect(screen.getByRole('heading', { name: '远程工作台' })).toBeVisible()
+  showSessions()
   expect(screen.getByRole('button', { name: 'Existing SSH' })).toBeEnabled()
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0]?.[0]).toHaveProperty('inventory')
+})
+
+test('主机和会话各自保留筛选，概览的全部会话打开对应页签', async () => {
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
+  const inventory = {
+    hosts: [{ id: 'gateway', name: '开发网关', connections: [{ id: 'profile', name: 'deploy', kind: 'ssh', available: true }] }],
+    sessions: Array.from({ length: 5 }, (_, index) => ({ id: `ssh-${index}`, name: `部署会话 ${index}`, kind: 'ssh', state: 'connected' })),
+  }
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request: async () => ({ ok: true, value: { inventory } }),
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const host = await screen.findByRole('button', { name: '开发网关' })
+  fireEvent.click(host)
+  fireEvent.change(screen.getByRole('textbox', { name: '搜索主机或连接' }), { target: { value: 'deploy' } })
+  expect(host).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(screen.getByRole('button', { name: '查看全部会话' }))
+  expect(screen.getByRole('tab', { name: '会话' })).toHaveAttribute('aria-selected', 'true')
+  const sessionSearch = screen.getByRole('textbox', { name: '搜索会话' })
+  expect(sessionSearch).toHaveValue('')
+  fireEvent.change(sessionSearch, { target: { value: '部署会话 4' } })
+  expect(await screen.findByRole('button', { name: '部署会话 4' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: '部署会话 0' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('tab', { name: '主机' }))
+  const hostSearch = screen.getByRole('textbox', { name: '搜索主机或连接' })
+  expect(hostSearch).toHaveValue('deploy')
+  fireEvent.change(hostSearch, { target: { value: '' } })
+  expect(host).toHaveAttribute('aria-expanded', 'false')
+  showSessions()
+  expect(sessionSearch).toHaveValue('部署会话 4')
+  fireEvent.keyDown(sessionSearch, { key: 'Escape', isComposing: true })
+  expect(sessionSearch).toHaveValue('部署会话 4')
+  fireEvent.change(sessionSearch, { target: { value: '不存在' } })
+  const sessionPane = within(screen.getByRole('tabpanel', { name: '会话' }))
+  expect(sessionPane.getByText('未找到匹配的会话')).toBeVisible()
+  fireEvent.click(sessionPane.getByRole('button', { name: '清除搜索' }))
+  expect(sessionSearch).toHaveValue('')
+  expect(sessionSearch).toHaveFocus()
+  fireEvent.change(sessionSearch, { target: { value: '部署会话 4' } })
+  fireEvent.keyDown(sessionSearch, { key: 'Escape' })
+  expect(sessionSearch).toHaveValue('')
+})
+
+test('笔记入口按需加载，并在切回工作台时恢复页码和选中的笔记', async () => {
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['notes-v1'] } as RemoteConnection
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): ReturnType<RemoteWindowBridge['request']> => {
+    const { notes } = input as { notes?: { list?: { offset?: number }; read?: { id: string } } }
+    if (notes?.read) {
+      const document = JSON.stringify({ id: notes.read.id, title: 'Second page', body: 'Authorized note body' })
+      return { ok: true, value: { notes: { chunk: { data: btoa(document), total: document.length, version: '1'.repeat(64) } } } }
+    }
+    if (notes?.list) {
+      const offset = notes.list.offset ?? 0
+      return { ok: true, value: { notes: { page: { items: [{ id: offset ? 'second' : 'first', title: offset ? 'Second page' : 'First page' }], nextOffset: offset ? 0 : 1 } } } }
+    }
+    return { ok: true, value: { inventory: { revision: '1' } } }
+  })
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await screen.findByRole('heading', { name: '远程工作台' })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request.mock.calls[0]?.[0]).toHaveProperty('inventory')
+
+  await openTool('笔记')
+  expect(screen.queryByRole('combobox', { name: '按标签筛选' })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: '下一页' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Second page' }))
+  expect(await screen.findByText('Authorized note body')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: '概览' }))
+  expect(screen.queryByText('Authorized note body')).not.toBeInTheDocument()
+
+  const requestCount = request.mock.calls.length
+  await openTool('笔记')
+  expect(await screen.findByText('Authorized note body')).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Second page' })).toHaveAttribute('aria-current', 'true')
+  expect(request.mock.calls.slice(requestCount).map(([input]) => input)).toContainEqual({ notes: { read: { id: 'second' } } })
+  expect(screen.getByText('第 2 页')).toBeVisible()
 })

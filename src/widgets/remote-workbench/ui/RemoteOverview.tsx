@@ -3,31 +3,31 @@ import { Button } from 'antd'
 import { ArrowRight, Bot, Folder, Monitor, Search, ShieldCheck, Terminal } from 'lucide-react'
 import type { Inventory, Session } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
+import { filterRemoteSessions, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
 import styles from './RemoteOverview.module.scss'
 
 interface Props {
   inventory?: Inventory
   copy: RemoteCopy
   deviceName: string
-  filter: string
+  filters: RemoteResourceFilters
   disabled: boolean
   name(session: Session): string
   open(session: Session): void
   create(id: string, kind: 'ssh' | 'files' | 'desktop'): void
-  showResources(): void
+  showResources(tab: RemoteResourceTab): void
   openAgent?: () => void
 }
 
-export function RemoteOverview({ inventory, copy, deviceName, filter, disabled, name, open, create, showResources, openAgent }: Props) {
+export function RemoteOverview({ inventory, copy, deviceName, filters, disabled, name, open, create, showResources, openAgent }: Props) {
   const [kind, setKind] = useState<'ssh' | 'files' | 'desktop'>('ssh')
-  const query = filter.trim().toLowerCase()
+  const query = filters.hosts.trim().toLowerCase()
   const connections = (inventory?.hosts ?? []).flatMap(host => host.connections
     .filter(profile => (profile.kind === 'ssh' || profile.kind === 'files' || profile.kind === 'desktop') &&
       `${host.name} ${profile.name} ${profile.kind} ${profile.engine} ${profile.kind === 'desktop' ? copy.desktop : profile.kind === 'ssh' ? copy.terminal : copy.files}`.toLowerCase().includes(query))
     .map(profile => ({ host, profile })))
   const visible = connections.filter(item => item.profile.kind === kind)
-  const sessions = (inventory?.sessions ?? []).filter(session =>
-    `${name(session)} ${session.kind} ${session.engine} ${session.kind === 'desktop' ? copy.desktop : session.kind === 'ssh' ? copy.terminal : copy.files} ${inventory?.hosts.find(host => host.id === session.hostId)?.name ?? ''}`.toLowerCase().includes(query))
+  const sessions = filterRemoteSessions(inventory, filters.sessions, copy, name)
 
   return <div className={styles.overview}>
     <div className={styles.content}>
@@ -47,6 +47,7 @@ export function RemoteOverview({ inventory, copy, deviceName, filter, disabled, 
             <ArrowRight size={15} className={styles.arrow} />
           </button>)}
         </div>
+        {sessions.length > 4 && <Button type="link" className={styles.more} onClick={() => showResources('sessions')}>{copy.allSessions}<ArrowRight size={14} aria-hidden="true" /></Button>}
       </section> : null}
 
       <section className={styles.section} aria-label={copy.startConnection}>
@@ -69,7 +70,7 @@ export function RemoteOverview({ inventory, copy, deviceName, filter, disabled, 
             <ArrowRight size={15} className={styles.arrow} />
           </button>)}
         </div> : <div className={styles['empty-list']}><Search size={20} /><span>{query ? copy.noResults : copy.noConnections}</span><small>{copy.emptyHint}</small></div>}
-        {visible.length > 6 || sessions.length > 4 ? <Button type="link" className={styles.more} onClick={showResources}>{copy.allConnections}<ArrowRight size={14} /></Button> : null}
+        {visible.length > 6 && <Button type="link" className={styles.more} onClick={() => showResources('hosts')}>{copy.allConnections}<ArrowRight size={14} aria-hidden="true" /></Button>}
       </section>
 
       {openAgent ? <button className={styles.agent} onClick={openAgent} disabled={disabled}>

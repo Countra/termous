@@ -66,15 +66,15 @@
 }
 
 .forward-mode-badge.is-local {
-  color: #6aaeff;
+  color: var(--forward-badge-local, #6aaeff);
 }
 
 .forward-mode-badge.is-remote {
-  color: #e9b85b;
+  color: var(--forward-badge-remote, #e9b85b);
 }
 
 .forward-mode-badge.is-dynamic {
-  color: #48cda0;
+  color: var(--forward-badge-dynamic, #48cda0);
 }
 
 .forward-field {
@@ -349,6 +349,13 @@
   border-radius: 8px;
   background: color-mix(in srgb, var(--surface-subtle) 88%, var(--surface));
   padding: 0;
+}
+
+.forward-runtime-labeled-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 .forward-runtime-action-trigger {

@@ -15,10 +15,11 @@ interface ForwardModeSelectorProps {
   compact?: boolean
   ariaLabel?: string
   modeLabel?: (mode: ForwardMode) => string
+  tooltipForMode?: (mode: ForwardMode) => string
   onChange?: (value: ForwardMode) => void
 }
 
-export function ForwardModeSelector({ value, disabled, compact = false, ariaLabel, modeLabel, onChange }: ForwardModeSelectorProps) {
+export function ForwardModeSelector({ value, disabled, compact = false, ariaLabel, modeLabel, tooltipForMode, onChange }: ForwardModeSelectorProps) {
   const { t } = useTranslation()
 
   return (
@@ -38,7 +39,7 @@ export function ForwardModeSelector({ value, disabled, compact = false, ariaLabe
           value: mode,
           icon: <Icon size={compact ? 13 : 14} aria-hidden="true" />,
           label: <span className={scopedClassName('forward-mode-label')}>{modeLabel?.(mode) ?? t(`forwards.modeName.${mode}`)}</span>,
-          tooltip: modeTooltip(mode, t),
+          tooltip: tooltipForMode?.(mode) ?? modeTooltip(mode, t),
         }
       })}
     />

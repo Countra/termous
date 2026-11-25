@@ -1,186 +1,205 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Empty, Modal, Popconfirm, Space, Spin, Tabs, Tag } from 'antd'
-import { FilePlus2, Play, Plus, RefreshCw, Route } from 'lucide-react'
+import { Alert, Button, Modal, Spin, Tabs, Tooltip } from 'antd'
+import { Activity, ChevronLeft, ChevronRight, FilePlus2, List, Plus, RefreshCw, Route } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ForwardingConfig, ForwardingInstance } from '@termous/remote-protocol/forwarding'
-import { RemoteError, type RemoteClient } from '#entities/remote-control'
-import { ForwardModeBadge, ForwardRuntimeActions, ForwardStateFeedback } from '#features/forwards'
-import { remoteErrorText, type RemoteCopy } from '#features/remote-control'
-import { formatBytes } from '#shared/format'
-import { endpoint, forwardingInstance, forwardingMode, forwardingProfile, profileRef, runtimeView, type ForwardingTab } from '../model/forwarding'
+import type { ForwardingInstance, ForwardingProfile } from '@termous/remote-protocol/forwarding'
+import { isTransientRemoteReadError, RemoteError, type RemoteClient } from '#entities/remote-control'
+import { RemoteFeedback, remoteErrorText, type RemoteCopy } from '#features/remote-control'
+import { modalSurfaceStyles } from '#shared/ui'
+import { forwardingInstance, profileRef, type ForwardingAction, type ForwardingTab } from '../model/forwarding'
 import { useRemoteForwarding } from '../model/useRemoteForwarding'
 import { RemoteForwardingEditor, type ForwardingEditorTarget } from './RemoteForwardingEditor'
+import { RemoteForwardingProfileRow, RemoteForwardingTaskRow } from './RemoteForwardingRows'
+import { RemoteForwardingTask } from './RemoteForwardingTask'
 import { RemoteForwardingTrust } from './RemoteForwardingTrust'
 import styles from './RemoteForwarding.module.scss'
+import panelStyles from './RemoteForwardingPanel.module.scss'
 
 export function RemoteForwarding({ client, deviceName, active, connected, policyRevision, copy, taskIntent, onTaskIntentHandled }: {
   client: RemoteClient; deviceName: string; active: boolean; connected: boolean; policyRevision: bigint; copy: RemoteCopy
-  taskIntent?: {id: string}; onTaskIntentHandled?: () => void
+  taskIntent?: { id: string }; onTaskIntentHandled?: () => void
 }) {
   const { t } = useTranslation()
   const [kind, setKind] = useState<ForwardingTab>('profiles')
   const [pages, setPages] = useState([0])
   const [editor, setEditor] = useState<ForwardingEditorTarget>()
   const [detail, setDetail] = useState('')
-  const [trust, setTrust] = useState('')
-  const [restartError, setRestartError] = useState<unknown>()
-  const [directTask, setDirectTask] = useState<ForwardingInstance>()
-  const [detailError, setDetailError] = useState<unknown>()
+  const [trust, setTrust] = useState<{ id: string; challengeId: string }>()
+  const [deleting, setDeleting] = useState<ForwardingProfile>()
+  const [taskRead, setTaskRead] = useState<{ id: string; value?: ForwardingInstance; error?: unknown }>()
+  const [detailRevision, setDetailRevision] = useState(0)
   const offset = pages[pages.length - 1] ?? 0
-  const state = useRemoteForwarding(client, active, connected, kind, offset, policyRevision, action => {
-    if (action === 'startTemporary' || action === 'startProfile') select('instances')
-    if (action === 'create' || action === 'update' || action === 'startTemporary') setEditor(undefined)
-    if (action === 'hostKey') setTrust('')
-  })
+  const state = useRemoteForwarding(client, active, connected, kind, offset, policyRevision, onApplied)
   const disabled = !connected || Boolean(state.pending)
   const working = disabled || state.busy
-  const task = state.page?.instances.find(item => item.id === detail) ?? (directTask?.id === detail ? directTask : undefined)
-  const challenge = state.page?.instances.find(item => item.id === trust && item.hostKeyChallengeId)
-    ?? (directTask?.id === trust && directTask.hostKeyChallengeId ? directTask : undefined)
+  const selectedRead = taskRead?.id === detail ? taskRead : undefined
+  const taskError = selectedRead?.error
+  const task = selectedRead?.value ?? (!taskError || isTransientRemoteReadError(taskError) ? state.page?.instances.find(item => item.id === detail) : undefined)
+  const trustTask = trust?.id === detail ? task : state.page?.instances.find(item => item.id === trust?.id)
+  const challenge = trustTask?.hostKeyChallengeId && trustTask.hostKeyChallengeId === trust?.challengeId ? trustTask : undefined
+
   useEffect(() => {
     if (!taskIntent || !active) return
     setKind('instances')
     setPages([0])
     setDetail(taskIntent.id)
-    setTrust('')
+    setTaskRead(undefined)
+    setTrust(undefined)
+    setEditor(undefined)
+    setDeleting(undefined)
     onTaskIntentHandled?.()
   }, [active, taskIntent, onTaskIntentHandled])
+
   useEffect(() => {
-    setDirectTask(undefined)
-    setDetailError(undefined)
     if (!active || !connected || !detail) return
-    let activeRead = true
+    let current = true
     let reading = false
-    const read = () => {
-      if (document.hidden || reading) return
+    let queued = false
+    const read = async () => {
+      if (document.hidden) return
+      if (reading) { queued = true; return }
       reading = true
-      void forwardingInstance(client, detail).then(value => {
-        if (activeRead) {setDirectTask(value); setDetailError(undefined)}
-      }).catch(reason => {
-        if (activeRead) {setDirectTask(undefined); setDetailError(reason)}
-      }).finally(() => {reading = false})
+      try {
+        const value = await forwardingInstance(client, detail)
+        if (current) setTaskRead({ id: detail, value })
+      } catch (error) {
+        if (current) setTaskRead(previous => ({ id: detail, error,
+          value: previous?.id === detail && isTransientRemoteReadError(error) ? previous.value : undefined }))
+      } finally {
+        reading = false
+        if (queued && current) { queued = false; void read() }
+      }
     }
-    read()
+    void read()
+    const stop = client.onEvent(event => { if (event.type === 'forwarding_changed') void read() })
     const timer = window.setInterval(read, 3500)
-    return () => {activeRead = false; window.clearInterval(timer)}
-  }, [active, client, connected, detail, policyRevision])
-  const select = (tab: ForwardingTab) => {
+    document.addEventListener('visibilitychange', read)
+    return () => {
+      current = false
+      stop()
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', read)
+    }
+  }, [active, client, connected, detail, detailRevision, policyRevision])
+
+  function select(tab: ForwardingTab) {
     setKind(tab)
     setPages([0])
-    setDetail('')
-    setTrust('')
+    openDetail('')
   }
-  const restart = async (value: ForwardingInstance) => {
-    setRestartError(undefined)
-    try {
-      const profile = value.profileId ? await forwardingProfile(client, value.profileId) : undefined
-      await state.run({ case: 'restart', value: { id: value.id, version: profile?.version } })
-    } catch (error) { setRestartError(error) }
+
+  function openDetail(id: string) {
+    setDetail(id)
+    setTaskRead(undefined)
+    setTrust(undefined)
   }
-  const error = state.error ?? restartError
-  const profiles = state.page?.profiles ?? []
-  const instances = state.page?.instances ?? []
-  return <section hidden={!active} className={styles.workspace}>
-    <header className={styles.header}>
-      <div className={styles.title}><Route size={20} aria-hidden="true" /><div><h2>{t('forwards.title')}</h2><span>{deviceName}</span></div></div>
-      <Space wrap>
-        <Button icon={<RefreshCw size={15} />} aria-label={copy.refresh} disabled={!connected} onClick={state.refresh} />
-        <Button icon={<FilePlus2 size={15} />} disabled={working} onClick={() => setEditor({ kind: 'create' })}>{t('forwards.newProfile')}</Button>
-        <Button type="primary" icon={<Plus size={15} />} disabled={working} onClick={() => setEditor({ kind: 'temporary' })}>{t('forwards.remoteWorkbench.newTemporary')}</Button>
-      </Space>
-    </header>
-    <Tabs activeKey={kind} onChange={key => select(key === 'profiles' ? 'profiles' : 'instances')}
-      items={[{ key: 'profiles', label: t('forwards.remoteWorkbench.profiles') }, { key: 'instances', label: t('forwards.remoteWorkbench.tasks') }]} />
+
+  function onApplied(action: ForwardingAction['case']) {
+    if (action === 'startTemporary' || action === 'startProfile') select('instances')
+    if (action === 'create' || action === 'update' || action === 'startTemporary') setEditor(undefined)
+    if (action === 'delete') setDeleting(undefined)
+    if (action === 'hostKey') setTrust(undefined)
+    if (action === 'stop' || action === 'restart' || action === 'hostKey') setDetailRevision(value => value + 1)
+  }
+
+  async function run(action: ForwardingAction, restartProfileId?: string) {
+    const accepted = await state.run(action, restartProfileId)
+    if (accepted) onApplied(action.case)
+    return accepted
+  }
+
+  async function restart(instance: ForwardingInstance) {
+    await run({ case: 'restart', value: { id: instance.id } }, instance.profileId)
+  }
+
+  async function stop(instance: ForwardingInstance) {
+    await run({ case: 'stop', value: { id: instance.id } })
+  }
+
+  function openTrust(instance: ForwardingInstance) {
+    setTrust({ id: instance.id, challengeId: instance.hostKeyChallengeId })
+  }
+
+  const error = state.error
+  const operationMessage = state.pending ? t('forwards.remoteWorkbench.uncertain') : error ? forwardingError(error, copy, t) : undefined
+  const dismissPending = state.pending ? state.clearPending : undefined
+  const profilesView = kind === 'profiles'
+  const hasRows = Boolean(state.page?.[kind].length)
+  const nextOffset = state.page?.nextOffset ?? 0
+  const refresh = <Tooltip title={copy.refresh}>
+    <Button type="text" aria-label={copy.refresh} disabled={!connected} icon={<RefreshCw size={16} aria-hidden="true" />} onClick={state.refresh} />
+  </Tooltip>
+  const panel = <div className={styles.content}>
+    {!connected && <RemoteFeedback tone="info" message={copy.recovering} />}
     {state.pending && <Alert type="warning" title={t('forwards.remoteWorkbench.uncertain')} closable onClose={state.clearPending} />}
     {Boolean(error) && <Alert type="error" title={forwardingError(error, copy, t)} />}
-    {state.page ? <div className={styles.list}>
-      {kind === 'profiles' ? profiles.map(profile => <article className={styles.row} key={profile.id}>
-        <ForwardSummary config={profile.config} fallback={profile.id} deviceName={deviceName} sshHost={profile.sshHost} />
-        <Space wrap>
-          {profile.config?.autoStart && <Tag>{t('forwards.autoStartBadge')}</Tag>}
-          <Button icon={<Play size={14} />} disabled={working} onClick={() => void state.run({ case: 'startProfile', value: profileRef(profile) })
-            .then(accepted => { if (accepted) select('instances') })}>{t('forwards.start')}</Button>
-          <Button type="text" disabled={working} onClick={() => setEditor({ kind: 'edit', profile })}>{t('forwards.editProfile')}</Button>
-          <Popconfirm title={t('forwards.deleteProfileTitle')} description={t('forwards.deleteProfileDescription')}
-            okText={copy.confirm} cancelText={copy.cancel} onConfirm={() => state.run({ case: 'delete', value: profileRef(profile) })}>
-            <Button type="text" danger disabled={working}>{t('forwards.deleteProfileTitle').replace(/[?？]$/, '')}</Button>
-          </Popconfirm>
-        </Space>
-      </article>) : instances.map(instance => {
-        const runtime = runtimeView(instance, instance.errorCode && instance.status === 'failed' ? forwardingError(new RemoteError(instance.errorCode), copy, t) : undefined)
-        return <article className={styles.row} key={instance.id}>
-          <ForwardSummary config={instance.config} fallback={instance.id} address={instance.boundAddress} deviceName={deviceName} sshHost={instance.sshHost} />
-          <Space wrap>
-            <ForwardTaskStatus instance={instance} error={runtime.last_error} />
-            {instance.hostKeyChallengeId && <Button disabled={working} onClick={() => setTrust(instance.id)}>{copy.trustTitle}</Button>}
-            <Button type="text" onClick={() => setDetail(instance.id)}>{t('forwards.remoteWorkbench.detail')}</Button>
-            <ForwardRuntimeActions forward={runtime} disabled={working} onRestart={() => restart(instance)}
-              onStop={async () => { await state.run({ case: 'stop', value: { id: instance.id } }) }} />
-          </Space>
-        </article>
-      })}
-      {!(kind === 'profiles' ? profiles.length : instances.length) && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE}
-        description={kind === 'profiles' ? t('forwards.noProfiles') : t('forwards.remoteWorkbench.noTasks')} />}
-    </div> : !error && <Spin className={styles.spinner} aria-label={t('forwards.remoteWorkbench.refreshing')} />}
-    {(pages.length > 1 || Boolean(state.page?.nextOffset)) && <Space className={styles.pagination}>
-      {pages.length > 1 && <Button onClick={() => setPages(value => value.slice(0, -1))}>{copy.previousPage}</Button>}
-      {state.page && state.page.nextOffset > offset && <Button onClick={() => setPages(value => [...value, state.page!.nextOffset])}>{copy.nextPage}</Button>}
-    </Space>}
+    {hasRows && <div className={styles.records}>
+      <div className={styles.columns} aria-hidden="true">
+        <span>{t('forwards.name')}</span><span>{t('forwards.remoteWorkbench.route')}</span><span>{t('forwards.remoteWorkbench.actions')}</span>
+      </div>
+      <ul className={styles.list}>
+        {profilesView ? state.page?.profiles.map(profile => <RemoteForwardingProfileRow key={profile.id} profile={profile} deviceName={deviceName} working={working}
+          onStart={() => void run({ case: 'startProfile', value: profileRef(profile) })} onEdit={() => setEditor({ kind: 'edit', profile })}
+          onDelete={() => setDeleting(profile)} />) : state.page?.instances.map(instance => <RemoteForwardingTaskRow key={instance.id}
+          task={instance} deviceName={deviceName} working={working} trustLabel={copy.trustTitle}
+          onDetail={() => openDetail(instance.id)} onTrust={() => openTrust(instance)}
+          onRestart={() => restart(instance)} onStop={() => stop(instance)} />)}
+      </ul>
+    </div>}
+    {state.page && !hasRows && <div className={styles['empty-state']}>
+      <span>{profilesView ? <List size={25} aria-hidden="true" /> : <Activity size={25} aria-hidden="true" />}</span>
+      <p>{t(profilesView ? 'forwards.noProfiles' : 'forwards.remoteWorkbench.noTasks')}</p>
+    </div>}
+    {!state.page && !error && connected && <div className={styles['loading-state']} role="status"><Spin size="small" />{t('forwards.remoteWorkbench.refreshing')}</div>}
+    {(pages.length > 1 || nextOffset > offset) && <nav className={styles.pagination} aria-label={t('forwards.title')}>
+      <Tooltip title={copy.previousPage}><Button type="text" size="small" aria-label={copy.previousPage} disabled={!connected || pages.length === 1}
+        icon={<ChevronLeft size={17} aria-hidden="true" />} onClick={() => setPages(value => value.slice(0, -1))} /></Tooltip>
+      <span aria-live="polite">{t('forwards.remoteWorkbench.page', { page: pages.length })}</span>
+      <Tooltip title={copy.nextPage}><Button type="text" size="small" aria-label={copy.nextPage} disabled={!connected || nextOffset <= offset}
+        icon={<ChevronRight size={17} aria-hidden="true" />} onClick={() => setPages(value => value.includes(nextOffset) ? value : [...value, nextOffset])} /></Tooltip>
+    </nav>}
+  </div>
+
+  return <section hidden={!active} className={styles.workspace} aria-label={t('forwards.title')}>
+    <header className={styles.header}>
+      <div className={styles.title}><span className={styles['title-icon']}><Route size={20} aria-hidden="true" /></span>
+        <div><h2>{t('forwards.title')}</h2><span className={styles.device} title={deviceName}>{deviceName}</span></div>
+      </div>
+      <div className={styles['header-actions']}>
+        <Button type={profilesView ? 'primary' : 'default'} icon={<FilePlus2 size={15} aria-hidden="true" />} disabled={working} onClick={() => setEditor({ kind: 'create' })}>{t('forwards.newProfile')}</Button>
+        <Button type={profilesView ? 'default' : 'primary'} icon={<Plus size={15} aria-hidden="true" />} disabled={working} onClick={() => setEditor({ kind: 'temporary' })}>{t('forwards.remoteWorkbench.newTemporary')}</Button>
+      </div>
+    </header>
+    <Tabs className={styles.tabs} activeKey={kind} onChange={key => select(key === 'profiles' ? 'profiles' : 'instances')} tabBarExtraContent={refresh}
+      items={[
+        { key: 'profiles', label: t('forwards.remoteWorkbench.profiles'), icon: <List size={15} aria-hidden="true" />, children: profilesView && panel },
+        { key: 'instances', label: t('forwards.remoteWorkbench.tasks'), icon: <Activity size={15} aria-hidden="true" />, children: !profilesView && panel },
+      ]} />
     {active && editor && <RemoteForwardingEditor client={client} target={editor} copy={copy} disabled={disabled} busy={state.busy}
-      operationMessage={state.pending ? t('forwards.remoteWorkbench.uncertain') : error ? forwardingError(error, copy, t) : undefined}
-      onClose={() => setEditor(undefined)} run={async action => {
-        const accepted = await state.run(action)
-        if (accepted && action.case === 'startTemporary') select('instances')
-        return accepted
-      }} />}
-    {active && detail && !trust && <Modal open centered title={t('forwards.remoteWorkbench.detail')} onCancel={() => setDetail('')} footer={null}>
-      {detailError && !task ? <Alert title={forwardingError(detailError, copy, t)} type="error" /> : !task ? <Spin /> : <>
-      <ForwardSummary config={task.config} fallback={task.id} address={task.boundAddress} deviceName={deviceName} sshHost={task.sshHost} />
-      <ForwardTaskStatus instance={task} error={task.errorCode && task.status === 'failed' ? forwardingError(new RemoteError(task.errorCode), copy, t) : undefined} />
-      <dl className={styles.details}>
-        <dt>{t('forwards.connections')}</dt><dd>{task.activeConnections} / {task.totalConnections.toString()}</dd>
-        <dt>{t('forwards.sent')}</dt><dd>{formatBytes(Number(task.bytesOut))}</dd>
-        <dt>{t('forwards.received')}</dt><dd>{formatBytes(Number(task.bytesIn))}</dd>
-      </dl>
-      {task.hostKeyChallengeId && <Button onClick={() => setTrust(task.id)} disabled={working}>{copy.trustTitle}</Button>}
-      </>}
+      operationMessage={operationMessage} onDismissPending={dismissPending} onClose={() => setEditor(undefined)} run={run} />}
+    {active && detail && !challenge && <RemoteForwardingTask task={task} deviceName={deviceName} copy={copy} connected={connected} working={working || Boolean(taskError)}
+      error={taskError ? forwardingError(taskError, copy, t, 'taskUnavailable') : undefined} operationMessage={operationMessage} onDismissPending={dismissPending}
+      instanceError={task?.errorCode ? forwardingError(new RemoteError(task.errorCode), copy, t) : undefined}
+      onClose={() => openDetail('')} onRetry={() => setDetailRevision(value => value + 1)} onTrust={openTrust} onRestart={restart} onStop={stop} />}
+    {active && deleting && <Modal open centered title={t('forwards.deleteProfileTitle')} rootClassName={modalSurfaceStyles.root}
+      closable={!state.busy} mask={{ closable: !state.busy }} keyboard={!state.busy}
+      onCancel={() => setDeleting(undefined)} okText={t('app.delete')} cancelText={copy.cancel} confirmLoading={state.busy}
+      okButtonProps={{ danger: true, disabled }} onOk={() => void run({ case: 'delete', value: profileRef(deleting) })}>
+      <div className={panelStyles['delete-detail']}><strong>{deleting.config?.name || deleting.id}</strong><p>{t('forwards.deleteProfileDescription')}</p></div>
+      {operationMessage && <RemoteFeedback tone={dismissPending ? 'info' : 'warning'} message={operationMessage} onClose={dismissPending} closeLabel={copy.close} />}
     </Modal>}
     {active && challenge && <RemoteForwardingTrust key={challenge.hostKeyChallengeId} client={client} task={challenge} copy={copy}
-      disabled={disabled} busy={state.busy} close={() => setTrust('')} run={state.run} />}
+      disabled={disabled} busy={state.busy} operationMessage={operationMessage} onDismissPending={dismissPending} close={() => setTrust(undefined)} run={run} />}
   </section>
 }
 
-function ForwardSummary({ config, fallback, address, deviceName, sshHost }: {
-  config?: ForwardingConfig; fallback: string; address?: string; deviceName: string; sshHost: string
-}) {
-  const { t } = useTranslation()
-  const mode = forwardingMode(config?.mode)
-  const actual = mode === 'remote' ? '' : address
-  const listening = actual || endpoint(config?.bindHost ?? '', config?.bindPort ?? 0)
-  return <div className={styles.summary}>
-    <Space wrap><strong>{config?.name || fallback}</strong><ForwardModeBadge mode={mode} compact /></Space>
-    <span>{actual ? t('forwards.remoteWorkbench.listen') : t('forwards.remoteWorkbench.requestedBind')}
-      {' · '}{mode === 'remote' ? sshHost || t('forwards.route.remoteListen') : deviceName} <code>{listening}</code></span>
-    {mode !== 'dynamic' && <span>{t('forwards.remoteWorkbench.target')} <code>{endpoint(config?.targetHost ?? '', config?.targetPort ?? 0)}</code></span>}
-    {config?.description && <span>{config.description}</span>}
-  </div>
-}
-
-function ForwardTaskStatus({ instance, error }: { instance: ForwardingInstance; error?: string }) {
-  const { t } = useTranslation()
-  if (instance.status === 'cleanup_pending') return <Tag color="gold">{t('forwards.status.cleanup_pending')}</Tag>
-  if (instance.status === 'running') return <Tag color="success">{t('forwards.running')}</Tag>
-  if (instance.status === 'stopped') return <Tag>{t('forwards.status.stopped')}</Tag>
-  return <ForwardStateFeedback forward={runtimeView(instance, error)} compact />
-}
-
-function forwardingError(error: unknown, copy: RemoteCopy, t: (key: string) => string) {
+function forwardingError(error: unknown, copy: RemoteCopy, t: (key: string) => string, notFound: 'noSavedProfile' | 'taskUnavailable' = 'noSavedProfile') {
   if (error instanceof RemoteError) {
     switch (error.code) {
       case 'forward_profile_changed': return t('forwards.remoteWorkbench.versionChanged')
       case 'forward_state_changed': return t('forwards.remoteWorkbench.stateChanged')
       case 'forward_already_running': return t('forwards.remoteWorkbench.alreadyRunning')
-      case 'not_found': return t('forwards.remoteWorkbench.noSavedProfile')
+      case 'not_found': return t(`forwards.remoteWorkbench.${notFound}`)
     }
   }
   return remoteErrorText(copy, error)

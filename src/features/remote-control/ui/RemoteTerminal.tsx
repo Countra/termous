@@ -13,9 +13,13 @@ import styles from './RemoteTerminal.module.scss'
 import { RemoteFeedback, RemoteFeedbackStack } from './RemoteFeedback'
 import { RemoteNotes } from './RemoteNotes'
 
-interface Props { onQuote?: (text: string) => void; client: RemoteClient; session: Session; copy: RemoteCopy; theme: AppTheme }
+interface Props {
+  onQuote?: (text: string) => void
+  client: RemoteClient; session: Session; copy: RemoteCopy; theme: AppTheme
+  notesAvailable?: boolean; notesPolicyRevision?: bigint
+}
 
-export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props) {
+export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAvailable = true, notesPolicyRevision }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const input = useRef<TerminalInput | null>(null)
   const terminal = useRef<Terminal | null>(null)
@@ -173,17 +177,17 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
 
   const noteBinding = () => {
     const current = lease.current
-    if (!lifetime.current || !current || current.ownerDeviceId !== client.connection.scope.controller_id || current.blockedBy ||
+    if (!notesAvailable || !lifetime.current || !current || current.ownerDeviceId !== client.connection.scope.controller_id || current.blockedBy ||
       !terminal.current || terminal.current.options.disableStdin) return
     return [client.connection.id, client.connection.scope.generation, session.id, session.generation, current.generation].join(':')
   }
-  const notes = client.connection.capabilities?.includes('notes-v1') && <RemoteNotes key={[client.connection.id, client.connection.scope.generation, session.id, session.generation].join(':')} client={client} copy={copy}
-    capture={noteBinding} onInsert={controlled && !uncertain && !ended ? (text, binding) => {
+  const notes = client.connection.capabilities?.includes('notes-v1') && <RemoteNotes
+    key={[client.connection.id, client.connection.scope.generation, session.id, session.generation, notesPolicyRevision].join(':')}
+    client={client} copy={copy} terminalName={session.name || copy.terminal} available={notesAvailable}
+    capture={noteBinding} onInserted={() => { if (noteBinding()) terminal.current?.focus() }}
+    onInsert={controlled && !uncertain && !ended ? (text, binding) => {
       if (noteBinding() !== binding || !input.current) return false
-      const result = input.current.tryPush(new TextEncoder().encode(text))
-      if (result !== true) return result
-      terminal.current?.focus()
-      return true
+      return input.current.tryPush(new TextEncoder().encode(text))
     } : undefined} />
 
   return <div className={styles.terminal}>

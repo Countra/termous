@@ -25,14 +25,16 @@ export async function readForwardingReceipt(client: RemoteClient, action: Forwar
 export async function forwardingPage(client: RemoteClient, kind: ForwardingTab | 'sources', offset: number): Promise<ForwardingPage> {
   const response = await forwardingRequest(client, { case: 'list', value: { kind, offset } })
   if (response.result.case === 'forwarding' && response.result.value.result.case === 'page') {
-    return response.result.value.result.value
+    const page = response.result.value.result.value
+    if (page.nextOffset && (page.nextOffset <= offset || page[kind].length === 0)) throw new RemoteError('remote_invalid')
+    return page
   }
   throw new RemoteError('remote_invalid')
 }
 
 export async function forwardingProfile(client: RemoteClient, id: string): Promise<ForwardingProfile> {
   const response = await forwardingRequest(client, { case: 'get', value: { kind: 'profiles', id } })
-  if (response.result.case === 'forwarding' && response.result.value.result.case === 'profile') {
+  if (response.result.case === 'forwarding' && response.result.value.result.case === 'profile' && response.result.value.result.value.id === id) {
     return response.result.value.result.value
   }
   throw new RemoteError('remote_invalid')
@@ -40,7 +42,7 @@ export async function forwardingProfile(client: RemoteClient, id: string): Promi
 
 export async function forwardingInstance(client: RemoteClient, id: string): Promise<ForwardingInstance> {
   const response = await forwardingRequest(client, {case: 'get', value: {kind: 'instances', id}})
-  if (response.result.case === 'forwarding' && response.result.value.result.case === 'instance') {
+  if (response.result.case === 'forwarding' && response.result.value.result.case === 'instance' && response.result.value.result.value.id === id) {
     return response.result.value.result.value
   }
   throw new RemoteError('remote_invalid')

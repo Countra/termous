@@ -243,7 +243,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   const settingsLabel = t(state.connected && session ? 'codingAgent.sessionSettings' : 'codingAgent.settingsTitle')
   const refreshLabel = t('codingAgent.refresh')
   const disconnectLabel = t('codingAgent.disconnect')
-  return <section ref={workspaceRef} className={styles.workspace} aria-label={t('codingAgent.title')}>
+  return <section ref={workspaceRef} className={styles.workspace} data-surface={host ? 'remote' : undefined} aria-label={t('codingAgent.title')}>
     {holder}
     <header className={styles.header}>
       <div className={styles.heading}>

@@ -38,6 +38,7 @@ test('归档只读会话复用目录和时间线，可查看原生队列与未�
     }
   })
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><RemoteCodingWorkspace client={clientFor(coding)} /></App></ConfigProvider>)
+  expect(await screen.findByRole('region', { name: 'codingAgent.title' })).toHaveAttribute('data-surface', 'remote')
   fireEvent.click(await screen.findByRole('button', { name: /On host/ }))
   expect(await screen.findByText(item.text)).toBeVisible()
   expect(await screen.findByText('Queued on host')).toBeVisible()

@@ -22,7 +22,7 @@ interface ForwardEditorFieldsProps extends ForwardEndpointDraft {
   disabled?: boolean
   compact?: boolean
   idPrefix?: string
-  labels?: Partial<{ listen: string; bindHost: string; bindPort: string; target: string }>
+  labels?: Partial<{ listen: string; bindHost: string; bindPort: string; target: string; dynamicHint: string }>
   onChange: (patch: Partial<ForwardEndpointDraft>) => void
 }
 
@@ -64,12 +64,13 @@ export function ForwardEditorFields({
             />
           </label>
           <label className={`${scopedClassName('forward-field')} ${scopedClassName('is-port')}`}>
-            <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
+            <span id={`${idPrefix}-bind-port-label`} className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
               {labels?.bindPort ?? t(mode === 'remote' ? 'forwards.remoteBindPort' : 'forwards.localBindPort')}
             </span>
             <InputNumber
               id={`${idPrefix}-bind-port`}
               name={`${idPrefix}-bind-port`}
+              aria-labelledby={`${idPrefix}-bind-port-label`}
               min={1}
               max={65535}
               disabled={disabled}
@@ -83,7 +84,7 @@ export function ForwardEditorFields({
       {mode === 'dynamic' ? (
         <div className={scopedClassName('forwarding-socks-hint')}>
           <Network size={15} aria-hidden="true" />
-          <span>{t('forwards.dynamicHint')}</span>
+          <span>{labels?.dynamicHint ?? t('forwards.dynamicHint')}</span>
         </div>
       ) : (
         <div className={scopedClassName('forward-editor-endpoint-group')}>
@@ -102,10 +103,11 @@ export function ForwardEditorFields({
               />
             </label>
             <label className={`${scopedClassName('forward-field')} ${scopedClassName('is-port')}`}>
-              <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>{t('forwards.targetPort')}</span>
+              <span id={`${idPrefix}-target-port-label`} className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>{t('forwards.targetPort')}</span>
               <InputNumber
                 id={`${idPrefix}-target-port`}
                 name={`${idPrefix}-target-port`}
+                aria-labelledby={`${idPrefix}-target-port-label`}
                 min={1}
                 max={65535}
                 disabled={disabled}

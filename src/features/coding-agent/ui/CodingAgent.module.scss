@@ -1,4 +1,5 @@
 .workspace { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); container-type: inline-size; --coding-agent-content-width: 800px; }
+.workspace[data-surface='remote'] { border: 0; border-radius: 0; }
 .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 14px 8px 18px; border-bottom: 1px solid var(--border); }
 .heading { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--text-primary); }
 .heading > svg { flex: none; color: var(--text-secondary); }

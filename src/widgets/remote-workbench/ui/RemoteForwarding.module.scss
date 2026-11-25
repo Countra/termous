@@ -1,95 +1,382 @@
 .workspace {
+  --forwarding-inset: clamp(14px, 2.5cqi, 28px);
+
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 12px;
   min-width: 0;
   min-height: 0;
-  padding: 20px;
-  overflow: auto;
-}
-
-.workspace[hidden] {
-  display: none;
-}
-
-.header,
-.row,
-.title,
-.toggle {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.header,
-.row,
-.toggle {
-  justify-content: space-between;
-}
-
-.title h2 {
-  margin: 0;
-  font-size: 18px;
-}
-
-.title span,
-.summary > span,
-.editor p {
-  color: var(--text-secondary);
-}
-
-.list,
-.summary,
-.editor {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.list,
-.editor {
-  gap: 12px;
-}
-
-.row {
-  padding: 14px;
-  border: 1px solid var(--border-secondary);
-  border-radius: 12px;
-}
-
-.summary {
   flex: 1;
-  gap: 5px;
-  overflow-wrap: anywhere;
+  flex-direction: column;
+  container: remote-forwarding / inline-size;
+  background: var(--app-bg);
+  color: var(--text-primary);
 }
 
-.editor label:not(.toggle) {
+.workspace[hidden] { display: none; }
+
+.header,
+.title,
+.header-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.header {
+  min-height: 64px;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome-bg);
+  padding: 10px var(--forwarding-inset);
+}
+
+.title {
+  flex: 1;
+  gap: 10px;
+
+  > div { min-width: 0; }
+
+  h2 {
+    margin: 0 0 2px;
+    font-size: 16px;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+}
+
+.title-icon {
   display: grid;
-  gap: 5px;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
-.editor p {
-  margin: 0;
+.device {
+  display: block;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.editor .toggle {
-  margin-top: 4px;
-}
-
-.spinner,
-.pagination {
-  align-self: center;
-}
-
-.details {
-  display: grid;
-  grid-template-columns: 1fr auto;
+.header-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
 }
 
-.details dd {
+.tabs:global(.ant-tabs) {
+  min-height: 0;
+  flex: 1;
+}
+
+.tabs:global(.ant-tabs) > :global(.ant-tabs-nav) {
+  min-height: 45px;
+  flex: none;
   margin: 0;
-  font-variant-numeric: tabular-nums;
+  background: var(--chrome-bg);
+  padding-inline: var(--forwarding-inset);
+}
+
+.tabs :global(.ant-tabs-tab) {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+  padding-block: 10px;
+}
+
+.tabs :global(.ant-tabs-content-holder) {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.content {
+  display: grid;
+  width: 100%;
+  max-width: 1440px;
+  min-width: 0;
+  gap: 12px;
+  margin-inline: auto;
+  padding: 16px var(--forwarding-inset) 24px;
+}
+
+.records {
+  --forwarding-actions-width: 120px;
+  --forwarding-columns: minmax(152px, 1fr) minmax(230px, 1.65fr) var(--forwarding-actions-width);
+  --forwarding-row-inset: 14px;
+
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.columns,
+.row,
+.task-trigger {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: var(--forwarding-columns);
+  align-items: center;
+  gap: 12px;
+  padding-inline: var(--forwarding-row-inset);
+}
+
+.columns {
+  border-bottom: 1px solid var(--border);
+  background: var(--chrome-bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  padding-block: 9px;
+
+  > span:last-child { text-align: end; }
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  min-height: 76px;
+  padding-block: 11px;
+
+  + .row { border-top: 1px solid var(--border); }
+  &:not(.task-row):hover { background: var(--row-hover-bg); }
+}
+
+.task-row {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
+/* 主按钮铺满整行，独立操作在同一网格区域内覆盖其右侧。 */
+.task-trigger,
+.task-row > .row-actions { grid-area: 1 / 1; }
+
+.task-trigger {
+  min-height: inherit;
+  border: 0;
+  background: transparent;
+  padding-block: 11px;
+  cursor: pointer;
+  text-align: start;
+
+  &:is(:hover, :focus-visible) { background: var(--row-hover-bg); }
+  &:active { background: var(--row-active-bg); }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  &:is(:hover, :focus-visible) > .task-chevron { color: var(--accent); }
+}
+
+.task-chevron {
+  justify-self: end;
+  color: var(--text-muted);
+}
+
+.row-identity {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  gap: 6px;
+}
+
+.row-name,
+.row-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-name {
+  max-width: 100%;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.row-description {
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.row-meta,
+.row-actions,
+.auto-start,
+.status {
+  display: flex;
+  align-items: center;
+}
+
+.row-meta {
+  --forward-badge-local: color-mix(in srgb, var(--accent) 78%, var(--text-primary));
+  --forward-badge-remote: color-mix(in srgb, var(--warning) 82%, var(--text-primary));
+  --forward-badge-dynamic: color-mix(in srgb, var(--success) 82%, var(--text-primary));
+
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+}
+
+.row-actions {
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.task-row > .row-actions {
+  position: relative;
+  z-index: 1;
+  justify-self: end;
+  margin-inline-end: calc(var(--forwarding-row-inset) + 24px);
+}
+
+.start:global(.ant-btn) {
+  border-color: color-mix(in srgb, var(--accent) 20%, var(--border));
+  background: var(--surface-subtle);
+  color: var(--accent);
+}
+
+.auto-start,
+.status {
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.status i {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.status[data-status="running"] { color: var(--success); }
+
+.status[data-status="starting"],
+.status[data-status="reconnecting"] { color: var(--accent); }
+
+.status[data-status="waiting_host_trust"],
+.status[data-status="cleanup_pending"] { color: var(--warning); }
+
+.status[data-status="failed"] { color: var(--danger); }
+
+.route {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.route-arrow { color: var(--text-muted); }
+
+.endpoint-value {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+
+  > span,
+  > code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  > span { color: var(--text-secondary); font-size: 11px; }
+  > code { color: var(--text-primary); font-size: 12px; }
+}
+
+.empty-state,
+.loading-state {
+  display: flex;
+  min-height: 150px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.empty-state {
+  min-height: 240px;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+
+  > span {
+    display: grid;
+    width: 50px;
+    height: 50px;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--surface-subtle);
+    color: var(--accent);
+  }
+
+  p { margin: 0; }
+}
+
+.pagination {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  justify-self: end;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 2px 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@container remote-forwarding (max-width: 740px) {
+  .columns { display: none; }
+
+  .row:not(.task-row),
+  .task-trigger {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 10px;
+  }
+
+  .task-trigger { grid-template-columns: minmax(0, 1fr) var(--forwarding-actions-width); }
+
+  .row > .route,
+  .task-trigger > .route { grid-area: 2 / 1 / 3 / -1; }
+
+  .row:not(.task-row) > .row-actions { grid-area: 1 / 2; }
+
+  .task-row > .row-actions {
+    align-self: start;
+    margin-block-start: 11px;
+  }
+
+  .task-chevron { margin-block-start: 7px; }
+}
+
+@container remote-forwarding (max-width: 465px) {
+  .title { flex-basis: 100%; }
+  .header-actions { flex: 1; justify-content: flex-start; }
 }
