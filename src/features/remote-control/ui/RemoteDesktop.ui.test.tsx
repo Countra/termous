@@ -13,8 +13,8 @@ import { RemoteDesktop } from './RemoteDesktop'
 function WithoutMotion({ children }: PropsWithChildren) { return <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider> }
 function desktopClient(request = vi.fn()) { return { request, bridge: {}, connection: { id: 'parent' }, presentations: new DesktopPresentationPreferences() } as unknown as RemoteClient }
 
-const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
-beforeEach(() => { fixture.gateways = []; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
+const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], firstFrame: true, controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
+beforeEach(() => { fixture.gateways = []; fixture.firstFrame = true; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }))
 vi.mock('@termous/remote-protocol/desktop', () => ({
   RemoteDesktopSession: class {
@@ -29,7 +29,7 @@ vi.mock('@termous/remote-protocol/desktop', () => ({
     start(_target: unknown, _video: unknown, replace: boolean) {
       fixture.start(replace)
       fixture.events?.state(create(DesktopStateSchema, { width: 1920, height: 1080, capabilities: ['resize', 'pointer', 'keyboard', 'text', 'clipboard', 'ctrl_alt_del', 'files'] }))
-      fixture.events?.status('viewing')
+      if (fixture.firstFrame) fixture.events?.status('viewing')
       return Promise.resolve()
     }
     close() { return fixture.close() }
@@ -96,12 +96,16 @@ test('兼容重连必须确认旧附着清理，暂停观看清除媒体展示',
   expect(changed).toHaveBeenLastCalledWith('desktop', undefined)
 })
 
-test('隐藏 VNC 页签清除媒体详情但保留既有观看会话', async () => {
+test('VNC 前台自动开启，隐藏时保留同代观看且不启动新代次', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'vnc', generation: 1n, state: 'streaming' })
   const client = desktopClient(), changed = vi.fn()
-  const view = render(<RemoteDesktop client={client} session={session} active onMediaDetails={changed} />, { wrapper: WithoutMotion })
-  fireEvent.click(screen.getByRole('button', { name: '切换至此设备' }))
+  const view = render(<RemoteDesktop client={client} session={session} active={false} onMediaDetails={changed} />, { wrapper: WithoutMotion })
+  await act(async () => {})
+  expect(fixture.start).not.toHaveBeenCalled()
+  view.rerender(<RemoteDesktop client={client} session={session} active onMediaDetails={changed} />)
   await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))
+  expect(fixture.start).toHaveBeenCalledWith(false)
+  expect(screen.getByRole('status')).toHaveTextContent('当前由你控制')
   expect(changed).toHaveBeenLastCalledWith('desktop', expect.objectContaining({ transport: 'rfb' }))
   view.rerender(<RemoteDesktop client={client} session={session} active={false} onMediaDetails={changed} />)
   expect(changed).toHaveBeenLastCalledWith('desktop', undefined)
@@ -109,6 +113,30 @@ test('隐藏 VNC 页签清除媒体详情但保留既有观看会话', async () 
   view.rerender(<RemoteDesktop client={client} session={session} active onMediaDetails={changed} />)
   expect(changed).toHaveBeenLastCalledWith('desktop', expect.objectContaining({ transport: 'rfb' }))
   expect(fixture.start).toHaveBeenCalledTimes(1)
+  const replacement = { ...session, generation: 2n }
+  view.rerender(<RemoteDesktop client={client} session={replacement} active={false} onMediaDetails={changed} />)
+  await waitFor(() => expect(fixture.close).toHaveBeenCalledTimes(1))
+  expect(fixture.start).toHaveBeenCalledTimes(1)
+  view.rerender(<RemoteDesktop client={client} session={replacement} active onMediaDetails={changed} />)
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+  expect(fixture.start).toHaveBeenLastCalledWith(false)
+})
+
+test('尚未收到首帧即切走标签时终止 VNC 交接，重新打开才发起新连接', async () => {
+  fixture.firstFrame = false
+  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'vnc', generation: 1n, state: 'streaming' })
+  const client = desktopClient()
+  const view = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))
+  let reply!: ReturnType<DesktopSessionEvents['challenge']>
+  act(() => { reply = fixture.events!.challenge({ kind: 'vnc_credentials', fields: ['password'] }) })
+  view.rerender(<RemoteDesktop client={client} session={session} active={false} />)
+  await expect(reply).resolves.toEqual({ accept: false })
+  await waitFor(() => expect(fixture.close).toHaveBeenCalledTimes(1))
+  expect(fixture.start).toHaveBeenCalledTimes(1)
+  view.rerender(<RemoteDesktop client={client} session={session} active />)
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+  expect(fixture.start).toHaveBeenLastCalledWith(false)
 })
 
 test('文件授权失败只在文件面板提示，重试成功不重建桌面连接', async () => {
@@ -251,7 +279,6 @@ test('VNC 隐藏页签关闭输入弹窗，恢复观看时不会重新弹出旧�
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'vnc', generation: 1n, state: 'streaming' })
   const client = desktopClient()
   const view = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
-  fireEvent.click(screen.getByRole('button', { name: '切换至此设备' }))
   await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))
   fireEvent.click(screen.getByRole('button', { name: '键盘' }))
   fireEvent.change(screen.getByRole('textbox', { name: '输入文本' }), { target: { value: '旧草稿' } })
@@ -260,6 +287,22 @@ test('VNC 隐藏页签关闭输入弹窗，恢复观看时不会重新弹出旧�
   view.rerender(<RemoteDesktop client={client} session={session} active />)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(fixture.close).not.toHaveBeenCalled()
+  expect(fixture.start).toHaveBeenCalledTimes(1)
+})
+
+test('VNC 凭据提示等到所属标签可见后展示', async () => {
+  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'vnc', generation: 1n, state: 'streaming' })
+  const client = desktopClient()
+  const view = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))
+  view.rerender(<RemoteDesktop client={client} session={session} active={false} />)
+  let reply!: ReturnType<DesktopSessionEvents['challenge']>
+  act(() => { reply = fixture.events!.challenge({ kind: 'vnc_credentials', fields: ['password'] }) })
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  view.rerender(<RemoteDesktop client={client} session={session} active />)
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible())
+  fireEvent.click(screen.getByRole('button', { name: '拒绝连接' }))
+  await expect(reply).resolves.toMatchObject({ accept: false })
   expect(fixture.start).toHaveBeenCalledTimes(1)
 })
 
@@ -299,8 +342,8 @@ test('重附着恢复实际尺寸，新的目标连接代次恢复默认缩放',
   await waitFor(() => expect(fixture.display).toHaveBeenLastCalledWith(true))
 })
 
-test('重试等待旧附着释放；显式接替不影响后续普通重试', async () => {
-  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
+test.each(['rdp', 'vnc'])('%s 重试等待旧附着释放，显式接替只用于当次请求', async engine => {
+  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine, generation: 1n, state: 'streaming' })
   render(<RemoteDesktop client={desktopClient()} session={session} active />, { wrapper: WithoutMotion })
   await waitFor(() => expect(fixture.start).toHaveBeenCalledWith(false))
   act(() => fixture.events?.status('closed', 'desktop_control_locked'))

@@ -703,6 +703,41 @@ test('迟到的 GET 不会覆盖事件流已经推进的 Viewer generation', asy
   expect(adapters[1].dispose).not.toHaveBeenCalled()
 })
 
+test('收回 VNC 的迟到补读不覆盖新远端观看，旧界面也不能再次收回', async () => {
+  vi.stubGlobal('WebSocket', MockWebSocket)
+  const remoteViewer = { attachment_id: 'first-viewer', generation: 1, phase: 'viewing', device_id: 'controller' }
+  const session = { ...remoteDesktopSession(), remote_viewer: remoteViewer }
+  const snapshot = deferred<RemoteDesktopSession[]>()
+  const api = remoteDesktopGateway(session, vi.fn())
+  const reclaim = vi.fn(async () => undefined)
+  api.execution = { connect: vi.fn(), reclaim }
+  api.remoteDesktopSessions = vi.fn()
+    .mockResolvedValueOnce([session])
+    .mockReturnValueOnce(snapshot.promise)
+  let runtime!: ReturnType<typeof useRemoteDesktopRuntime>
+  render(<RemoteDesktopRuntimeProvider api={api} enabled profiles={[]} initialSessions={[session]}>
+    <SessionActionProbe onRuntime={(value) => { runtime = value }} />
+  </RemoteDesktopRuntimeProvider>)
+  await waitFor(() => expect(api.remoteDesktopSessions).toHaveBeenCalledTimes(1))
+
+  let receipt!: Promise<void>
+  await act(async () => { receipt = runtime.reclaimRemoteViewer!(session) })
+  expect(reclaim).toHaveBeenCalledWith(session.id, session.connection_generation, false)
+  expect(runtime.pendingRemoteViewerReclaims.get(session.id)?.attachmentId).toBe(remoteViewer.attachment_id)
+  expect(api.remoteDesktopSessions).toHaveBeenCalledTimes(2)
+
+  const replacement = { ...session, remote_viewer: { ...remoteViewer, attachment_id: 'next-viewer', generation: 2 } }
+  act(() => MockWebSocket.instances[0].emit({ type: 'upsert', session: replacement }))
+  await act(async () => {
+    snapshot.resolve([{ ...session, remote_viewer: undefined }])
+    await receipt
+  })
+  expect(runtime.sessions).toEqual([replacement])
+  expect(runtime.pendingRemoteViewerReclaims.size).toBe(0)
+  await expect(runtime.reclaimRemoteViewer!(session)).rejects.toThrow('desktop_generation_stale')
+  expect(reclaim).toHaveBeenCalledTimes(1)
+})
+
 test('迟到的 GET 不会复活事件流已经删除的会话', async () => {
   vi.stubGlobal('WebSocket', MockWebSocket)
   const session = remoteDesktopSession()

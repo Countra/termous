@@ -44,6 +44,7 @@ function runtimeValue(
     createSession: vi.fn(),
     duplicateSession: vi.fn(),
     pendingSessionActionIds: new Set(),
+    pendingRemoteViewerReclaims: new Map(),
     closeSession: vi.fn(),
     reconnectSession: vi.fn(),
     registerViewport: vi.fn(() => vi.fn()),

@@ -44,6 +44,7 @@ import { RemoteDesktopSessionTabs, type RemoteDesktopSessionTabsProps } from './
 import styles from './RemoteDesktopWorkspace.module.scss'
 import { DesktopFilesPanel, type DesktopFilesTab } from './files/DesktopFilesPanel.tsx'
 import { DesktopAutomationStatus } from './DesktopAutomationStatus.tsx'
+import { VncHandoffState, type VncHandoffPhase } from './VncHandoffState.tsx'
 import { RemoteDesktopWorkspaceActions, type RemoteDesktopWorkspaceTool } from './RemoteDesktopWorkspaceActions.tsx'
 import { RemoteDesktopDisplayControls } from './RemoteDesktopDisplayControls.tsx'
 import { DesktopPresentationControls } from '#entities/desktop-presentation'
@@ -69,10 +70,18 @@ export function RemoteDesktopWorkspace({
   const [filesOpen, setFilesOpen] = useState(false)
   const wasFullscreenRef = useRef(false)
   const activeSession = runtime.sessions.find((session) => session.id === runtime.activeSessionId) ?? null
-  const filesSessionKey = `${activeSession?.id ?? ''}:${activeSession?.connection_generation ?? 0}`
+  const sessionKey = `${activeSession?.id ?? ''}:${activeSession?.connection_generation ?? 0}`
   const [filesSelection, setFilesSelection] = useState<{ sessionKey: string; tab: DesktopFilesTab }>()
-  const filesTab = filesSelection?.sessionKey === filesSessionKey ? filesSelection.tab : undefined
+  const filesTab = filesSelection?.sessionKey === sessionKey ? filesSelection.tab : undefined
   const viewerState = activeSession ? runtime.viewerStates[activeSession.id] : undefined
+  const liveVnc = activeSession?.protocol === 'vnc' && !['failed', 'stopping'].includes(activeSession.status)
+  const remoteViewer = liveVnc ? activeSession.remote_viewer : undefined
+  const pendingReclaim = liveVnc ? runtime.pendingRemoteViewerReclaims.get(activeSession.id) : undefined
+  const returningAttachment = pendingReclaim?.connectionGeneration === activeSession?.connection_generation ? pendingReclaim?.attachmentId : undefined
+  // Core 先发布远端席位移除，再等待旧连接关闭。期间保留收回状态。
+  const returning = returningAttachment && (!remoteViewer || remoteViewer.attachment_id === returningAttachment)
+  const handoffPhase: VncHandoffPhase | undefined = returning ? 'returning'
+    : remoteViewer?.phase === 'switching' || remoteViewer?.phase === 'viewing' ? remoteViewer.phase : undefined
   const fullscreen = useRemoteDesktopFullscreen()
   const clipboardRequest = useRef({ revision: 0 })
 
@@ -80,14 +89,23 @@ export function RemoteDesktopWorkspace({
     // 系统读取完成前切换会话、重连或交接控制，旧的手动发送不能落到新上下文。
     const request = clipboardRequest.current
     return () => { request.revision++ }
-  }, [activeSession?.id, activeSession?.connection_generation, viewerState?.connection, viewerState?.viewOnly, viewerState?.controlOwned, viewerState?.controlLease?.id, viewerState?.controlLease?.generation])
+  }, [activeSession?.id, activeSession?.connection_generation, handoffPhase, remoteViewer?.attachment_id, viewerState?.connection, viewerState?.viewOnly, viewerState?.controlOwned, viewerState?.controlLease?.id, viewerState?.controlLease?.generation])
 
   useEffect(() => {
-    if (fullscreen.isFullscreen && !wasFullscreenRef.current && activeSession) {
+    if (fullscreen.isFullscreen && !wasFullscreenRef.current && activeSession && !handoffPhase) {
       runtime.focusViewer(activeSession.id)
     }
     wasFullscreenRef.current = fullscreen.isFullscreen
-  }, [activeSession, fullscreen.isFullscreen, runtime])
+  }, [activeSession, fullscreen.isFullscreen, runtime, handoffPhase])
+
+  const reclaimVncViewer = async () => {
+    if (!activeSession || !remoteViewer || !runtime.reclaimRemoteViewer || returningAttachment) return
+    try {
+      await runtime.reclaimRemoteViewer(activeSession)
+    } catch {
+      notification.error({ title: t('remoteDesktop.vncHandoff.failed'), className: termousNotificationClassName })
+    }
+  }
 
   const closeSession = (session: RemoteDesktopSession) => {
     modal.confirm({
@@ -112,7 +130,7 @@ export function RemoteDesktopWorkspace({
   }
 
   const sendClipboard = async () => {
-    if (!activeSession || viewerState?.connection !== 'connected' || viewerState.viewOnly || viewerState.controlOwned === false) return
+    if (!activeSession || handoffPhase || viewerState?.connection !== 'connected' || viewerState.viewOnly || viewerState.controlOwned === false) return
     const request = clipboardRequest.current
     const revision = ++request.revision
     try {
@@ -134,7 +152,7 @@ export function RemoteDesktopWorkspace({
   }
 
   const receiveClipboard = async () => {
-    if (!viewerState?.remoteClipboard) return
+    if (handoffPhase || !viewerState?.remoteClipboard) return
     try {
       await writeClipboardText(viewerState.remoteClipboard)
       notification.success({ title: t('remoteDesktop.clipboardReceived'), duration: 2, className: termousNotificationClassName })
@@ -144,7 +162,7 @@ export function RemoteDesktopWorkspace({
   }
 
   const sendCtrlAltDel = () => {
-    if (!activeSession) return
+    if (!activeSession || handoffPhase) return
     modal.confirm({
       centered: true,
       title: t('remoteDesktop.ctrlAltDelTitle'),
@@ -216,6 +234,7 @@ export function RemoteDesktopWorkspace({
           <RemoteDesktopToolbar
             session={activeSession}
             viewerState={viewerState}
+            suspended={Boolean(handoffPhase)}
             fullscreen={fullscreen.isFullscreen}
             fullscreenPinned={fullscreen.toolbarPinned}
             onToggleFullscreenPin={fullscreen.toggleToolbarPinned}
@@ -237,9 +256,11 @@ export function RemoteDesktopWorkspace({
       {activeSession ? (
         <>
           <main className={styles.viewer}>
-            <DesktopAutomationStatus key={activeSession.id} session={activeSession} onReclaimFailed={() => notification.error({ title: t('remoteDesktop.automation.actionFailed'), className: termousNotificationClassName })} />
-            <RemoteDesktopViewport sessionId={activeSession.id} />
-            {!activeSession.automation_host_id && <ViewerOverlay session={activeSession} viewerState={viewerState} />}
+            {!handoffPhase && <DesktopAutomationStatus key={activeSession.id} session={activeSession} onReclaimFailed={() => notification.error({ title: t('remoteDesktop.automation.actionFailed'), className: termousNotificationClassName })} />}
+            <RemoteDesktopViewport sessionId={activeSession.id} suspended={Boolean(handoffPhase)} />
+            {handoffPhase ? <VncHandoffState phase={handoffPhase} reclaimPending={Boolean(returningAttachment)}
+              onReclaim={runtime.reclaimRemoteViewer ? () => void reclaimVncViewer() : undefined} />
+              : !activeSession.automation_host_id && <ViewerOverlay session={activeSession} viewerState={viewerState} />}
           </main>
         </>
       ) : (
@@ -253,14 +274,14 @@ export function RemoteDesktopWorkspace({
         </main>
       )}
 
-      {activeSession && <RemoteDesktopStatusBar session={activeSession} viewerState={viewerState} filesOpen={filesOpen}
+      {activeSession && <RemoteDesktopStatusBar session={activeSession} viewerState={viewerState} vncHandoffPhase={handoffPhase} filesOpen={filesOpen}
         onOpenTransfers={runtime.desktopFiles ? () => {
-          setFilesSelection({ sessionKey: filesSessionKey, tab: 'tasks' })
+          setFilesSelection({ sessionKey, tab: 'tasks' })
           setFilesOpen(true)
         } : undefined} />}
 
-      {runtime.desktopFiles && <DesktopFilesPanel key={filesSessionKey} open={filesOpen} api={runtime.desktopFiles} session={activeSession} viewer={viewerState}
-        activeTab={filesTab} onTabChange={tab => setFilesSelection({ sessionKey: filesSessionKey, tab })} onClose={() => setFilesOpen(false)} />}
+      {runtime.desktopFiles && <DesktopFilesPanel key={sessionKey} open={filesOpen} api={runtime.desktopFiles} session={activeSession} viewer={viewerState}
+        activeTab={filesTab} onTabChange={tab => setFilesSelection({ sessionKey, tab })} onClose={() => setFilesOpen(false)} />}
     </section>
   )
 }
@@ -268,6 +289,7 @@ export function RemoteDesktopWorkspace({
 function RemoteDesktopToolbar({
   session,
   viewerState,
+  suspended,
   fullscreen,
   fullscreenPinned,
   onToggleFullscreenPin,
@@ -286,6 +308,7 @@ function RemoteDesktopToolbar({
 }: {
   session: RemoteDesktopSession
   viewerState: RemoteDesktopViewerState | undefined
+  suspended: boolean
   fullscreen: boolean
   fullscreenPinned: boolean
   onToggleFullscreenPin: () => void
@@ -303,12 +326,12 @@ function RemoteDesktopToolbar({
   onDisconnect: () => void
 }) {
   const { t } = useTranslation()
-  const connected = viewerState?.connection === 'connected'
+  const connected = !suspended && viewerState?.connection === 'connected'
   const viewOnly = viewerState?.viewOnly ?? false
   const inputDisabled = viewOnly || viewerState?.controlOwned === false
   const compactItems: MenuProps['items'] = [
     { key: 'send-clipboard', icon: <ClipboardPaste size={15} />, label: t('remoteDesktop.sendClipboard'), disabled: !connected || inputDisabled },
-    { key: 'receive-clipboard', icon: <ClipboardCopy size={15} />, label: t('remoteDesktop.receiveClipboard'), disabled: !viewerState?.remoteClipboard },
+    { key: 'receive-clipboard', icon: <ClipboardCopy size={15} />, label: t('remoteDesktop.receiveClipboard'), disabled: suspended || !viewerState?.remoteClipboard },
     { key: 'cad', icon: <Keyboard size={15} />, label: t('remoteDesktop.ctrlAltDel'), disabled: !connected || inputDisabled },
     {
       key: 'fullscreen',
@@ -324,11 +347,11 @@ function RemoteDesktopToolbar({
   }
   return (
     <div className={styles.toolbar}>
-      <RemoteDesktopDisplayControls state={viewerState} onScale={onDisplayMode} onFollow={onFollowWindow} />
-      <DesktopPresentationControls sessionKey={`${session.id}:${session.connection_generation}`} state={viewerState?.presentation} disabled={!connected} onChange={onPresentation} scale={viewerState?.displayMode} onScale={onDisplayMode} onResize={onResize} resizeSupported={viewerState?.resolution?.supported === true} resizeAvailable={viewerState?.resolution?.supported === true && viewerState?.controlOwned === true && !viewOnly} resolutionStatus={viewerState?.resolution?.status} />
+      <RemoteDesktopDisplayControls state={viewerState} disabled={suspended} onScale={onDisplayMode} onFollow={onFollowWindow} />
+      <DesktopPresentationControls sessionKey={`${session.id}:${session.connection_generation}`} state={viewerState?.presentation} disabled={!connected} onChange={onPresentation} scale={viewerState?.displayMode} onScale={onDisplayMode} onResize={onResize} resizeSupported={viewerState?.resolution?.supported === true} resizeAvailable={connected && viewerState?.resolution?.supported === true && viewerState?.controlOwned === true && !viewOnly} resolutionStatus={viewerState?.resolution?.status} />
       <span className={styles.divider} />
       <label className={styles['view-only']}>
-        <Switch size="small" aria-label={t('remoteDesktop.disableInput')} checked={viewOnly} onChange={onViewOnly} />
+        <Switch size="small" aria-label={t('remoteDesktop.disableInput')} checked={viewOnly} disabled={suspended} onChange={onViewOnly} />
         <span>{t('remoteDesktop.disableInput')}</span>
       </label>
       {connected && viewerState?.controlOwned === false && !viewOnly ? (
@@ -346,7 +369,7 @@ function RemoteDesktopToolbar({
       ) : null}
       <span className={styles['secondary-tools']}>
         <ToolbarButton title={t('remoteDesktop.sendClipboard')} icon={<ClipboardPaste size={16} />} disabled={!connected || inputDisabled} onClick={onSendClipboard} />
-        <ToolbarButton title={t('remoteDesktop.receiveClipboard')} icon={<ClipboardCopy size={16} />} disabled={!viewerState?.remoteClipboard} onClick={onReceiveClipboard} />
+        <ToolbarButton title={t('remoteDesktop.receiveClipboard')} icon={<ClipboardCopy size={16} />} disabled={suspended || !viewerState?.remoteClipboard} onClick={onReceiveClipboard} />
         <ToolbarButton title={t('remoteDesktop.ctrlAltDel')} icon={<Keyboard size={16} />} disabled={!connected || inputDisabled} onClick={onCtrlAltDel} />
         <ToolbarButton
           title={t(fullscreen ? 'remoteDesktop.exitFullscreen' : 'remoteDesktop.fullscreen')}
@@ -370,7 +393,7 @@ function RemoteDesktopToolbar({
       <ToolbarButton
         title={t('remoteDesktop.reconnect')}
         icon={<RefreshCw size={16} />}
-        disabled={reconnectPending || ['connecting', 'waiting_host_trust', 'reconnecting', 'stopping'].includes(session.status)}
+        disabled={suspended || reconnectPending || ['connecting', 'waiting_host_trust', 'reconnecting', 'stopping'].includes(session.status)}
         onClick={onReconnect}
       />
       <ToolbarButton title={t('remoteDesktop.disconnect')} danger icon={<Unplug size={16} />} onClick={onDisconnect} />

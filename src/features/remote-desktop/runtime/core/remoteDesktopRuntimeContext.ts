@@ -9,6 +9,11 @@ import type {
 } from './viewerContracts.ts'
 import type { DesktopScaleMode } from './desktopResolution.ts'
 
+export interface RemoteViewerReclaim {
+  connectionGeneration: number
+  attachmentId: string
+}
+
 export interface RemoteDesktopRuntimeValue {
   automation?: import('../../api/remoteDesktopGateway.ts').RemoteDesktopRuntimeGateway['automation']
   desktopFiles?: DesktopFilesGateway
@@ -30,7 +35,8 @@ export interface RemoteDesktopRuntimeValue {
   resizeDesktop?: (sessionId: string, width: number, height: number) => void
   setPresentation?: (sessionId: string, value: import('@termous/remote-protocol/presentation').PresentationSettings) => void
   setViewOnly: (sessionId: string, value: boolean) => void
-  reclaimRemoteViewer?: (sessionId: string) => Promise<void>
+  reclaimRemoteViewer?: (expected: RemoteDesktopSession) => Promise<void>
+  pendingRemoteViewerReclaims: ReadonlyMap<string, RemoteViewerReclaim>
   focusViewer: (sessionId: string) => void
   blurViewer: (sessionId: string) => void
   submitCredentials: (sessionId: string, credentials: RemoteDesktopCredentials) => void | Promise<void>
