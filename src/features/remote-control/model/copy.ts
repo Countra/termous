@@ -27,6 +27,7 @@ const en = {
   modeRequired: 'Switch to Custom to edit individual permissions.',
 	deviceDesktop: 'Device desktop',
   desktopExchange: 'RDP file exchange', desktopExchangeHint: 'Uses a dedicated exchange folder. Personal folder mappings and local file clipboard are paused during remote access.',
+  desktopExchangeDormant: 'This permission takes effect when the profile uses RDP.',
   desktopExchangeUsage: 'Files are placed in the exchange folder. Copy them to the target disk from the remote desktop.',
   desktopTargetLocation: 'Open in the target Windows desktop', desktopFileSearch: 'Search this folder', desktopSelected: 'selected', desktopEntries: 'items',
   retry: 'Retry', desktopFilesPreparing: 'Preparing file exchange…',
@@ -113,11 +114,11 @@ const en = {
   hostSettings: 'Allow remote control', settingsHint: 'Manage access to hosts, folders and the AI assistant for trusted devices on your account.',
   configure: 'Manage access', save: 'Save', allowedFolders: 'Local folders',
   trustedScope: 'Same account · Trusted devices', permissionDetails: 'Permission details',
-  updating: 'Updating', reauthorize: 'Reauthorize', reauthorizationRequired: 'Reauthorization required', resourceUnavailable: 'Unavailable',
   desktopReconnect: 'Desktop permissions updated. Reconnect the affected desktop.', cleanupPending: 'Permissions updated. Some connection cleanup remains unconfirmed.',
   confirmFullTitle: 'Allow full control?', confirmFull: 'Allow',
-  hostConnections: 'Host connections', hostsHint: 'Reauthorize after connection settings change.',
-  hostsSummary: 'Terminal and file access', desktopSummary: 'RDP and VNC connections',
+  hostConnections: 'Host connections', hostsHint: 'Permissions stay with each profile when its connection settings change.',
+  searchProfiles: 'Search hosts or profiles', hostConnectionLimit: 'Allow up to 256 hosts and 512 profiles per host.',
+  desktopSummary: 'RDP and VNC connections',
   searchHosts: 'Search hosts', selectedHosts: 'Selected', selectHosts: 'Select all', clearHosts: 'Clear selection', noMatchingHosts: 'No matching hosts',
   selectHostResults: 'Select results', clearHostResults: 'Deselect results',
   noHostsHint: 'Add a host in Connections first.', hostLimit: 'Up to 256 hosts can be authorized.',
@@ -130,7 +131,11 @@ const en = {
   addRead: 'Add read-only folder', addWrite: 'Add read and write folder',
   connect: 'Remote connect', connectLocal: 'Connect to this instance', online: 'Online', offline: 'Offline', unknown: 'Status unknown', disabled: 'Remote control off',
   policyChanged: 'Access settings changed. Refresh before saving again.', windowOnly: 'Open the desktop app to use remote control.',
-  notTrusted: 'A trusted device is required.', changedProfile: 'Connection changed. Allow access again on the controlled desktop.',
+  notTrusted: 'A trusted device is required.', changedProfile: 'Connection settings changed. Update Termous on the controlled device to keep access after edits.',
+  profileUnavailable: 'This connection is unavailable.', sessionUnavailable: 'This session is unavailable.',
+  profileNotAuthorized: 'Not authorized', accessRemoved: 'Access to this connection was removed.',
+  sessionNeedsReconnect: 'Connection settings have changed. Reconnect to use the current settings.',
+  retryConnection: 'Connection settings changed during setup. Try connecting again.',
   denied: 'This resource is not permitted.', uncertain: 'The result is not confirmed. Refresh its status before trying again.',
   emptyDirectory: 'This folder is empty', operationPending: 'File operation started', shellNotice: 'Commands use the selected account permissions.',
 }
@@ -161,6 +166,7 @@ const zh: typeof en = {
   accessBoundary: '两种模式下，本机文件访问均限于已选目录；设备信任、系统权限和 AI 工具审批仍生效。',
   modeRequired: '请切换到自定义模式后修改权限。',
   desktopExchange: 'RDP 文件交换', desktopExchangeHint: '使用专属交换目录；远控期间暂停个人目录映射和本机文件剪贴板。',
+  desktopExchangeDormant: '此权限在配置使用 RDP 时生效。',
   desktopExchangeUsage: '文件先放入交换区，再在目标桌面中复制到目标磁盘。',
   desktopTargetLocation: '在目标 Windows 中访问', desktopFileSearch: '搜索此目录的文件', desktopSelected: '项已选择', desktopEntries: '个条目',
   retry: '重试', desktopFilesPreparing: '正在准备文件交换区…',
@@ -248,11 +254,11 @@ const zh: typeof en = {
   hostSettings: '允许远程控制', settingsHint: '管理同账号可信设备对主机、目录和 AI 助手的访问权限。',
   configure: '管理访问范围', save: '保存', allowedFolders: '此电脑的目录',
   trustedScope: '同账号 · 可信设备', permissionDetails: '权限说明',
-  updating: '正在更新', reauthorize: '重新授权', reauthorizationRequired: '需重新授权', resourceUnavailable: '不可用',
   desktopReconnect: '桌面权限已更新，请重新连接相关桌面。', cleanupPending: '权限已更新，部分连接清理尚未确认。',
   confirmFullTitle: '允许完全控制？', confirmFull: '允许',
-  hostConnections: '主机连接', hostsHint: '连接配置变更后需重新授权。',
-  hostsSummary: '终端与文件连接', desktopSummary: 'RDP 与 VNC 连接',
+  hostConnections: '主机连接', hostsHint: '授权随配置保留，修改连接设置后继续有效。',
+  searchProfiles: '搜索主机或连接配置', hostConnectionLimit: '最多授权 256 台主机，每台最多 512 个连接配置。',
+  desktopSummary: 'RDP 与 VNC 连接',
   searchHosts: '搜索主机', selectedHosts: '已选', selectHosts: '全选', clearHosts: '取消选择', noMatchingHosts: '未找到匹配主机',
   selectHostResults: '全选结果', clearHostResults: '取消结果选择',
   noHostsHint: '请先在连接管理中添加主机。', hostLimit: '最多授权 256 台主机。',
@@ -265,7 +271,11 @@ const zh: typeof en = {
   addRead: '添加只读目录', addWrite: '添加读写目录',
   connect: '远程连接', online: '在线', offline: '离线', unknown: '状态未知', disabled: '远控未开启',
   policyChanged: '访问设置已变化，已停止后续修改。', windowOnly: '请在桌面应用中使用远程控制。',
-  notTrusted: '需要先将此设备设为可信设备。', changedProfile: '连接配置已变化，请在被控电脑重新授权。',
+  notTrusted: '需要先将此设备设为可信设备。', changedProfile: '连接配置已更新。升级被控设备上的 Termous 后，修改配置时可保留授权。',
+  profileUnavailable: '此连接暂不可用。', sessionUnavailable: '此会话已不可用。',
+  profileNotAuthorized: '未授权', accessRemoved: '此连接的访问权限已收回。',
+  sessionNeedsReconnect: '连接配置已更新，重新连接后生效。',
+  retryConnection: '连接配置在准备期间已更新，请重试。',
   denied: '此资源未获得访问授权。', uncertain: '操作结果尚未确认，请先刷新状态。',
   emptyDirectory: '此目录为空', operationPending: '文件操作已开始', shellNotice: '按所选账号权限执行命令。',
 }
@@ -286,6 +296,7 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_transport_policy_invalid') return copy.transportPolicyInvalid
   if (code === 'remote_policy_changed') return copy.policyChanged
   if (code === 'remote_resource_changed') return copy.contentChanged
+  if (code === 'remote_connection_setup_changed' || code === 'remote_desktop_profile_conflict') return copy.retryConnection
   if (code === 'remote_policy_mode_required') return copy.modeRequired
   if (code === 'agent_revision_conflict' || code === 'revision_conflict' || code === 'mcp_conflict') return copy.contentChanged
   if (code === 'remote_agent_disabled') return copy.agentDisabled
@@ -293,6 +304,10 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'desktop_capability_unsupported' || code === 'remote_desktop_unsupported') return copy.desktopUnsupported
   if (code === 'remote_agent_restarted') return copy.agentRestarted
   if (code === 'remote_profile_changed') return copy.changedProfile
+  if (code === 'remote_session_identity_changed') return copy.sessionNeedsReconnect
+  if (code === 'remote_resource_forbidden') return copy.accessRemoved
+  if (['ssh_access_profile_not_found', 'file_access_profile_not_found', 'remote_desktop_profile_not_found'].includes(code)) return copy.profileUnavailable
+  if (['session_not_found', 'sftp_file_session_not_found', 'remote_desktop_session_not_found'].includes(code)) return copy.sessionUnavailable
   if (code === 'remote_signaling_unavailable') return copy.signalingUnavailable
   if (code === 'remote_signaling_rejected') return copy.signalingRejected
   if (code === 'remote_signaling_upgrade_rejected') return copy.signalingUpgradeRejected

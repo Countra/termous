@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Button, Checkbox, Input, Popconfirm, Spin, Switch, Tag } from 'antd'
-import { ArrowLeftRight, Bot, Folder, FolderPlus, Monitor, Route, Search, Server, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
+import { Button, Checkbox, Input, Popconfirm, Switch, Tag } from 'antd'
+import { ArrowLeftRight, Bot, Folder, FolderPlus, Monitor, Search, Server, Trash2 } from 'lucide-react'
 import type { RemotePolicy, RemotePolicyChange, RemotePolicyResource } from '#common/contracts'
 import { termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import styles from './RemoteAccessPanels.module.scss'
+import listStyles from './RemoteProfileAccessPanel.module.scss'
 import { RemoteAccessHelp } from './RemoteAccessHelp'
 
 interface SelectionProps {
@@ -13,49 +13,7 @@ interface SelectionProps {
   onChange(change: RemotePolicyChange): void
 }
 
-function ResourceStatus({ resource, copy, busy, selected, disabled, reauthorize }: {
-  resource: RemotePolicyResource; copy: RemoteCopy; busy: boolean; selected: boolean; disabled: boolean; reauthorize(): void
-}) {
-  if (busy) return <Spin size="small" aria-label={copy.updating} />
-  if (resource.status === 'unavailable') return <Tag>{copy.resourceUnavailable}</Tag>
-  if (!selected || resource.status !== 'changed') return null
-  return <span className={styles['resource-action']}><Tag color="gold">{copy.reauthorizationRequired}</Tag><Button size="small" type="text" disabled={disabled} onClick={reauthorize} aria-label={`${copy.reauthorize} · ${resource.name}`}>{copy.reauthorize}</Button></span>
-}
-
-export function RemoteForwardingAccessPanel({ copy, sources, selected, disabled, full, pending, onChange }: SelectionProps & { sources: RemotePolicyResource[] }) {
-  const { t } = useTranslation()
-  const groups = new Map<string, RemotePolicyResource[]>()
-  for (const source of sources) {
-    const id = source.host_id ?? ''
-    const group = groups.get(id)
-    if (group) group.push(source)
-    else groups.set(id, [source])
-  }
-  return <section className={styles.panel} aria-label={t('forwards.title')}>
-    <header className={styles.heading}><div><h3>{t('forwards.title')}</h3><p>{t('forwards.remoteWorkbench.permission')}</p></div></header>
-    {!sources.length && <WorkspaceEmptyState icon={<Route size={18} />} title={t('forwards.remoteWorkbench.noSources')} />}
-    <div className={styles['host-list']}>
-      {[...groups].map(([id, profiles]) => <section className={styles['desktop-card']} key={id} aria-label={profiles[0]?.host_name || id}>
-        <strong>{profiles[0]?.host_name || id}</strong>
-        {profiles.map(profile => {
-          const checked = full ? profile.status !== 'unavailable' : selected.includes(profile.id)
-          const busy = pending.has('forwarding')
-          return <div className={styles['resource-row']} key={profile.id}>
-            <Checkbox className={styles.choice} checked={checked}
-              disabled={disabled || full || busy || !checked && (profile.status === 'unavailable' || selected.length >= 256)}
-              onChange={event => onChange(event.target.checked ? { kind: 'forwarding', add: [profile.id] } : { kind: 'forwarding', remove: [profile.id] })}>
-              {profile.name}
-            </Checkbox>
-            <ResourceStatus resource={profile} copy={copy} busy={busy} selected={checked && !full} disabled={disabled || full}
-              reauthorize={() => onChange({ kind: 'forwarding', reauthorize: [profile.id] })} />
-          </div>
-        })}
-      </section>)}
-    </div>
-  </section>
-}
-
-export function RemoteHostAccessPanel({ copy, hosts, selected, disabled, full, pending, onChange }: SelectionProps & { hosts: RemotePolicyResource[] }) {
+export function RemoteHostAccessPanel({ copy, hosts, selected, disabled, pending, onChange }: SelectionProps & { hosts: RemotePolicyResource[] }) {
   const [query, setQuery] = useState('')
   const matching = hosts.filter(host => host.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
   const selectedIDs = new Set(selected)
@@ -65,30 +23,33 @@ export function RemoteHostAccessPanel({ copy, hosts, selected, disabled, full, p
   const canSelect = selected.length + unselected.length <= 256
   const bulkBusy = matching.some(h => pending.has(`host:${h.id}`))
   const clear = all || !canSelect
-  return <section className={styles.panel} aria-label={copy.hostConnections}>
-    <header className={styles.heading}><div><div className={styles['heading-title']}><h3>{copy.hostConnections}</h3><RemoteAccessHelp label={`${copy.hostConnections} · ${copy.permissionDetails}`}><p>{copy.hostsHint}</p></RemoteAccessHelp></div><p>{copy.hostsSummary}</p></div></header>
-    <Input aria-label={copy.searchHosts} placeholder={copy.searchHosts} prefix={<Search size={15} aria-hidden="true" />} allowClear value={query} onChange={event => setQuery(event.target.value)} />
-    <div className={styles.selection}>
-      <Checkbox checked={all} indeterminate={checked.length > 0 && !all} disabled={disabled || bulkBusy || !checked.length && (!unselected.length || !canSelect)}
-        onChange={() => onChange(clear ? { kind: 'hosts', remove: checked.map(h => h.id) } : { kind: 'hosts', add: unselected.map(h => h.id) })}>
-        {clear ? query.trim() ? copy.clearHostResults : copy.clearHosts : query.trim() ? copy.selectHostResults : copy.selectHosts}
-      </Checkbox>
-      <span>{copy.selectedHosts} <strong>{selected.length}</strong><span> / {hosts.length}</span></span>
-    </div>
-    {hosts.length === 0 ? <WorkspaceEmptyState icon={<Server size={18} />} title={copy.noConnections} description={copy.noHostsHint} /> : !matching.length ? <WorkspaceEmptyState icon={<Search size={18} />} title={copy.noMatchingHosts} /> : <div className={styles['host-list']}>
+  return <section className={listStyles.panel} aria-label={copy.hostConnections}>
+    {hosts.length > 0 && <div className={listStyles.toolbar}>
+      <Input className={listStyles.search} size="small" aria-label={copy.searchHosts} placeholder={copy.searchHosts}
+        prefix={<Search size={14} aria-hidden="true" />} allowClear value={query} onChange={event => setQuery(event.target.value)} />
+      <div className={listStyles.tools}>
+        <Checkbox checked={all} indeterminate={checked.length > 0 && !all} disabled={disabled || bulkBusy || !checked.length && (!unselected.length || !canSelect)}
+          onChange={() => onChange(clear ? { kind: 'hosts', remove: checked.map(h => h.id) } : { kind: 'hosts', add: unselected.map(h => h.id) })}>
+          {clear ? query.trim() ? copy.clearHostResults : copy.clearHosts : query.trim() ? copy.selectHostResults : copy.selectHosts}
+        </Checkbox>
+        <span className={listStyles.total} role="status">{copy.selectedHosts} {selected.length} / {hosts.length}</span>
+        <RemoteAccessHelp label={`${copy.hostConnections} · ${copy.permissionDetails}`}><p>{copy.hostsHint}</p></RemoteAccessHelp>
+      </div>
+    </div>}
+    {hosts.length === 0 ? <WorkspaceEmptyState icon={<Server size={18} />} title={copy.noConnections} description={copy.noHostsHint} />
+      : !matching.length ? <WorkspaceEmptyState icon={<Search size={18} />} title={copy.noMatchingHosts} />
+      : <div className={listStyles.list}>
       {matching.map(host => {
         const selected = selectedIDs.has(host.id)
         const busy = pending.has(`host:${host.id}`)
-        return <div className={styles['resource-row']} key={host.id} aria-busy={busy}>
-          <Checkbox className={styles.choice} checked={selected} disabled={disabled || busy || !selected && (host.status === 'unavailable' || selectedIDs.size >= 256)}
+        return <Checkbox key={host.id} className={listStyles.row} checked={selected} aria-busy={busy}
+            disabled={disabled || busy || !selected && (host.status === 'unavailable' || selectedIDs.size >= 256)}
             onChange={event => onChange(event.target.checked ? { kind: 'hosts', add: [host.id] } : { kind: 'hosts', remove: [host.id] })}>
-            <span className={styles['choice-name']}><span className={styles['resource-icon']}><Server size={16} aria-hidden="true" /></span><span className={styles['resource-copy']}>{host.name}</span></span>
-          </Checkbox>
-          <ResourceStatus resource={host} copy={copy} busy={busy} selected={selected && !full} disabled={disabled} reauthorize={() => onChange({ kind: 'hosts', reauthorize: [host.id] })} />
-        </div>
+          <span className={listStyles['row-content']}><span className={listStyles['row-name']} title={host.name}>{host.name}</span></span>
+        </Checkbox>
       })}
     </div>}
-    {selected.length >= 256 || !canSelect ? <p className={styles.hint}>{copy.hostLimit}</p> : null}
+    {selected.length >= 256 || !canSelect ? <p className={listStyles.limit}>{copy.hostLimit}</p> : null}
   </section>
 }
 
@@ -103,6 +64,7 @@ export function RemoteDesktopAccessPanel({ copy, hosts, desktops, selected, exch
       {desktops.map(profile => {
         const checked = selected.includes(profile.id)
         const busy = pending.has(`desktop:${profile.id}`)
+        const exchange = exchanges.includes(profile.id)
         return <div className={styles['desktop-card']} key={profile.id} aria-busy={busy}>
           <div className={styles['resource-row']}>
             <Checkbox className={styles.choice} disabled={disabled || busy || !checked && (profile.status === 'unavailable' || selected.length >= 256)} checked={checked}
@@ -112,12 +74,11 @@ export function RemoteDesktopAccessPanel({ copy, hosts, desktops, selected, exch
                 {profile.protocol ? <Tag>{profile.protocol.toUpperCase()}</Tag> : null}
               </span>
             </Checkbox>
-            <ResourceStatus resource={profile} copy={copy} busy={busy} selected={checked && !full} disabled={disabled} reauthorize={() => onChange({ kind: 'desktops', reauthorize: [profile.id] })} />
           </div>
-          {profile.protocol === 'rdp' ? <div className={styles.exchange}><ArrowLeftRight size={14} aria-hidden="true" />
-            <Checkbox disabled={disabled || busy || !checked || !exchanges.includes(profile.id) && profile.status !== 'available'} checked={exchanges.includes(profile.id)}
+          {profile.protocol === 'rdp' || (!full && exchange) ? <div className={styles.exchange}><ArrowLeftRight size={14} aria-hidden="true" />
+            <Checkbox disabled={disabled || busy || !checked || (!exchange && profile.status === 'unavailable')} checked={exchange}
               onChange={event => onChange(event.target.checked ? { kind: 'exchange', add: [profile.id] } : { kind: 'exchange', remove: [profile.id] })}>{copy.desktopExchange}</Checkbox>
-            <RemoteAccessHelp label={`${profile.name} · ${copy.desktopExchange}`}><p>{copy.desktopExchangeHint}</p></RemoteAccessHelp>
+            <RemoteAccessHelp label={`${profile.name} · ${copy.desktopExchange}`}><p>{profile.protocol === 'rdp' ? copy.desktopExchangeHint : copy.desktopExchangeDormant}</p></RemoteAccessHelp>
           </div> : null}
         </div>
       })}

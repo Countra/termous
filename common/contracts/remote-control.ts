@@ -3,6 +3,7 @@ import type { ICEConfiguration, TransportPolicy } from '@termous/remote-protocol
 import type { DesktopConnectionDiagnostic } from '@termous/remote-protocol/desktop-diagnostics'
 import type { AppLanguage, AppTheme } from './application'
 import type { NotificationTarget } from './notification'
+import type { RemoteDisconnectPromptBridge } from './remote-disconnect'
 import type { SettingsSnapshot } from './settings-center'
 import type { HostDesktopTarget } from './desktop-target'
 
@@ -93,7 +94,9 @@ export type RemotePolicyChange =
   | { kind: 'coding_revoke'; coding_grant: { id: string } }
   | { kind: 'enabled' | 'agent'; enabled: boolean }
   | { kind: 'mode'; mode: RemoteAccessMode }
-  | { kind: 'hosts' | 'desktops' | 'exchange' | 'forwarding'; add?: string[]; remove?: string[]; reauthorize?: string[] }
+  | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
+  | { kind: 'host_connections'; connections: { add?: RemoteHostConnectionRef[]; remove?: RemoteHostConnectionRef[] } }
+  | { kind: 'forwarding'; add?: string[]; remove?: string[] }
   | { kind: 'host_desktop'; host_desktop: Required<NonNullable<RemotePolicy['host_desktop']>> }
   | { kind: 'directory_add'; selection: string; write: boolean }
   | { kind: 'directory_remove'; directory_id: string }
@@ -102,8 +105,18 @@ export interface RemotePolicyResource {
   id: string; name: string; host_id?: string; host_name?: string; protocol?: string
   status: 'available' | 'changed' | 'unavailable'
 }
+export interface RemoteForwardingSource {
+  id: string; name: string; host_id: string; host_name: string
+}
+export interface RemoteHostConnectionRef {
+  host_id: string; kind: 'ssh' | 'files'; id: string
+}
+export interface RemoteHostConnection extends RemoteForwardingSource, RemoteHostConnectionRef {
+  engine: string
+}
 export interface RemotePolicyEditor {
-  forwarding_sources?: RemotePolicyResource[]
+  forwarding_sources?: RemoteForwardingSource[]
+  host_connections?: RemoteHostConnection[]
   coding_projects?: { id: string; name: string }[] | null
   coding_targets?: RemoteCodingTarget[]
   coding_devices?: { id: string; name: string; status?: 'online' | 'offline' | 'unknown' }[]
@@ -119,6 +132,7 @@ export interface RemotePolicyReceipt {
   policy: RemotePolicy; cleanup_pending: boolean; reconnect_desktop: boolean
 }
 export interface RemoteWindowBridge {
+  disconnectPrompt?: RemoteDisconnectPromptBridge
   desktopReceiverPolicy?: 'native' | 'prefer_level_51'
   desktopQualityDefaults?(connectionId: string): Promise<RemoteResult<SettingsSnapshot>>
   debugMode?: boolean

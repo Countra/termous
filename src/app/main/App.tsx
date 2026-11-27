@@ -334,6 +334,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     hostAssets: data.hostAssets, sshAccessProfiles: data.sshAccessProfiles, fileAccessProfiles: data.fileAccessProfiles,
     remoteDesktopProfiles: data.remoteDesktopProfiles, forwardProfiles: data.forwardProfiles,
   }), [data.hostAssets, data.sshAccessProfiles, data.fileAccessProfiles, data.remoteDesktopProfiles, data.forwardProfiles])
+  const accessCatalogVersion = useMemo(() => JSON.stringify([
+    data.hostAssets.map(host => [host.id, host.name]),
+    data.sshAccessProfiles.map(profile => [profile.id, profile.host_id, profile.name]),
+    data.fileAccessProfiles.map(profile => [profile.id, profile.host_id, profile.name, profile.engine]),
+    data.remoteDesktopProfiles.map(profile => [profile.id, profile.host_id, profile.name, profile.protocol]),
+  ]), [data.hostAssets, data.sshAccessProfiles, data.fileAccessProfiles, data.remoteDesktopProfiles])
   const [workflowDirty, setWorkflowDirty] = useState(false)
   const [workflowDetached, setWorkflowDetached] = useState(false)
   const workflowNavigationBlocked = page === 'remote-desktop' && workflowDirty && !workflowDetached
@@ -1841,7 +1847,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
                         inbox={gateways.codingWorkbench} cloud={gateways.cloud} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} onInboxIntentHandled={handleInboxIntent} drafts={inbox.drafts}
                         onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }} /> : null}
-                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
+                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization}
+                        accessCatalogVersion={accessCatalogVersion} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div
                         className={`${styles['app-keepalive-page']} ${page === 'remote-desktop' ? styles['is-active'] : styles['is-hidden']}`}

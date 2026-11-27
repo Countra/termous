@@ -1046,7 +1046,16 @@
   "remoteControl": {
     "controlled": "Remotely controlled",
     "takeover": "Take back input",
-    "takeoverFailed": "Unable to take back input. Check your connection."
+    "takeoverFailed": "Unable to take back input. Check your connection.",
+    "profileAccess": {
+      "grantedOnly": "Granted only",
+      "authorized": "{{authorized}} of {{total}} granted",
+      "noMatch": "No matching profiles",
+      "noSelected": "No profiles granted",
+      "clearFilter": "Clear filters",
+      "grantGroup": "Grant group",
+      "removeGroup": "Revoke group"
+    }
   },
   "nav": {
     "account": "Account",
@@ -5473,7 +5482,14 @@
       "temporaryHint": "The forward keeps running on the controlled device after you disconnect.",
       "source": "SSH profile",
       "noSources": "No SSH profiles available",
-      "permission": "Select the SSH profiles remote controllers can use for port forwarding.",
+      "permission": "Access stays with the SSH profile and is removed when the profile is deleted.",
+      "access": {
+        "fullHint": "Full control grants access to every SSH profile.",
+        "search": "Search hosts or SSH profiles",
+        "empty": "No SSH profiles",
+        "emptyHint": "Add an SSH profile to manage its forwarding access here.",
+        "limit": "Select up to {{count}} SSH profiles."
+      },
       "listen": "Listening address",
       "requestedBind": "Requested bind",
       "controlledListen": "Controlled device listener",

@@ -44,13 +44,16 @@ export function RemoteHostList({ hosts, icons, filter, disabled, copy, clearSear
       <div id={`${listId}-${host.id}`} className={styles['host-connections']} hidden={!query && collapsed.has(host.id)}>{host.connections.map(profile => {
         const kind = profile.kind === 'desktop' ? 'desktop' : profile.kind === 'ssh' ? 'ssh' : 'files'
         const action = kind === 'desktop' ? copy.newDesktop : kind === 'ssh' ? copy.newTerminal : copy.newFiles
-        return <Tooltip key={`${kind}:${profile.id}`} title={profile.available ? action : profile.reason === 'desktop_capability_unsupported' ? copy.desktopUnsupported : copy.changedProfile}>
+        const unavailable = profile.reason === 'remote_resource_forbidden' ? copy.profileNotAuthorized
+          : profile.reason === 'desktop_capability_unsupported' ? copy.desktopUnsupported
+          : profile.reason === 'remote_profile_changed' ? copy.changedProfile : copy.profileUnavailable
+        return <Tooltip key={`${kind}:${profile.id}`} title={profile.available ? action : unavailable}>
           <span><Button block className={styles.connection} disabled={disabled || !profile.available}
             aria-label={`${action} · ${host.name} · ${profile.name}`}
             icon={<span className={`${styles['connection-icon']} ${kind === 'files' ? styles['files-icon'] : ''}`}>{kind === 'desktop' ? <Monitor size={15} /> : kind === 'ssh' ? <Terminal size={15} /> : <Folder size={15} />}</span>}
             onClick={() => create(profile.id, kind)}>
             <span className={styles['connection-name']}>{profile.name}</span>
-            <Tag>{kind === 'ssh' ? 'SSH' : profile.engine.toUpperCase()}</Tag>
+            <Tag>{profile.reason === 'remote_resource_forbidden' ? copy.profileNotAuthorized : kind === 'ssh' ? 'SSH' : profile.engine.toUpperCase()}</Tag>
             <ArrowUpRight className={styles['connection-arrow']} size={12} />
           </Button></span>
         </Tooltip>

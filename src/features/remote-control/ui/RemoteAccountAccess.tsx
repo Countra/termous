@@ -14,16 +14,25 @@ import styles from './RemoteAccountAccess.module.scss'
 
 interface Props {
   generation: string; currentDevice: string; trusted: boolean
+  accessCatalogVersion?: string
   children(render: (device: { id: string; name: string }) => ReactNode): ReactNode
 }
 
-export function RemoteAccountAccess({ generation, currentDevice, trusted, children }: Props) {
+export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, children }: Props) {
   const { i18n } = useTranslation()
   const copy = remoteCopy(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US')
   const api = getTermousBridge()?.remoteControl
   const editor = useMemo(() => new PolicyEditor(trusted ? api : undefined, generation), [api, generation, trusted])
   const state = useSyncExternalStore(editor.subscribe, editor.snapshot)
   useEffect(() => () => editor.dispose(), [editor])
+  const lastCatalogVersion = useRef(accessCatalogVersion)
+  const editing = state.loading || state.picking || state.pending.size > 0
+  useEffect(() => {
+    // 配置同步到达时，等当前授权写入或目录选择完成再补读。
+    if (lastCatalogVersion.current === accessCatalogVersion || editing) return
+    lastCatalogVersion.current = accessCatalogVersion
+    if (state.open) void editor.refresh()
+  }, [accessCatalogVersion, editing, editor, state.open])
   const [devices, setDevices] = useState<RemoteDevice[]>([])
   const [connectionError, setConnectionError] = useState<unknown>()
   const lifetime = useRef(0)

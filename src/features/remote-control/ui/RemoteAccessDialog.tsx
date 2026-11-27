@@ -10,7 +10,8 @@ import { HostDesktopSharing } from './HostDesktopSharing'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
 import { RemoteCodingAccess } from './RemoteCodingAccess'
-import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteForwardingAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './RemoteProfileAccessPanel'
 import { useTranslation } from 'react-i18next'
 
 interface Props {
@@ -57,14 +58,16 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
         <div className={styles['remote-control']}><h3>{copy.hostSettings}</h3>{blocked ? <Button type="text" size="small" icon={<RotateCw size={14} aria-hidden="true" />} onClick={onRefresh}>{copy.refresh}</Button> : null}<Popconfirm {...confirmProps} trigger={[]} open={open && confirmation?.kind === 'enabled'}><Switch checked={policy.enabled} disabled={inactive || pending.has('enabled')} loading={pending.has('enabled')} onChange={enabled => modeChange({ kind: 'enabled', enabled })} aria-label={copy.hostSettings} /></Popconfirm></div>
         <Popconfirm {...confirmProps} trigger={[]} open={open && confirmation?.kind === 'mode'}><div className={styles['mode-control']}><RemoteAccessModeControl mode={policy.access_mode ?? 'custom'} copy={copy} disabled={inactive || pending.has('mode')} onChange={mode => modeChange({ kind: 'mode', mode })} /></div></Popconfirm>
         <Tabs className={styles.tabs} tabPlacement={screens.md ? 'start' : 'top'} activeKey={activeTab} onChange={setActiveTab} animated={false} items={[
-          { key: 'hosts', label: label(<Server size={16} aria-hidden="true" />, copy.hostConnections, full ? fullHosts.length : selected.length),
-            children: <RemoteHostAccessPanel copy={copy} hosts={view.hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
+          { key: 'hosts', label: label(<Server size={16} aria-hidden="true" />, copy.hostConnections),
+            children: view.host_connections ? <RemoteHostConnectionsPanel copy={copy} sources={view.host_connections} hosts={policy.hosts}
+              full={full} disabled={inactive || pending.has('mode') || pending.has('enabled')} pending={pending} onChange={change} />
+              : <RemoteHostAccessPanel copy={copy} hosts={view.hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
           { key: 'desktops', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.desktopAccess, full ? fullDesktops.length : selectedDesktops.length),
             children: <RemoteDesktopAccessPanel copy={copy} hosts={view.hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
               exchanges={full ? view.desktops.filter(d => d.protocol === 'rdp' && d.status !== 'unavailable').map(d => d.id) : selectedExchanges} disabled={inactive || full} pending={pending} onChange={change} /> },
           ...(view.forwarding_sources ? [{ key: 'forwarding', label: label(<Route size={16} aria-hidden="true" />, t('forwards.title')),
-            children: <RemoteForwardingAccessPanel copy={copy} sources={view.forwarding_sources} selected={(policy.forwarding_grants ?? []).map(grant => grant.ssh_profile_id)}
-              full={full} disabled={inactive || full} pending={pending} onChange={change} /> }] : []),
+            children: <RemoteForwardingAccessPanel copy={copy} sources={view.forwarding_sources} grants={policy.forwarding_grants ?? []}
+              full={full} disabled={inactive || pending.has('mode') || pending.has('enabled')} pending={pending} onChange={change} /> }] : []),
           { key: 'host-desktop', label: label(<Monitor size={16} aria-hidden="true" />, copy.deviceDesktop), children: <>
             <HostDesktopSharing policy={full ? { ...policy, host_desktop: { observe: true, control: true, secure_capture: true, secure_control: true } } : policy}
               disabled={inactive || full || pending.has('host_desktop')} working={pending.has('host_desktop')}

@@ -16,6 +16,7 @@ interface Props {
   api: CloudGateway
   settingsGateway: SettingsGateway
   profile: CloudProfileController
+  accessCatalogVersion?: string
   onUseOffline: () => void
   activeTab: CloudTab
   onTabChange: (tab: CloudTab) => void
@@ -28,7 +29,7 @@ export function AccountPage(props: Props) {
   return status?.authenticated ? <AccountWorkspace {...props} /> : <AccountAuthDialog api={props.api} onClose={props.onUseOffline} />
 }
 
-function AccountWorkspace({ api, settingsGateway, profile, activeTab, onTabChange, authorizationTarget, onOpenAuthorization }: Props) {
+function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion, activeTab, onTabChange, authorizationTarget, onOpenAuthorization }: Props) {
   const { t } = useTranslation()
   const { status, busy, error, run } = useCloudAccount(api)
   const [reauthGeneration, setReauthGeneration] = useState<string>()
@@ -72,7 +73,7 @@ function AccountWorkspace({ api, settingsGateway, profile, activeTab, onTabChang
     }} items={[
       { key: 'profile', label: label('profile', <UserRound size={15} />), children: panel('profile', <AccountProfile {...profile} email={status.email} />) },
       { key: 'sync', label: label('sync', <Cloud size={15} />), children: panel('sync', <SettingsGatewayContext value={settingsGateway}><AccountSync api={api} status={status} busy={busy} run={run} onOpenSecurity={() => onTabChange('security')} /></SettingsGatewayContext>) },
-      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
+      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'} accessCatalogVersion={accessCatalogVersion}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
       { key: 'security', label: label('security', <ShieldCheck size={15} />), children: panel('security', <AccountSecurity api={api} status={status} busy={busy} run={run} />) },
     ]} />
   </div></FeedbackMessageScope>

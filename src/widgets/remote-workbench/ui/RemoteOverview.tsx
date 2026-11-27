@@ -61,12 +61,13 @@ export function RemoteOverview({ inventory, copy, deviceName, filters, disabled,
         </div>
         {visible.length ? <div className={styles['connection-list']}>
           {visible.slice(0, 6).map(({ host, profile }) => <button key={`${profile.kind}:${profile.id}`} className={styles.connection}
-            disabled={disabled || !profile.available} title={profile.available ? undefined : profile.reason === 'desktop_capability_unsupported' ? copy.desktopUnsupported : copy.changedProfile}
+            disabled={disabled || !profile.available} title={profile.available ? undefined : profile.reason === 'remote_resource_forbidden' ? copy.profileNotAuthorized
+              : profile.reason === 'desktop_capability_unsupported' ? copy.desktopUnsupported : profile.reason === 'remote_profile_changed' ? copy.changedProfile : copy.profileUnavailable}
             aria-label={`${profile.kind === 'desktop' ? copy.newDesktop : profile.kind === 'ssh' ? copy.newTerminal : copy.newFiles} · ${host.name} · ${profile.name}`}
             onClick={() => create(profile.id, profile.kind === 'desktop' ? 'desktop' : profile.kind === 'ssh' ? 'ssh' : 'files')}>
             <span className={styles['resource-icon']}>{profile.kind === 'desktop' ? <Monitor size={18} /> : profile.kind === 'ssh' ? <Terminal size={18} /> : <Folder size={18} />}</span>
             <span className={styles['resource-name']}><strong>{profile.name}</strong><small>{host.name}</small></span>
-            <span className={styles.engine}>{profile.kind === 'ssh' ? 'SSH' : profile.engine.toUpperCase()}</span>
+            <span className={styles.engine}>{profile.reason === 'remote_resource_forbidden' ? copy.profileNotAuthorized : profile.kind === 'ssh' ? 'SSH' : profile.engine.toUpperCase()}</span>
             <ArrowRight size={15} className={styles.arrow} />
           </button>)}
         </div> : <div className={styles['empty-list']}><Search size={20} /><span>{query ? copy.noResults : copy.noConnections}</span><small>{copy.emptyHint}</small></div>}

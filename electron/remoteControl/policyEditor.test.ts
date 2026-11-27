@@ -3,6 +3,21 @@ import test from 'node:test'
 import { RemoteCore } from './core.ts'
 import { RemotePolicyEditorSession } from './policyEditor.ts'
 
+test('端口转发只提交选择增减，主机继续支持更新授权', async () => {
+  const calls: unknown[] = []
+  const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })
+  core.request = async <T,>(_path: string, body?: unknown) => { calls.push(body); return {} as T }
+  const editor = new RemotePolicyEditorSession(core)
+  await editor.open(1, 'account', 'edit')
+  await editor.change(1, 'account', 'edit', 4, { kind: 'forwarding', add: ['ssh-one'], remove: ['ssh-two'] })
+  await assert.rejects(editor.change(1, 'account', 'edit', 5, { kind: 'forwarding', reauthorize: ['ssh-one'] }), /remote_invalid_request/)
+  await editor.change(1, 'account', 'edit', 5, { kind: 'hosts', reauthorize: ['host-one'] })
+  assert.deepEqual(calls.slice(1), [
+    { generation: 'account', revision: 4, change: { kind: 'forwarding', add: ['ssh-one'], remove: ['ssh-two'] } },
+    { generation: 'account', revision: 5, change: { kind: 'hosts', reauthorize: ['host-one'] } },
+  ])
+})
+
 test('项目批量授权严格区分应用与撤销参数，支持按原授权 ID 撤销旧目录', async () => {
   const calls: unknown[] = []
   const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })

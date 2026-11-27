@@ -84,23 +84,24 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     const abort = new AbortController()
     refreshAbort.current = abort
     setRefreshing(true)
+    const currentBatch = () => liveClient.current === current && !abort.signal.aborted
     try {
-      const [result, local] = await Promise.all([
-        retryRemoteRead(() => current.request({ operation: { case: 'inventory', value: {} } }), abort.signal),
-        scope === 'all' ? retryRemoteRead(() => current.localTransfers(), abort.signal) : undefined,
-      ])
-      if (liveClient.current !== current || abort.signal.aborted) return
-      if (result.result.case !== 'inventory') throw new RemoteError('remote_invalid')
-      if (local) setLocalTasks(local)
-      setReadError(undefined)
-      const value = result.result.value
-      current.presentations.reconcile(value.sessions.filter(session => session.kind === 'desktop' && !['closed', 'stopping', 'failed'].includes(session.state)))
-      setInventory(value)
-      setForwardingAccessChecking(false)
-      setTabs(previous => previous.map(tab => value.sessions.find(item => item.id === tab.id) ?? tab))
-    } catch (reason) { if (liveClient.current === current && !abort.signal.aborted) setReadError(reason) }
-    finally {
-      // 同批另一项读取失败后停止后续补读；旧批次也不能覆盖较新的清单或告警。
+      const inventoryRead = retryRemoteRead(() => current.request({ operation: { case: 'inventory', value: {} } }), abort.signal).then(result => {
+        if (!currentBatch()) return
+        if (result.result.case !== 'inventory') throw new RemoteError('remote_invalid')
+        const value = result.result.value
+        current.presentations.reconcile(value.sessions.filter(session => session.kind === 'desktop' && !['closed', 'stopping', 'failed'].includes(session.state)))
+        setInventory(value)
+        setForwardingAccessChecking(false)
+        setTabs(previous => previous.map(tab => value.sessions.find(item => item.id === tab.id) ?? tab))
+      })
+      const transfersRead = scope === 'all' ? retryRemoteRead(() => current.localTransfers(), abort.signal).then(local => {
+        if (currentBatch()) setLocalTasks(local)
+      }) : undefined
+      // 本机传输和被控端清单分别更新，传输查询失败也能刷新权限。
+      const outcomes = await Promise.allSettled([inventoryRead, transfersRead])
+      if (currentBatch()) setReadError(outcomes.find(outcome => outcome.status === 'rejected')?.reason)
+    } finally {
       abort.abort()
       if (refreshAbort.current === abort) { refreshAbort.current = undefined; setRefreshing(false) }
     }
@@ -176,15 +177,24 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     setView('session')
     collapseNarrowResources()
   }
-  const create = async (profileId: string, kind: 'ssh' | 'files' | 'desktop') => {
+  const create = async (profileId: string, kind: 'ssh' | 'files' | 'desktop', replace?: string) => {
     if (!client || liveClient.current !== client || busy || closed || connecting) return
     setBusy(true); setError(undefined)
     try {
       const result = await client.request({ operation: { case: 'createSession', value: { operationId: crypto.randomUUID(), profileId, kind, columns: 100, rows: 30 } } })
       if (liveClient.current !== client) return
-      if (result.result.case === 'session') open(result.result.value)
+      if (result.result.case === 'session') {
+        const session = result.result.value
+        if (replace === undefined) open(session)
+        else {
+          setTabs(previous => previous.map(tab => tab.id === replace ? session : tab))
+          setSelected(previous => previous === replace ? session.id : previous)
+        }
+      }
       await refresh()
-    } catch (reason) { if (liveClient.current === client) setError(reason) } finally { if (liveClient.current === client) setBusy(false) }
+    } catch (reason) {
+      if (liveClient.current === client) setError(reason instanceof RemoteError && reason.code === 'remote_resource_changed' ? new RemoteError('remote_connection_setup_changed') : reason)
+    } finally { if (liveClient.current === client) setBusy(false) }
   }
   const disconnect = async () => {
     const current = liveClient.current
@@ -301,6 +311,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready} /> : activeView === 'session' && tabs.length ?
           <RemoteSessionPanels onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
             key={connection?.id} connected={ready} client={client} tabs={tabs} selected={selected} inventory={inventory} localTasks={localTasks} copy={copy} theme={bootstrap.theme} name={name}
+            reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}
             select={setSelected} close={id => { const remaining = tabs.filter(tab => tab.id !== id); setTabs(remaining); if (id === selected) setSelected(remaining[remaining.length - 1]?.id ?? ''); if (!remaining.length) setView('overview') }} changed={() => void refresh()} /> :
           <RemoteOverview inventory={inventory} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}
             create={(id, kind) => void create(id, kind)} showResources={showResources} openAgent={renderAgent ? openAgent : undefined} />}

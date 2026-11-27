@@ -23,6 +23,8 @@ export class RemotePolicyEditorSession {
     const current = this.current
     const value = await this.core.request<RemotePolicyEditor>(`/remote-control/policy/editor?generation=${encodeURIComponent(generation)}`)
     if (this.current !== current) throw new RemoteCoreError('remote_editor_closed')
+    // 旧 Core 会返回缺少主机名的已删除配置占位，忽略这些记录。
+    if (value.forwarding_sources) value.forwarding_sources = value.forwarding_sources.filter(source => source.host_id && source.host_name)
     return value
   }
 
@@ -94,8 +96,28 @@ function validChange(input: unknown): input is RemotePolicyChange {
     }
     case 'enabled': case 'agent': keys = ['kind', 'enabled']; if (typeof c.enabled !== 'boolean') return false; break
     case 'mode': keys = ['kind', 'mode']; if (c.mode !== 'full' && c.mode !== 'custom') return false; break
+    case 'host_connections': {
+      keys = ['kind', 'connections']
+      const change = c.connections as Record<string, unknown> | undefined
+      if (!change || typeof change !== 'object' || Array.isArray(change) || Object.keys(change).some(key => key !== 'add' && key !== 'remove')) return false
+      const seen = new Set<string>()
+      for (const entries of [change.add, change.remove]) {
+        if (entries === undefined) continue
+        if (!Array.isArray(entries) || entries.length > 512) return false
+        for (const ref of entries) {
+          if (!ref || typeof ref !== 'object' || Array.isArray(ref) || Object.keys(ref).length !== 3 ||
+            !validId(ref.host_id) || !validId(ref.id) || ref.kind !== 'ssh' && ref.kind !== 'files') return false
+          const key = `${ref.kind}:${ref.id}`
+          if (seen.has(key)) return false
+          seen.add(key)
+        }
+      }
+      if (!seen.size || seen.size > 512) return false
+      break
+    }
     case 'hosts': case 'desktops': case 'exchange': case 'forwarding': {
-      keys = ['kind', 'add', 'remove', 'reauthorize']
+      keys = ['kind', 'add', 'remove']
+      if (c.kind !== 'forwarding') keys.push('reauthorize')
       const seen = new Set<string>()
       for (const key of keys.slice(1)) {
         const list = c[key]

@@ -1044,7 +1044,16 @@
   "remoteControl": {
     "controlled": "正在被远程控制",
     "takeover": "收回输入权",
-    "takeoverFailed": "未能收回输入权，请检查连接"
+    "takeoverFailed": "未能收回输入权，请检查连接",
+    "profileAccess": {
+      "grantedOnly": "仅看已授权",
+      "authorized": "已授权 {{authorized}} / {{total}}",
+      "noMatch": "没有匹配的配置",
+      "noSelected": "暂无已授权配置",
+      "clearFilter": "清除筛选",
+      "grantGroup": "授权本组",
+      "removeGroup": "移除本组授权"
+    }
   },
   "nav": {
     "account": "账号",
@@ -5445,7 +5454,14 @@
       "temporaryHint": "远控断开后，转发继续在被控设备上运行。",
       "source": "SSH 配置",
       "noSources": "暂无可用的 SSH 配置",
-      "permission": "选择允许远控设备用于端口转发的 SSH 配置。",
+      "permission": "授权随 SSH 配置保留。删除配置时会移除对应授权。",
+      "access": {
+        "fullHint": "完全控制涵盖所有 SSH 配置。",
+        "search": "搜索主机或 SSH 配置",
+        "empty": "暂无 SSH 配置",
+        "emptyHint": "添加 SSH 配置后，即可指定它的端口转发权限。",
+        "limit": "最多可选择 {{count}} 项 SSH 配置。"
+      },
       "listen": "监听地址",
       "requestedBind": "请求绑定",
       "controlledListen": "被控设备监听",

@@ -2,7 +2,7 @@ import { renderWithFeedback as render } from '../../../test/renderWithFeedback'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { beforeAll, expect, test, vi } from 'vitest'
-import type { RemoteLauncher, RemotePolicyEditor, RemotePolicyReceipt, RemoteResult } from '#common/contracts'
+import type { RemoteForwardingSource, RemoteLauncher, RemotePolicyEditor, RemotePolicyReceipt, RemoteResult } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
 import { deferred, ok, policyGateway } from '../../../test/remotePolicyEditor'
 import { RemoteAccountAccess } from './RemoteAccountAccess'
@@ -10,7 +10,7 @@ import { RemoteAccountAccess } from './RemoteAccountAccess'
 const bridge = vi.hoisted(() => ({ current: undefined as RemoteLauncher | undefined }))
 vi.mock('#shared/bridge', () => ({ getTermousBridge: () => ({ remoteControl: bridge.current }) }))
 beforeAll(async () => { await changeLanguage('zh-CN') })
-const view = (generation = 'account', renderCurrent = false) => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted>{renderDevice => renderCurrent ? renderDevice({ id: 'current', name: '本机示例' }) : null}</RemoteAccountAccess></ConfigProvider>
+const view = (generation = 'account', renderCurrent = false, accessCatalogVersion?: string) => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted accessCatalogVersion={accessCatalogVersion}>{renderDevice => renderCurrent ? renderDevice({ id: 'current', name: '本机示例' }) : null}</RemoteAccountAccess></ConfigProvider>
 async function open() {
   fireEvent.click(screen.getByRole('button', { name: '管理访问范围' }))
   await screen.findByRole('switch', { name: '允许远程控制' })
@@ -69,6 +69,115 @@ test('未授权主机也能直接选择桌面，总开关关闭时可以预配�
   await waitFor(() => expect(api.changePolicy).toHaveBeenCalledWith('account', expect.any(String), 4, { kind: 'desktops', add: ['rdp'] }))
   expect(screen.getByRole('switch', { name: '允许远程控制' })).not.toBeChecked()
   tab(/主机连接/); expect(screen.getByRole('checkbox', { name: '构建主机' })).not.toBeChecked()
+})
+
+test('转发权限按现有配置勾选，支持分组筛选、即时反馈和保存失败回读', async () => {
+  const pending = deferred<RemoteResult<RemotePolicyReceipt>>()
+  let sources: RemoteForwardingSource[] = [
+    { id: 'build-main', host_id: 'build', host_name: '构建主机', name: '构建服务' },
+    { id: 'build-monitor', host_id: 'build', host_name: '构建主机', name: '构建监控' },
+    { id: 'prod-bastion', host_id: 'prod', host_name: '生产主机', name: '生产跳板' },
+  ]
+  const gateway = policyGateway({ forwarding_grants: [
+    { host_id: 'build', ssh_profile_id: 'build-main' },
+    { host_id: 'prod', ssh_profile_id: 'prod-bastion' },
+    { host_id: 'prod', ssh_profile_id: 'prod-retired' },
+  ] }, {}, () => sources)
+  vi.mocked(gateway.api.changePolicy!).mockReturnValueOnce(pending.promise)
+  bridge.current = gateway.api
+  const rendered = render(view('account', false, 'before'))
+  await open()
+  tab(/端口转发/)
+  const panel = within(screen.getByRole('region', { name: '端口转发' }))
+  await waitFor(() => expect(panel.getByText('已授权 2 / 3')).toBeVisible())
+  expect(panel.getByRole('checkbox', { name: /生产跳板/ })).toBeChecked()
+  expect(panel.queryByText('prod-retired')).toBeNull()
+
+  const search = panel.getByRole('textbox', { name: '搜索主机或 SSH 配置' })
+  const build = within(panel.getByRole('region', { name: '构建主机' }))
+  const grantGroup = '授权本组 · 构建主机'
+  const revokeGroup = '移除本组授权 · 构建主机'
+  expect(build.getByRole('heading', { name: '构建主机' })).toBeVisible()
+  expect(build.getByText('已授权 1 / 2')).toBeVisible()
+  fireEvent.change(search, { target: { value: '构建主机' } })
+  expect(panel.getByRole('checkbox', { name: /构建服务/ })).toBeChecked()
+  expect(panel.queryByRole('checkbox', { name: /生产跳板/ })).toBeNull()
+  expect(build.queryByRole('button', { name: grantGroup })).toBeNull()
+  fireEvent.change(search, { target: { value: '' } })
+
+  const selected = panel.getByRole('button', { name: '仅看已授权', pressed: false })
+  fireEvent.click(selected)
+  expect(selected).toHaveAttribute('aria-pressed', 'true')
+  expect(panel.getByRole('checkbox', { name: '构建服务' })).toBeChecked()
+  expect(panel.queryByRole('checkbox', { name: '构建监控' })).toBeNull()
+  expect(build.queryByRole('button', { name: grantGroup })).toBeNull()
+  fireEvent.click(selected)
+
+  const group = build.getByRole('button', { name: grantGroup })
+  fireEvent.click(group)
+  const monitor = build.getByRole('checkbox', { name: '构建监控' })
+  expect(monitor).toBeChecked()
+  expect(monitor).toHaveAttribute('aria-busy', 'true')
+  expect(group).toHaveAccessibleName(revokeGroup)
+  expect(group).toHaveAttribute('aria-disabled', 'true')
+  expect(panel.queryByText('正在更新')).toBeNull()
+  fireEvent.click(group)
+  fireEvent.click(monitor)
+  expect(gateway.api.changePolicy).toHaveBeenCalledExactlyOnceWith('account', expect.any(String), 4, { kind: 'forwarding', add: ['build-monitor'] })
+  await act(async () => pending.resolve(gateway.apply(4, { kind: 'forwarding', add: ['build-monitor'] })))
+  expect(monitor).toHaveAttribute('aria-busy', 'false')
+  expect(panel.getByRole('status')).toHaveTextContent('已授权 3 / 3')
+
+  vi.mocked(gateway.api.changePolicy!).mockResolvedValueOnce({ ok: false, code: 'remote_policy_changed' })
+  fireEvent.click(monitor)
+  await screen.findByText('访问设置已变化，已停止后续修改。')
+  await waitFor(() => expect(monitor).toBeChecked())
+
+  sources = sources.filter(source => source.id !== 'prod-bastion')
+  rendered.rerender(view('account', false, 'after'))
+  await waitFor(() => expect(panel.getByRole('status')).toHaveTextContent('已授权 2 / 2'))
+  expect(panel.queryByRole('region', { name: '生产主机' })).toBeNull()
+})
+
+test('按主机批量授权只提交当前主机的连接，切换到转发页时保留独立勾选', async () => {
+  const ssh = { id: 'deploy', host_id: 'build', host_name: '构建主机', name: '部署会话' }
+  const files = { id: 'shared', host_id: 'build', host_name: '构建主机', name: '构建产物' }
+  const gateway = policyGateway({
+    hosts: [{ id: 'build', terminal_file_access: true, connections: [{ kind: 'ssh', id: ssh.id }] }],
+  }, {}, () => [ssh])
+  const read = gateway.api.editPolicy!
+  gateway.api.editPolicy = vi.fn(async (generation, editor) => {
+    const result = await read(generation, editor)
+    return result.ok ? ok({ ...result.value, host_connections: [
+      { ...ssh, kind: 'ssh' as const, engine: 'ssh' },
+      { ...files, kind: 'files' as const, engine: 'sftp' },
+    ] }) : result
+  })
+  bridge.current = gateway.api
+  render(view())
+  await open()
+
+  const host = within(screen.getByRole('region', { name: '构建主机' }))
+  expect(host.getByRole('checkbox', { name: /部署会话.*SSH/ })).toBeChecked()
+  expect(host.getByRole('checkbox', { name: /构建产物.*SFTP/ })).not.toBeChecked()
+  const group = host.getByRole('button', { name: '授权本组 · 构建主机' })
+  fireEvent.click(group)
+  expect(host.getByRole('checkbox', { name: /构建产物.*SFTP/ })).toBeChecked()
+  await waitFor(() => expect(group).toHaveAttribute('aria-busy', 'false'))
+  expect(gateway.api.changePolicy).toHaveBeenCalledWith('account', expect.any(String), 4, {
+    kind: 'host_connections', connections: { add: [{ host_id: 'build', kind: 'files', id: files.id }] },
+  })
+
+  tab(/端口转发/)
+  expect(screen.getByRole('checkbox', { name: '部署会话' })).not.toBeChecked()
+  tab(/主机连接/)
+  fireEvent.click(group)
+  await waitFor(() => expect(gateway.api.changePolicy).toHaveBeenCalledWith('account', expect.any(String), 5, {
+    kind: 'host_connections', connections: { remove: [
+      { host_id: 'build', kind: 'ssh', id: ssh.id },
+      { host_id: 'build', kind: 'files', id: files.id },
+    ] },
+  }))
 })
 
 test('失败使用弹出消息，不重放；分类切换保留搜索', async () => {

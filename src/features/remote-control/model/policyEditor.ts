@@ -1,4 +1,4 @@
-import type { RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
+import type { RemoteForwardingSource, RemoteHostConnectionRef, RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
 import { unwrap } from '#entities/remote-control'
 
 export interface PolicyEditorState {
@@ -7,8 +7,12 @@ export interface PolicyEditorState {
 }
 interface Pending { change: RemotePolicyChange; keys: string[] }
 
+export function hostConnectionKey(ref: RemoteHostConnectionRef) { return `connection:${ref.kind}:${ref.id}` }
+
 export function policyChangeKeys(c: RemotePolicyChange): string[] {
   if (c.kind === 'hosts' || c.kind === 'desktops' || c.kind === 'exchange') return [...(c.add ?? []), ...(c.remove ?? []), ...(c.reauthorize ?? [])].map(id => `${c.kind === 'hosts' ? 'host' : 'desktop'}:${id}`)
+  if (c.kind === 'forwarding') return [...(c.add ?? []), ...(c.remove ?? [])].map(id => `forwarding:${id}`)
+  if (c.kind === 'host_connections') return [...(c.connections.add ?? []), ...(c.connections.remove ?? [])].map(hostConnectionKey)
   if (c.kind === 'directory_remove') return [`directory:${c.directory_id}`]
   return [c.kind]
 }
@@ -28,7 +32,10 @@ export class PolicyEditor {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(update: Partial<PolicyEditorState> = {}) {
     const pending = new Set(this.queue.flatMap(item => item.keys))
-    const view = this.confirmed ? { ...this.confirmed, policy: this.queue.reduce((p, item) => projectPolicy(p, item.change, this.confirmed!.desktops), this.confirmed.policy) } : undefined
+    const confirmed = this.confirmed
+    const view = confirmed ? { ...confirmed, policy: this.queue.reduce(
+      (p, item) => projectPolicy(p, item.change, confirmed.desktops, confirmed.forwarding_sources), confirmed.policy,
+    ) } : undefined
     this.state = { ...this.state, ...update, pending, view }
     this.listeners.forEach(listener => listener())
   }
@@ -108,11 +115,6 @@ export class PolicyEditor {
           const field = item.change.kind === 'hosts' ? 'hosts' : 'desktops'
           this.confirmed[field] = this.confirmed[field].map(resource => ids.includes(resource.id) ? { ...resource, status: 'available' } : resource)
         }
-        if (item.change.kind === 'forwarding' && this.confirmed.forwarding_sources) {
-          const ids = [...(item.change.add ?? []), ...(item.change.reauthorize ?? [])]
-          this.confirmed.forwarding_sources = this.confirmed.forwarding_sources.map(resource =>
-            ids.includes(resource.id) ? { ...resource, status: 'available' } : resource)
-        }
         const code = receipt.cleanup_pending ? 'remote_policy_cleanup_pending' : receipt.reconnect_desktop ? 'remote_policy_reconnect' : undefined
         this.publish(code ? { notice: this.notify({ code }) } : {})
       }
@@ -129,21 +131,42 @@ export class PolicyEditor {
 }
 
 // 只用于控件的待提交展示；权限有效性始终以后端回执为准。
-export function projectPolicy(source: RemotePolicy, c: RemotePolicyChange, desktops: RemotePolicyResource[]): RemotePolicy {
+export function projectPolicy(source: RemotePolicy, c: RemotePolicyChange, desktops: RemotePolicyResource[], forwardingSources: RemoteForwardingSource[] = []): RemotePolicy {
   const p = structuredClone(source)
   if (c.kind === 'enabled') p.enabled = c.enabled
   else if (c.kind === 'mode') p.access_mode = c.mode
   else if (c.kind === 'agent') p.agent_enabled = c.enabled
   else if (c.kind === 'host_desktop') p.host_desktop = c.host_desktop
   else if (c.kind === 'directory_remove') p.directories = (p.directories ?? []).filter(d => d.id !== c.directory_id)
-  else if (c.kind === 'hosts' || c.kind === 'desktops' || c.kind === 'exchange') {
+  else if (c.kind === 'forwarding') {
+    const grants = new Map((p.forwarding_grants ?? []).map(grant => [grant.ssh_profile_id, grant.host_id]))
+    for (const id of c.remove ?? []) grants.delete(id)
+    for (const profile of forwardingSources) {
+      if (c.add?.includes(profile.id)) grants.set(profile.id, profile.host_id)
+    }
+    p.forwarding_grants = Array.from(grants, ([ssh_profile_id, host_id]) => ({ ssh_profile_id, host_id }))
+  } else if (c.kind === 'hosts' || c.kind === 'desktops' || c.kind === 'exchange' || c.kind === 'host_connections') {
     p.hosts ??= []
     const group = (id: string) => {
       let host = p.hosts!.find(h => h.id === id)
       if (!host) { host = { id, terminal_file_access: false, connections: [] }; p.hosts!.push(host) }
       return host
     }
-    if (c.kind === 'hosts') {
+    if (c.kind === 'host_connections') {
+      for (const ref of c.connections.remove ?? []) {
+        const host = p.hosts.find(h => h.id === ref.host_id)
+        if (host) {
+          host.connections = host.connections?.filter(grant => grant.id !== ref.id || grant.kind !== ref.kind)
+          host.terminal_file_access = host.connections?.some(grant => grant.kind === 'ssh' || grant.kind === 'files') ?? false
+        }
+      }
+      for (const ref of c.connections.add ?? []) {
+        const host = group(ref.host_id)
+        host.terminal_file_access = true
+        host.connections ??= []
+        if (!host.connections.some(grant => grant.id === ref.id && grant.kind === ref.kind)) host.connections.push({ id: ref.id, kind: ref.kind })
+      }
+    } else if (c.kind === 'hosts') {
       for (const id of c.add ?? []) group(id).terminal_file_access = true
       for (const id of c.remove ?? []) {
         const host = p.hosts.find(h => h.id === id)
