@@ -1,5 +1,5 @@
 import { App as AntdApp, Button } from 'antd'
-import { CircleAlert, LockKeyhole, RefreshCw, WifiOff, X } from 'lucide-react'
+import { CircleAlert, RefreshCw, WifiOff, X } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -17,6 +17,7 @@ import type { Session } from '#entities/session'
 import { useAgentDefaultModelStatus } from '#entities/agent'
 import { TerminalCompletionPopup } from './TerminalCompletionPopup'
 import { TerminalAiCompletionPanel } from './TerminalAiCompletionPanel'
+import { TerminalInputLockNotice } from './TerminalInputLockNotice'
 import { useTerminalAiCompletion } from '../runtime/useTerminalAiCompletion'
 import { useTerminalAiCompletionPosition } from '../runtime/useTerminalAiCompletionPosition'
 import { TerminalContextMenu, terminalContextMenuSelector } from './TerminalContextMenu'
@@ -52,6 +53,8 @@ import {
 } from '#entities/shortcuts'
 import noticeStyles from './TerminalCompletionNotice.module.scss'
 import styles from './TerminalPaneViewport.module.scss'
+
+const paneControlSelector = `[data-terminal-search-panel], [data-terminal-ai-completion], [data-terminal-input-notice], ${terminalContextMenuSelector}`
 
 interface TerminalPaneViewportProps extends TerminalAIReferenceProps {
   paneId: string
@@ -309,7 +312,7 @@ export function TerminalPaneViewport({
 
   const handleMouseDown = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      if (event.button === 2 || (event.target as Element).closest(`[data-terminal-search-panel], [data-terminal-ai-completion], ${terminalContextMenuSelector}`)) {
+      if (event.button === 2 || (event.target as Element).closest(paneControlSelector)) {
         return
       }
       onActivate()
@@ -403,7 +406,7 @@ export function TerminalPaneViewport({
 
   const handleContextMenu = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {
-      if (!session || (event.target as Element).closest(`[data-terminal-search-panel], [data-terminal-ai-completion], ${terminalContextMenuSelector}`)) {
+      if (!session || (event.target as Element).closest(paneControlSelector)) {
         return
       }
       event.preventDefault()
@@ -441,7 +444,7 @@ export function TerminalPaneViewport({
     if (
       event.button !== 2
       || !event.shiftKey
-      || (event.target as Element).closest('[data-terminal-search-panel], [data-terminal-ai-completion]')
+      || (event.target as Element).closest('[data-terminal-search-panel], [data-terminal-ai-completion], [data-terminal-input-notice]')
     ) {
       return
     }
@@ -452,10 +455,10 @@ export function TerminalPaneViewport({
   const handleKeyDownCapture = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
       const target = event.target as Element
-      const inSearchPanel = Boolean(target.closest(`[data-terminal-search-panel], [data-terminal-ai-completion], ${terminalContextMenuSelector}`))
+      const inPaneControl = Boolean(target.closest(paneControlSelector))
       const opensContextMenu = event.key === 'ContextMenu'
         || (event.shiftKey && event.key === 'F10')
-      if (session && opensContextMenu && !inSearchPanel) {
+      if (session && opensContextMenu && !inPaneControl) {
         event.preventDefault()
         event.stopPropagation()
         const rect = frameRef.current?.getBoundingClientRect()
@@ -470,7 +473,7 @@ export function TerminalPaneViewport({
       }
       if (
         !shortcutContextId
-        || inSearchPanel
+        || inPaneControl
         || target.closest('[data-shortcut-adapter]')
       ) {
         return
@@ -872,12 +875,13 @@ export function TerminalPaneViewport({
           data-shortcut-adapter="xterm"
           ref={paneHostRef}
         />
-        {session && inputLock.locked ? (
-          <div className={styles['input-lock-notice']} role="status">
-            <LockKeyhole size={12} aria-hidden="true" />
-            <span>{t(inputLock.owner === 'remote_control' ? 'remoteControl.controlled' : 'commandDispatch.terminalInputLocked')}{inputLock.owner === 'remote_control' && inputLock.device_id ? ` · ${inputLock.device_id}` : ''}</span>
-            {inputLock.owner === 'remote_control' ? <Button size="small" onClick={() => { if (!takeBackSessionInput(session.id)) void message.error(t('remoteControl.takeoverFailed')) }}>{t('remoteControl.takeover')}</Button> : null}
-          </div>
+        {session && !sessionEnded ? (
+          <TerminalInputLockNotice
+            key={session.id}
+            lock={inputLock}
+            onTakeBack={() => takeBackSessionInput(session.id)}
+            onRestoreFocus={active && workspaceActive ? () => focusSession(session.id) : undefined}
+          />
         ) : null}
         <div
           className={[styles['empty-state'], emptyState ? styles['has-action'] : ''].filter(Boolean).join(' ')}

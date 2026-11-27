@@ -7,7 +7,11 @@ import type { RemoteConnection } from '#common/contracts'
 import { remoteCopy } from '../model/copy'
 import { RemoteTerminal } from './RemoteTerminal'
 
-const rendering = vi.hoisted(() => ({ pending: [] as (() => void)[], hold: false }))
+const rendering = vi.hoisted(() => ({
+  pending: [] as (() => void)[],
+  hold: false,
+  keyHandler: null as ((event: KeyboardEvent) => boolean) | null,
+}))
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     cols = 80
@@ -16,6 +20,7 @@ vi.mock('@xterm/xterm', () => ({
     parser = { registerOscHandler: () => ({ dispose() {} }) }
     loadAddon() {}
     open() {}
+    attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { rendering.keyHandler = handler }
     onData() { return { dispose() {} } }
     write(_data: Uint8Array, done: () => void) { if (rendering.hold) rendering.pending.push(done); else done() }
     dispose() {}
@@ -45,6 +50,31 @@ test('关闭终端后迟到的输入授权按原代次回收', async () => {
   expect(request.mock.calls.some(([input]) => input.operation?.case === 'session' && input.operation.value.action === 'resize')).toBe(false)
 })
 
+test('终端附着就绪前禁用接管，附着失败后显示断开状态', async () => {
+  const copy = remoteCopy('zh-CN')
+  const client = new RemoteClient({} as ConstructorParameters<typeof RemoteClient>[0], {
+    scope: { controller_id: 'phone' },
+  } as RemoteConnection)
+  let rejectAttach!: (reason: Error) => void
+  const attachment = new Promise<Response>((_, reject) => { rejectAttach = reject })
+  const request = vi.spyOn(client, 'request').mockReturnValue(attachment)
+  render(<RemoteTerminal client={client} session={create(SessionSchema, { id: 'session', generation: 1n })} copy={copy} theme="dark" />)
+
+  const takeControl = screen.getByRole('button', { name: copy.takeControl })
+  expect(screen.getByRole('status')).toHaveTextContent(copy.connecting)
+  expect(takeControl).toBeDisabled()
+  fireEvent.click(takeControl)
+  expect(request).toHaveBeenCalledOnce()
+  expect(request).toHaveBeenCalledWith(expect.objectContaining({
+    operation: expect.objectContaining({ value: expect.objectContaining({ action: 'attach' }) }),
+  }))
+
+  await act(async () => { rejectAttach(new Error('remote_attachment_invalid')) })
+  expect(screen.getByRole('status')).toHaveTextContent(copy.disconnected)
+  expect(takeControl).toBeDisabled()
+  expect(screen.getByRole('button', { name: copy.inputStatus })).toBeDisabled()
+})
+
 test('本机收回输入权时立即停写，先发出的状态请求晚到也不能恢复旧授权', async () => {
   const copy = remoteCopy('zh-CN')
   const client = new RemoteClient({} as ConstructorParameters<typeof RemoteClient>[0], {scope:{controller_id:'phone'}} as RemoteConnection)
@@ -63,9 +93,14 @@ test('本机收回输入权时立即停写，先发出的状态请求晚到也�
   })
   render(<RemoteTerminal client={client} session={create(SessionSchema,{id:'session',generation:1n})} copy={copy} theme="dark" />)
   expect(await screen.findByRole('button', {name:copy.releaseControl})).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent(copy.controlling)
+  const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true })
+  expect(rendering.keyHandler!(tab)).toBe(true)
   fireEvent.click(screen.getByRole('button', {name:copy.inputStatus}))
   await act(async () => notify(create(EventSchema, {type:'session',value:{case:'session',value:{id:'session',control:{generation:0n}}}})))
-  expect(screen.getByText(copy.readOnly)).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent(copy.readOnly)
+  expect(rendering.keyHandler!(tab)).toBe(false)
+  expect(tab.defaultPrevented).toBe(false)
   await act(async () => finish(granted))
   expect(screen.getByRole('button', {name:copy.takeControl})).toBeInTheDocument()
 })

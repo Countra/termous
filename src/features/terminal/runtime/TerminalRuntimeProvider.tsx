@@ -937,6 +937,8 @@ export function TerminalRuntimeProvider({
             applySessionInputLock(sessionId, event.message.input_lock)
           } else if (event.type === 'input_lock') {
             applySessionInputLock(sessionId, event.message.input_lock)
+          } else if (event.type === 'request_error' && event.scope === 'input_takeover') {
+            void message.error(tRef.current('remoteControl.takeoverFailed'))
           }
           handleTerminalTransportEvent(
             currentEntry,
@@ -1219,6 +1221,10 @@ export function TerminalRuntimeProvider({
         if (result.result === 'handled' || result.result === 'blocked') {
           event.preventDefault()
           event.stopPropagation()
+          return false
+        }
+        // 输入锁定时保留浏览器的 Tab 导航，让键盘可以离开终端并到达收回按钮。
+        if (entry.inputLock.locked && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
           return false
         }
         return true

@@ -1044,9 +1044,11 @@
     "remote": "Created by remote control"
   },
   "remoteControl": {
-    "controlled": "Remotely controlled",
-    "takeover": "Take back input",
-    "takeoverFailed": "Unable to take back input. Check your connection.",
+    "controlled": "Remote control active",
+    "localInputPaused": "Local input paused",
+    "controlDeviceId": "Controller device ID · {{id}}",
+    "takeover": "Take back control",
+    "takeoverFailed": "Unable to take back control. Try again.",
     "profileAccess": {
       "selectedOnly": "Selected only",
       "authorized": "{{authorized}} of {{total}} granted",

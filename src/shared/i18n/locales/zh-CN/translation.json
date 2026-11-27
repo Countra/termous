@@ -1042,9 +1042,11 @@
     "remote": "远控创建的会话"
   },
   "remoteControl": {
-    "controlled": "正在被远程控制",
-    "takeover": "收回输入权",
-    "takeoverFailed": "未能收回输入权，请检查连接",
+    "controlled": "远程控制中",
+    "localInputPaused": "本机输入已暂停",
+    "controlDeviceId": "控制设备 ID · {{id}}",
+    "takeover": "收回控制权",
+    "takeoverFailed": "未能收回控制权，请重试",
     "profileAccess": {
       "selectedOnly": "仅看已选",
       "authorized": "已授权 {{authorized}} / {{total}}",

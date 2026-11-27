@@ -1,0 +1,25 @@
+.notice {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: calc(var(--terminal-canvas-inset-block) + 6px);
+  inset-inline-end: calc(var(--terminal-canvas-inset-inline) + 6px);
+  display: flex;
+  width: max-content;
+  max-width: min(390px, calc(100% - 2 * (var(--terminal-canvas-inset-inline) + 6px)));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--surface-strong) 96%, var(--app-bg));
+  box-shadow: 0 5px 16px rgb(0 0 0 / 16%);
+  padding: 7px 8px 7px 9px;
+  pointer-events: none;
+
+  > [title],
+  > button {
+    pointer-events: auto;
+  }
+
+  > button { margin-inline-start: auto; }
+}
