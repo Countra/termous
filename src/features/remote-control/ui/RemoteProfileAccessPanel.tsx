@@ -24,9 +24,10 @@ export function RemoteForwardingAccessPanel({ sources, grants, onChange, ...sele
   const { t } = useTranslation()
   const owners = new Map(grants.map(grant => [grant.ssh_profile_id, grant.host_id]))
   const selected = new Set(sources.filter(profile => owners.get(profile.id) === profile.host_id).map(profile => `forwarding:${profile.id}`))
+  const help = selection.full ? t('forwards.remoteWorkbench.access.fullHint') : t('forwards.remoteWorkbench.permission')
   return <RemoteProfileAccessPanel<RemoteForwardingSource> {...selection} sources={sources} selected={selected} keyFor={profile => `forwarding:${profile.id}`}
     iconFor={() => Route}
-    title={t('forwards.title')} help={t(selection.full ? 'forwards.remoteWorkbench.access.fullHint' : 'forwards.remoteWorkbench.permission')}
+    title={t('forwards.title')} help={help}
     search={t('forwards.remoteWorkbench.access.search')}
     empty={t('forwards.remoteWorkbench.access.empty')} emptyHint={t('forwards.remoteWorkbench.access.emptyHint')}
     emptyIcon={<Route size={18} aria-hidden="true" />} limit={t('forwards.remoteWorkbench.access.limit', { count: 256 })}
@@ -73,7 +74,7 @@ interface Props<Source> extends Omit<SelectionProps, 'onChange'> {
 function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engine?: string }>(
   { copy, sources, selected, disabled, full, pending, title, help, search, empty, emptyHint, emptyIcon, limit, keyFor, iconFor, canGrant, toggle }: Props<Source>,
 ) {
-  const { t } = useTranslation(undefined, { keyPrefix: 'remoteControl.profileAccess' })
+  const { t } = useTranslation()
   const searchInput = useRef<InputRef>(null)
   const results = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
@@ -113,11 +114,11 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
       <div className={styles['filter-actions']}>
         {!full && <Button className={styles.filter} size="small" aria-pressed={selectedOnly}
           icon={<ListFilter size={15} aria-hidden="true" />} onClick={() => setFilters(query, !selectedOnly)}>
-          {t('grantedOnly')}
+          {t('remoteControl.profileAccess.grantedOnly')}
         </Button>}
         <div className={styles.summary}>
           <span className={styles.total} role="status">
-            {t('authorized', { authorized: full ? sources.length : selected.size, total: sources.length })}
+            {t('remoteControl.profileAccess.authorized', { authorized: full ? sources.length : selected.size, total: sources.length })}
           </span>
           <RemoteAccessHelp label={`${title} · ${copy.permissionDetails}`}><p>{help}</p></RemoteAccessHelp>
         </div>
@@ -125,11 +126,11 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
     </div>
     <div className={styles.results} ref={results}>
       {groups.size === 0 ? <WorkspaceEmptyState className={styles.empty} icon={<SearchX size={18} aria-hidden="true" />}
-        title={t(term ? 'noMatch' : 'noSelected')}
+        title={term ? t('remoteControl.profileAccess.noMatch') : t('remoteControl.profileAccess.noSelected')}
         action={<Button type="link" size="small" onClick={() => {
           setFilters('', false)
           searchInput.current?.focus({ preventScroll: true })
-        }}>{t('clearFilter')}</Button>} /> :
+        }}>{t('remoteControl.profileAccess.clearFilter')}</Button>} /> :
         <div className={styles.groups}>
           {Array.from(groups, ([id, { name, profiles }]) => {
             const multiple = profiles.length > 1
@@ -138,14 +139,14 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
             const allGranted = ungranted.length === 0
             const groupBusy = canBatch && profiles.some(profile => pending.has(keyFor(profile)))
             const groupAtLimit = canBatch && !allGranted && !canGrant(ungranted)
-            const groupAction = t(allGranted ? 'removeGroup' : 'grantGroup')
+            const groupAction = allGranted ? t('remoteControl.profileAccess.removeGroup') : t('remoteControl.profileAccess.grantGroup')
             return <section key={id} className={styles.group} aria-label={name}>
               <header className={styles['group-header']}>
                 <div className={styles['group-label']}>
                   <Server size={14} aria-hidden="true" />
                   <h3 className={styles['group-name']} title={name}>{name}</h3>
                   {!filtered && multiple && groups.size > 1 && <span className={styles['group-count']}>
-                    {t('authorized', { authorized: profiles.length - ungranted.length, total: profiles.length })}
+                    {t('remoteControl.profileAccess.authorized', { authorized: profiles.length - ungranted.length, total: profiles.length })}
                   </span>}
                 </div>
                 {canBatch && <Tooltip title={groupAtLimit ? limit : undefined}>

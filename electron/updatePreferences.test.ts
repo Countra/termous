@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import fs, { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import {
@@ -107,13 +108,11 @@ test('自动检查调度区分启动、每天、每周和禁用状态', () => {
 })
 
 test('损坏偏好文件回退默认值且后续写入使用原子替换', async () => {
-  const fixtureRoot = path.join(process.cwd(), '.tmp-update-preferences-corrupt')
+  const fixtureRoot = await mkdtemp(path.join(tmpdir(), 'termous-update-preferences-'))
   const filePath = path.join(fixtureRoot, 'update-preferences.json')
-  await rm(fixtureRoot, { recursive: true, force: true })
-  await mkdir(fixtureRoot, { recursive: true })
-  await writeFile(filePath, '{broken json', 'utf8')
 
   try {
+    await writeFile(filePath, '{broken json', 'utf8')
     const store = new UpdatePreferencesStore(filePath)
     assert.deepEqual(await store.load(), createDefaultUpdatePreferences())
 
@@ -136,10 +135,42 @@ test('损坏偏好文件回退默认值且后续写入使用原子替换', async
   }
 })
 
-test('并发偏好写入串行合并且不会丢失较早字段', async () => {
-  const fixtureRoot = path.join(process.cwd(), '.tmp-update-preferences-concurrent')
+test('Windows 短暂占用偏好文件时重试，持续占用时保留已保存的偏好', { skip: process.platform !== 'win32' }, async (t) => {
+  const fixtureRoot = await mkdtemp(path.join(tmpdir(), 'termous-update-preferences-'))
+  t.after(() => rm(fixtureRoot, { recursive: true, force: true }))
   const filePath = path.join(fixtureRoot, 'update-preferences.json')
-  await rm(fixtureRoot, { recursive: true, force: true })
+  await writeFile(filePath, '{"schema_version":1,"revision":0}', 'utf8')
+  const originalRename = fs.rename
+  const sharingError = Object.assign(new Error('文件被占用'), { code: 'EPERM' })
+  let failNextRename = true
+  let locked = false
+  const replacement = t.mock.method(fs, 'rename', async (...args: Parameters<typeof fs.rename>) => {
+    if (failNextRename || locked) {
+      failNextRename = false
+      throw sharingError
+    }
+    return originalRename(...args)
+  })
+
+  const store = new UpdatePreferencesStore(filePath)
+  const saved = await store.update({ automatic_check: false })
+  assert.equal(replacement.mock.callCount(), 2)
+  assert.equal(saved.revision, 1)
+
+  locked = true
+  await assert.rejects(store.update({ automatic_download: true }), { code: 'EPERM' })
+  assert.equal(replacement.mock.callCount(), 7)
+  assert.deepEqual(store.getSnapshot(), saved)
+  assert.deepEqual(await new UpdatePreferencesStore(filePath).load(), saved)
+  assert.deepEqual(await readdir(fixtureRoot), ['update-preferences.json'])
+
+  locked = false
+  assert.equal((await store.update({ automatic_download: true })).revision, 2)
+})
+
+test('并发偏好写入串行合并且不会丢失较早字段', async () => {
+  const fixtureRoot = await mkdtemp(path.join(tmpdir(), 'termous-update-preferences-'))
+  const filePath = path.join(fixtureRoot, 'update-preferences.json')
 
   try {
     const store = new UpdatePreferencesStore(filePath)
@@ -163,13 +194,12 @@ test('并发偏好写入串行合并且不会丢失较早字段', async () => {
 })
 
 test('偏好读取异常时使用内存默认值且后续仍可恢复写入', async () => {
-  const fixtureRoot = path.join(process.cwd(), '.tmp-update-preferences-recovery')
+  const fixtureRoot = await mkdtemp(path.join(tmpdir(), 'termous-update-preferences-'))
   const filePath = path.join(fixtureRoot, 'update-preferences.json')
   const observedErrors: unknown[] = []
-  await rm(fixtureRoot, { recursive: true, force: true })
-  await mkdir(filePath, { recursive: true })
 
   try {
+    await mkdir(filePath)
     const store = new UpdatePreferencesStore(filePath, {
       onReadError: (error) => observedErrors.push(error),
     })
