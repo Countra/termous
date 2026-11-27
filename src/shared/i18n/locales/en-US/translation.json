@@ -1048,11 +1048,14 @@
     "takeover": "Take back input",
     "takeoverFailed": "Unable to take back input. Check your connection.",
     "profileAccess": {
-      "grantedOnly": "Granted only",
+      "selectedOnly": "Selected only",
       "authorized": "{{authorized}} of {{total}} granted",
-      "noMatch": "No matching profiles",
-      "noSelected": "No profiles granted",
-      "clearFilter": "Clear filters",
+      "noMatch": "No matches",
+      "noMatchHint": "Try a different search term.",
+      "noSelected": "No items selected",
+      "noSelectedHint": "Choose items from the full list to grant access.",
+      "showAll": "Show all",
+      "clearSearch": "Clear search",
       "grantGroup": "Grant group",
       "removeGroup": "Revoke group"
     }

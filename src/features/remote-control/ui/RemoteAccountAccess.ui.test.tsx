@@ -71,6 +71,24 @@ test('未授权主机也能直接选择桌面，总开关关闭时可以预配�
   tab(/主机连接/); expect(screen.getByRole('checkbox', { name: '构建主机' })).not.toBeChecked()
 })
 
+test('筛选未授权的转发配置时，可直接返回全部列表', async () => {
+  const { api } = policyGateway({}, {}, () => [
+    { id: 'build-main', host_id: 'build', host_name: '构建主机', name: '构建服务' },
+  ])
+  bridge.current = api
+  render(view())
+  await open()
+  tab(/端口转发/)
+  const panel = within(screen.getByRole('region', { name: '端口转发' }))
+  const filter = panel.getByRole('button', { name: '仅看已选', pressed: false })
+  fireEvent.click(filter)
+  await waitFor(() => expect(panel.getByText('暂无已选项')).toBeVisible())
+  fireEvent.click(panel.getByRole('button', { name: '查看全部' }))
+  expect(filter).toHaveAttribute('aria-pressed', 'false')
+  expect(panel.getByRole('checkbox', { name: '构建服务' })).toBeInTheDocument()
+  expect(api.changePolicy).not.toHaveBeenCalled()
+})
+
 test('转发权限按现有配置勾选，支持分组筛选、即时反馈和保存失败回读', async () => {
   const pending = deferred<RemoteResult<RemotePolicyReceipt>>()
   let sources: RemoteForwardingSource[] = [
@@ -105,7 +123,7 @@ test('转发权限按现有配置勾选，支持分组筛选、即时反馈和�
   expect(build.queryByRole('button', { name: grantGroup })).toBeNull()
   fireEvent.change(search, { target: { value: '' } })
 
-  const selected = panel.getByRole('button', { name: '仅看已授权', pressed: false })
+  const selected = panel.getByRole('button', { name: '仅看已选', pressed: false })
   fireEvent.click(selected)
   expect(selected).toHaveAttribute('aria-pressed', 'true')
   expect(panel.getByRole('checkbox', { name: '构建服务' })).toBeChecked()

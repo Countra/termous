@@ -1,83 +1,173 @@
-import { useState, type ReactNode } from 'react'
-import { Button, Pagination, Popconfirm, Segmented, Tag } from 'antd'
-import { ShieldCheck } from 'lucide-react'
-import type { RemoteCodingRole, RemotePolicyChange, RemotePolicyEditor } from '#common/contracts'
-import { termousPopconfirmProps } from '#shared/ui'
+import { useRef, useState, type ReactNode } from 'react'
+import { Button, Checkbox, Input, Popconfirm, type InputRef } from 'antd'
+import { Folder, LaptopMinimal, Search, ShieldCheck } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import type { RemoteCodingScopeSelection, RemoteCodingScopeView, RemotePolicyEditor } from '#common/contracts'
+import { termousPopconfirmProps, uiStyles, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
-import styles from './RemoteAccessPanels.module.scss'
-import { CodingScopeSelect } from './CodingScopeSelect'
+import { codingScopeItemKey, toggleCodingScope, type PolicyEditorChange } from '../model/policyEditor'
+import { RemoteAccessHelp } from './RemoteAccessHelp'
+import { RemoteAccessFilterEmpty, RemoteAccessSelectedFilter } from './RemoteAccessListFilter'
+import accessStyles from './RemoteAccessPanels.module.scss'
+import listStyles from './RemoteProfileAccessPanel.module.scss'
+import styles from './RemoteCodingAccess.module.scss'
 
-export function RemoteCodingAccess({ view, copy, disabled, change }: {
-  view: RemotePolicyEditor; copy: RemoteCopy; disabled: boolean; change: (change: RemotePolicyChange) => void
-}) {
-  const [devices, setDevices] = useState<string[]>([])
-  const [projects, setProjects] = useState<string[]>([])
-  const [role, setRole] = useState<RemoteCodingRole>('view')
-  const rules = view.policy.coding_rules ?? []
-  const grants = view.policy.coding_grants ?? []
-  const roster = view.coding_devices ?? []
-  const catalog = view.coding_projects ?? []
-  const labels = { view: copy.codingView, collaborate: copy.codingCollaborate, manage: copy.codingManage }
-  const descriptions = { view: copy.codingViewHint, collaborate: copy.codingCollaborateHint, manage: copy.codingManageHint }
-  const deviceName = (id: string) => roster.find(item => item.id === id)?.name || id
-  const projectName = (id: string) => catalog.find(item => item.id === id)?.name || id
-  const deviceIds = devices.filter(id => roster.some(d => d.id === id))
-  const projectIds = projects.filter(id => catalog.some(p => p.id === id))
-  const selection = { device_ids: deviceIds, project_ids: projectIds }
-  const canApply = !disabled && deviceIds.length > 0 && projectIds.length > 0
-  const isSelected = (entry: { device_id: string; project_id: string }) => deviceIds.includes(entry.device_id) && projectIds.includes(entry.project_id)
-  const canRemove = canApply && (rules.some(isSelected) || grants.some(isSelected))
-  const revoke = (action: RemotePolicyChange, blocked = disabled) =>
-    <Popconfirm {...termousPopconfirmProps} title={copy.codingRevoke} disabled={blocked} onConfirm={() => change(action)}>
-      <Button type="text" size="small" disabled={blocked}>{copy.codingRevoke}</Button>
-    </Popconfirm>
-
-  if (view.policy.access_mode === 'full') return <section className={styles.panel} aria-label={copy.coding}>
-    <div className={styles['permission-row']}><span className={styles['resource-icon']}><ShieldCheck size={19} /></span>
-      <div><h4>{copy.codingManage}</h4><p>{copy.codingFull}</p></div>
-      <Tag>{copy.codingProjects} · {catalog.length}</Tag><Tag>{copy.codingDevices} · {roster.length}</Tag>
-    </div>
-    {!!roster.length && <><h4 className={styles.subheading}>{copy.codingTrustedDevices}</h4>
-      <GrantList items={roster} row={device => <li key={device.id} className={styles['trusted-device']}>
-        <span>{device.name || device.id}</span><small data-status={device.status ?? 'unknown'}>{copy[device.status ?? 'unknown']}</small>
-      </li>} /></>}
-  </section>
-  return <section className={styles.panel} aria-label={copy.coding}>
-    {view.coding_projects !== undefined && <>
-      <div className={styles['coding-selection']}>
-        <CodingScopeSelect label={copy.codingDevices} selected={deviceIds} onChange={setDevices} copy={copy} disabled={disabled}
-          options={roster.map(d => ({ value: d.id, label: (d.name || d.id) + ' · ' + copy[d.status ?? 'unknown'] }))} />
-        <CodingScopeSelect label={copy.codingProjects} selected={projectIds} onChange={setProjects} copy={copy} disabled={disabled}
-          options={catalog.map(p => ({ value: p.id, label: p.name || p.id }))} />
-      </div>
-      <div className={styles['coding-role']}><Segmented aria-label={copy.codingRole} value={role} onChange={setRole} disabled={disabled}
-        options={(['view', 'collaborate', 'manage'] as const).map(value => ({ value, label: labels[value] }))} />
-        <p className={styles.hint}>{descriptions[role]}</p></div>
-      <div className={styles['folder-actions']}>
-        <Button type="primary" size="small" disabled={!canApply} onClick={() => change({ kind: 'coding_apply', coding_selection: { ...selection, role } })}>{copy.codingApply}</Button>
-        {revoke({ kind: 'coding_remove', coding_selection: selection }, !canRemove)}
-      </div>
-    </>}
-    {!!rules.length && <><h4 className={styles.subheading}>{copy.codingRules}</h4>
-      <GrantList items={rules} row={rule => <li key={rule.id} className={styles['permission-row']}>
-        <div><h4>{deviceName(rule.device_id)}</h4><p>{projectName(rule.project_id)}</p></div><Tag>{labels[rule.role]}</Tag>
-        {revoke({ kind: 'coding_remove', coding_selection: { device_ids: [rule.device_id], project_ids: [rule.project_id] } })}
-      </li>} /></>}
-    {!!grants.length && <><h4 className={styles.subheading}>{copy.codingLegacy}</h4>
-      <GrantList items={grants} row={grant => {
-        const target = view.coding_targets?.find(d => d.directory_id === grant.directory_id && d.source_id === grant.source_id && d.engine_id === grant.engine_id && d.project_id === grant.project_id)
-        const access = [grant.remote && copy.codingRemote, grant.inbox && copy.codingInbox, grant.execute && copy.codingExecute, grant.approve && copy.codingApprove, grant.auto_connect && copy.codingAutoConnect].filter(Boolean).join(' · ')
-        return <li key={grant.id} className={styles['permission-row']}><div><h4>{deviceName(grant.device_id)} · {target?.name || projectName(grant.project_id)}</h4>
-          <p>{grant.engine_id} · {target?.directory || grant.directory_id} · {access}</p></div>{revoke({ kind: 'coding_revoke', coding_grant: { id: grant.id } })}</li>
-      }} /></>}
-  </section>
+interface Props {
+  view: RemotePolicyEditor
+  scope: RemoteCodingScopeView
+  copy: RemoteCopy
+  disabled: boolean
+  pending: ReadonlySet<string>
+  reset?: number
+  change(value: PolicyEditorChange): void
+  onRefresh(): void
 }
 
-function GrantList<T>({ items, row }: { items: T[]; row: (entry: T) => ReactNode }) {
-  const [page, setPage] = useState(1)
-  const pageSize = 20
-  const current = Math.min(page, Math.ceil(items.length / pageSize))
-  return <><ul className={styles['directory-list']}>{items.slice((current - 1) * pageSize, current * pageSize).map(row)}</ul>
-    {items.length > pageSize && <Pagination size="small" current={current} pageSize={pageSize} total={items.length} onChange={setPage} showSizeChanger={false} />}
-  </>
+type Toggle = Extract<PolicyEditorChange, { kind: 'coding_scope_item' }>
+
+export function RemoteCodingAccess(props: Props) {
+  const { view, scope, copy, reset, change } = props
+  if (view.policy.access_mode === 'full') return <section className={accessStyles.panel} aria-label={copy.coding}>
+    <div className={accessStyles['permission-row']}>
+      <span className={accessStyles['resource-icon']}><ShieldCheck size={19} aria-hidden="true" /></span>
+      <div><h4>{copy.fullControl}</h4><p>{copy.codingFull}</p></div>
+    </div>
+  </section>
+  if (scope.legacy && !scope.device_ids.length && !scope.project_ids.length) {
+    return <LegacyCodingScope key={JSON.stringify([view.policy.revision, scope.device_version, reset])} {...props} />
+  }
+  return <CodingScopeLists {...props} selection={scope} onToggle={change} />
+}
+
+function LegacyCodingScope(props: Props) {
+  const { copy, disabled, view, scope, change } = props
+  const [selection, setSelection] = useState<RemoteCodingScopeSelection>(scope)
+  const devices = new Set(view.coding_devices?.map(item => item.id))
+  const projects = new Set(view.coding_projects?.map(item => item.id))
+  const deviceIDs = selection.device_ids.filter(id => devices.has(id))
+  const projectIDs = selection.project_ids.filter(id => projects.has(id))
+  const hasDevices = deviceIDs.length > 0
+  const hasProjects = projectIDs.length > 0
+  const replacing = hasDevices && hasProjects
+  const blocked = disabled || (hasDevices !== hasProjects) || (replacing && !scope.device_version)
+  const label = hasDevices || hasProjects ? copy.codingReplaceLegacy : copy.codingClearLegacy
+  const confirm = () => change({ kind: 'coding_scope', coding_scope: {
+    device_ids: deviceIDs, project_ids: projectIDs,
+    ...(scope.device_version ? { device_version: scope.device_version } : {}),
+  } })
+  return <CodingScopeLists {...props} selection={selection} onToggle={toggle => setSelection(value => toggleCodingScope(value, toggle))}>
+    <div className={styles.notice}>
+      <p>{copy.codingLegacyHint}</p>
+      <Popconfirm {...termousPopconfirmProps} title={label}
+        description={replacing ? copy.codingScopeHint : copy.codingClearLegacyHint}
+        okText={label} cancelText={copy.cancel} disabled={blocked} onConfirm={confirm}
+        okButtonProps={{ danger: !replacing }}>
+        <Button size="small" disabled={blocked}>{label}</Button>
+      </Popconfirm>
+    </div>
+  </CodingScopeLists>
+}
+
+interface Choice {
+  id: string
+  name: string
+  status?: 'online' | 'offline' | 'unknown'
+}
+
+function CodingScopeLists({ view, copy, scope, disabled, pending, onRefresh, selection, onToggle, children }: Omit<Props, 'change' | 'reset'> & {
+  selection: RemoteCodingScopeSelection
+  onToggle(toggle: Toggle): void
+  children?: ReactNode
+}) {
+  const { t } = useTranslation()
+  const searchInput = useRef<InputRef>(null)
+  const results = useRef<HTMLDivElement>(null)
+  const [search, setSearch] = useState('')
+  const [onlySelected, setOnlySelected] = useState(false)
+  const term = search.trim().toLocaleLowerCase()
+  const filtered = Boolean(term) || onlySelected
+  const ready = Boolean(scope.device_version)
+  const groups = [
+    { list: 'device_ids' as const, title: copy.codingDevices, empty: copy.codingNoDevices, icon: LaptopMinimal, items: view.coding_devices ?? [] },
+    { list: 'project_ids' as const, title: copy.codingProjects, empty: copy.codingNoProjects, icon: Folder, items: view.coding_projects ?? [] },
+  ].map(group => {
+    const selected = new Set(selection[group.list])
+    const selectedCount = group.items.filter(item => selected.has(item.id)).length
+    const rows: Choice[] = group.items.filter(item =>
+      (!onlySelected || selected.has(item.id)) && (!term || (item.name || item.id).toLocaleLowerCase().includes(term)),
+    )
+    return { ...group, selected, selectedCount, rows }
+  })
+  const selectionEmpty = onlySelected && groups.every(group => group.selectedCount === 0)
+  const visibleGroups = term ? groups.filter(group => group.rows.length) : groups
+
+  function setFilters(value: string, selected: boolean) {
+    setSearch(value)
+    setOnlySelected(selected)
+    if (results.current) results.current.scrollTop = 0
+  }
+
+  return <section className={listStyles.workspace} aria-label={copy.coding}>
+    <div className={listStyles.filters}>
+      <Input ref={searchInput} size="small" prefix={<Search size={14} aria-hidden="true" />} allowClear
+        className={`${uiStyles['search-input']} ${uiStyles['compact-search-input']} ${listStyles.search}`}
+        aria-label={copy.codingSearch} placeholder={copy.codingSearch} value={search}
+        onChange={event => setFilters(event.target.value, onlySelected)} />
+      <div className={listStyles['filter-actions']}>
+        <RemoteAccessSelectedFilter pressed={onlySelected} onToggle={() => setFilters(search, !onlySelected)} />
+        <RemoteAccessHelp label={`${copy.coding} · ${copy.permissionDetails}`}><p>{copy.codingScopeHint}</p></RemoteAccessHelp>
+      </div>
+    </div>
+    {children}
+    {!ready && <div className={styles.notice} role="status">
+      <p>{copy.codingRosterUnavailable}</p>
+      <Button type="link" size="small" disabled={disabled} onClick={onRefresh}>{copy.refresh}</Button>
+    </div>}
+    <div className={listStyles.results} ref={results}>
+      {filtered && groups.every(group => !group.rows.length) ?
+        <RemoteAccessFilterEmpty selectionEmpty={selectionEmpty} onReset={() => {
+          setFilters('', !selectionEmpty && onlySelected)
+          searchInput.current?.focus({ preventScroll: true })
+        }} /> :
+        <div className={`${listStyles.groups} ${styles.groups}`}>
+          {visibleGroups.map(({ list, title, empty, icon: Icon, items, selected, selectedCount, rows }) => (
+            <section key={list} className={listStyles.group} aria-label={title}>
+              <header className={listStyles['group-header']}>
+                <div className={listStyles['group-label']}>
+                  <h3 className={listStyles['group-name']}>{title}</h3>
+                  <span className={listStyles['group-count']}>{copy.codingSelectionCount
+                    .replace('{selected}', String(selectedCount)).replace('{total}', String(items.length))}</span>
+                </div>
+              </header>
+              {rows.length === 0 ? (
+                onlySelected && items.length ? <p className={styles['empty-group']}>{t('remoteControl.profileAccess.noSelected')}</p> :
+                  <WorkspaceEmptyState className={`${listStyles.empty} ${styles['group-empty']}`} icon={<Icon size={18} aria-hidden="true" />} title={empty} />
+              ) :
+                <ul className={listStyles.list}>
+                  {rows.map(item => {
+                    const checked = selected.has(item.id)
+                    const busy = pending.has(codingScopeItemKey(list, item.id))
+                    const name = item.name || item.id
+                    return <li key={item.id}>
+                      <Checkbox className={`${accessStyles.choice} ${accessStyles['single-line-choice']}`} checked={checked}
+                        disabled={disabled || (!ready && !checked)} aria-busy={busy} aria-disabled={busy || undefined}
+                        onChange={event => {
+                          if (busy) return
+                          if (onlySelected && !event.target.checked) searchInput.current?.focus({ preventScroll: true })
+                          onToggle({ kind: 'coding_scope_item', list, id: item.id, checked: event.target.checked })
+                        }}>
+                        <span className={accessStyles['choice-name']}>
+                          <span className={accessStyles['resource-icon']}><Icon size={17} aria-hidden="true" /></span>
+                          <span className={accessStyles['resource-copy']}><strong title={name}>{name}</strong></span>
+                          {item.status && <small className={styles.status} data-status={item.status}>{copy[item.status]}</small>}
+                        </span>
+                      </Checkbox>
+                    </li>
+                  })}
+                </ul>}
+            </section>
+          ))}
+        </div>}
+    </div>
+  </section>
 }

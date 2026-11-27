@@ -5,7 +5,7 @@ export type { NotificationKind, NotificationOutcome, NotificationMessage, Notifi
 export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
 export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
-export type { RemoteCodingGrant, RemoteCodingTarget, RemoteCodingRule, RemoteCodingRole } from './remote-control'
+export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
 export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
 export { textClipboardChannels } from './system-clipboard.ts'
 export type {

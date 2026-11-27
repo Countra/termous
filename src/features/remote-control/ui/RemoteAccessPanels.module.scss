@@ -321,18 +321,6 @@
 }
 .access-actions :global(.ant-tag) { margin: 0; }
 
-.coding-selection { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 12px; }
-.scope-field { display: grid; min-width: 0; gap: 6px; }
-.scope-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--text-secondary); font-size: 12px; }
-.scope-heading :global(.ant-checkbox-wrapper) { font-size: 12px; }
-.trusted-device { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; padding-inline: 2px; font-size: 13px; }
-.trusted-device > span { min-width: 0; overflow-wrap: anywhere; }
-.trusted-device > small { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; color: var(--text-secondary); font-size: 12px; }
-.trusted-device > small::before { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); content: ''; }
-.trusted-device > small[data-status='online']::before { background: var(--success); }
-.trusted-device > small[data-status='unknown']::before { border: 1px solid var(--text-muted); background: transparent; }
-.coding-role { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-
 @media (width <= 600px) {
   .directory {
     flex-wrap: wrap;

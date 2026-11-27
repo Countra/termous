@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { Button, Checkbox, Input, Tag, Tooltip, type InputRef } from 'antd'
-import { Folder, ListFilter, Route, Search, SearchX, Server, Terminal, type LucideIcon } from 'lucide-react'
+import { Folder, Route, Search, Server, Terminal, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RemoteForwardingSource, RemoteHostConnection, RemotePolicy, RemotePolicyChange } from '#common/contracts'
 import { uiStyles, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import { hostConnectionKey } from '../model/policyEditor'
 import { RemoteAccessHelp } from './RemoteAccessHelp'
+import { RemoteAccessFilterEmpty, RemoteAccessSelectedFilter } from './RemoteAccessListFilter'
 import accessStyles from './RemoteAccessPanels.module.scss'
 import styles from './RemoteProfileAccessPanel.module.scss'
 
@@ -82,6 +83,7 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
   const term = query.trim().toLocaleLowerCase()
   const selectedOnly = !full && onlyGranted
   const filtered = Boolean(term) || selectedOnly
+  const selectionEmpty = selectedOnly && selected.size === 0
   const locked = disabled || full
   const checked = (profile: Source) => full || selected.has(keyFor(profile))
   const groups = new Map<string, { name: string; profiles: Source[] }>()
@@ -112,10 +114,7 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
         aria-label={search} placeholder={search} allowClear value={query}
         onChange={event => setFilters(event.target.value, onlyGranted)} />
       <div className={styles['filter-actions']}>
-        {!full && <Button className={styles.filter} size="small" aria-pressed={selectedOnly}
-          icon={<ListFilter size={15} aria-hidden="true" />} onClick={() => setFilters(query, !selectedOnly)}>
-          {t('remoteControl.profileAccess.grantedOnly')}
-        </Button>}
+        {!full && <RemoteAccessSelectedFilter pressed={selectedOnly} onToggle={() => setFilters(query, !selectedOnly)} />}
         <div className={styles.summary}>
           <span className={styles.total} role="status">
             {t('remoteControl.profileAccess.authorized', { authorized: full ? sources.length : selected.size, total: sources.length })}
@@ -125,12 +124,11 @@ function RemoteProfileAccessPanel<Source extends RemoteForwardingSource & { engi
       </div>
     </div>
     <div className={styles.results} ref={results}>
-      {groups.size === 0 ? <WorkspaceEmptyState className={styles.empty} icon={<SearchX size={18} aria-hidden="true" />}
-        title={term ? t('remoteControl.profileAccess.noMatch') : t('remoteControl.profileAccess.noSelected')}
-        action={<Button type="link" size="small" onClick={() => {
-          setFilters('', false)
+      {groups.size === 0 ? <RemoteAccessFilterEmpty selectionEmpty={selectionEmpty}
+        onReset={() => {
+          setFilters('', !selectionEmpty && selectedOnly)
           searchInput.current?.focus({ preventScroll: true })
-        }}>{t('remoteControl.profileAccess.clearFilter')}</Button>} /> :
+        }} /> :
         <div className={styles.groups}>
           {Array.from(groups, ([id, { name, profiles }]) => {
             const multiple = profiles.length > 1

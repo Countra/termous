@@ -9,12 +9,16 @@ const en = {
   openNotePrompt: 'Select a note',
   noteUnavailable: 'Could not open this note', noteGroupsUnavailable: 'Could not load note groups', notesUnavailable: 'Could not load notes',
   noNotesInGroup: 'No visible notes in this group', noteEmptyBody: 'This note is empty.', loadingNotes: 'Loading notes',
-  coding: 'Coding Agent', codingRevoke: 'Revoke', codingTrustedDevices: 'Trusted devices',
-  codingRemote: 'Remote control', codingInbox: 'Workbench', codingExecute: 'Run tasks', codingApprove: 'Approve requests',
-  codingAutoConnect: 'Allow tasks to start the engine',
-  codingProjects: 'Projects', codingDevices: 'Devices', codingRole: 'Role', codingApply: 'Apply', codingRules: 'Project access', codingLegacy: 'Directory access',
-  codingFull: 'Trusted devices can manage all Coding Agent projects.', codingView: 'View', codingCollaborate: 'Collaborate', codingManage: 'Manage',
-  codingViewHint: 'Read sessions and task updates.', codingCollaborateHint: 'Run tasks, answer questions and review plans.', codingManageHint: 'Collaborate and approve engine requests.',
+  coding: 'Coding Agent', codingDevices: 'Authorized devices', codingProjects: 'Visible projects',
+  codingScopeHint: 'Selected devices have full control of the selected projects.',
+  codingFull: 'Trusted devices have full control of every project.',
+  codingSearch: 'Search devices or projects',
+  codingNoDevices: 'No trusted devices', codingNoProjects: 'No projects',
+  codingSelectionCount: '{selected} of {total} selected',
+  codingLegacyHint: 'The previous access rules are active. Choose devices and projects to replace them.',
+  codingReplaceLegacy: 'Replace access', codingClearLegacy: 'Revoke previous access',
+  codingClearLegacyHint: 'Devices will need new permission to access projects.',
+  codingRosterUnavailable: 'Could not verify trusted devices. You can clear existing selections.',
   relayDisabled: 'Relay is not configured. Contact the service administrator.',
   transportPolicyInvalid: 'The connection mode setting is invalid. Select it again in Settings.',
   accessMode: 'Access mode', fullControl: 'Full control', customControl: 'Custom',
@@ -149,12 +153,16 @@ const zh: typeof en = {
   noteUnavailable: '无法打开这篇笔记', noteGroupsUnavailable: '分组加载失败', notesUnavailable: '笔记列表加载失败',
   noNotesInGroup: '此分组暂无可见笔记', noteEmptyBody: '笔记正文为空。', loadingNotes: '正在读取笔记',
   connectLocal: '连接本机实例',
-  coding: '编程智能体', codingRevoke: '撤销', codingTrustedDevices: '可信设备',
-  codingRemote: '远控', codingInbox: '工作台', codingExecute: '执行任务', codingApprove: '审批请求',
-  codingAutoConnect: '允许任务启动引擎',
-  codingProjects: '项目', codingDevices: '设备', codingRole: '角色', codingApply: '应用', codingRules: '项目授权', codingLegacy: '原有目录授权',
-  codingFull: '受信设备可管理全部编程智能体项目。', codingView: '查看', codingCollaborate: '协作', codingManage: '管理',
-  codingViewHint: '查看会话和任务进展。', codingCollaborateHint: '执行任务、回答问题并审阅方案。', codingManageHint: '在协作权限基础上处理引擎审批。',
+  coding: '编程智能体', codingDevices: '授权设备', codingProjects: '可见项目',
+  codingScopeHint: '选中的可信设备对已选项目拥有完整控制权限。',
+  codingFull: '可信设备可完整控制所有编程智能体项目。',
+  codingSearch: '搜索设备或项目',
+  codingNoDevices: '暂无可信设备', codingNoProjects: '暂无项目',
+  codingSelectionCount: '已选 {selected} / {total}',
+  codingLegacyHint: '旧授权仍生效。选好设备和项目后可替换。',
+  codingReplaceLegacy: '替换授权', codingClearLegacy: '撤销旧授权',
+  codingClearLegacyHint: '撤销后，设备需要重新获得项目访问权限。',
+  codingRosterUnavailable: '暂时无法核对可信设备。仍可取消已有勾选。',
   relayDisabled: '中继未配置，请联系服务管理员。',
   transportPolicyInvalid: '连接方式设置无效，请在设置中重新选择。',
   accessMode: '访问模式', fullControl: '完全控制', customControl: '自定义',
@@ -295,6 +303,7 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_relay_disabled') return copy.relayDisabled
   if (code === 'remote_transport_policy_invalid') return copy.transportPolicyInvalid
   if (code === 'remote_policy_changed') return copy.policyChanged
+  if (code === 'remote_coding_roster_unavailable') return copy.codingRosterUnavailable
   if (code === 'remote_resource_changed') return copy.contentChanged
   if (code === 'remote_connection_setup_changed' || code === 'remote_desktop_profile_conflict') return copy.retryConnection
   if (code === 'remote_policy_mode_required') return copy.modeRequired

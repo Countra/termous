@@ -1046,11 +1046,14 @@
     "takeover": "收回输入权",
     "takeoverFailed": "未能收回输入权，请检查连接",
     "profileAccess": {
-      "grantedOnly": "仅看已授权",
+      "selectedOnly": "仅看已选",
       "authorized": "已授权 {{authorized}} / {{total}}",
-      "noMatch": "没有匹配的配置",
-      "noSelected": "暂无已授权配置",
-      "clearFilter": "清除筛选",
+      "noMatch": "未找到匹配项",
+      "noMatchHint": "试试其他关键词。",
+      "noSelected": "暂无已选项",
+      "noSelectedHint": "可在全部列表中勾选要授权的条目。",
+      "showAll": "查看全部",
+      "clearSearch": "清除搜索",
       "grantGroup": "授权本组",
       "removeGroup": "移除本组授权"
     }

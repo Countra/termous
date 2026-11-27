@@ -1,13 +1,29 @@
-import type { RemoteForwardingSource, RemoteHostConnectionRef, RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
+import type { RemoteCodingScopeSelection, RemoteForwardingSource, RemoteHostConnectionRef, RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
 import { unwrap } from '#entities/remote-control'
 
 export interface PolicyEditorState {
   open: boolean; loading: boolean; blocked: boolean; picking: boolean
   view?: RemotePolicyEditor; pending: ReadonlySet<string>; notice?: { reason: unknown; sequence: number }
 }
-interface Pending { change: RemotePolicyChange; keys: string[] }
+type CodingScopeList = 'device_ids' | 'project_ids'
+type CodingScopeToggle = { kind: 'coding_scope_item'; list: CodingScopeList; id: string; checked: boolean }
+export type PolicyEditorChange = RemotePolicyChange | CodingScopeToggle
+
+type Pending = { keys: string[] } & (
+  { kind: 'policy'; change: RemotePolicyChange } |
+  { kind: 'coding_item'; change: CodingScopeToggle; deviceVersion?: string }
+)
 
 export function hostConnectionKey(ref: RemoteHostConnectionRef) { return `connection:${ref.kind}:${ref.id}` }
+export function codingScopeItemKey(list: CodingScopeList, id: string) { return `coding:${list}:${id}` }
+
+export function toggleCodingScope(scope: RemoteCodingScopeSelection, { list, id, checked }: CodingScopeToggle): RemoteCodingScopeSelection {
+  const ids = scope[list]
+  return {
+    device_ids: scope.device_ids, project_ids: scope.project_ids, device_version: scope.device_version,
+    [list]: checked ? Array.from(new Set([...ids, id])) : ids.filter(value => value !== id),
+  }
+}
 
 export function policyChangeKeys(c: RemotePolicyChange): string[] {
   if (c.kind === 'hosts' || c.kind === 'desktops' || c.kind === 'exchange') return [...(c.add ?? []), ...(c.remove ?? []), ...(c.reauthorize ?? [])].map(id => `${c.kind === 'hosts' ? 'host' : 'desktop'}:${id}`)
@@ -32,10 +48,18 @@ export class PolicyEditor {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   private publish(update: Partial<PolicyEditorState> = {}) {
     const pending = new Set(this.queue.flatMap(item => item.keys))
-    const confirmed = this.confirmed
-    const view = confirmed ? { ...confirmed, policy: this.queue.reduce(
-      (p, item) => projectPolicy(p, item.change, confirmed.desktops, confirmed.forwarding_sources), confirmed.policy,
-    ) } : undefined
+    let view = this.confirmed
+    if (view) {
+      for (const item of this.queue) {
+        if (item.kind === 'coding_item') {
+          if (view.coding_scope) view = { ...view, coding_scope: { ...toggleCodingScope(view.coding_scope, item.change), legacy: false } }
+        } else if (item.change.kind === 'coding_scope') {
+          view = { ...view, coding_scope: { ...item.change.coding_scope, legacy: false } }
+        } else {
+          view = { ...view, policy: projectPolicy(view.policy, item.change, view.desktops, view.forwarding_sources) }
+        }
+      }
+    }
     this.state = { ...this.state, ...update, pending, view }
     this.listeners.forEach(listener => listener())
   }
@@ -75,11 +99,20 @@ export class PolicyEditor {
     // 即使视图卸载，主进程也会丢弃这个会话的原生目录选择结果。
     if (id) void this.api?.closePolicyEditor?.(id).catch(() => undefined)
   }
-  change(change: RemotePolicyChange) {
+  change(change: PolicyEditorChange) {
     if (!this.id || !this.confirmed || this.state.blocked || !this.api?.changePolicy) return
-    const keys = policyChangeKeys(change)
-    if (!keys.length || keys.some(key => this.state.pending.has(key))) return
-    this.queue.push({ change, keys })
+    let item: Pending
+    if (change.kind === 'coding_scope_item') {
+      const view = this.state.view
+      const scope = view?.coding_scope
+      if (!view || !scope || view.policy.access_mode === 'full' || this.state.pending.has('coding_scope') ||
+          change.checked === scope[change.list].includes(change.id) || change.checked && !scope.device_version) return
+      item = { kind: 'coding_item', change, deviceVersion: scope.device_version, keys: [codingScopeItemKey(change.list, change.id)] }
+    } else {
+      item = { kind: 'policy', change, keys: policyChangeKeys(change) }
+    }
+    if (!item.keys.length || item.keys.some(key => this.state.pending.has(key))) return
+    this.queue.push(item)
     this.publish()
     void this.drain()
   }
@@ -103,30 +136,51 @@ export class PolicyEditor {
     const id = this.id
     if (!id || !this.api?.changePolicy) return
     this.writing = true
+    let reread = false
     try {
       while (this.id === id && this.confirmed && this.queue.length) {
         const item = this.queue[0]
-        const receipt = unwrap(await this.api.changePolicy(this.generation, id, this.confirmed.policy.revision, item.change))
+        const beforeScope = this.confirmed.coding_scope
+        let change: RemotePolicyChange
+        if (item.kind === 'coding_item') {
+          if (!beforeScope) throw { code: 'remote_policy_changed' }
+          const { device_ids, project_ids } = toggleCodingScope(beforeScope, item.change)
+          // 每次以宿主确认的范围为起点，同时保留勾选时核对过的设备版本。
+          change = { kind: 'coding_scope', coding_scope: {
+            device_ids, project_ids, ...(item.deviceVersion ? { device_version: item.deviceVersion } : {}),
+          } }
+        } else {
+          change = item.change
+        }
+        const receipt = unwrap(await this.api.changePolicy(this.generation, id, this.confirmed.policy.revision, change))
         if (this.id !== id) return
+        if (change.kind === 'coding_scope' && !receipt.coding_scope) throw { code: 'remote_policy_changed' }
         this.queue.shift()
-        this.confirmed = { ...this.confirmed, policy: receipt.policy }
-        if (item.change.kind === 'hosts' || item.change.kind === 'desktops') {
-          const ids = [...(item.change.add ?? []), ...(item.change.reauthorize ?? [])]
-          const field = item.change.kind === 'hosts' ? 'hosts' : 'desktops'
+        this.confirmed = { ...this.confirmed, policy: receipt.policy, coding_scope: receipt.coding_scope ?? beforeScope }
+        if (change.kind === 'hosts' || change.kind === 'desktops') {
+          const ids = [...(change.add ?? []), ...(change.reauthorize ?? [])]
+          const field = change.kind === 'hosts' ? 'hosts' : 'desktops'
           this.confirmed[field] = this.confirmed[field].map(resource => ids.includes(resource.id) ? { ...resource, status: 'available' } : resource)
         }
         const code = receipt.cleanup_pending ? 'remote_policy_cleanup_pending' : receipt.reconnect_desktop ? 'remote_policy_reconnect' : undefined
+        if (receipt.coding_scope && receipt.coding_scope.device_version !== beforeScope?.device_version) {
+          const reason = this.queue.length ? 'remote_policy_changed' : code
+          this.queue = []
+          this.publish({ blocked: true, ...(reason ? { notice: this.notify({ code: reason }) } : {}) })
+          reread = true
+          break
+        }
         this.publish(code ? { notice: this.notify({ code }) } : {})
       }
     } catch (reason) {
       if (this.id !== id) return
       this.queue = []
       this.publish({ blocked: true, notice: this.notify(reason) })
-      this.writing = false
-      await this.refresh()
+      reread = true
     } finally {
       if (this.id === id) { this.writing = false; this.publish() }
     }
+    if (reread && this.id === id) await this.refresh()
   }
 }
 

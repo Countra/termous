@@ -1,7 +1,63 @@
 import { expect, test, vi } from 'vitest'
-import type { RemotePolicyEditor, RemotePolicyReceipt, RemoteResult } from '#common/contracts'
+import type { RemoteCodingScopeView, RemotePolicyEditor, RemotePolicyReceipt, RemoteResult } from '#common/contracts'
 import { deferred, ok, policyGateway } from '../../../test/remotePolicyEditor'
-import { PolicyEditor } from './policyEditor'
+import { codingScopeItemKey, PolicyEditor } from './policyEditor'
+
+const codingView: RemotePolicyEditor = {
+  policy: { access_mode: 'custom', revision: 4, enabled: true, hosts: [], directories: [] },
+  hosts: [], desktops: [],
+  coding_scope: { device_ids: ['phone'], project_ids: ['one'], device_version: 'trust-1', legacy: false },
+}
+
+function codingReceipt(revision: number, scope: RemoteCodingScopeView) {
+  return ok({ policy: { ...codingView.policy, revision }, coding_scope: scope, cleanup_pending: false, reconnect_desktop: false })
+}
+
+test('设备和项目快速连续勾选，以每笔回执确认的范围继续保存', async () => {
+  const first = deferred<RemoteResult<RemotePolicyReceipt>>()
+  const { api } = policyGateway({}, {
+    editPolicy: vi.fn(async () => ok(codingView)),
+    changePolicy: vi.fn().mockReturnValueOnce(first.promise)
+      .mockImplementation(async (_generation, _editor, revision, change) => codingReceipt(revision + 1, { ...change.coding_scope, legacy: false })),
+  })
+  const editor = new PolicyEditor(api, 'account')
+  await editor.open()
+  editor.change({ kind: 'coding_scope_item', list: 'device_ids', id: 'pad', checked: true })
+  editor.change({ kind: 'coding_scope_item', list: 'project_ids', id: 'two', checked: true })
+  editor.change({ kind: 'coding_scope_item', list: 'device_ids', id: 'pad', checked: false })
+  expect(api.changePolicy).toHaveBeenCalledTimes(1)
+  expect(editor.snapshot().pending).toEqual(new Set([codingScopeItemKey('device_ids', 'pad'), codingScopeItemKey('project_ids', 'two')]))
+  expect(editor.snapshot().view?.coding_scope).toMatchObject({ device_ids: ['phone', 'pad'], project_ids: ['one', 'two'] })
+
+  first.resolve(codingReceipt(5, { ...codingView.coding_scope!, device_ids: ['pad'] }))
+  await vi.waitFor(() => expect(editor.snapshot().pending.size).toBe(0))
+  expect(vi.mocked(api.changePolicy!).mock.calls[1].slice(2)).toEqual([5, {
+    kind: 'coding_scope', coding_scope: { device_ids: ['pad'], project_ids: ['one', 'two'], device_version: 'trust-1' },
+  }])
+  expect(editor.snapshot().view?.coding_scope?.device_ids).toEqual(['pad'])
+  editor.dispose()
+})
+
+test('设备名单变化后重新读取，取消基于旧名单等待提交的勾选', async () => {
+  const first = deferred<RemoteResult<RemotePolicyReceipt>>()
+  const scope = { ...codingView.coding_scope!, device_ids: [], device_version: 'trust-2' }
+  const refreshed = { ...codingView, policy: { ...codingView.policy, revision: 5 }, coding_scope: scope }
+  const { api } = policyGateway({}, {
+    editPolicy: vi.fn().mockResolvedValueOnce(ok(codingView)).mockResolvedValueOnce(ok(refreshed)),
+    changePolicy: vi.fn(() => first.promise),
+  })
+  const editor = new PolicyEditor(api, 'account')
+  await editor.open()
+  editor.change({ kind: 'coding_scope_item', list: 'device_ids', id: 'phone', checked: false })
+  editor.change({ kind: 'coding_scope_item', list: 'project_ids', id: 'two', checked: true })
+  first.resolve(codingReceipt(5, scope))
+  await vi.waitFor(() => expect(api.editPolicy).toHaveBeenCalledTimes(2))
+  await vi.waitFor(() => expect(editor.snapshot().blocked).toBe(false))
+  expect(api.changePolicy).toHaveBeenCalledTimes(1)
+  expect(editor.snapshot().view?.coding_scope).toEqual(scope)
+  expect(editor.snapshot().notice?.reason).toEqual({ code: 'remote_policy_changed' })
+  editor.dispose()
+})
 
 test('串行提交保留后续选择，使用已确认 revision，且阻止重复点击', async () => {
   const pending = deferred<RemoteResult<RemotePolicyReceipt>>()

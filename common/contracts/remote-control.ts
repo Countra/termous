@@ -32,13 +32,9 @@ export interface RemoteDevice {
   advertisement: { protocol: string; host_enabled: boolean; platform: string; policy_revision: string }
 }
 export type RemoteAccessMode = 'full' | 'custom'
-export type RemoteCodingRole = 'view' | 'collaborate' | 'manage'
-export interface RemoteCodingRule { id: string; device_id: string; project_id: string; role: RemoteCodingRole }
 
 export interface RemotePolicy {
   forwarding_grants?: { host_id: string; ssh_profile_id: string }[]
-  coding_rules?: RemoteCodingRule[]
-  coding_grants?: (RemoteCodingGrant & { id: string })[]
   access_mode?: RemoteAccessMode
 	host_desktop?: { observe: boolean; control: boolean; secure_capture?: boolean; secure_control?: boolean }
   revision: number; enabled: boolean
@@ -88,10 +84,7 @@ export interface RemoteLauncher {
 }
 
 export type RemotePolicyChange =
-  | { kind: 'coding_apply'; coding_selection: { device_ids: string[]; project_ids: string[]; role: RemoteCodingRole } }
-  | { kind: 'coding_remove'; coding_selection: { device_ids: string[]; project_ids: string[] } }
-  | { kind: 'coding_share'; coding_grant: RemoteCodingGrant }
-  | { kind: 'coding_revoke'; coding_grant: { id: string } }
+  | { kind: 'coding_scope'; coding_scope: RemoteCodingScopeSelection }
   | { kind: 'enabled' | 'agent'; enabled: boolean }
   | { kind: 'mode'; mode: RemoteAccessMode }
   | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
@@ -118,18 +111,19 @@ export interface RemotePolicyEditor {
   forwarding_sources?: RemoteForwardingSource[]
   host_connections?: RemoteHostConnection[]
   coding_projects?: { id: string; name: string }[] | null
-  coding_targets?: RemoteCodingTarget[]
+  coding_scope?: RemoteCodingScopeView
   coding_devices?: { id: string; name: string; status?: 'online' | 'offline' | 'unknown' }[]
   policy: RemotePolicy; hosts: RemotePolicyResource[]; desktops: RemotePolicyResource[]
 }
-export interface RemoteCodingTarget {
-  project_id: string; directory_id: string; name: string; directory: string; engine_id: string; source_id: string
+export interface RemoteCodingScopeSelection {
+  device_ids: string[]; project_ids: string[]; device_version?: string
 }
-export interface RemoteCodingGrant extends Pick<RemoteCodingTarget, 'project_id' | 'directory_id' | 'engine_id' | 'source_id'> {
-  device_id: string; remote: boolean; inbox: boolean; execute: boolean; approve: boolean; auto_connect?: boolean
+export interface RemoteCodingScopeView extends RemoteCodingScopeSelection {
+  legacy: boolean
 }
 export interface RemotePolicyReceipt {
   policy: RemotePolicy; cleanup_pending: boolean; reconnect_desktop: boolean
+  coding_scope?: RemoteCodingScopeView
 }
 export interface RemoteWindowBridge {
   disconnectPrompt?: RemoteDisconnectPromptBridge

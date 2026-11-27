@@ -57,21 +57,6 @@
   :global(.ant-input-prefix) { color: var(--text-muted); }
 }
 
-.filter:global(.ant-btn) {
-  min-height: 31px;
-  flex: none;
-  border-radius: 8px;
-  padding-inline: 10px;
-  color: var(--text-secondary);
-  font-size: 12px;
-
-  &[aria-pressed='true'] {
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border));
-    background: var(--row-active-bg);
-    color: var(--accent);
-  }
-}
-
 .tools {
   display: flex;
   min-width: 0;
