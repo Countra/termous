@@ -72,12 +72,12 @@
 .back {
   display: grid;
   flex: none;
-  width: 30px;
-  height: 30px;
+  inline-size: 36px;
+  block-size: 32px;
   place-items: center;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: 7px;
   background: var(--surface-subtle);
   color: var(--text-secondary);
   cursor: pointer;

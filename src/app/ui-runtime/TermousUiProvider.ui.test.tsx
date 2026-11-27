@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import { App, Button, Collapse, ConfigProvider, Dropdown, Popconfirm, Popover, Select, Tooltip } from 'antd'
+import { App, Button, Collapse, ConfigProvider, Drawer, Dropdown, Modal, Popconfirm, Popover, Select, Tooltip } from 'antd'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { termousPopconfirmProps, termousPopupProps } from '#shared/ui'
 import { TermousUiProvider } from './TermousUiProvider'
+import styles from './TermousUiProvider.module.scss'
 
 function WithoutMotion({ children }: { children: ReactNode }) {
   return <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>
@@ -158,6 +159,34 @@ test('受控确认保留禁用按钮状态，不触发确认或取消回调', as
   expect(popup).toBeVisible()
 })
 
+test('嵌套弹窗与抽屉只在面板上合并窗口命中样式，保留业务样式和关闭回调', async () => {
+  const user = userEvent.setup()
+  const close = { parent: vi.fn(), child: vi.fn(), drawer: vi.fn() }
+  const panelClass = styles['overlay-panel']
+  render(<TermousUiProvider theme="dark" language="zh-CN">
+    <Modal open title="设置" footer={null} onCancel={close.parent} closable={{ 'aria-label': '关闭设置弹窗' }}>
+      <Modal open title="添加客户端" footer={null} classNames={{ container: 'client-panel' }} onCancel={close.child}
+        closable={{ 'aria-label': '关闭客户端弹窗' }} />
+    </Modal>
+    <Drawer open title="日志抽屉" classNames={{ section: 'logs-panel' }} onClose={close.drawer}
+      closable={{ 'aria-label': '关闭日志抽屉' }} />
+  </TermousUiProvider>, { wrapper: WithoutMotion })
+
+  const parent = await screen.findByRole('button', { name: '关闭设置弹窗' })
+  const child = screen.getByRole('button', { name: '关闭客户端弹窗' })
+  const drawer = screen.getByRole('button', { name: '关闭日志抽屉' })
+  expect(parent.closest('.ant-modal-container')).toHaveClass(panelClass)
+  expect(child.closest('.ant-modal-container')).toHaveClass(panelClass, 'client-panel')
+  expect(drawer.closest('.ant-drawer-section')).toHaveClass(panelClass, 'logs-panel')
+  expect(document.querySelectorAll(`.ant-modal-mask.${panelClass}, .ant-drawer-mask.${panelClass}`)).toHaveLength(0)
+
+  await user.click(child)
+  await user.click(drawer)
+  expect(close.child).toHaveBeenCalledOnce()
+  expect(close.drawer).toHaveBeenCalledOnce()
+  expect(close.parent).not.toHaveBeenCalled()
+})
+
 function ModalAction({ onConfirm }: { onConfirm: () => void }) {
   const { modal } = App.useApp()
   return <Button onClick={() => modal.confirm({ title: '确认操作？', onOk: onConfirm })}>显示确认</Button>
@@ -169,6 +198,7 @@ test('上下文确认弹窗继承语言和主题，取消不触发操作', async
   const view = render(<TermousUiProvider theme="dark" language="zh-CN"><ModalAction onConfirm={confirm} /></TermousUiProvider>, { wrapper: WithoutMotion })
   await user.click(screen.getByRole('button', { name: '显示确认' }))
   const dialog = await screen.findByRole('dialog')
+  expect(dialog.querySelector('.ant-modal-container')).toHaveClass(styles['overlay-panel'])
   expect(within(dialog).getByRole('button', { name: '确定' })).toBeInTheDocument()
   view.rerender(<TermousUiProvider theme="light" language="en-US"><ModalAction onConfirm={confirm} /></TermousUiProvider>)
   await user.click(await within(dialog).findByRole('button', { name: 'Cancel' }))

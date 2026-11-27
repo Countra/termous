@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Button, Tooltip } from 'antd'
-import { ChevronLeft, Plus, RotateCw } from 'lucide-react'
+import { ArrowLeft, Plus, RotateCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import styles from './InboxHeader.module.scss'
 
@@ -26,7 +26,7 @@ export function InboxHeader({ title, tabs, projectPicker, sessionPicker, refresh
           event.currentTarget.blur()
           onBack()
         }}>
-          <ChevronLeft size={16} strokeWidth={2.2} aria-hidden="true" />
+          <ArrowLeft size={16} aria-hidden="true" />
         </button>
       </Tooltip>}
       <h1 title={title}>{title}</h1>

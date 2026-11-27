@@ -1,0 +1,4 @@
+.overlay-panel {
+  // 浮层面板覆盖窗口拖拽区时，由面板接收鼠标事件。
+  -webkit-app-region: no-drag;
+}

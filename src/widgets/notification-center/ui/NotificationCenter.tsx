@@ -47,7 +47,7 @@ export function NotificationCenter(props: NotificationCenterProps) {
       open={open} size={440} destroyOnHidden onClose={() => props.onOpen(false)} closeIcon={<X size={18} aria-hidden="true" />}
       closable={{ placement: 'end', 'aria-label': t('app.close') }} rootClassName={styles.root}
       afterOpenChange={(visible) => { if (!visible) trigger.current?.focus({ preventScroll: true }) }}
-      classNames={{ section: styles.panel, header: styles.header, body: styles.body, footer: styles.footer, close: styles.close }}
+      classNames={{ wrapper: styles.wrapper, section: styles.panel, header: styles.header, body: styles.body, footer: styles.footer, close: styles.close }}
       footer={filtered.length > 30 ? <Pagination size="small" current={currentPage} pageSize={30} total={filtered.length} showSizeChanger={false} onChange={setPage} /> : null}>
       <div className={styles.controls}>
         <div className={styles.toolbar}>
