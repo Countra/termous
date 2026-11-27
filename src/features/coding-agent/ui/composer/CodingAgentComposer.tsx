@@ -347,7 +347,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     submitting={queueEdit ? savingQueueEdit : entry.submitting} editing={!!queueEdit}
     onStop={canStop ? () => void interrupt() : undefined}
     onSubmit={primaryEnabled ? () => void (queueEdit ? submitQueueEdit() : submit(sendingAction)) : undefined} />
-  return <div className={styles.composer}>
+  return <div className={styles.composer} data-tour="coding-agent-composer">
     <CodingAgentGoalPanel state={goal} activeTurnId={running && displayed.mode !== 'plan' ? turnId : undefined} disabled={disabled || !goalCapability?.available || !permits('goal-set')} send={send} retry={retry} />
     <CodingAgentQueue permits={permits} queue={queue} running={running} disabled={disabled || queuePending} pending={queuePending}
       editingId={queueEditId} onEdit={editQueuedMessage} send={send}

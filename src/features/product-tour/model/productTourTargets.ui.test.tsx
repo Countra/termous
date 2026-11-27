@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { ProductTourEngine } from './ProductTourEngine.ts'
+import { buildProductTourSteps } from './productTourSteps.ts'
 import { resolveProductTourTarget } from './productTourTargets.ts'
 import type { ProductTourStep } from './productTourTypes.ts'
 
@@ -49,6 +50,44 @@ it('允许定位包含禁用子控件的说明区域，不将其误认为可点�
   const detail = document.querySelector('button')!
   detail.disabled = true
   expect(resolveProductTourTarget({ ...step, element: '[data-tour="workspace"]' }).description).toBe(step.description)
+})
+
+it('笔记侧栏收起或编辑器未打开时，定位到对应的备用入口', () => {
+  document.body.innerHTML = `
+    <section data-tour="notes-workspace">
+      <button data-tour="notes-sidebar-toggle"></button>
+      <aside data-tour="notes-sidebar" inert></aside>
+    </section>`
+  const [library, editing, forwarding] = buildProductTourSteps(key => key, 'notes')
+  const workspace = document.querySelector('section')!
+  const sidebar = document.querySelector('aside')!
+  expect(resolveProductTourTarget(library)).toEqual({ element: document.querySelector('button'), description: library.fallbackDescription })
+  for (const step of [editing, forwarding]) {
+    expect(resolveProductTourTarget(step)).toEqual({ element: workspace, description: step.fallbackDescription })
+  }
+  sidebar.removeAttribute('inert')
+  workspace.insertAdjacentHTML('beforeend', '<div data-tour="note-editor-toolbar"><button data-tour="note-editor-insert"></button></div>')
+  expect(resolveProductTourTarget(library).element).toBe(sidebar)
+  expect(resolveProductTourTarget(editing).element).toBe(workspace.querySelector('[data-tour="note-editor-toolbar"]'))
+  expect(resolveProductTourTarget(forwarding).description).toBe(forwarding.description)
+})
+
+it('编程智能体在本机和跨设备视图分别定位可见区域', () => {
+  document.body.innerHTML = `
+    <main data-tour="coding-agent-workspace">
+      <section data-tour="coding-agent-local"><button data-tour="coding-agent-cross-device"></button></section>
+      <section data-tour="coding-agent-inbox" hidden></section>
+    </main>`
+  const [intro, , , crossDevice] = buildProductTourSteps(key => key, 'codingAgent')
+  const local = document.querySelector<HTMLElement>('[data-tour="coding-agent-local"]')!
+  const inbox = document.querySelector<HTMLElement>('[data-tour="coding-agent-inbox"]')!
+  expect(resolveProductTourTarget(intro)).toEqual({ element: local, description: intro.description })
+  expect(resolveProductTourTarget(crossDevice).element).toBe(local.querySelector('button'))
+
+  local.hidden = true
+  inbox.hidden = false
+  expect(resolveProductTourTarget(intro)).toEqual({ element: document.querySelector('main'), description: intro.fallbackDescription })
+  expect(resolveProductTourTarget(crossDevice).element).toBe(inbox)
 })
 
 it.each(['关闭', '卸载'] as const)('真实 Driver %s 后恢复功能按钮原有的 ARIA 属性', async ending => {

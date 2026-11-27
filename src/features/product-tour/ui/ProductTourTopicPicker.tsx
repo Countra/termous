@@ -1,5 +1,5 @@
 import { Modal } from 'antd'
-import { ArrowRight, Bot, Check, Cloud, Compass, FolderOpen, Laptop, Monitor, Network, Puzzle, SquareTerminal, Wrench, Workflow, X } from 'lucide-react'
+import { ArrowRight, Bot, Check, Cloud, CodeXml, Compass, FolderOpen, Laptop, Monitor, Network, NotebookPen, Puzzle, SquareTerminal, Wrench, Workflow, X } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProductTourProgress } from '../model/productTourProgress.ts'
@@ -7,15 +7,20 @@ import { hasCompletedCurrentProductTour } from '../model/productTourStorage.ts'
 import { productTourTopics, type ProductTourTopicId } from '../model/productTourTopics.ts'
 import styles from './ProductTourTopicPicker.module.scss'
 
-const icons = { basics: Compass, connections: Network, files: FolderOpen, desktop: Monitor, automation: Workflow, agent: Bot, extensions: Puzzle, cloud: Cloud, remote: Laptop, tools: Wrench }
+const icons = {
+  basics: Compass, connections: Network, files: FolderOpen, notes: NotebookPen, desktop: Monitor,
+  automation: Workflow, agent: Bot, codingAgent: CodeXml, extensions: Puzzle, cloud: Cloud, remote: Laptop, tools: Wrench,
+}
 
-export function ProductTourTopicPicker({ open, progress, completedTopic, onSelect, onClose, afterClose }: {
-  open: boolean; progress: ProductTourProgress; completedTopic: ProductTourTopicId | null
+export function ProductTourTopicPicker({ open, progress, completedTopic, codingAgentAvailable, onSelect, onClose, afterClose }: {
+  open: boolean; progress: ProductTourProgress; completedTopic: ProductTourTopicId | null; codingAgentAvailable: boolean
   onSelect: (topic: ProductTourTopicId) => void; onClose: () => void; afterClose: () => void
 }) {
   const { t } = useTranslation()
   const id = useId()
-  const topics = productTourTopics.map(topic => ({ ...topic, completed: hasCompletedCurrentProductTour(progress.forTopic(topic.id), topic.version) }))
+  const topics = productTourTopics
+    .filter(topic => topic.id !== 'codingAgent' || codingAgentAvailable)
+    .map(topic => ({ ...topic, completed: hasCompletedCurrentProductTour(progress.forTopic(topic.id), topic.version) }))
   const basics = topics.find(topic => topic.id === 'basics')!
   return <Modal open={open} centered width={960} title={t('productTour.menuLabel')} destroyOnHidden footer={null}
     rootClassName={`termous-modal-root ${styles.root}`} classNames={{ header: styles.header, body: styles.body }} onCancel={onClose} afterClose={afterClose}

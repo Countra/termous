@@ -762,6 +762,7 @@ const blockingPortalSelector = [
   '[data-tour-busy="true"]',
   // 被讲解的设置弹层处于向导下方；其他弹层（特别是审批）继续优先处理。
   '.ant-modal-root:not(.termous-product-tour-surface)',
+  '.ant-drawer.ant-drawer-open',
   '.ant-select-dropdown:not(.ant-select-dropdown-hidden)',
   '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden)',
   '.ant-popover:not(.ant-popover-hidden)',
@@ -786,11 +787,7 @@ function hasVisiblePortal(selector: string, target: EventTarget | null) {
       const surface = element.matches('.ant-modal-root')
         ? element.querySelector<HTMLElement>('.ant-modal-wrap') ?? element
         : element
-      const style = window.getComputedStyle(surface)
-      const rect = surface.getBoundingClientRect()
-      return style.display !== 'none'
-        && style.visibility !== 'hidden'
-        && rect.width > 0 && rect.height > 0
+      return isVisibleElement(surface)
     })
 }
 

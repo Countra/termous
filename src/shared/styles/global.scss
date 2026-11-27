@@ -262,6 +262,7 @@ body[data-panel-resizing='true'] * {
 /* 向导期间仍允许高层弹窗和表单 Portal 接管交互。 */
 :where(body[data-termous-product-tour='true'].driver-active) :is(
   .ant-modal-root,
+  .ant-drawer.ant-drawer-open,
   .ant-dropdown,
   .ant-select-dropdown,
   .ant-picker-dropdown,
@@ -269,6 +270,7 @@ body[data-panel-resizing='true'] * {
 ),
 :where(body[data-termous-product-tour='true'].driver-active) :is(
   .ant-modal-root,
+  .ant-drawer.ant-drawer-open,
   .ant-dropdown,
   .ant-select-dropdown,
   .ant-picker-dropdown,

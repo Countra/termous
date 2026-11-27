@@ -61,7 +61,7 @@ function Preview() {
       onLanguageChange={unavailable} onAppearanceSettingsChange={unavailable} onTerminalSettingsChange={unavailable} onSshSmoothScrollChange={() => undefined}
       onCompletionSettingsChange={unavailable} onConnectionSettingsChange={unavailable} onShortcutSettingsChange={unavailable}
       onWindowSettingsChange={unavailable} onUploadTerminalFont={unavailable} onDeleteTerminalFont={unavailable} />
-    <ProductTourGuide ready autoStartEligible={false} blocked={dirty || busy} manualRequestKey={request} progress={progress}
+    <ProductTourGuide ready codingAgentAvailable autoStartEligible={false} blocked={dirty || busy} manualRequestKey={request} progress={progress}
       onSessionChange={value => { setGuided(value); if (!value) setIntent(undefined) }} onPrepareStep={prepare} isTransitionBlocked={() => dirty || busy}
       onBlocked={() => { void message.warning('请先完成或取消当前操作') }} onError={() => { void message.error('向导准备失败') }} />
   </PreviewMcpProvider></ShortcutRuntimeContextProvider>

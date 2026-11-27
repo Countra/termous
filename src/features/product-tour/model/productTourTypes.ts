@@ -33,12 +33,15 @@ export type ProductTourStepId =
   | 'automationEntry' | 'automationLibrary' | 'automationEditor' | 'automationPreview' | 'automationAnalysis' | 'automationExchange' | 'automationHistory' | 'automationWindow'
   | 'settingsModels' | 'agent' | 'agentContext' | 'agentApproval' | 'agentWindow' | 'agentHostDesktop' | 'agentWorkspace' | 'agentExtensions'
   | 'extensionsMcp' | 'extensionsInstallation' | 'extensionsSkills' | 'extensionsSearch' | 'settingsNetwork'
-  | 'account' | 'cloudSync' | 'cloudSecurity' | 'remoteDevices' | 'remotePermissions' | 'notifications'
+  | 'globalSearch' | 'notesLibrary' | 'noteEditing' | 'noteForwarding'
+  | 'codingAgent' | 'codingAgentSessions' | 'codingAgentMessages' | 'codingAgentCrossDevice'
+  | 'account' | 'cloudSync' | 'cloudDeviceName' | 'cloudSecurity' | 'remoteDevices' | 'remotePermissions' | 'notifications'
 
 type ProductTourRoute =
   | 'vault'
   | 'hosts'
   | 'workbench'
+  | 'notes'
   | 'files'
   | 'mounts'
   | 'forwards'
@@ -47,6 +50,7 @@ type ProductTourRoute =
   | 'settings'
   | 'remote-desktop'
   | 'agent'
+  | 'coding-agent'
   | 'account'
 
 type ProductTourPreparation =

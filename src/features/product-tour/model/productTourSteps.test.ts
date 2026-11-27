@@ -10,11 +10,12 @@ import { productTourTopics } from './productTourTopics.ts'
 const translate = (key: string) => key
 
 test('专题引导使用独立内容版本', () => {
-  assert.equal(PRODUCT_TOUR_VERSION, 6)
-  for (const { id, version } of productTourTopics) {
-    assert.equal(version, ['files', 'cloud'].includes(id) ? 5 : 6, id)
-  }
-  const counts = { basics: 12, desktop: 7, automation: 8, agent: 10, extensions: 6, remote: 4 }
+  assert.equal(PRODUCT_TOUR_VERSION, 7)
+  assert.deepEqual(Object.fromEntries(productTourTopics.map(({ id, version }) => [id, version])), {
+    basics: 7, connections: 7, files: 5, notes: 1, desktop: 7, automation: 6,
+    agent: 6, codingAgent: 1, extensions: 6, cloud: 6, remote: 7, tools: 7,
+  })
+  const counts = { basics: 13, notes: 4, desktop: 7, automation: 8, agent: 10, codingAgent: 4, extensions: 6, cloud: 5, remote: 4 }
   for (const [id, count] of Object.entries(counts)) {
     assert.equal(productTourTopics.find(topic => topic.id === id)?.steps.length, count, id)
   }
@@ -107,12 +108,24 @@ test('专题步骤唯一、完整且不允许在讲解期间触发业务操作',
     steps.forEach((step) => referenced.add(step.id))
   }
   assert.deepEqual([...referenced].sort(), catalog.map((step) => step.id).sort())
-  assert.equal(buildProductTourSteps(translate, 'basics').length, 12)
+  assert.equal(buildProductTourSteps(translate, 'basics').length, 13)
   for (const step of catalog.filter(step => step.fallbackElement)) {
     assert.equal(step.fallbackDescription, `productTour.steps.${step.id}.fallbackDescription`)
   }
   assert.equal(catalog.find(step => step.id === 'automationHistory')?.workflowView, 'runs')
   assert.ok(catalog.filter(step => step.workflowView && step.id !== 'automationHistory').every(step => step.workflowView === 'scripts'))
+})
+
+test('笔记、搜索与编程智能体专题只导航和高亮', () => {
+  const notes = buildProductTourSteps(translate, 'notes')
+  assert.deepEqual(notes.map(step => step.route), ['notes', 'notes', 'notes', undefined])
+  assert.ok(notes.slice(0, -1).every(step => step.fallbackElement))
+  assert.ok(buildProductTourSteps(translate, 'basics').some(step => step.id === 'globalSearch'))
+
+  const coding = buildProductTourSteps(translate, 'codingAgent')
+  assert.ok(coding.every(step => step.route === 'coding-agent'))
+  assert.ok(coding.every(step => step.fallbackElement))
+  assert.ok([...notes, ...coding].every(step => step.preparation === undefined && step.disableActiveInteraction))
 })
 
 test('Driver 文案保留进度占位符', () => {

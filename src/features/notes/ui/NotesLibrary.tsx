@@ -297,11 +297,11 @@ export function NotesLibrary({api, resources, resourceIntent, searchIntent, onBu
   )
 
   return (
-    <section aria-label={t('notes.title')} className={styles.frame}>
+    <section aria-label={t('notes.title')} className={styles.frame} data-tour="notes-workspace">
       <div ref={libraryRef} className={styles.library} data-sidebar-collapsed={sidebarCollapsed || undefined}
         data-sidebar-overlay={sidebarInDrawer || undefined}>
         <Tooltip title={sidebarLabel} placement="bottomLeft">
-          <PanelToggleButton aria-label={sidebarLabel} className={styles['sidebar-toggle']} side="left" expanded={sidebarExpanded}
+          <PanelToggleButton data-tour="notes-sidebar-toggle" aria-label={sidebarLabel} className={styles['sidebar-toggle']} side="left" expanded={sidebarExpanded}
             aria-controls={sidebarInDrawer ? drawerVisible ? drawerSidebarId : undefined : sidebarId}
             onClick={toggleSidebar} />
         </Tooltip>

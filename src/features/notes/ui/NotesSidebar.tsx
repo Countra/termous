@@ -94,7 +94,7 @@ export function NotesSidebar({
   }
 
   return (
-    <aside id={id} className={styles.sidebar} aria-label={t('notes.sidebar')} inert={collapsed}
+    <aside id={id} className={styles.sidebar} data-tour="notes-sidebar" aria-label={t('notes.sidebar')} inert={collapsed}
       onDragOver={drag.overSurface} onDrop={drag.dropSurface}>
       <header className={styles['sidebar-heading']}>
         <div className={styles['heading-label']}>

@@ -163,13 +163,13 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
     {key: 'command', label: t('notes.commandBlock'), icon: <SquareTerminal size={16} />},
     {key: 'forward', label: t('notes.forward.title'), icon: <Route size={16} />},
   ], onClick: ({key}) => insert(key === 'command' ? 'command' : 'forward')}}>
-    <Button type="text" size="small" className={styles['insert-trigger']} aria-haspopup="menu" aria-label={t('notes.editor.insert')}
+    <Button type="text" size="small" className={styles['insert-trigger']} data-tour="note-editor-insert" aria-haspopup="menu" aria-label={t('notes.editor.insert')}
       icon={<Plus size={16} />} disabled={disabled}>
       <span className={styles['insert-label']}>{t('notes.editor.insert')}</span><ChevronDown size={12} aria-hidden="true" />
     </Button>
   </ActionDropdown>
   return <section className={styles['document-editor']} data-variant={variant} aria-label={t('notes.editor.body')}>
-    <div className={styles['document-toolbar']} data-mode={mode} role="group" aria-label={t('notes.editor.toolbar')}>
+    <div className={styles['document-toolbar']} data-tour="note-editor-toolbar" data-mode={mode} role="group" aria-label={t('notes.editor.toolbar')}>
         {mode === 'rich' && <div className={styles['format-tools']}>
           <SelectControl<number> size="small" className={styles['paragraph-select']} popupMatchSelectWidth={160}
             disabled={disabled} aria-label={t('notes.editor.paragraph')} value={head}

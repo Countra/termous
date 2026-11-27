@@ -18,7 +18,7 @@ export function RemoteDesktopStatusBar({ session, viewerState, vncHandoffPhase, 
   const { t } = useTranslation()
   const reconnectAttempt = session?.reconnect_attempt ?? 0
   const reconnectMaxAttempts = session?.reconnect_max_attempts ?? 0
-  return <footer className={styles.statusbar} data-tour="desktop-status">
+  return <footer className={styles.statusbar}>
     <div className={styles['status-context']}>
       <span className={styles.dot} data-status={vncHandoffPhase === 'switching' || vncHandoffPhase === 'returning' ? 'reconnecting' : session?.status} />
       <strong>{t(vncHandoffPhase ? `remoteDesktop.vncHandoff.${vncHandoffPhase}.status` : session ? `remoteDesktop.status.${session.status}` : 'app.noSessions')}</strong>

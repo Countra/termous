@@ -7232,7 +7232,7 @@
       },
       "workbenchTools": {
         "title": "Session tools",
-        "description": "The right toolbar provides files, monitoring, snippets and aliases. Reference selected terminal text and its SSH connection in the AI assistant."
+        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
       },
       "files": {
         "title": "Manage remote files",
@@ -7260,7 +7260,7 @@
       },
       "forwards": {
         "title": "Port forwarding",
-        "description": "Create local, remote or dynamic forwarding with saved profiles or temporary tunnels. Check status, traffic and connection errors in the list."
+        "description": "Choose an SSH connection and set up local, remote or dynamic forwarding. Save a profile with optional auto-start or open a temporary tunnel. Open a running instance to see details, stop it or restart it."
       },
       "snippets": {
         "title": "Reuse common commands",
@@ -7372,6 +7372,45 @@
         "description": "Open the assistant in a separate window while keeping the current conversation and tasks. Focus that window or return it to the main app.",
         "fallbackDescription": "The desktop app supports a separate assistant window. Complete setup first if needed; when detached, use the placeholder to focus it or bring it back."
       },
+      "globalSearch": {
+        "title": "Find and open a match",
+        "description": "Use Global search in the top bar to find note text, code and addresses. Select a match to open the note and highlight its location. Customize the shortcut in Settings → Shortcuts."
+      },
+      "notesLibrary": {
+        "title": "Organize and browse notes",
+        "description": "Create notes in the sidebar, browse by group, or filter by tag and linked resource. Close the current note to see recently opened notes on the home screen.",
+        "fallbackDescription": "Expand the notes sidebar to create notes, switch groups, or filter by tag and linked resource. The notes home screen also shows recently opened notes."
+      },
+      "noteEditing": {
+        "title": "Rich text and Markdown",
+        "description": "Use the editor toolbar to switch between Rich text and Markdown for the same note. Save keeps the editor open. Select Done to return to reading.",
+        "fallbackDescription": "Open a note and select Edit, or create a note from the sidebar. Use the editor toolbar to switch between Rich text and Markdown. You can keep editing after saving."
+      },
+      "noteForwarding": {
+        "title": "Start a temporary tunnel from a note",
+        "description": "Choose Temporary port forwarding from Insert and set the SSH profile and listening address. After saving the note, use the card in reading view to confirm, start or stop the tunnel.",
+        "fallbackDescription": "Edit a note and use Insert in the editor toolbar to add Temporary port forwarding. Save the note, then start or stop the tunnel from the card in reading view."
+      },
+      "codingAgent": {
+        "title": "Open the Coding Agent",
+        "description": "On this device’s workbench, choose and connect a coding engine to begin work on local code. Manage engine options in Settings → Coding Agent.",
+        "fallbackDescription": "In Device workbench, use Back to this device at the top left to see local engines and project sessions."
+      },
+      "codingAgentSessions": {
+        "title": "Organize sessions by project",
+        "description": "Browse project sessions in the left sidebar. Choose a working directory when creating a session. You can search and archive existing sessions.",
+        "fallbackDescription": "On this device’s workbench, connect a coding engine and expand the sidebar to browse projects and sessions. Choose the working directory when starting a session."
+      },
+      "codingAgentMessages": {
+        "title": "Send, queue and stop",
+        "description": "Press Enter to send or Ctrl+Enter to queue a message. While a turn is running, use Stop at the right of the composer.",
+        "fallbackDescription": "Open a session on this device’s workbench. Press Enter in the composer to send or Ctrl+Enter to queue a message. Use the composer to stop the current turn."
+      },
+      "codingAgentCrossDevice": {
+        "title": "Device workbench",
+        "description": "Open Device workbench at the top right to see Pending, Sessions and Deliveries for shared projects. With custom access, select devices and visible projects under Manage access → Coding Agent on the sharing device.",
+        "fallbackDescription": "Sign in and establish trust for this device to see Device workbench at the top right. Full control gives trusted devices access to every project. With custom access, the sharing device selects which devices and projects to include."
+      },
       "account": {
         "title": "Account & devices",
         "description": "Use Account at the bottom of the sidebar for cloud sync and devices. Sign in to access sync, device and security settings. Local terminal, file and desktop features also work offline."
@@ -7381,20 +7420,25 @@
         "description": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything.",
         "fallbackDescription": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything."
       },
+      "cloudDeviceName": {
+        "title": "Identify trusted devices",
+        "description": "After this device is trusted, Termous replaces an old default name with the system name when available. Use this device’s menu in the device list to change its display name.",
+        "fallbackDescription": "Sign in and establish trust in Devices to see the device name. Use this device’s menu to change its display name."
+      },
       "cloudSecurity": {
         "title": "Manage account security",
         "description": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it.",
         "fallbackDescription": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it."
       },
       "remoteDevices": {
-        "title": "Connect to a device",
-        "description": "Choose a trusted, online device under Devices to open remote control. The remote device must allow access; host SSH and RDP profiles are separate.",
-        "fallbackDescription": "After signing in, choose a trusted, online device under Devices. The remote device must allow remote control first."
+        "title": "Open the remote workbench",
+        "description": "In the desktop app, select Remote connect for a trusted online device with remote control enabled. Use the remote workbench to switch between authorized features such as terminals, files, notes and port forwarding.",
+        "fallbackDescription": "Sign in and establish trust in the desktop app. Under Devices, connect to a trusted online device with remote control enabled. Its access scope determines the available features."
       },
       "remotePermissions": {
         "title": "Remote access scope",
-        "description": "Choose full control or custom access. Local file access remains limited to authorized folders.",
-        "fallbackDescription": "After signing in, choose full control or custom access in this device’s access settings. File access still requires authorized folders."
+        "description": "On the controlled device, enable remote control and select full or custom access. Custom access lets you select host connections, desktops and port forwarding separately. Editing a connection profile preserves its existing grants.",
+        "fallbackDescription": "Sign in and establish trust on the controlled device. Open Devices → Manage access to enable remote control and choose full or custom access for its resources."
       },
       "notifications": {
         "title": "Find results & approvals",
@@ -7479,6 +7523,10 @@
         "title": "Files & mounts",
         "description": "File profiles, bookmarks, transfers and mounts"
       },
+      "notes": {
+        "title": "Notes & search",
+        "description": "Groups, rich text, temporary tunnels and full-text search"
+      },
       "desktop": {
         "title": "Remote desktop",
         "description": "Desktop connections, file exchange and display settings"
@@ -7490,6 +7538,10 @@
       "agent": {
         "title": "AI assistant",
         "description": "Models, session resources, workspaces and approvals"
+      },
+      "codingAgent": {
+        "title": "Coding Agent",
+        "description": "Project sessions, message queues and the device workbench"
       },
       "cloud": {
         "title": "Sync & backup",

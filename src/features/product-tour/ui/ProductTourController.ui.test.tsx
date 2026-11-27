@@ -275,22 +275,23 @@ describe('核心使用向导控制器', () => {
 
   it('未变专题使用自身版本完成判断和记录，不因全局版本上调失去完成状态', async () => {
     const records: FakeDriverRecord[] = []
-    const store = createStore(5)
-    const props = createProps({ topic: 'cloud', completionStore: store, driverFactory: createFakeDriverFactory(records) })
+    const store = createStore(6)
+    const props = createProps({ topic: 'automation', completionStore: store, driverFactory: createFakeDriverFactory(records) })
     const view = renderController(<ProductTourController {...props} />)
     await act(async () => undefined)
     expect(records).toHaveLength(0)
     view.rerender(<ProductTourController {...props} manualRequestKey={1} />)
     await waitFor(() => expect(records).toHaveLength(1))
-    act(() => records[0].adapter.moveTo(buildProductTourSteps(key => key, 'cloud').length - 1))
+    act(() => records[0].adapter.moveTo(buildProductTourSteps(key => key, 'automation').length - 1))
     fireEvent.click(screen.getByRole('button', { name: 'productTour.finishTopic' }))
-    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(5)
+    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(6)
   })
 
   it('条件区域缺失或被隐藏时回退入口锚点，有可见目标时优先详细区域', async () => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ width: 100, height: 30 } as DOMRect)
     const fixture = document.createElement('div')
-    fixture.innerHTML = '<button data-tour="desktop-tools"></button><div hidden><footer data-tour="desktop-status"></footer></div>'
+    fixture.innerHTML = '<button data-tour="desktop-tools"></button><footer><button hidden data-tour="desktop-file-exchange"></button></footer>'
+    const transfers = fixture.querySelector<HTMLButtonElement>('[data-tour="desktop-file-exchange"]')!
     document.body.append(fixture)
     const records: FakeDriverRecord[] = []
     renderController(<ProductTourController {...createProps({ topic: 'desktop', driverFactory: createFakeDriverFactory(records) })} />)
@@ -299,9 +300,9 @@ describe('核心使用向导控制器', () => {
     expect(typeof resolveTarget).toBe('function')
     if (typeof resolveTarget !== 'function') throw new Error('缺少锚点定位器')
     expect(resolveTarget()).toBe(fixture.querySelector('button'))
-    fixture.querySelector('div')!.hidden = false
-    expect(resolveTarget()).toBe(fixture.querySelector('footer'))
-    fixture.querySelector('footer')!.remove()
+    transfers.hidden = false
+    expect(resolveTarget()).toBe(transfers)
+    transfers.remove()
     expect(resolveTarget()).toBe(fixture.querySelector('button'))
   })
 
@@ -755,7 +756,10 @@ describe('核心使用向导控制器', () => {
     vaultNav.remove()
   })
 
-  it('高层 Portal 打开时完全让出键盘控制', async () => {
+  it.each([
+    ['业务弹窗', 'ant-modal-root'],
+    ['抽屉', 'ant-drawer ant-drawer-open'],
+  ])('%s 打开时向导让出键盘控制', async (_name, rootClassName) => {
     const records: FakeDriverRecord[] = []
     const store = createStore()
     renderController(<ProductTourController {...createProps({
@@ -763,28 +767,28 @@ describe('核心使用向导控制器', () => {
       driverFactory: createFakeDriverFactory(records),
     })} />)
     await waitFor(() => expect(records).toHaveLength(1))
-    const modalRoot = document.createElement('div')
-    modalRoot.className = 'ant-modal-root'
-    const modalButton = document.createElement('button')
-    modalRoot.appendChild(modalButton)
-    document.body.appendChild(modalRoot)
-    modalButton.focus()
+    const portalRoot = document.createElement('div')
+    portalRoot.className = rootClassName
+    const portalButton = document.createElement('button')
+    portalRoot.appendChild(portalButton)
+    document.body.appendChild(portalRoot)
+    portalButton.focus()
 
-    fireEvent.keyDown(modalButton, { key: 'Escape' })
-    fireEvent.keyDown(modalButton, { key: 'ArrowRight' })
-    fireEvent.keyDown(modalButton, { key: 'Enter' })
+    fireEvent.keyDown(portalButton, { key: 'Escape' })
+    fireEvent.keyDown(portalButton, { key: 'ArrowRight' })
+    fireEvent.keyDown(portalButton, { key: 'Enter' })
     const tabEvent = new KeyboardEvent('keydown', {
       key: 'Tab',
       bubbles: true,
       cancelable: true,
     })
-    expect(modalButton.dispatchEvent(tabEvent)).toBe(true)
+    expect(portalButton.dispatchEvent(tabEvent)).toBe(true)
 
     expect(records[0].activeIndex()).toBe(0)
     expect(records[0].destroyCount()).toBe(0)
     expect(store.writeCompletedVersion).not.toHaveBeenCalled()
-    expect(document.activeElement).toBe(modalButton)
-    modalRoot.remove()
+    expect(document.activeElement).toBe(portalButton)
+    portalRoot.remove()
   })
 
   it('被讲解的设置弹层与已关闭的空 Modal 根节点不阻断向导键盘', async () => {

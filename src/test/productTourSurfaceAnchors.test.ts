@@ -51,7 +51,20 @@ const featureAnchors = [
   ['自动化总览导入', '../features/desktop-workflows/ui/catalog/WorkflowOverview.tsx', 'automation-import'],
   ['自动化独立窗口', '../features/desktop-workflows/ui/WorkflowWorkspace.tsx', 'automation-window'],
   ['远程桌面连接状态', '../widgets/remote-desktop-workspace/ui/RemoteDesktopConnectionQuality.tsx', 'desktop-quality'],
+  ['RDP 文件交换', '../widgets/remote-desktop-workspace/ui/files/DesktopTransferStatus.tsx', 'desktop-file-exchange'],
   ['网络代理', '../features/settings/ui/connection/LocalNetworkSettings.tsx', 'settings-network'],
+  ['全局搜索', '../features/app-search/ui/AppSearchTrigger.tsx', 'global-search'],
+  ['笔记页', '../features/notes/ui/NotesLibrary.tsx', 'notes-workspace'],
+  ['笔记侧栏', '../features/notes/ui/NotesSidebar.tsx', 'notes-sidebar'],
+  ['笔记侧栏展开按钮', '../features/notes/ui/NotesLibrary.tsx', 'notes-sidebar-toggle'],
+  ['笔记编辑模式', '../features/notes/ui/NoteDocumentEditor.tsx', 'note-editor-toolbar'],
+  ['笔记插入菜单', '../features/notes/ui/NoteDocumentEditor.tsx', 'note-editor-insert'],
+  ['编程智能体页', '../pages/coding-agent/CodingAgentPage.tsx', 'coding-agent-workspace'],
+  ['编程智能体本机工作台', '../pages/coding-agent/CodingAgentPage.tsx', 'coding-agent-local'],
+  ['编程会话栏', '../features/coding-agent/ui/CodingAgentWorkspace.tsx', 'coding-agent-sessions'],
+  ['编程消息输入区', '../features/coding-agent/ui/composer/CodingAgentComposer.tsx', 'coding-agent-composer'],
+  ['跨设备工作台入口', '../pages/coding-agent/CodingAgentPage.tsx', 'coding-agent-cross-device'],
+  ['跨设备工作台', '../pages/coding-agent/CodingAgentPage.tsx', 'coding-agent-inbox'],
 ] as const
 
 for (const [name, path, anchor] of featureAnchors) {

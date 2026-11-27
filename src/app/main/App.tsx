@@ -1437,6 +1437,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   } : null)
   const searchBlocked = !apiReady || Boolean(coreFatal) || actionBusy || hostSaving || settingsOpen || accountAuthOpen
   const productTourReady = !initializing && apiReady && !coreFatal
+  const codingAgentGateway = (getTermousBridge()?.platform ?? 'web') === 'web' ? undefined : gateways.codingAgent
   const agentReferenceResourcesReady = apiReady && !coreFatal && sessionSnapshotReady
   const agentFileResourcesReady = apiReady && !coreFatal && !initializing
   const getAgentReferenceSnapshot = useCallback((sourceSessionId: string) => projectTerminalAIReferenceSnapshot(
@@ -1886,7 +1887,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
                       settingsGateway={gateways.settings} aiRuntimeGateway={gateways.aiRuntime} analysisGateway={gateways.desktopWorkflow} initialTab={settingsInitialTab}
-                      codingAgentGateway={(getTermousBridge()?.platform ?? 'web') === 'web' ? undefined : gateways.codingAgent} onCodingAgentSettingsSaved={() => setCodingAgentSettingsVersion(version => version + 1)}
+                      codingAgentGateway={codingAgentGateway} onCodingAgentSettingsSaved={() => setCodingAgentSettingsVersion(version => version + 1)}
                       onDirtyChange={handleSettingsDirtyChange} onBusyChange={handleSettingsBusyChange}
                       language={data.settings.language} appearanceSettings={data.settings.appearance}
                       terminalSettings={data.settings.terminal} sshSmoothScrollEnabled={sshSmoothScrollEnabled}
@@ -1908,6 +1909,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onUploadTerminalFont={uploadTerminalFont} onDeleteTerminalFont={deleteTerminalFont} />
                     <ProductTourGuide
                       ready={productTourReady && !accountWelcomePending}
+                      codingAgentAvailable={Boolean(codingAgentGateway)}
                       autoStartEligible={
                         data.credentials.length === 0
                         && data.hostAssets.length === 0

@@ -44,16 +44,16 @@ export function CodingAgentPage({ inbox, cloud, generation, inboxIntent, onInbox
     previous.current = remote
   }, [remote])
 
-  return <div className={styles.page}>
-    <div className={styles.surface} hidden={remote} inert={remote}>
+  return <div className={styles.page} data-tour="coding-agent-workspace">
+    <div className={styles.surface} data-tour="coding-agent-local" hidden={remote} inert={remote}>
       <CodingAgentWorkspace {...local} workbenchAction={generation && <Tooltip title={label} placement="bottomRight">
-        <button ref={entry} type="button" className={styles.entry} aria-label={label} onClick={() => setView({ generation, open: true })}>
+        <button ref={entry} type="button" className={styles.entry} data-tour="coding-agent-cross-device" aria-label={label} onClick={() => setView({ generation, open: true })}>
           <MonitorSmartphone size={17} aria-hidden="true" />
           {count > 0 && <span aria-hidden="true">{count > 99 ? '99+' : count}</span>}
         </button>
       </Tooltip>} />
     </div>
-    {visited && <div className={styles.surface} ref={inboxSurface} tabIndex={-1} hidden={!remote} inert={!remote}>
+    {visited && <div className={styles.surface} data-tour="coding-agent-inbox" ref={inboxSurface} tabIndex={-1} hidden={!remote} inert={!remote}>
       <CodingWorkbenchInbox key={generation} gateway={inbox} cloud={cloud} generation={generation}
         snapshot={snapshot} readError={readError} refresh={refresh} target={inboxIntent} drafts={drafts}
         onTargetHandled={onInboxIntentHandled} onBack={() => {
