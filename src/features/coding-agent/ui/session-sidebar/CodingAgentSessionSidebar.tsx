@@ -3,6 +3,7 @@ import { PanelsTopLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useRafResizablePanelWidth } from '#shared/hooks'
 import { PanelToggleButton } from '#shared/ui'
+import { CodingAgentToolbarTooltip } from '../primitives/CodingAgentToolbarTooltip'
 import { CodingAgentSidebarTabs } from './CodingAgentSidebarTabs'
 import { CodingAgentSessionSidebarContext } from './sessionSidebarContext'
 import styles from './CodingAgentSessionSidebar.module.scss'
@@ -141,21 +142,23 @@ export function CodingAgentSessionSidebar({ tabs, header, summary, children }: {
         {header ?? <div className={styles.spacer} />}
         <div className={styles.actions}>
           {summary}
-          <PanelToggleButton side="right" expanded={visible} iconSize={16}
-            aria-label={toggleLabel} title={toggleLabel} aria-controls={id} data-session-sidebar-toggle=""
-            onClick={() => {
-              if (visible) hide(false)
-              else {
-                opener.current = null
-                focusNext.current = 'tab'
-                setState(previous => ({ ...previous, visible: true }))
-              }
-            }}
-            onKeyDown={event => {
-              if (event.key !== 'Escape' || !visible) return
-              event.stopPropagation()
-              hide(true)
-            }} />
+          <CodingAgentToolbarTooltip title={toggleLabel}>
+            <PanelToggleButton side="right" expanded={visible} iconSize={16}
+              aria-label={toggleLabel} aria-controls={id} data-session-sidebar-toggle=""
+              onClick={() => {
+                if (visible) hide(false)
+                else {
+                  opener.current = null
+                  focusNext.current = 'tab'
+                  setState(previous => ({ ...previous, visible: true }))
+                }
+              }}
+              onKeyDown={event => {
+                if (event.key !== 'Escape' || !visible) return
+                event.stopPropagation()
+                hide(true)
+              }} />
+          </CodingAgentToolbarTooltip>
         </div>
       </header>
       <div className={styles.layout} ref={root} data-sidebar-open={visible} data-docked={visible && docked}

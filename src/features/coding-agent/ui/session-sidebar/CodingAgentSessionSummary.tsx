@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { CodingAgentItem } from '#common/coding-agent'
 import { subagentGroup } from '../../model/useSubagents'
 import { CodingAgentPopover } from '../primitives/CodingAgentPopover'
+import { CodingAgentToolbarTooltip } from '../primitives/CodingAgentToolbarTooltip'
 import { CodingAgentSubagentContext, SUBAGENTS_TAB } from '../subagents/subagentContext'
 import { subagentColor } from '../subagents/subagentPresentation'
 import { CodingAgentSessionSidebarContext } from './sessionSidebarContext'
@@ -48,7 +49,7 @@ export function CodingAgentSessionSummary({ plan }: { plan?: CodingAgentItem }) 
     trigger.current?.focus({ preventScroll: true })
   }
 
-  return <CodingAgentPopover open={open} onOpenChange={setOpen} trigger="click" placement="bottomRight"
+  return <CodingAgentPopover id={`${id}-popover`} open={open} onOpenChange={setOpen} trigger="click" placement="bottomRight"
     afterOpenChange={visible => {
       const node = panel.current
       if (visible && node && !node.contains(document.activeElement)) {
@@ -88,9 +89,11 @@ export function CodingAgentSessionSummary({ plan }: { plan?: CodingAgentItem }) 
         </p>}
       </section>
     </div>}>
-    <button ref={trigger} type="button" className={styles.trigger} title={title} aria-label={title}
-      aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onKeyDown={closeOnEscape}>
-      <List size={16} strokeWidth={1.65} aria-hidden="true" />
-    </button>
+    <CodingAgentToolbarTooltip id={`${id}-hint`} title={title} disabled={open}>
+      <button ref={trigger} type="button" className={styles.trigger} aria-label={title}
+        aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined} onKeyDown={closeOnEscape}>
+        <List size={16} strokeWidth={1.65} aria-hidden="true" />
+      </button>
+    </CodingAgentToolbarTooltip>
   </CodingAgentPopover>
 }

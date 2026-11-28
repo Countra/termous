@@ -59,6 +59,45 @@ test('同一目标从两个入口安装后保留一条记录，自动更新保�
   assert.equal((await create().history())[0]?.items.find(item => item.name === 'termous-test')?.state, 'modified')
 })
 
+test('移走部分或整个 Skills 目录后保留记录，并能按磁盘缺失项安全补齐', async t => {
+  const { create, fixture, project, old } = await setup(t)
+  const installer = create()
+  const first = await installer.prepare(project, 'codex', 1)
+  await installer.install(first.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record)
+  const target = path.join(project, '.agents', 'skills')
+  assert.equal(record.target_directory, target)
+
+  const missing = path.join(target, 'termous-test')
+  await rename(missing, path.join(fixture, 'removed-skill'))
+  const [partial] = await installer.history()
+  assert.ok(partial)
+  assert.equal(partial.id, record.id)
+  assert.deepEqual(Object.fromEntries(partial.items.map(item => [item.name, item.state])), {
+    'termous-test': 'missing',
+    'termous-retired': 'current',
+    'termous-local-tools': 'current',
+  })
+  const fill = await installer.prepareHistory(record.id, 1)
+  const result = await installer.install(fill.id, 'safe', 1)
+  assert.deepEqual(result.items.filter(item => item.status === 'installed').map(item => item.name), ['termous-test'])
+  assert.equal(await readFile(path.join(missing, 'SKILL.md'), 'utf8'), old['termous-test'])
+
+  await rename(target, path.join(fixture, 'removed-installation'))
+  const [removed] = await installer.history()
+  assert.equal(removed?.id, record.id)
+  assert.equal(removed?.installed_version, undefined)
+  assert.deepEqual(removed?.items.map(item => item.state), ['missing', 'missing', 'missing'])
+
+  const reinstall = await installer.prepareHistory(record.id, 1)
+  await installer.install(reinstall.id, 'safe', 1)
+  const [restored] = await installer.history()
+  assert.equal(restored?.id, record.id)
+  assert.equal(restored?.installed_version, '1.1.1')
+  assert.deepEqual(restored?.items.map(item => item.state), ['current', 'current', 'current'])
+})
+
 test('重启收尾恢复尚未发布的旧目录并保留安装记录', async t => {
   const { create, project, storage } = await setup(t)
   const installer = create()

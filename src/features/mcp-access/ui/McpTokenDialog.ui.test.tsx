@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { App as AntdApp } from 'antd'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { McpClientToken } from '#entities/mcp-access'
+import type { CodexMcpGateway } from '#entities/coding-agent'
 import { McpTokenDialog } from './McpTokenDialog'
 
 vi.mock('react-i18next', () => ({
@@ -42,17 +43,12 @@ const expectedConfig = JSON.stringify({
 }, null, 2)
 const expectedCodexConfig = [
   '[mcp_servers.termous]',
-  `url = '${endpoint}'`,
+  `url = "${endpoint}"`,
   'tool_timeout_sec = 180',
-  `http_headers = { Authorization = 'Bearer ${token}' }`,
+  '',
+  '[mcp_servers.termous.http_headers]',
+  `Authorization = "Bearer ${token}"`,
 ].join('\n')
-const expectedCodexCommand = `powershell.exe -NoProfile -Command "${[
-  "Set-Variable -Name h -Value ([Environment]::GetEnvironmentVariable('CODEX_HOME'))",
-  "if ([string]::IsNullOrWhiteSpace((Get-Variable -Name h -ValueOnly))) { Set-Variable -Name h -Value ([IO.Path]::Combine([Environment]::GetFolderPath('UserProfile'), '.codex')) }",
-  '[void][IO.Directory]::CreateDirectory((Get-Variable -Name h -ValueOnly))',
-  'codex mcp remove termous',
-  `if ((Get-Variable -Name LASTEXITCODE -ValueOnly) -eq 0) { @('', '[mcp_servers.termous]', 'url = ''${endpoint}''', 'tool_timeout_sec = 180', 'http_headers = { Authorization = ''Bearer ${token}'' }') | Add-Content -LiteralPath ([IO.Path]::Combine((Get-Variable -Name h -ValueOnly), 'config.toml')); codex mcp get termous }`,
-].join('; ')}"`
 const originalTermousDescriptor = Object.getOwnPropertyDescriptor(window, 'termous')
 const originalClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
 
@@ -83,49 +79,130 @@ describe('McpTokenDialog', () => {
     expect(navigatorWriteText).not.toHaveBeenCalled()
   })
 
-  it('默认提供跨平台 Codex 配置，并可切换复制 Windows 导入命令', async () => {
+  it('保留手动 TOML，并通过所选安装的预览使用本次令牌导入', async () => {
     const user = userEvent.setup()
     const bridgeWriteText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined)
     const navigatorWriteText = vi.fn<(value: string) => Promise<void>>().mockResolvedValue(undefined)
     installClipboard(bridgeWriteText, navigatorWriteText)
-    renderDialog()
+    const configuration = {
+      target_id: 'local-config', path: 'C:/isolated/config.toml', version: 'preview-1', default_name: 'termous-local', entries: [],
+    }
+    const gateway: CodexMcpGateway = {
+      mcpTargets: vi.fn().mockResolvedValue([
+        { id: 'native', available: true, connected: false, path: 'C:/tools/codex.exe', version: '1.0', kind: 'path' },
+        { id: 'active', available: true, connected: true, path: 'C:/apps/codex.exe', version: '1.1', kind: 'windows-app' },
+      ]),
+      mcpConfiguration: vi.fn().mockResolvedValue(configuration),
+      mcpAction: vi.fn().mockResolvedValue({ state: 'pending_verification', configuration }),
+    }
+    renderDialog(vi.fn(), gateway)
 
-    const configTab = screen.getByRole('tab', { name: 'settings.mcp.configFileTab' })
-    const codexTab = screen.getByRole('tab', { name: 'settings.mcp.codexTab' })
+    const tablist = within(screen.getByRole('tablist'))
+    const configTab = tablist.getByRole('tab', { name: 'settings.mcp.configFileTab' })
+    const codexTab = tablist.getByRole('tab', { name: 'settings.mcp.codexTab' })
+    const importTab = tablist.getByRole('tab', { name: 'settings.mcp.codexImportTab' })
+    const savedButton = screen.getByRole('button', { name: 'settings.mcp.tokenSaved' })
     expect(configTab).toHaveAttribute('aria-selected', 'true')
+    expect(savedButton).toHaveClass('ant-btn-default')
 
     await user.click(codexTab)
     expect(codexTab).toHaveAttribute('aria-selected', 'true')
-    const setupMethod = screen.getByRole('radiogroup', { name: 'settings.mcp.codexMethodLabel' })
-    const manualMethod = screen.getByRole('radio', { name: 'settings.mcp.codexManualMethod' })
-    const windowsMethod = screen.getByRole('radio', { name: 'settings.mcp.codexWindowsMethod' })
-    expect(setupMethod).toBeInTheDocument()
-    expect(manualMethod).toBeChecked()
-    expect(windowsMethod).not.toBeChecked()
-    expect(screen.getByText('settings.mcp.codexCrossPlatform')).toBeInTheDocument()
-    expect(screen.getByLabelText('settings.mcp.codexConfigCodeLabel').textContent).toBe(expectedCodexConfig)
-    expect(expectedCodexConfig).not.toContain('type =')
+    expect(savedButton).toHaveClass('ant-btn-default')
+    const codexPanel = within(screen.getByRole('tabpanel', { name: 'settings.mcp.codexTab' }))
+    expect(codexPanel.getByText('settings.mcp.codexManualHint')).toBeInTheDocument()
+    expect(codexPanel.getByLabelText('settings.mcp.codexTab').textContent).toBe(expectedCodexConfig)
     const copyCodexConfig = screen.getByRole('button', { name: 'settings.mcp.copyCodexConfigLabel' })
     await user.click(copyCodexConfig)
     await waitFor(() => expect(bridgeWriteText).toHaveBeenNthCalledWith(1, expectedCodexConfig))
     await waitFor(() => expect(copyCodexConfig).toHaveTextContent('settings.mcp.copied'))
 
-    await user.click(screen.getByText('settings.mcp.codexWindowsMethod'))
-    expect(windowsMethod).toBeChecked()
-    expect(screen.getByText('settings.mcp.codexWindowsOnly')).toBeInTheDocument()
-    const command = screen.getByLabelText('settings.mcp.codexCommandCodeLabel')
-    expect(command.textContent).toBe(expectedCodexCommand)
-    expect(expectedCodexCommand).toContain(token)
-    expect(expectedCodexCommand).toContain(`Bearer ${token}`)
-    expect(expectedCodexCommand).not.toContain('TERMOUS_MCP_TOKEN')
-    expect(expectedCodexCommand).toMatch(/^powershell\.exe -NoProfile -Command /)
-    const copyCodex = screen.getByRole('button', { name: 'settings.mcp.copyCodexCommandLabel' })
-    expect(copyCodex).not.toHaveTextContent('settings.mcp.copied')
-    await user.click(copyCodex)
+    await user.click(importTab)
+    expect(importTab).toHaveAttribute('aria-selected', 'true')
+    expect(codexTab).toHaveAttribute('aria-selected', 'false')
+    expect(savedButton).toHaveClass('ant-btn-default')
+    const importPanel = within(screen.getByRole('tabpanel', { name: 'settings.mcp.codexImportTab' }))
+    expect(await importPanel.findByText(configuration.path)).toBeInTheDocument()
+    expect(importPanel.getByRole('heading', { name: 'settings.mcp.codexManagement.importTarget' })).toBeInTheDocument()
+    expect(importPanel.getByText('termous-local')).toBeInTheDocument()
+    expect(importPanel.getByText('settings.mcp.codexManagement.currentConnection')).toBeInTheDocument()
+    expect(importPanel.getByRole('radio', { checked: true })).toHaveAttribute('value', 'active')
+    expect(gateway.mcpConfiguration).toHaveBeenCalledWith({ engine_id: 'codex', installation_id: 'active' }, expect.any(AbortSignal))
+    const scopeCount = importPanel.getByText('settings.mcp.codexManagement.scopeCount')
+    await user.hover(scopeCount)
+    const scopeTooltip = within(await screen.findByRole('tooltip'))
+    expect(scopeTooltip.getByText('settings.mcp.scope.hosts_read')).toBeInTheDocument()
+    expect(scopeTooltip.getByText('settings.mcp.scope.sessions_read')).toBeInTheDocument()
+    await user.unhover(scopeCount)
+    await user.click(importPanel.getByRole('button', { name: 'settings.mcp.codexManagement.import' }))
+    expect(gateway.mcpAction).toHaveBeenCalledWith({
+      action: 'apply_configuration', engine_id: 'codex', installation_id: 'active', name: 'termous-local',
+      target_id: configuration.target_id, expected_config_version: configuration.version,
+      token, client_id: result.client.id, expected_client_revision: result.client.revision,
+    })
+    const notice = await screen.findByText('settings.mcp.codexManagement.importReceipt.success')
+    expect(screen.getByRole('dialog')).not.toContainElement(notice)
+    const receipt = within(screen.getByRole('status'))
+    expect(receipt.getByText('settings.mcp.codexManagement.importReceipt.pending_verification')).toBeInTheDocument()
+    expect(bridgeWriteText).toHaveBeenCalledTimes(1)
+  })
 
-    await waitFor(() => expect(bridgeWriteText).toHaveBeenNthCalledWith(2, expectedCodexCommand))
-    await waitFor(() => expect(copyCodex).toHaveTextContent('settings.mcp.copied'))
-    expect(navigatorWriteText).not.toHaveBeenCalled()
+  it('无法确认写入时显示待确认，收到成功回执后更新导入状态', async () => {
+    const user = userEvent.setup()
+    const configuration = {
+      target_id: 'local-config', path: 'C:/isolated/config.toml', version: 'preview-1', default_name: 'termous', entries: [],
+    }
+    const mcpAction = vi.fn<CodexMcpGateway['mcpAction']>()
+      .mockResolvedValueOnce({ state: 'uncertain', configuration })
+      .mockResolvedValueOnce({ state: 'pending_verification', configuration })
+    renderDialog(vi.fn(), {
+      mcpTargets: vi.fn().mockResolvedValue([
+        { id: 'native', available: true, connected: false, path: 'C:/tools/codex.exe', version: '1.0', kind: 'path' },
+      ]),
+      mcpConfiguration: vi.fn().mockResolvedValue(configuration),
+      mcpAction,
+    })
+
+    await user.click(screen.getByRole('tab', { name: 'settings.mcp.codexImportTab' }))
+    const importPanel = within(screen.getByRole('tabpanel', { name: 'settings.mcp.codexImportTab' }))
+    const write = await importPanel.findByRole('button', { name: 'settings.mcp.codexManagement.import' })
+    await user.click(write)
+    expect(await importPanel.findByText('settings.mcp.codexManagement.importReceipt.unconfirmed')).toBeInTheDocument()
+    expect(importPanel.queryByText('settings.mcp.codexManagement.importReceipt.success')).not.toBeInTheDocument()
+
+    await user.click(write)
+    const notice = await screen.findByText('settings.mcp.codexManagement.importReceipt.success')
+    expect(screen.getByRole('dialog')).not.toContainElement(notice)
+    expect(importPanel.queryByText('settings.mcp.codexManagement.importReceipt.unconfirmed')).not.toBeInTheDocument()
+  })
+
+  it('从安装卡片选择另一份 Codex 配置，并把写入绑定到当前目标', async () => {
+    const user = userEvent.setup()
+    const mcpConfiguration = vi.fn<CodexMcpGateway['mcpConfiguration']>().mockImplementation(async selection => {
+      const id = 'installation_id' in selection ? selection.installation_id : ''
+      return { target_id: id, version: `preview-${id}`, path: `C:/isolated/${id}/config.toml`, default_name: 'termous', entries: [] }
+    })
+    const mcpAction = vi.fn<CodexMcpGateway['mcpAction']>().mockResolvedValue({ state: 'pending_verification' })
+    renderDialog(vi.fn(), {
+      mcpTargets: vi.fn().mockResolvedValue([
+        { id: 'cli', available: true, connected: false, path: 'C:/tools/codex.exe', version: 'codex-cli 2.0', kind: 'path' },
+        { id: 'active', available: true, connected: true, path: 'C:/apps/codex.exe', version: '1.1', kind: 'windows-app' },
+        { id: 'unavailable', available: false, connected: false, path: 'C:/old/codex.exe', version: '', kind: 'selected' },
+      ]),
+      mcpConfiguration,
+      mcpAction,
+    })
+
+    await user.click(screen.getByRole('tab', { name: 'settings.mcp.codexImportTab' }))
+    const panel = within(screen.getByRole('tabpanel', { name: 'settings.mcp.codexImportTab' }))
+    expect(await panel.findByText('C:/isolated/active/config.toml')).toBeInTheDocument()
+    expect(panel.getByRole('radio', { name: /installationUnavailable/ })).toBeDisabled()
+    await user.click(panel.getByText('C:/tools/codex.exe'))
+    expect(await panel.findByText('C:/isolated/cli/config.toml')).toBeInTheDocument()
+    expect(panel.getByRole('radio', { checked: true })).toHaveAttribute('value', 'cli')
+    await user.click(panel.getByRole('button', { name: 'settings.mcp.codexManagement.import' }))
+    expect(mcpAction).toHaveBeenCalledWith(expect.objectContaining({
+      installation_id: 'cli', target_id: 'cli', expected_config_version: 'preview-cli', name: 'termous',
+    }))
   })
 
   it('禁止通过关闭按钮、Escape 或遮罩绕过保存确认', async () => {
@@ -162,8 +239,8 @@ describe('McpTokenDialog', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'settings.mcp.codexTab' }))
     expect(screen.getByRole('tabpanel', { name: 'settings.mcp.codexTab' }))
       .toHaveTextContent('http_headers')
-    fireEvent.click(screen.getByRole('radio', { name: 'settings.mcp.codexWindowsMethod' }))
-    expect(screen.getByLabelText('settings.mcp.codexCommandCodeLabel')).toHaveTextContent('powershell.exe')
+    fireEvent.click(screen.getByRole('tab', { name: 'settings.mcp.codexImportTab' }))
+    expect(screen.getByRole('tabpanel', { name: 'settings.mcp.codexImportTab' })).toHaveTextContent('settings.mcp.codexManagement.unavailable')
     fireEvent.click(screen.getByRole('button', { name: 'settings.mcp.tokenSaved' }))
 
     expect(document.body.textContent).not.toContain(token)
@@ -195,7 +272,7 @@ describe('McpTokenDialog', () => {
   })
 })
 
-function renderDialog(onClose = vi.fn()) {
+function renderDialog(onClose = vi.fn(), codexMcp?: CodexMcpGateway) {
   function Harness() {
     const [value, setValue] = useState<McpClientToken | null>(result)
     return (
@@ -203,6 +280,7 @@ function renderDialog(onClose = vi.fn()) {
         <McpTokenDialog
           result={value}
           endpoint={endpoint}
+          codexMcp={codexMcp}
           onClose={() => {
             onClose()
             setValue(null)

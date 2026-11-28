@@ -10,6 +10,7 @@ import type {
   McpStatus,
 } from '#entities/mcp-access'
 import { retireWebSocket } from '#shared/websocket'
+import type { CodexMcpGateway } from '#entities/coding-agent'
 import type { McpAccessGateway } from '../api/mcpAccessGateway'
 import { decodeMcpApprovalEvent } from '../model/mcpAccessProtocol'
 import {
@@ -21,6 +22,7 @@ import { McpAccessRuntimeContext, type McpAccessRuntimePhase } from './mcpAccess
 
 interface McpAccessRuntimeProviderProps {
   api: McpAccessGateway
+  codexMcp?: CodexMcpGateway
   enabled: boolean
   children: ReactNode
 }
@@ -28,7 +30,7 @@ interface McpAccessRuntimeProviderProps {
 const reconnectInitialDelay = 500
 const reconnectMaximumDelay = 5_000
 
-export function McpAccessRuntimeProvider({ api, enabled, children }: McpAccessRuntimeProviderProps) {
+export function McpAccessRuntimeProvider({ api, codexMcp, enabled, children }: McpAccessRuntimeProviderProps) {
   const [phase, setPhase] = useState<McpAccessRuntimePhase>('idle')
   const [status, setStatus] = useState<McpStatus | null>(null)
   const [clients, setClients] = useState<McpClient[]>([])
@@ -254,6 +256,7 @@ export function McpAccessRuntimeProvider({ api, enabled, children }: McpAccessRu
 
   const readFileReview = useCallback<McpAccessGateway['readFileReview']>((id, query, signal) => api.readFileReview(id, query, signal), [api])
   const value = useMemo(() => ({
+    codexMcp,
     readFileReview,
     phase,
     status,
@@ -269,6 +272,7 @@ export function McpAccessRuntimeProvider({ api, enabled, children }: McpAccessRu
     issueToken,
     decideApproval,
   }), [
+    codexMcp,
     readFileReview,
     approvals,
     clients,

@@ -1,4 +1,4 @@
-// OpenAI 标识采用 Simple Icons 11.15.0 的 CC0 路径，仅作为静态图形使用。
+// OpenAI 标识采用 Simple Icons 11.15.0 的 CC0 路径。
 // 来源：https://github.com/simple-icons/simple-icons/blob/11.15.0/icons/openai.svg
 export function CodexMark({ size = 24 }: { size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false">

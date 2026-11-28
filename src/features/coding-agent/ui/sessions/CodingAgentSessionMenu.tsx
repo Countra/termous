@@ -4,6 +4,7 @@ import { Archive, ArchiveRestore, GitFork, Info, MoreHorizontal, Settings2, Squa
 import { useTranslation } from 'react-i18next'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import type { CodingAgentAction } from '#common/coding-agent'
+import { CodingAgentToolbarTooltip } from '../primitives/CodingAgentToolbarTooltip'
 import styles from './CodingAgentSessionMenu.module.scss'
 
 type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' | 'archive' | 'delete'> | 'settings' | 'properties'
@@ -14,6 +15,7 @@ export function CodingAgentSessionMenu({ archived, onAction, permitted }: { arch
   const { t } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const label = t('codingAgent.sessionActions')
   function actionItem(key: SessionAction) {
     const Icon = actionIcons[key]
     return {
@@ -45,8 +47,9 @@ export function CodingAgentSessionMenu({ archived, onAction, permitted }: { arch
         trigger.current?.focus()
       },
     }}>
-    <Button ref={trigger} type="text" className={styles.trigger} aria-label={t('codingAgent.sessionActions')}
-      title={t('codingAgent.sessionActions')} aria-haspopup="menu" aria-expanded={open}
-      icon={<MoreHorizontal size={18} aria-hidden="true" />} />
+    <CodingAgentToolbarTooltip title={label} disabled={open}>
+      <Button ref={trigger} type="text" className={styles.trigger} aria-label={label} aria-haspopup="menu" aria-expanded={open}
+        icon={<MoreHorizontal size={18} aria-hidden="true" />} />
+    </CodingAgentToolbarTooltip>
   </Dropdown>
 }

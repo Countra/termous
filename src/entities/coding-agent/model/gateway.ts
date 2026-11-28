@@ -1,6 +1,8 @@
 import type { CodingAgentAction, CodingAgentDocument, CodingAgentCatalogEntry, CodingAgentCommand, CodingAgentEvent, CodingAgentHistoryPage, CodingAgentInstallation, CodingAgentModel, CodingAgentOperation, CodingAgentQueuePage, CodingAgentResource, CodingAgentResult, CodingAgentScope, CodingAgentSession, CodingAgentSessionPage, CodingAgentSettings, CodingAgentSnapshot, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 
-export interface CodingAgentGateway {
+import type { CodexMcpGateway } from './mcpGateway'
+
+export interface CodingAgentGateway extends Partial<CodexMcpGateway> {
   integration?(scope: CodingAgentScope, session: string, kind: 'mcp' | 'skills', reload: boolean, signal?: AbortSignal): Promise<import('#common/coding-agent').CodingAgentIntegration>
   subagents?(scope: CodingAgentScope, root: string, cursor?: string, signal?: AbortSignal): Promise<import('#common/coding-agent').CodingAgentSubagentPage>
   fileDiff?(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal): Promise<import('#common/coding-agent').CodingAgentFileDiff>

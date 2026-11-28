@@ -1561,7 +1561,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
               api={gateways.commandDispatch}
               enabled={runtimeConfigReady}
             >
-              <McpAccessRuntimeProvider api={gateways.mcpAccess} enabled={apiReady && !coreFatal}>
+              <McpAccessRuntimeProvider api={gateways.mcpAccess} codexMcp={gateways.codingAgent} enabled={apiReady && !coreFatal}>
                 <GlobalFileSearchRuntimeProvider
                   api={gateways.files}
                   fileSessions={data.fileSessions}

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Alert, Button, Drawer, Input, Modal, Tooltip } from 'antd'
+import { Alert, Button, Drawer, Input, Modal } from 'antd'
 import { Folder, FolderOpen, RefreshCw, Settings2, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
@@ -34,18 +34,23 @@ import { CodingAgentSessionDetailsDialog, type CodingAgentSessionDetailsTab } fr
 import { codingAgentEnginePresentation } from './engines/enginePresentation'
 import { CodingAgentWorkspaceStartup } from './CodingAgentWorkspaceStartup'
 import { CodingAgentIntegrations } from './integrations/CodingAgentIntegrations'
+import type { McpSessionAuthorization } from './integrations/McpSessionAuthorization'
+import type { McpIntegrationConfiguration } from '../model/useCodingAgentMcpStatus'
+import { CodingAgentToolbarTooltip } from './primitives/CodingAgentToolbarTooltip'
 import styles from './CodingAgent.module.scss'
 
 const minSidebarWidth = 216
 const maxSidebarWidth = 480
 const conversationMinWidth = 420
 
-export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, onOpenMCPSettings, integrationActive, settingsVersion, workbenchAction }: {
+export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, onOpenMCPSettings, mcpConfiguration, mcpAuthorization, integrationActive, settingsVersion, workbenchAction }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
   target?: { engine_id?: string; source_id: string; session_id: string }
   onOpenSettings?: () => void
   onOpenMCPSettings?: () => void
+  mcpConfiguration?: McpIntegrationConfiguration | null
+  mcpAuthorization?: McpSessionAuthorization
   integrationActive?: boolean
   settingsVersion?: number
   workbenchAction?: ReactNode
@@ -101,7 +106,6 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   }, [state.connected, state.snapshot.closing, refreshVisible, refreshSelectedSession])
   const [createProject, setCreateProject] = useState('')
   const session = state.selectedSession?.id === state.selected ? state.selectedSession : state.sessions.find((s) => s.id === state.selected) ?? state.snapshot.sessions.find((s) => s.id === state.selected)
-  const inspectIntegration = useMemo(() => api.integration?.bind(api), [api])
   const sessionId = session?.id
   const integrationTarget = useMemo(() => sessionId && ({ session_id: sessionId, engine_id: engine, source_id: scope.source_id, generation: scope.generation }),
     [engine, scope.generation, scope.source_id, sessionId])
@@ -238,9 +242,10 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       <Folder size={15} aria-hidden="true" />
       <span title={sessionTitle}>{sessionTitle}</span>
     </h2>
-    {session && !session.subagent && integrationTarget && desktopBridge && onOpenMCPSettings && (inspectIntegration || skillBridge?.management) && (
+    {session && !session.subagent && integrationTarget && desktopBridge && onOpenMCPSettings && (api.integration || skillBridge?.management) && (
       <CodingAgentIntegrations key={JSON.stringify([engine, scope.source_id, scope.generation, session.id])} target={integrationTarget}
-        bridge={skillBridge} inspect={inspectIntegration} loaded={session.loaded} active={integrationActive !== false} onOpenMCP={onOpenMCPSettings} />
+        bridge={skillBridge} gateway={api} loaded={session.loaded} active={integrationActive !== false}
+        configuration={mcpConfiguration} authorization={mcpAuthorization} onOpenMCP={onOpenMCPSettings} />
     )}
     {session && !session.subagent && <CodingAgentSessionMenu key={JSON.stringify([scope.generation, session.id])}
       permitted={host && (action => action === 'properties' || can(action))} archived={sessionArchived} onAction={action => {
@@ -254,39 +259,45 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   </>
   const showSettings = (state.connected || !state.initialized) && (session ? can('settings') : !!onOpenSettings)
   const settingsLabel = t(state.connected && session ? 'codingAgent.sessionSettings' : 'codingAgent.settingsTitle')
-  const refreshLabel = t('codingAgent.refresh')
+  const refreshLabel = t('codingAgent.refreshWorkspace')
   const disconnectLabel = t('codingAgent.disconnect')
+  const openSessionsLabel = t('codingAgent.openSessions')
+  const toggleSessionsLabel = t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')
   return <section ref={workspaceRef} className={styles.workspace} data-surface={host ? 'remote' : undefined} aria-label={t('codingAgent.title')}>
     {holder}
     <header className={styles.header}>
       <div className={styles.heading}>
         {state.connected && <>
-          <PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['desktop-list-button']}
-            aria-label={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')}
-            title={t(sidebarCollapsed ? 'codingAgent.showSessions' : 'codingAgent.hideSessions')} aria-controls={sidebarId}
-            onClick={() => setSidebarCollapsed(value => !value)} />
-          <PanelToggleButton side="left" expanded={listOpen} className={styles['mobile-list-button']}
-            aria-label={t('codingAgent.history')} title={t('codingAgent.history')} onClick={() => setListOpen(true)} />
+          <CodingAgentToolbarTooltip title={toggleSessionsLabel}>
+            <PanelToggleButton side="left" expanded={!sidebarCollapsed} className={styles['desktop-list-button']}
+              aria-label={toggleSessionsLabel} aria-controls={sidebarId} onClick={() => setSidebarCollapsed(value => !value)} />
+          </CodingAgentToolbarTooltip>
+          <CodingAgentToolbarTooltip title={openSessionsLabel}>
+            <PanelToggleButton side="left" expanded={listOpen} className={styles['mobile-list-button']}
+              aria-label={openSessionsLabel} onClick={() => setListOpen(true)} />
+          </CodingAgentToolbarTooltip>
         </>}
         {state.connected ? <><presentation.Icon size={18} /><h1 title={presentation.name}>{presentation.name}</h1>
-          <span className={styles['connection-status']} role="img" aria-label={connectionStatus} title={connectionStatus} data-connected />
+          <CodingAgentToolbarTooltip title={connectionStatus}>
+            <span className={styles['connection-status']} role="img" aria-label={connectionStatus} data-connected />
+          </CodingAgentToolbarTooltip>
         </> : <h1>{t('codingAgent.title')}</h1>}
       </div>
       <div className={styles.actions}>
         {(showSettings || state.connected) && <div className={styles['engine-actions']}>
-          {showSettings && <Tooltip title={settingsLabel}><Button type="text" aria-label={settingsLabel}
-            className={styles['header-action']} icon={<Settings2 size={16} aria-hidden="true" />} onClick={openSettings} /></Tooltip>}
+          {showSettings && <CodingAgentToolbarTooltip title={settingsLabel}><Button type="text" aria-label={settingsLabel}
+            className={styles['header-action']} icon={<Settings2 size={16} aria-hidden="true" />} onClick={openSettings} /></CodingAgentToolbarTooltip>}
           {state.connected && <>
-            <Tooltip title={refreshLabel}><Button type="text" aria-label={refreshLabel}
+            <CodingAgentToolbarTooltip title={refreshLabel}><Button type="text" aria-label={refreshLabel}
               className={styles['header-action']} icon={<RefreshCw size={16} aria-hidden="true" />}
-              onClick={() => { state.refresh(); organization.refresh(); configuration.refresh() }} /></Tooltip>
-            {(!host || host.full) && <Tooltip title={state.disconnecting ? t('codingAgent.disconnecting') : disconnectLabel}>
+              onClick={() => { state.refresh(); organization.refresh(); configuration.refresh() }} /></CodingAgentToolbarTooltip>
+            {(!host || host.full) && <CodingAgentToolbarTooltip title={state.disconnecting ? t('codingAgent.disconnecting') : disconnectLabel}>
               <Button type="text" danger aria-label={disconnectLabel} aria-busy={state.disconnecting} loading={state.disconnecting}
                 className={styles['header-action']} icon={<Unplug size={17} aria-hidden="true" />} onClick={() => modal.confirm({
                   rootClassName: modalSurfaceStyles.root, title: disconnectLabel, content: t('codingAgent.confirmDisconnect'),
                   okText: t('codingAgent.confirm'), cancelText: t('codingAgent.cancel'), onOk: state.disconnect,
                 })} />
-            </Tooltip>}
+            </CodingAgentToolbarTooltip>}
           </>}
         </div>}
         {workbenchAction && <div className={styles['workbench-action']}>{workbenchAction}</div>}

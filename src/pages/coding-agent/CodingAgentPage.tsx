@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
-import { Tooltip } from 'antd'
 import { MonitorSmartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { CodingAgentWorkspace, CodingWorkbenchInbox, countWorkbenchPending } from '#features/coding-agent'
+import { CodingAgentToolbarTooltip, CodingAgentWorkspace, CodingWorkbenchInbox, countWorkbenchPending } from '#features/coding-agent'
+import { isValidMcpClientName, McpScopeSelector, useMcpConnectionConfiguration, useOptionalMcpAccessRuntime } from '#features/mcp-access'
 import type { CloudGateway } from '#entities/cloud'
 import type { InboxGateway, InboxSnapshot, InboxTarget, InboxTaskDraft } from '#common/coding-workbench'
 import styles from './CodingAgentPage.module.scss'
 
-type Props = Omit<ComponentProps<typeof CodingAgentWorkspace>, 'workbenchAction'> & {
+type Props = Omit<ComponentProps<typeof CodingAgentWorkspace>, 'workbenchAction' | 'mcpAuthorization' | 'mcpConfiguration'> & {
   inbox: InboxGateway
   cloud?: Pick<CloudGateway, 'devices' | 'subscribeChanges'>
   generation?: string
@@ -21,6 +21,8 @@ type Props = Omit<ComponentProps<typeof CodingAgentWorkspace>, 'workbenchAction'
 
 export function CodingAgentPage({ inbox, cloud, generation, inboxIntent, onInboxIntentHandled, snapshot, readError, refresh, drafts, ...local }: Props) {
   const { t } = useTranslation()
+  const mcpConfiguration = useMcpConnectionConfiguration()
+  const mcp = useOptionalMcpAccessRuntime()
   const [view, setView] = useState<{ generation: string; open: boolean } | undefined>(
     () => generation && inboxIntent ? { generation, open: true } : undefined,
   )
@@ -46,12 +48,14 @@ export function CodingAgentPage({ inbox, cloud, generation, inboxIntent, onInbox
 
   return <div className={styles.page} data-tour="coding-agent-workspace">
     <div className={styles.surface} data-tour="coding-agent-local" hidden={remote} inert={remote}>
-      <CodingAgentWorkspace {...local} integrationActive={local.integrationActive !== false && !remote} workbenchAction={generation && <Tooltip title={label} placement="bottomRight">
+      <CodingAgentWorkspace {...local} mcpConfiguration={mcpConfiguration}
+        mcpAuthorization={mcp ? { createClient: mcp.createClient, reloadClients: mcp.reload, validName: isValidMcpClientName, ScopeSelector: McpScopeSelector } : undefined}
+        integrationActive={local.integrationActive !== false && !remote} workbenchAction={generation && <CodingAgentToolbarTooltip title={label} disabled={remote}>
         <button ref={entry} type="button" className={styles.entry} data-tour="coding-agent-cross-device" aria-label={label} onClick={() => setView({ generation, open: true })}>
           <MonitorSmartphone size={17} aria-hidden="true" />
           {count > 0 && <span aria-hidden="true">{count > 99 ? '99+' : count}</span>}
         </button>
-      </Tooltip>} />
+      </CodingAgentToolbarTooltip>} />
     </div>
     {visited && <div className={styles.surface} data-tour="coding-agent-inbox" ref={inboxSurface} tabIndex={-1} hidden={!remote} inert={!remote}>
       <CodingWorkbenchInbox key={generation} gateway={inbox} cloud={cloud} generation={generation}

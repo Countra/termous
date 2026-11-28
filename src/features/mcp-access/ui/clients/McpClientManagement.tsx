@@ -3,13 +3,13 @@ import { Button, Switch, Tag, Tooltip } from 'antd'
 import { KeyRound, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { McpClient, McpClientToken } from '#entities/mcp-access'
-import { ConfirmDialog, uiStyles } from '#shared/ui'
-import { getMcpScopeCatalogEntry } from '../../model/mcpScopeCatalog'
+import { ConfirmDialog } from '#shared/ui'
 import { useSettingsEditor } from '#entities/settings'
 import type { McpAccessRuntimeValue } from '../../runtime/mcpAccessContext'
 import { McpClientEditor, type McpClientEditorValue } from '../McpClientEditor'
 import styles from '../McpSettingsPanel.module.scss'
 import { McpTokenDialog } from '../McpTokenDialog'
+import { McpScopePreview } from './McpScopePreview'
 
 interface ClientEditorIntent {
   client: McpClient | null
@@ -19,8 +19,6 @@ interface McpClientManagementProps {
   runtime: McpAccessRuntimeValue
   onFailure: () => void
 }
-
-const clientScopePreviewLimit = 5
 
 export function McpClientManagement({ runtime, onFailure }: McpClientManagementProps) {
   const { t } = useTranslation()
@@ -126,7 +124,7 @@ export function McpClientManagement({ runtime, onFailure }: McpClientManagementP
         onCancel={() => setEditor(null)}
         onSubmit={saveEditor}
       />
-      <McpTokenDialog result={tokenResult} endpoint={runtime.status?.endpoint ?? ''} onClose={() => setTokenResult(null)} />
+      <McpTokenDialog result={tokenResult} endpoint={runtime.status?.endpoint ?? ''} codexMcp={runtime.codexMcp} onClose={() => setTokenResult(null)} />
       <ConfirmDialog
         open={Boolean(tokenCandidate)}
         title={t('settings.mcp.newTokenConfirmTitle')}
@@ -179,28 +177,6 @@ function ClientRow({
   const displayName = client.source === 'builtin_agent'
     ? t('settings.mcp.builtinAgentName')
     : client.name
-  const scopeItems = client.scopes.map((scope) => {
-    const entry = getMcpScopeCatalogEntry(scope)
-    return { scope, label: t(entry.labelKey), destructive: entry.destructive }
-  })
-  const visibleScopeItems = scopeItems.slice(0, clientScopePreviewLimit)
-  const hiddenScopeCount = scopeItems.length - visibleScopeItems.length
-  const scopePreview = (
-    <div
-      className={`${styles.scopes} ${hiddenScopeCount > 0 ? styles['is-truncated'] : ''}`}
-      role="group"
-      aria-label={`${t('settings.mcp.permissions')}: ${scopeItems.map((item) => item.label).join(', ')}`}
-    >
-      {visibleScopeItems.map(({ scope, label, destructive }) => (
-        <Tag key={scope} color={destructive ? 'error' : undefined}>
-          {label}
-        </Tag>
-      ))}
-      {hiddenScopeCount > 0 ? (
-        <Tag className={styles['scope-overflow']}>+{hiddenScopeCount}</Tag>
-      ) : null}
-    </div>
-  )
   return (
     <article className={`${styles.client} ${!active ? styles['is-muted'] : ''}`}>
       <div className={styles['client-main']}>
@@ -214,33 +190,7 @@ function ClientRow({
               <Tag color="error">{t('settings.mcp.approvalBypass')}</Tag>
             ) : null}
           </div>
-          {hiddenScopeCount > 0 ? (
-            <Tooltip
-              title={(
-                <span className={styles['scope-list-tooltip-content']}>
-                  <strong>{t('settings.mcp.permissions')}</strong>
-                  <span className={styles['scope-list-tooltip-items']}>
-                    {scopeItems.map(({ scope, label, destructive }) => (
-                      <span
-                        key={scope}
-                        className={destructive ? styles['is-danger'] : undefined}
-                      >
-                        {label}
-                      </span>
-                    ))}
-                  </span>
-                </span>
-              )}
-              placement="topLeft"
-              mouseEnterDelay={0.35}
-              destroyOnHidden
-              classNames={{
-                root: `${uiStyles.tooltip} termous-tooltip ${styles['scope-list-tooltip']}`,
-              }}
-            >
-              {scopePreview}
-            </Tooltip>
-          ) : scopePreview}
+          <McpScopePreview scopes={client.scopes} />
           <small>
             {client.last_used_at
               ? t('settings.mcp.lastUsed', { time: formatDate(client.last_used_at, i18n.resolvedLanguage ?? i18n.language) })

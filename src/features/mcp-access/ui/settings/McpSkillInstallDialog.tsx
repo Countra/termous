@@ -1,34 +1,17 @@
-import { Alert, Button, Checkbox, Modal, Tag, Tooltip } from 'antd'
+import { Alert, Button, Checkbox, Modal, Tag } from 'antd'
 import { Download, FolderOpen } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SkillInstallClient, SkillInstallError, SkillInstallPlan, SkillInstallResult } from '#common/contracts'
+import type { SkillInstallBridge, SkillInstallClient, SkillInstallError, SkillInstallPlan, SkillInstallResult } from '#common/contracts'
 import { CustomSelect } from '#shared/ui'
-import { getSkillInstallGateway } from '../../api/skillInstallGateway'
-import styles from './McpSkillInstallButton.module.scss'
+import styles from './McpSkillInstallDialog.module.scss'
 
-export function McpSkillInstallButton({ onChanged }: { onChanged?: () => void } = {}) {
-  const { t } = useTranslation()
-  const gateway = getSkillInstallGateway()
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <Tooltip title={gateway ? undefined : t('settings.mcp.skills.desktopOnly')}>
-        <span data-tour="settings-skills-install">
-          <Button icon={<Download size={15} />} disabled={!gateway} onClick={() => setOpen(true)}>
-            {t('settings.mcp.skills.install')}
-          </Button>
-        </span>
-      </Tooltip>
-      {open && gateway ? <SkillInstallDialog gateway={gateway} onClose={() => setOpen(false)} onChanged={onChanged} /> : null}
-    </>
-  )
-}
-
-function SkillInstallDialog({ gateway, onClose, onChanged }: {
-  gateway: NonNullable<ReturnType<typeof getSkillInstallGateway>>
+export function McpSkillInstallDialog({ gateway, open, onClose, afterClose, onChanged }: {
+  gateway: SkillInstallBridge
+  open: boolean
   onClose: () => void
-  onChanged?: () => void
+  afterClose: () => void
+  onChanged: () => void
 }) {
   const { t } = useTranslation()
   const [client, setClient] = useState<SkillInstallClient>('codex')
@@ -76,7 +59,7 @@ function SkillInstallDialog({ gateway, onClose, onChanged }: {
     try {
       const response = await gateway.install({ plan_id: plan.id, policy: replace ? 'replace' : 'skip' })
       if (!mounted.current) return
-      if (response.ok) { setResult(response.value); onChanged?.() }
+      if (response.ok) { setResult(response.value); onChanged() }
       else setError(response.error)
     } catch { if (mounted.current) setError('io_error') } finally {
       busyRef.current = false
@@ -91,7 +74,7 @@ function SkillInstallDialog({ gateway, onClose, onChanged }: {
     try {
       const response = await gateway.management.remember(plan.id)
       if (!mounted.current) return
-      if (response.ok) { setRemembered(true); onChanged?.() }
+      if (response.ok) { setRemembered(true); onChanged() }
       else setError(response.error)
     } catch { if (mounted.current) setError('io_error') } finally {
       busyRef.current = false
@@ -103,12 +86,13 @@ function SkillInstallDialog({ gateway, onClose, onChanged }: {
   const installed = result?.items.filter((item) => item.status === 'installed').length ?? 0
   const skipped = result?.items.filter((item) => item.status === 'skipped').length ?? 0
   return (
-    <Modal open centered width={620} rootClassName={styles.modal}
+    <Modal open={open} centered width={620} rootClassName={styles.modal}
       title={<div className={styles.title}>
         <span aria-hidden="true"><Download size={18} /></span>
         <strong>{t('settings.mcp.skills.install')}</strong>
       </div>}
-      onCancel={onClose} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
+      onCancel={onClose} afterClose={afterClose} focusable={{ focusTriggerAfterClose: false }}
+      closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
       footer={[
         <Button key="close" onClick={onClose} disabled={Boolean(busy)}>{t(result || remembered ? 'app.close' : 'app.cancel')}</Button>,
         gateway.management && conflicts > 0 ? <Button key="remember" disabled={Boolean(busy)} loading={busy === 'remember'}

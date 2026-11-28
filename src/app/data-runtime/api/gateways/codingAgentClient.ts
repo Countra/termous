@@ -1,6 +1,6 @@
 import { TermousApiError, TermousApiTransport } from '#shared/api'
-import type { CodingAgentGateway } from '#entities/coding-agent'
-import { decodeCodingAgentFileDiff, decodeCodingAgentIntegration, decodeCodingAgentSubagents } from '#common/coding-agent'
+import type { CodingAgentGateway, CodexMcpChange } from '#entities/coding-agent'
+import { decodeCodingAgentFileDiff, decodeCodingAgentIntegration, decodeCodingAgentSubagents, decodeCodexMcpTargets, decodeCodexMcpConfiguration, decodeCodexMcpReceipt, type CodexMcpAction, type CodexMcpSelection } from '#common/coding-agent'
 import { decodeCodingAgentPlanReview, decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
 
 const root = '/api/v1/coding-agent'
@@ -9,6 +9,8 @@ const part = encodeURIComponent
 function requestScope(scope: CodingAgentScope): CodingAgentScope { return { source_id: scope.source_id, generation: scope.generation } }
 function params(scope: CodingAgentScope, extra: Record<string, unknown> = {}) { const p = new URLSearchParams({ ...requestScope(scope) }); for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== '') p.set(k, String(v)); return p.toString() }
 export class CodingAgentClient extends TermousApiTransport implements CodingAgentGateway {
+  private readonly mcpListeners = new Set<(change: CodexMcpChange) => void>()
+
   snapshot(signal?: AbortSignal) { return this.request(root, { signal }).then(decodeCodingAgentSnapshot) }
   discover(executable: string, signal?: AbortSignal) { return this.request<CodingAgentInstallation[]>(`${root}/discover`, { method: 'POST', body: { executable }, timeoutMs: 30_000, signal }).then(decodeCodingAgentInstallations) }
   connect(installationId: string, executable: string) { return this.request(`${root}/connect`, { method: 'POST', body: { installation_id: installationId, executable }, timeoutMs: 40_000 }).then(decodeCodingAgentSnapshot) }
@@ -16,7 +18,36 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   sessions(scope: CodingAgentScope, query: { cursor?: string; search?: string; archived?: boolean; directory?: string }, signal?: AbortSignal) { return this.request(`${root}/sessions?${params(scope, query)}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentSessions) }
   session(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}?${params(scope)}`, { signal }).then(decodeCodingAgentSession) }
   integration(scope: CodingAgentScope, id: string, kind: 'mcp' | 'skills', reload: boolean, signal?: AbortSignal) {
-    return this.request(`${root}/sessions/${part(id)}/integrations/${kind}?${params(scope, { reload: reload || undefined })}`, { signal, timeoutMs: 6500 }).then(decodeCodingAgentIntegration)
+    return this.request(`${root}/sessions/${part(id)}/integrations/${kind}?${params(scope, { reload: reload || undefined })}`, { signal, timeoutMs: kind === 'mcp' ? 3000 : 6500 }).then(decodeCodingAgentIntegration)
+  }
+  mcpTargets(signal?: AbortSignal) {
+    return this.request(`${root}/mcp/targets`, { signal, timeoutMs: 25_000 }).then(decodeCodexMcpTargets)
+  }
+  mcpConfiguration(target: CodexMcpSelection, signal?: AbortSignal, serverName?: string) {
+    const query = new URLSearchParams({ engine_id: target.engine_id })
+    if ('installation_id' in target) query.set('installation_id', target.installation_id)
+    else {
+      query.set('session_id', target.session_id)
+      query.set('source_id', target.source_id)
+      query.set('generation', target.generation)
+      if (serverName) query.set('server_name', serverName)
+    }
+    return this.request(`${root}/mcp/configuration?${query}`, { signal, timeoutMs: 36_000 }).then(decodeCodexMcpConfiguration)
+  }
+  async mcpAction(action: CodexMcpAction) {
+    const result = await this.request(`${root}/mcp/actions`, {
+      method: 'POST', body: action, timeoutMs: 50_000,
+    }).then(decodeCodexMcpReceipt)
+    const sourceId = result.source_id ?? ('source_id' in action ? action.source_id : '')
+    if (sourceId) {
+      const change = { sourceId, name: action.name, clientId: action.action === 'update_permissions' ? action.client_id : undefined }
+      this.mcpListeners.forEach(listener => listener(change))
+    }
+    return result
+  }
+  subscribeMcpChanges(listener: (change: CodexMcpChange) => void) {
+    this.mcpListeners.add(listener)
+    return () => { this.mcpListeners.delete(listener) }
   }
   subagents(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) {
     return this.request(`${root}/sessions/${part(id)}/subagents?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentSubagents)

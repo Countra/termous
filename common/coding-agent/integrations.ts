@@ -8,6 +8,8 @@ export const sessionIntegrationStates = [
 export interface CodingAgentIntegration {
   state: typeof sessionIntegrationStates[number]
   server_name?: string
+  client_id?: string
+  client_revision?: number
   skills?: CodingAgentCatalogEntry[]
 }
 
@@ -18,5 +20,14 @@ export function decodeCodingAgentIntegration(value: unknown): CodingAgentIntegra
   if (!state || data.server_name !== undefined && (typeof data.server_name !== 'string' || data.server_name.length > 256)) {
     throw new Error('CODING_AGENT_INTEGRATION_INVALID')
   }
-  return { state, server_name: data.server_name as string | undefined, skills: data.skills === undefined ? undefined : decodeCodingAgentCatalog(data.skills) }
+  if (data.client_id !== undefined && (typeof data.client_id !== 'string' || data.client_id.length > 256) ||
+    data.client_revision !== undefined && (!Number.isSafeInteger(data.client_revision) || Number(data.client_revision) < 1)) {
+    throw new Error('CODING_AGENT_INTEGRATION_INVALID')
+  }
+  return {
+    state, server_name: data.server_name as string | undefined,
+    ...(data.client_id === undefined ? {} : { client_id: data.client_id as string }),
+    ...(data.client_revision === undefined ? {} : { client_revision: data.client_revision as number }),
+    skills: data.skills === undefined ? undefined : decodeCodingAgentCatalog(data.skills),
+  }
 }

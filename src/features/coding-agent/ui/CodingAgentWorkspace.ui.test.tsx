@@ -45,7 +45,7 @@ test('未连接时隐藏会话侧栏及所有入口，不读取会话或修改�
   render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} workspaceApi={workspace as unknown as CodingAgentWorkspaceGateway} /></App></ConfigProvider>)
   await screen.findByRole('button', { name: /^Codex/ })
   expect(screen.queryByRole('navigation', { name: 'codingAgent.history' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: 'codingAgent.history' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'codingAgent.openSessions' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.showSessions' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.hideSessions' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'codingAgent.newProject' })).not.toBeInTheDocument()

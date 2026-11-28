@@ -1,6 +1,6 @@
 import type { ComponentType } from 'react'
 import { CodeXml } from 'lucide-react'
-import { CodexMark } from '../primitives/CodexMark'
+import { CodexMark } from '#entities/coding-agent'
 
 interface EnginePresentation {
   id: string

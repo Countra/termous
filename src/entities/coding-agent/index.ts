@@ -1,4 +1,7 @@
 export type { CodingAgentGateway } from './model/gateway'
+export { CodexMark } from './ui/CodexMark'
+export type { CodexMcpChange, CodexMcpGateway } from './model/mcpGateway'
+export { useCodexMcpConfiguration, mcpErrorCode } from './model/useCodexMcpConfiguration'
 export type { CodingAgentWorkspaceGateway } from './model/workspaceGateway'
 export { uniqueCodingAgentSessions } from './model/sessions'
 export { mergeCodingAgentItems, mergeCodingAgentTurns } from './model/history'

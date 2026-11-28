@@ -2,7 +2,7 @@ import { NotificationClient } from './gateways/notificationClient'
 import { CodingAgentClient } from './gateways/codingAgentClient'
 import { CodingAgentWorkspaceClient } from './gateways/codingAgentWorkspaceClient'
 import type { CodingAgentWorkspaceGateway } from '#entities/coding-agent'
-import type { CodingAgentGateway } from '#entities/coding-agent'
+import type { CodingAgentGateway, CodexMcpGateway } from '#entities/coding-agent'
 import { AIRuntimeClient } from './gateways/aiRuntimeClient'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
 import { CloudClient } from './gateways/cloudClient'
@@ -66,7 +66,7 @@ type DomainGateway<Client extends TermousApiTransport> = Omit<
 export interface RuntimeGateways {
   readonly codingWorkbench: InboxGateway
 	readonly codingWorkspace: CodingAgentWorkspaceGateway
-	readonly codingAgent: CodingAgentGateway
+	readonly codingAgent: CodingAgentGateway & CodexMcpGateway
   readonly agentIntegrations: AgentIntegrationsGateway
   readonly aiRuntime: AIRuntimeGateway
   readonly invalidateFileRenamePresets: () => void

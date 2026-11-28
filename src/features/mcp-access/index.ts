@@ -23,6 +23,8 @@ export {
 export { McpAccessRuntimeProvider } from './runtime/McpAccessRuntimeProvider.tsx'
 export {
   useMcpAccessRuntime,
+  useOptionalMcpAccessRuntime,
+  useMcpConnectionConfiguration,
   type McpAccessRuntimePhase,
   type McpAccessRuntimeValue,
 } from './runtime/mcpAccessContext.ts'
@@ -31,3 +33,4 @@ export { McpApprovalDetails } from './ui/approval/McpApprovalDetails.tsx'
 export { McpApprovalExpiry } from './ui/approval/McpApprovalExpiry.tsx'
 export { default as mcpApprovalStyles } from './ui/McpApprovalCoordinator.module.scss'
 export { McpSettingsPanel } from './ui/McpSettingsPanel.tsx'
+export { McpScopeSelector } from './ui/clients/McpScopeSelector.tsx'

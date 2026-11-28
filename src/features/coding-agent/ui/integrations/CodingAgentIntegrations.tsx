@@ -1,196 +1,185 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Button, Tooltip } from 'antd'
-import { ArrowDownToLine, Braces, PlugZap, RefreshCw } from 'lucide-react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Button, Tabs, Tooltip } from 'antd'
+import { Cable, Layers3, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { CodingAgentIntegration, CodingAgentCatalogEntry } from '#common/coding-agent'
-import type { SkillInstallation, SkillInstallBridge, SkillInstallError, SkillSessionTarget } from '#common/contracts'
-import type { CodingAgentGateway } from '#entities/coding-agent'
-import { SkillChangeFeedback, SkillChangeReview, useSkillChanges } from '#shared/skill-installation'
+import type { SkillInstallBridge, SkillSessionTarget } from '#common/contracts'
+import type { CodingAgentGateway, CodexMcpGateway } from '#entities/coding-agent'
+import { SkillChangeReview } from '#shared/skill-installation'
+import { useCodingAgentMcpStatus, type McpIntegrationConfiguration } from '../../model/useCodingAgentMcpStatus'
+import { useCodingAgentSkillsStatus } from '../../model/useCodingAgentSkillsStatus'
 import { CodingAgentPopover } from '../primitives/CodingAgentPopover'
+import { CodingAgentToolbarTooltip } from '../primitives/CodingAgentToolbarTooltip'
 import styles from './CodingAgentIntegrations.module.scss'
-
-type IntegrationInspector = NonNullable<CodingAgentGateway['integration']>
+import type { McpSessionAuthorization } from './McpSessionAuthorization'
+import { McpSessionDialog } from './McpSessionDialog'
+import { McpSessionStatus } from './McpSessionStatus'
+import { SkillsSessionStatus } from './SkillsSessionStatus'
 
 interface IntegrationProps {
-  inspect?: IntegrationInspector
+  gateway: Pick<CodingAgentGateway, 'integration' | 'mcpConfiguration' | 'mcpAction' | 'subscribeMcpChanges'>
   bridge?: SkillInstallBridge
   target: SkillSessionTarget
   loaded: boolean
   active: boolean
+  configuration?: McpIntegrationConfiguration | null
+  authorization?: McpSessionAuthorization
   onOpenMCP: () => void
 }
 
-export function CodingAgentIntegrations(props: IntegrationProps) {
-  return <div className={styles.controls}>
-    {props.inspect && <MCPStatus {...props} inspect={props.inspect} />}
-    {props.bridge?.management && <SkillsStatus {...props} bridge={props.bridge} />}
-  </div>
+type IntegrationKind = 'mcp' | 'skills'
+
+interface IntegrationTab {
+  key: IntegrationKind
+  label: string
+  status: string
+  tone: 'positive' | 'attention' | 'muted'
+  icon: LucideIcon
+  content: ReactNode
 }
 
-function MCPStatus({ inspect, target, loaded, active, onOpenMCP }: IntegrationProps & { inspect: IntegrationInspector }) {
+export function CodingAgentIntegrations({ gateway, bridge, target, loaded, active, configuration, authorization, onOpenMCP }: IntegrationProps) {
   const { t } = useTranslation()
-  const [mcp, setMcp] = useState<CodingAgentIntegration>()
-  const [refresh, setRefresh] = useState(0)
-  const [open, setOpen] = useState(false)
+  const [view, setView] = useState<'details' | 'mcp'>()
+  const [selection, setSelection] = useState<IntegrationKind>()
   const trigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    if (!active || !loaded) return
-    setMcp(undefined)
-    const controller = new AbortController()
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const check = async (attempt = 0) => {
-      const status = await inspect(target, target.session_id, 'mcp', false, controller.signal)
-        .catch((): CodingAgentIntegration => ({ state: 'unverified' }))
-      if (controller.signal.aborted) return
-      setMcp(status)
-      if (status.state === 'connecting' && attempt < 3) timer = setTimeout(() => void check(attempt + 1), 600 * 2 ** attempt)
-    }
-    void check()
-    return () => { controller.abort(); clearTimeout(timer) }
-  }, [inspect, target, loaded, active, refresh])
-  useEffect(() => {
-    if (!active || !loaded) return
-    const onFocus = () => setRefresh(value => value + 1)
-    window.addEventListener('focus', onFocus)
-    return () => window.removeEventListener('focus', onFocus)
-  }, [active, loaded])
-  const state = loaded ? mcp?.state ?? 'checking' : 'unloaded'
-  const message = t(`codingAgent.integrations.mcp.${state}`)
-  const label = t('codingAgent.integrations.mcpLabel', { state: message })
-  const available = state === 'available'
-  const expanded = active && available && open
-  const close = (event: KeyboardEvent) => {
-    if (!expanded || event.key !== 'Escape') return
-    event.stopPropagation()
-    setOpen(false)
-    trigger.current?.focus()
-  }
-  const hint = available ? label : t('codingAgent.integrations.mcpSettingsHint', { state: message })
-  return <div onKeyDown={close}>
-    <CodingAgentPopover open={expanded} onOpenChange={setOpen} trigger={available ? 'click' : []} placement="bottomRight" content={<div className={styles.popover}>
-    <div className={styles.heading}><strong>{t('codingAgent.integrations.mcpTitle')}</strong>
-      <Button type="text" size="small" icon={<RefreshCw size={14} />} aria-label={t('codingAgent.refresh')} onClick={() => setRefresh(value => value + 1)} />
-    </div>
-    <span className={styles.detail}>{message}</span>
-    {mcp?.server_name && <code className={styles.path}>{mcp.server_name}</code>}
-    </div>}>
-      <button ref={trigger} type="button" title={hint} className={styles.status}
-        data-tone={available ? 'positive' : state === 'checking' || state === 'unloaded' ? 'muted' : 'attention'}
-        aria-label={label} aria-expanded={available ? expanded : undefined} onClick={() => { if (!available) { setOpen(false); onOpenMCP() } }}>
-        <PlugZap size={14} aria-hidden="true" /><span>MCP</span><i aria-hidden="true" />
-      </button>
-    </CodingAgentPopover>
-  </div>
-}
+  const id = useId()
+  const mcp = useCodingAgentMcpStatus(gateway, target, loaded, active, configuration)
+  const skills = useCodingAgentSkillsStatus(gateway, bridge, target, active)
+  const state = configuration?.enabled === false ? 'disabled' : !loaded ? 'unloaded'
+    : mcp.status?.state ?? (mcp.failed ? 'checkFailed' : 'checking')
+  const current = t(`codingAgent.integrations.mcp.${state}`)
+  const stateLabel = mcp.failed && mcp.status && mcp.canCheck ? t('codingAgent.integrations.mcpCached', { state: current }) : current
+  const mcpTone = mcp.failed ? 'attention' : state === 'available' ? 'positive'
+    : state === 'checking' || state === 'unloaded' || state === 'connecting' || state === 'disabled' ? 'muted' : 'attention'
+  const skillsTone = skills.state === 'installed' ? 'positive'
+    : skills.state === 'update' || skills.state === 'attention' || skills.state === 'unavailable' ? 'attention' : 'muted'
+  const canManageMcp = authorization && gateway.mcpConfiguration && gateway.mcpAction && target.engine_id === 'codex'
+  const skillsLabel = t(`codingAgent.integrations.skills.${skills.state}`)
+  const title = t('codingAgent.integrations.entryTitle')
 
-function SkillsStatus({ bridge, inspect, target, active }: IntegrationProps & { bridge: SkillInstallBridge }) {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [row, setRow] = useState<SkillInstallation>()
-  const [error, setError] = useState<SkillInstallError>()
-  const [discovery, setDiscovery] = useState<CodingAgentIntegration>()
-  const [refresh, setRefresh] = useState(0)
-  const management = bridge.management
-  const change = useSkillChanges(bridge, () => setRefresh(value => value + 1))
   useEffect(() => {
-    if (!active || !management) return
-    let current = true
-    void management.inspectSession(target).then(response => {
-      if (!current) return
-      setRow(response.ok ? response.value : undefined)
-      setError(response.ok ? undefined : response.error)
-    }, () => {
-      if (!current) return
-      setRow(undefined)
-      setError('io_error')
+    if (!active) setView(undefined)
+  }, [active])
+
+  const tabs: IntegrationTab[] = []
+  if (gateway.integration) {
+    tabs.push({
+      key: 'mcp', label: t('codingAgent.integrations.mcpSection'), status: stateLabel, tone: mcpTone, icon: Cable,
+      content: <McpSessionStatus check={mcp} stateLabel={stateLabel} tone={mcpTone}
+        onManage={canManageMcp ? () => setView('mcp') : undefined} onOpenMCP={openSettings} />,
     })
-    return () => { current = false }
-  }, [active, management, target, refresh])
-  useEffect(() => {
-    if (!active || !inspect) return
-    const controller = new AbortController()
-    void inspect(target, target.session_id, 'skills', refresh > 0, controller.signal).then(value => {
-      if (!controller.signal.aborted) setDiscovery(value)
-    }, () => { if (!controller.signal.aborted) setDiscovery({ state: 'unverified' }) })
-    return () => controller.abort()
-  }, [active, inspect, target, refresh])
-
-  const canInstall = row?.items.some(item => item.state === 'missing') ?? false
-  const canUpdate = row?.items.some(item => item.state === 'update' || item.state === 'retired') ?? false
-  const hasConflicts = row?.items.some(item => item.state === 'modified' || item.state === 'conflict') ?? false
-  const needsAttention = hasConflicts || row?.items.some(item => item.state === 'retired_modified' || item.state === 'unavailable')
-  const canRemember = row && !row.recorded_at && row.items.some(item => item.state !== 'missing' && item.state !== 'unavailable')
-  const persisted = row?.items.filter(item => item.state !== 'missing' && item.state !== 'retired' && item.state !== 'unavailable') ?? []
-  const states = persisted.map(item => row && discoveredState(row, item.name, discovery))
-  const label = t(`codingAgent.integrations.skills.${error || row?.error ? 'unavailable'
-    : !row ? 'checking' : canUpdate ? 'update' : needsAttention ? 'attention' : canInstall ? 'missing'
-      : states.length > 0 && states.every(state => state === 'discovered') ? 'ready' : 'installed'}`)
-  const actionLabel = t(canUpdate ? 'settings.mcp.skills.manage.update' : 'settings.mcp.skills.install')
-  function execute(action: 'apply' | 'review' | 'remember') {
-    if (!row) return
-    if (action === 'review') setOpen(false)
-    else setOpen(true)
-    void change.execute(row.id, { session: target }, action)
   }
+  if (bridge?.management) {
+    tabs.push({
+      key: 'skills', label: t('codingAgent.integrations.skillsTitle'), status: skillsLabel, tone: skillsTone, icon: Layers3,
+      content: <SkillsSessionStatus skills={skills} target={target} stateLabel={skillsLabel} tone={skillsTone} />,
+    })
+  }
+  if (!tabs.length) return null
+
+  const needsAttention = tabs.find(tab => tab.tone === 'attention')
+  const selected = tabs.find(tab => tab.key === selection) ?? needsAttention ?? tabs[0]
+  const reviewingSkills = selected.key === 'skills' && Boolean(skills.change.plan?.installation)
+  const expanded = active && view === 'details' && !reviewingSkills
+
+  function closeDetails() {
+    setView(undefined)
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  function closeOnEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !expanded) return
+    event.preventDefault()
+    event.stopPropagation()
+    closeDetails()
+  }
+
+  function openSettings() {
+    setView(undefined)
+    onOpenMCP()
+  }
+
   return <>
-    <div className={styles.group} onKeyDown={event => {
-      if (!open || event.key !== 'Escape') return
-      event.stopPropagation()
-      setOpen(false)
-      trigger.current?.focus()
-    }}>
-      <CodingAgentPopover open={open && active} onOpenChange={setOpen} trigger="click" placement="bottomRight" content={<div className={styles.popover}>
-        <div className={styles.heading}><strong>{t('codingAgent.integrations.skillsTitle')}</strong>
-          <Button type="text" size="small" icon={<RefreshCw size={14} />} aria-label={t('codingAgent.refresh')} disabled={Boolean(change.busy)} onClick={() => setRefresh(value => value + 1)} />
-        </div>
-        <div className={styles.detail}>{label}</div>
-        {row && <>
-          <code className={styles.path}>{row.target_directory}</code>
-          <div className={styles.versions}>
-            <span>{t('settings.mcp.skills.manage.installedVersion', { version: row.installed_version ?? t('settings.mcp.skills.manage.unknownVersion') })}</span>
-            <span>{t('settings.mcp.skills.manage.availableVersion', { version: row.available_version ?? t('settings.mcp.skills.manage.unknownVersion') })}</span>
-          </div>
-          {row.items.length > 0 && <ul className={styles.list}>
-            {row.items.map(item => <li key={item.name}>
-              <code title={item.name}>{item.name}</code>
-              <span>{item.state === 'current' ? t(`codingAgent.integrations.discovery.${discoveredState(row, item.name, discovery)}`) : t(`settings.mcp.skills.manage.state.${item.state}`)}</span>
-            </li>)}
-          </ul>}
-          <div className={styles.actions}>
-            {(canUpdate || canInstall) && <Button size="small" type="primary" loading={Boolean(change.busy)} onClick={() => execute('apply')}>{actionLabel}</Button>}
-            {hasConflicts && <Button size="small" disabled={Boolean(change.busy)} onClick={() => execute('review')}>{t('settings.mcp.skills.manage.review')}</Button>}
-            {canRemember && <Button size="small" disabled={Boolean(change.busy)} onClick={() => execute('remember')}>{t('settings.mcp.skills.manage.remember')}</Button>}
-          </div>
-          {row.recovery_path && <code className={styles.path}>{row.recovery_path}</code>}
-        </>}
-        <SkillChangeFeedback result={change.result} error={change.error ?? error ?? row?.error} />
-      </div>}>
-        <button ref={trigger} type="button" className={styles.status} data-tone={canUpdate || needsAttention || error || row?.error ? 'attention' : !canInstall && states.length > 0 && states.every(state => state === 'discovered') ? 'positive' : 'muted'}
-          aria-label={label} aria-expanded={open && active} title={label}>
-          <Braces size={14} aria-hidden="true" /><span>Skills</span><i aria-hidden="true" />
+    <CodingAgentPopover id={`${id}-popover`} open={expanded} onOpenChange={visible => {
+      if (!active || view === 'mcp' || (view === 'details' && reviewingSkills)) return
+      if (visible) {
+        skills.change.closeReview()
+        setSelection(selected.key)
+      }
+      setView(visible ? 'details' : undefined)
+    }} trigger="click" placement="bottomRight" destroyOnHidden content={<IntegrationDetails
+      id={id} title={title} expanded={expanded} tabs={tabs} selected={selected} onSelect={setSelection}
+      onClose={closeDetails} onKeyDown={closeOnEscape} />}>
+      <CodingAgentToolbarTooltip id={`${id}-hint`} title={title} disabled={Boolean(view)}>
+        <button ref={trigger} type="button" className={styles.trigger} aria-label={title}
+          aria-description={needsAttention ? t('codingAgent.integrations.entryAttention') : undefined}
+          aria-haspopup="dialog" aria-expanded={expanded} aria-controls={expanded ? id : undefined} onKeyDown={closeOnEscape}>
+          <img src="./termous-icon.png" width={18} height={18} alt="" />
+          {needsAttention && <span className={styles['attention-mark']} aria-hidden="true" />}
         </button>
-      </CodingAgentPopover>
-      {(canInstall || canUpdate) && <Tooltip title={actionLabel} trigger={['hover', 'focus']}>
-        <button type="button" className={styles.quick} disabled={Boolean(change.busy)} aria-label={actionLabel} onClick={() => execute('apply')}>
-          <ArrowDownToLine size={13} aria-hidden="true" />
-        </button>
-      </Tooltip>}
-    </div>
-    <SkillChangeReview plan={change.plan} onApply={replace => { setOpen(true); void change.applyReview(replace) }} onClose={change.closeReview} />
+      </CodingAgentToolbarTooltip>
+    </CodingAgentPopover>
+    {active && view === 'mcp' && canManageMcp && <McpSessionDialog
+      gateway={gateway as Pick<CodexMcpGateway, 'mcpConfiguration' | 'mcpAction'>}
+      authorization={authorization} target={target} status={mcp.status} stateLabel={stateLabel} checking={mcp.checking}
+      onCheck={mcp.canCheck ? verified => verified ? mcp.acceptStatus(verified) : mcp.refresh() : undefined}
+      onOpenMCP={openSettings} onClose={() => setView('details')} />}
+    {active && view === 'details' && reviewingSkills && <SkillChangeReview plan={skills.change.plan}
+      onApply={replace => { void skills.change.applyReview(replace) }} onClose={skills.change.closeReview} />}
   </>
 }
 
-function discoveredState(installation: SkillInstallation, name: string, discovery: CodingAgentIntegration | undefined) {
-  if (discovery?.state !== 'available') return 'unknown'
-  const target = normalize(`${installation.target_directory}/${name}/SKILL.md`)
-  const skills = discovery.skills ?? []
-  const installed = skills.find((skill: CodingAgentCatalogEntry) => skill.path && normalize(skill.path) === target)
-  if (installed) return installed.enabled ? 'discovered' : 'disabled'
-  return skills.some(skill => skill.name === name && skill.enabled) ? 'otherSource' : 'undiscovered'
-}
+function IntegrationDetails({ id, title, expanded, tabs, selected, onSelect, onClose, onKeyDown }: {
+  id: string
+  title: string
+  expanded: boolean
+  tabs: IntegrationTab[]
+  selected: IntegrationTab
+  onSelect: (key: IntegrationKind) => void
+  onClose: () => void
+  onKeyDown: (event: KeyboardEvent) => void
+}) {
+  const { t } = useTranslation()
+  const panel = useRef<HTMLDivElement>(null)
+  const SelectedIcon = selected.icon
 
-function normalize(input: string) {
-  const normal = input.replace(/\\/g, '/').replace(/^\/\/\?\/UNC\//i, '//').replace(/^\/\/\?\//, '')
-  return /^[a-z]:\//i.test(normal) || normal.startsWith('//') ? normal.toLowerCase() : normal
+  useLayoutEffect(() => {
+    if (!expanded) return
+    let current = true
+    // 提交后再移动焦点，避免焦点提示的关闭流程在提交过程中同步更新。
+    queueMicrotask(() => {
+      if (current) panel.current?.focus({ preventScroll: true })
+    })
+    return () => { current = false }
+  }, [expanded])
+
+  return <div ref={panel} id={id} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1}
+    inert={!expanded} onKeyDown={onKeyDown} className={styles.panel}>
+    <header className={styles['panel-header']}>
+      <h2 id={`${id}-title`}>{title}</h2>
+      <Tooltip title={t('app.close')} trigger={['hover', 'focus']}>
+        <Button type="text" size="small" icon={<X size={15} aria-hidden="true" />} aria-label={t('app.close')} onClick={onClose} />
+      </Tooltip>
+    </header>
+    {tabs.length > 1 ? (
+      <Tabs id={`${id}-tabs`} className={styles.tabs}
+        classNames={{ body: styles['tab-body'], content: styles['tab-content'], indicator: styles['tab-indicator'] }}
+        activeKey={selected.key}
+        onChange={key => onSelect(key as IntegrationKind)} tabBarGutter={0}
+        animated={{ inkBar: true, tabPane: false }} indicator={{ size: 72, align: 'center' }}
+        items={tabs.map(({ key, label, icon: Icon, status, tone, content }) => ({
+          key,
+          label: <span className={styles['tab-label']} title={status}>
+            <Icon size={15} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
+            <span className={styles['tab-status']} data-tone={tone} aria-hidden="true" />
+          </span>,
+          children: content,
+        }))} />
+    ) : (
+      <section className={styles.standalone} aria-labelledby={`${id}-kind`}>
+        <h3 id={`${id}-kind`}><SelectedIcon size={15} strokeWidth={1.7} aria-hidden="true" />{selected.label}</h3>
+        {selected.content}
+      </section>
+    )}
+  </div>
 }
