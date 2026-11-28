@@ -7,7 +7,7 @@ import { CustomSelect } from '#shared/ui'
 import { getSkillInstallGateway } from '../../api/skillInstallGateway'
 import styles from './McpSkillInstallButton.module.scss'
 
-export function McpSkillInstallButton() {
+export function McpSkillInstallButton({ onChanged }: { onChanged?: () => void } = {}) {
   const { t } = useTranslation()
   const gateway = getSkillInstallGateway()
   const [open, setOpen] = useState(false)
@@ -20,14 +20,15 @@ export function McpSkillInstallButton() {
           </Button>
         </span>
       </Tooltip>
-      {open && gateway ? <SkillInstallDialog gateway={gateway} onClose={() => setOpen(false)} /> : null}
+      {open && gateway ? <SkillInstallDialog gateway={gateway} onClose={() => setOpen(false)} onChanged={onChanged} /> : null}
     </>
   )
 }
 
-function SkillInstallDialog({ gateway, onClose }: {
+function SkillInstallDialog({ gateway, onClose, onChanged }: {
   gateway: NonNullable<ReturnType<typeof getSkillInstallGateway>>
   onClose: () => void
+  onChanged?: () => void
 }) {
   const { t } = useTranslation()
   const [client, setClient] = useState<SkillInstallClient>('codex')
@@ -35,7 +36,8 @@ function SkillInstallDialog({ gateway, onClose }: {
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destination, setDestination] = useState('')
   const [replace, setReplace] = useState(false)
-  const [busy, setBusy] = useState<'select' | 'install' | null>(null)
+  const [busy, setBusy] = useState<'select' | 'install' | 'remember' | null>(null)
+  const [remembered, setRemembered] = useState(false)
   const [error, setError] = useState<SkillInstallError | null>(null)
   const busyRef = useRef(false)
   const mounted = useRef(true)
@@ -48,6 +50,7 @@ function SkillInstallDialog({ gateway, onClose }: {
     busyRef.current = true
     setBusy('select')
     setError(null)
+    setRemembered(false)
     try {
       const response = await gateway.selectDirectory(client)
       if (!mounted.current) return
@@ -73,7 +76,22 @@ function SkillInstallDialog({ gateway, onClose }: {
     try {
       const response = await gateway.install({ plan_id: plan.id, policy: replace ? 'replace' : 'skip' })
       if (!mounted.current) return
-      if (response.ok) setResult(response.value)
+      if (response.ok) { setResult(response.value); onChanged?.() }
+      else setError(response.error)
+    } catch { if (mounted.current) setError('io_error') } finally {
+      busyRef.current = false
+      if (mounted.current) { setPlan(null); setBusy(null) }
+    }
+  }
+  const remember = async () => {
+    if (busyRef.current || !plan || !gateway.management) return
+    busyRef.current = true
+    setBusy('remember')
+    setError(null)
+    try {
+      const response = await gateway.management.remember(plan.id)
+      if (!mounted.current) return
+      if (response.ok) { setRemembered(true); onChanged?.() }
       else setError(response.error)
     } catch { if (mounted.current) setError('io_error') } finally {
       busyRef.current = false
@@ -92,7 +110,9 @@ function SkillInstallDialog({ gateway, onClose }: {
       </div>}
       onCancel={onClose} closable={!busy} keyboard={!busy} mask={{ closable: !busy }}
       footer={[
-        <Button key="close" onClick={onClose} disabled={Boolean(busy)}>{t(result ? 'app.close' : 'app.cancel')}</Button>,
+        <Button key="close" onClick={onClose} disabled={Boolean(busy)}>{t(result || remembered ? 'app.close' : 'app.cancel')}</Button>,
+        gateway.management && conflicts > 0 ? <Button key="remember" disabled={Boolean(busy)} loading={busy === 'remember'}
+          onClick={() => void remember()}>{t('settings.mcp.skills.manage.remember')}</Button> : null,
         <Button key="install" type="primary" icon={<Download size={15} />} loading={busy === 'install'}
           disabled={!plan || Boolean(busy)} onClick={() => void install()}>{t('settings.mcp.skills.install')}</Button>,
       ]}>
@@ -130,6 +150,7 @@ function SkillInstallDialog({ gateway, onClose }: {
           </div> : null}
         </> : null}
         {error ? <Alert type="error" showIcon title={t('settings.mcp.skills.failed')} description={t(`settings.mcp.skills.errors.${error}`)} /> : null}
+        {remembered && <Alert type="success" showIcon title={t('settings.mcp.skills.manage.remembered')} />}
         {result ? <div role="status" className={styles.result}>
           <Alert type={issues ? 'warning' : 'success'} showIcon
             title={t(issues ? 'settings.mcp.skills.partial' : 'settings.mcp.skills.finished')}

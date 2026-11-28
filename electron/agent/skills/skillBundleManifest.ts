@@ -1,5 +1,6 @@
 import { isRecord } from '../contracts/validation.ts'
 import path from 'node:path'
+import { decodeSkillRelease, type SkillRelease } from '#common/contracts'
 import {
   agentSkillBundleFormatVersion,
   calculateAgentSkillBundleFingerprint,
@@ -25,6 +26,7 @@ export interface AgentSkillProductionManifest {
   fingerprint: string
   catalog: AgentSkillCatalogEntry[]
   resources: AgentSkillManifestResource[]
+  release?: SkillRelease
 }
 
 export function parseAgentSkillProductionManifest(content: string): AgentSkillProductionManifest {
@@ -35,7 +37,7 @@ export function parseAgentSkillProductionManifest(content: string): AgentSkillPr
     throw new AgentSkillBundleError('manifest_invalid', error)
   }
   if (!isRecord(value)
-    || !exactKeys(value, ['format_version', 'fingerprint', 'catalog', 'resources'])
+    || !exactKeys(value, ['format_version', 'fingerprint', 'catalog', 'resources', ...(value.release !== undefined ? ['release'] : [])])
     || value.format_version !== agentSkillBundleFormatVersion
     || typeof value.fingerprint !== 'string'
     || !/^[a-f0-9]{64}$/.test(value.fingerprint)
@@ -74,6 +76,7 @@ export function parseAgentSkillProductionManifest(content: string): AgentSkillPr
     fingerprint: value.fingerprint,
     catalog,
     resources,
+    ...(value.release !== undefined && { release: decodeSkillRelease(value.release) }),
   }
 }
 

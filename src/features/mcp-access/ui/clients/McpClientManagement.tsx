@@ -10,7 +10,6 @@ import type { McpAccessRuntimeValue } from '../../runtime/mcpAccessContext'
 import { McpClientEditor, type McpClientEditorValue } from '../McpClientEditor'
 import styles from '../McpSettingsPanel.module.scss'
 import { McpTokenDialog } from '../McpTokenDialog'
-import { McpSkillInstallButton } from '../settings/McpSkillInstallButton'
 
 interface ClientEditorIntent {
   client: McpClient | null
@@ -90,7 +89,6 @@ export function McpClientManagement({ runtime, onFailure }: McpClientManagementP
             <p>{t('settings.mcp.clientsHint')}</p>
           </div>
           <div className={styles['section-actions']}>
-            <McpSkillInstallButton />
             <Button
               type="primary"
               icon={<Plus size={15} />}

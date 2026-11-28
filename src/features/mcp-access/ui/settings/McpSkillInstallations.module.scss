@@ -1,0 +1,36 @@
+.content,
+.rows { display: grid; gap: 8px; }
+.rows { margin: 0; padding: 0; list-style: none; }
+
+.row,
+.empty { padding: 11px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); }
+
+.line,
+.empty { display: flex; align-items: center; gap: 9px; }
+.empty { min-height: 58px; color: var(--text-muted); font-size: 12px; }
+.empty > svg { flex: none; }
+.icon { display: grid; width: 31px; height: 31px; flex: none; place-items: center; border-radius: 7px; background: var(--accent-soft); color: var(--accent); }
+.identity { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.identity > strong { color: var(--text-primary); font-size: 13px; }
+.identity > code { overflow: hidden; color: var(--text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+
+.actions,
+.metadata { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; }
+.actions { justify-content: end; }
+.metadata { margin: 9px 0 0; color: var(--text-muted); font-size: 11px; }
+.metadata time { margin-inline-start: auto; }
+.notice { display: grid; gap: 4px; margin-block-start: 8px; color: var(--text-secondary); font-size: 11px; }
+.notice > code { overflow-wrap: anywhere; }
+.details { margin-block-start: 8px; border-block-start: 1px solid var(--border); }
+.details > summary { display: flex; width: fit-content; align-items: center; gap: 4px; padding: 7px 0 0; color: var(--text-secondary); cursor: pointer; font-size: 11px; }
+.details > summary::-webkit-details-marker { display: none; }
+.details[open] > summary > svg { transform: rotate(90deg); }
+.details > ul { display: grid; gap: 4px; margin: 7px 0 0; padding: 0; list-style: none; }
+.details li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(61px, auto); align-items: center; gap: 10px; color: var(--text-secondary); font-size: 11px; }
+.details li > code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details li > span:last-child { text-align: end; }
+
+@media (width <= 600px) {
+  .line { flex-wrap: wrap; }
+  .actions { width: 100%; justify-content: flex-start; }
+}

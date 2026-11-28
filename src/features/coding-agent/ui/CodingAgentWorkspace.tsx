@@ -33,17 +33,20 @@ import { CodingAgentSessionRenameDialog } from './sessions/CodingAgentSessionRen
 import { CodingAgentSessionDetailsDialog, type CodingAgentSessionDetailsTab } from './sessions/details/CodingAgentSessionDetailsDialog'
 import { codingAgentEnginePresentation } from './engines/enginePresentation'
 import { CodingAgentWorkspaceStartup } from './CodingAgentWorkspaceStartup'
+import { CodingAgentIntegrations } from './integrations/CodingAgentIntegrations'
 import styles from './CodingAgent.module.scss'
 
 const minSidebarWidth = 216
 const maxSidebarWidth = 480
 const conversationMinWidth = 420
 
-export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, settingsVersion, workbenchAction }: {
+export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, onOpenMCPSettings, integrationActive, settingsVersion, workbenchAction }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
   target?: { engine_id?: string; source_id: string; session_id: string }
   onOpenSettings?: () => void
+  onOpenMCPSettings?: () => void
+  integrationActive?: boolean
   settingsVersion?: number
   workbenchAction?: ReactNode
 }) {
@@ -98,6 +101,12 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   }, [state.connected, state.snapshot.closing, refreshVisible, refreshSelectedSession])
   const [createProject, setCreateProject] = useState('')
   const session = state.selectedSession?.id === state.selected ? state.selectedSession : state.sessions.find((s) => s.id === state.selected) ?? state.snapshot.sessions.find((s) => s.id === state.selected)
+  const inspectIntegration = useMemo(() => api.integration?.bind(api), [api])
+  const sessionId = session?.id
+  const integrationTarget = useMemo(() => sessionId && ({ session_id: sessionId, engine_id: engine, source_id: scope.source_id, generation: scope.generation }),
+    [engine, scope.generation, scope.source_id, sessionId])
+  const desktopBridge = !host && onOpenMCPSettings ? getTermousBridge() : undefined
+  const skillBridge = desktopBridge?.skillInstall
   const sessionTitle = session?.title || session?.preview || t('codingAgent.untitled')
   const sessionArchived = session?.archived ?? state.archived
   const configuration = useCodingAgentSettingsContext(api, scope, session?.directory ?? '', state.connected && (!host || host.full))
@@ -229,6 +238,10 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       <Folder size={15} aria-hidden="true" />
       <span title={sessionTitle}>{sessionTitle}</span>
     </h2>
+    {session && !session.subagent && integrationTarget && desktopBridge && onOpenMCPSettings && (inspectIntegration || skillBridge?.management) && (
+      <CodingAgentIntegrations key={JSON.stringify([engine, scope.source_id, scope.generation, session.id])} target={integrationTarget}
+        bridge={skillBridge} inspect={inspectIntegration} loaded={session.loaded} active={integrationActive !== false} onOpenMCP={onOpenMCPSettings} />
+    )}
     {session && !session.subagent && <CodingAgentSessionMenu key={JSON.stringify([scope.generation, session.id])}
       permitted={host && (action => action === 'properties' || can(action))} archived={sessionArchived} onAction={action => {
         if (action === 'settings') openSessionSettings(session.id)

@@ -1,4 +1,38 @@
 {
+  "integrations": {
+    "mcpTitle": "Termous MCP",
+    "skillsTitle": "项目 Skills",
+    "mcpLabel": "Termous MCP · {{state}}",
+    "mcpSettingsHint": "{{state}} · 打开 MCP 设置",
+    "mcp": {
+      "checking": "正在检查",
+      "available": "当前会话可用",
+      "disabled": "MCP 服务未开启",
+      "unloaded": "继续会话后检查",
+      "needs_configuration": "请检查连接配置并重新连接",
+      "connecting": "正在建立 MCP 连接",
+      "unauthorized": "请检查客户端授权",
+      "connection_failed": "连接失败，请检查配置和授权",
+      "restricted": "当前会话没有可用的 Termous 工具",
+      "unverified": "无法确认当前会话的 MCP 状态"
+    },
+    "skills": {
+      "checking": "正在检查项目 Skills",
+      "update": "项目 Skills 有更新",
+      "attention": "项目 Skills 有冲突项",
+      "missing": "项目 Skills 待安装",
+      "ready": "当前会话已发现项目 Skills",
+      "installed": "项目 Skills 已安装，查看发现状态",
+      "unavailable": "项目 Skills 暂时无法检查"
+    },
+    "discovery": {
+      "discovered": "已启用",
+      "disabled": "已禁用",
+      "unknown": "发现状态未知",
+      "otherSource": "已发现其他来源",
+      "undiscovered": "引擎尚未发现"
+    }
+  },
   "title": "编程智能体",
   "workbenchActivity": "编程工作台有新进展",
   "openWorkbench": "查看工作台",

@@ -4,6 +4,7 @@ import {
   lstat,
   mkdir,
   open,
+  readFile,
   readdir,
   realpath,
   rename,
@@ -16,6 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
 import { validateAgentSkillsBundleDirectory } from './validate-skills-bundle.mjs'
 import { buildOutputPaths } from '../build/output-paths.mjs'
+import { decodeSkillRelease, skillReleaseFile } from '#common/contracts'
 
 const formatVersion = 1
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -46,6 +48,16 @@ export async function prepareAgentSkillsBundle(options = {}) {
   }
 
   const bundle = await collectBundle(sourceDirectory)
+  const releasePath = path.join(skillsRepository, skillReleaseFile)
+  const hasRelease = await lstat(releasePath).then(() => true, error => {
+    if (error.code === 'ENOENT') return false
+    throw error
+  })
+  let release
+  if (hasRelease) {
+    await assertOrdinaryFile(releasePath, skillsRepository, 'Skills 发行元数据')
+    release = decodeSkillRelease(JSON.parse(await readFile(releasePath, 'utf8')))
+  }
   const stagingDirectory = `${outputDirectory}.tmp-${process.pid}-${randomUUID()}`
   const backupDirectory = `${outputDirectory}.previous-${process.pid}-${randomUUID()}`
   await mkdir(path.dirname(outputDirectory), { recursive: true })
@@ -68,6 +80,7 @@ export async function prepareAgentSkillsBundle(options = {}) {
         size,
         media_type,
       })),
+      ...(release && { release }),
     }
     await writeFile(path.join(stagingDirectory, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
     await validateAgentSkillsBundleDirectory(stagingDirectory)

@@ -6554,6 +6554,7 @@
         "afterInstall": "Reload skills in your client; restart the client if they do not appear. Configure MCP connectivity and permissions separately.",
         "status": {
           "installed": "Installed",
+          "removed": "Removed",
           "skipped": "Skipped",
           "failed": "Failed"
         },
@@ -6569,7 +6570,42 @@
           "busy": "Another installation operation is in progress. Try again shortly.",
           "io_error": "The file operation could not be completed. Check the directory and disk, then choose the directory again.",
           "cleanup_failed": "Temporary files could not be removed. Check the retained path below.",
-          "recovery_failed": "The original skill could not be restored automatically. Check the backup at the retained path below before deciding whether to retry."
+          "recovery_failed": "The original skill could not be restored automatically. Check the backup at the retained path below before deciding whether to retry.",
+          "unsupported_engine": "This engine does not support project skill installation yet.",
+          "non_local_core": "Project skill installation requires a local Core connection."
+        },
+        "manage": {
+          "title": "Termous Skills",
+          "subtitle": "Check installations by project and client.",
+          "check": "Check installations",
+          "checking": "Checking installation history…",
+          "empty": "No installations yet. Choose a directory to install skills or register an existing copy.",
+          "update": "Update skills",
+          "review": "Review conflicts",
+          "relocate": "Relocate",
+          "recover": "Check and recover",
+          "remember": "Register existing installation",
+          "remembered": "Installation registered",
+          "unknownVersion": "Unknown version",
+          "installedVersion": "Installed {{version}}",
+          "availableVersion": "Bundled {{version}}",
+          "checkedCount": "Found {{installed}} of {{count}} skills",
+          "conflictHint": "Replacing the listed skill folders will remove their local changes.",
+          "keepConflicts": "Keep conflicts and continue",
+          "replaceConflicts": "Replace folders",
+          "result": "Changed {{changed}}, skipped {{skipped}}, needs attention {{failed}}.",
+          "state": {
+            "missing": "Missing",
+            "current": "Installed",
+            "update": "Update available",
+            "modified": "Locally modified",
+            "conflict": "Existing copy",
+            "newer": "Newer version installed",
+            "retired": "Retired",
+            "retired_modified": "Retired, local changes retained",
+            "retained": "Not in bundled release",
+            "unavailable": "Unavailable"
+          }
         }
       },
       "title": "MCP access",

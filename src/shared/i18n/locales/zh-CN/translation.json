@@ -6523,6 +6523,7 @@
         "afterInstall": "在客户端中重新加载 Skills；若未显示，请重启客户端。MCP 连接和授权需单独配置。",
         "status": {
           "installed": "已安装",
+          "removed": "已移除",
           "skipped": "已跳过",
           "failed": "失败"
         },
@@ -6538,7 +6539,42 @@
           "busy": "另一次安装操作正在进行，请稍后再试。",
           "io_error": "无法完成文件操作，请检查目录和磁盘后重新选择目录。",
           "cleanup_failed": "暂存文件清理失败，请检查下方保留路径。",
-          "recovery_failed": "原 Skill 未能自动恢复。请先检查下方保留路径中的备份，再决定是否重试。"
+          "recovery_failed": "原 Skill 未能自动恢复。请先检查下方保留路径中的备份，再决定是否重试。",
+          "unsupported_engine": "当前引擎暂不支持项目级 Skills 安装。",
+          "non_local_core": "项目 Skills 安装需要连接本机 Core。"
+        },
+        "manage": {
+          "title": "Termous Skills",
+          "subtitle": "检查项目与客户端的安装记录。",
+          "check": "检查安装",
+          "checking": "正在检查安装记录…",
+          "empty": "暂无安装记录。可在此选择目录安装或登记已有副本。",
+          "update": "一键更新",
+          "review": "检查冲突",
+          "relocate": "重新定位",
+          "recover": "检查并恢复",
+          "remember": "登记已有安装",
+          "remembered": "已登记安装",
+          "unknownVersion": "版本未知",
+          "installedVersion": "已装 {{version}}",
+          "availableVersion": "随包 {{version}}",
+          "checkedCount": "已找到 {{installed}} / {{count}} 个 Skills",
+          "conflictHint": "替换会移除所列 Skill 目录中的本地改动。",
+          "keepConflicts": "保留冲突项并继续",
+          "replaceConflicts": "确认替换",
+          "result": "已变更 {{changed}} 个，跳过 {{skipped}} 个，需处理 {{failed}} 个。",
+          "state": {
+            "missing": "未安装",
+            "current": "已安装",
+            "update": "可更新",
+            "modified": "有本地改动",
+            "conflict": "同名副本",
+            "newer": "已装版本较新",
+            "retired": "已下架",
+            "retired_modified": "已下架，保留本地改动",
+            "retained": "随包未包含",
+            "unavailable": "无法检查"
+          }
         }
       },
       "title": "MCP 访问",

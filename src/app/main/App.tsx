@@ -1847,7 +1847,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
                       {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
                         inbox={gateways.codingWorkbench} cloud={gateways.cloud} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} onInboxIntentHandled={handleInboxIntent} drafts={inbox.drafts}
-                        onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }} /> : null}
+                        onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }}
+                        integrationActive={!settingsOpen}
+                        onOpenMCPSettings={() => { void navigateToPage('settings', { settingsTab: 'mcp' }) }} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization}
                         accessCatalogVersion={accessCatalogVersion} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 

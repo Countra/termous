@@ -1,13 +1,18 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
-import { skillInstallIPCChannels, type SkillInstallClient, type SkillInstallResponse } from '#common/contracts'
+import { skillInstallIPCChannels, type SkillInstallClient, type SkillInstallResponse, type SkillSessionTarget } from '#common/contracts'
 import type { SkillInstaller } from './installer.ts'
 import { isSkillInstallClient, skillInstallError, SkillInstallFailure } from './installPaths.ts'
+import type { SessionSkillLocation } from './sessionTarget.ts'
 
 export function registerSkillInstallIPC(options: {
   ipcMain: Pick<IpcMain, 'handle' | 'removeHandler'>
   installer: Pick<SkillInstaller, 'prepare' | 'install'>
   isTrustedSender: (event: IpcMainInvokeEvent) => boolean
   pickDirectory: (event: IpcMainInvokeEvent, client: SkillInstallClient) => Promise<string | null>
+  manage?: {
+    installer: Pick<SkillInstaller, 'inspectProject' | 'prepareHistory' | 'remember' | 'history' | 'relocationClient' | 'relocate'>
+    resolveSession: (session: SkillSessionTarget) => Promise<SessionSkillLocation>
+  }
 }) {
   let picking = false
   const run = async <T>(event: IpcMainInvokeEvent, operation: () => Promise<T>): Promise<SkillInstallResponse<T>> => {
@@ -32,11 +37,57 @@ export function registerSkillInstallIPC(options: {
     const value = request as Record<string, unknown>
     if (Object.keys(value).some((key) => key !== 'plan_id' && key !== 'policy')
       || typeof value.plan_id !== 'string' || value.plan_id.length > 64 || !value.plan_id
-      || (value.policy !== 'skip' && value.policy !== 'replace')) throw new SkillInstallFailure('invalid_request')
+      || (value.policy !== 'skip' && value.policy !== 'replace' && value.policy !== 'safe')) throw new SkillInstallFailure('invalid_request')
     return options.installer.install(value.plan_id, value.policy, event.sender.id)
   }))
-  return () => {
-    options.ipcMain.removeHandler(skillInstallIPCChannels.selectDirectory)
-    options.ipcMain.removeHandler(skillInstallIPCChannels.install)
+  const { manage } = options
+  if (manage) {
+    options.ipcMain.handle(skillInstallIPCChannels.inspectSession, (event, request: unknown) => run(event, async () => {
+      const { directory, client } = await manage.resolveSession(sessionTarget(request))
+      return manage.installer.inspectProject(directory, client)
+    }))
+    options.ipcMain.handle(skillInstallIPCChannels.history, event => run(event, () => manage.installer.history()))
+    options.ipcMain.handle(skillInstallIPCChannels.prepare, (event, request: unknown) => run(event, async () => {
+      if (!request || typeof request !== 'object' || Object.keys(request).length !== 1) throw new SkillInstallFailure('invalid_request')
+      if ('installation_id' in request) return manage.installer.prepareHistory(installationID(request.installation_id), event.sender.id)
+      if (!('session' in request)) throw new SkillInstallFailure('invalid_request')
+      const { directory, client, recheck } = await manage.resolveSession(sessionTarget(request.session))
+      if (!options.isTrustedSender(event)) throw new SkillInstallFailure('invalid_request')
+      return options.installer.prepare(directory, client, event.sender.id, { scope: 'project', managed: true, recheck })
+    }))
+    options.ipcMain.handle(skillInstallIPCChannels.remember, (event, request: unknown) => run(event, async () => {
+      if (typeof request !== 'string' || request.length > 64 || !request) throw new SkillInstallFailure('invalid_request')
+      return manage.installer.remember(request, event.sender.id)
+    }))
+    options.ipcMain.handle(skillInstallIPCChannels.relocate, (event, request: unknown) => run(event, async () => {
+      const id = installationID(request)
+      if (picking) throw new SkillInstallFailure('busy')
+      picking = true
+      try {
+        const directory = await options.pickDirectory(event, await manage.installer.relocationClient(id))
+        if (!directory) return null
+        if (!options.isTrustedSender(event)) throw new SkillInstallFailure('invalid_request')
+        return manage.installer.relocate(id, directory)
+      } finally { picking = false }
+    }))
   }
+  return () => { for (const channel of Object.values(skillInstallIPCChannels)) options.ipcMain.removeHandler(channel) }
+}
+
+function installationID(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new SkillInstallFailure('invalid_request')
+  return value
+}
+
+function sessionTarget(value: unknown): SkillSessionTarget {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SkillInstallFailure('invalid_request')
+  const { session_id, source_id, generation, engine_id } = value as Record<string, unknown>
+  if (Object.keys(value).length !== 4 || !identity(session_id) || !identity(source_id) || !identity(generation)
+    || typeof engine_id !== 'string' || !/^[a-z0-9-]{1,64}$/.test(engine_id)) throw new SkillInstallFailure('invalid_request')
+  return { session_id, source_id, generation, engine_id }
+}
+
+function identity(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= 256
+    && [...value].every(character => character.charCodeAt(0) >= 32)
 }

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { decodeSkillRelease } from '#common/contracts'
 
 const formatVersion = 1
 
@@ -43,7 +44,7 @@ function parseManifest(content) {
     throw new Error('AGENT_SKILLS_MANIFEST_INVALID', { cause: error })
   }
   if (!isRecord(value)
-    || !exactKeys(value, ['format_version', 'fingerprint', 'catalog', 'resources'])
+    || !exactKeys(value, ['format_version', 'fingerprint', 'catalog', 'resources', ...(Object.hasOwn(value, 'release') ? ['release'] : [])])
     || value.format_version !== formatVersion
     || typeof value.fingerprint !== 'string'
     || !/^[a-f0-9]{64}$/.test(value.fingerprint)
@@ -68,7 +69,7 @@ function parseManifest(content) {
   if (fingerprint !== value.fingerprint) {
     throw new Error('AGENT_SKILLS_MANIFEST_FINGERPRINT_MISMATCH')
   }
-  return { format_version: formatVersion, fingerprint, catalog, resources }
+  return { format_version: formatVersion, fingerprint, catalog, resources, ...(value.release !== undefined && { release: decodeSkillRelease(value.release) }) }
 }
 
 function parseCatalogEntry(value) {

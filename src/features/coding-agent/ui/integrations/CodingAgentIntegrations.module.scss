@@ -1,0 +1,63 @@
+.controls,
+.group { display: inline-flex; flex: none; align-items: center; }
+.controls { gap: 5px; }
+.group { gap: 1px; }
+
+.status,
+.quick {
+  display: inline-flex;
+  height: 27px;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  outline: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.status:hover,
+.quick:hover { background: var(--surface-subtle); color: var(--text-primary); }
+
+.status:focus-visible,
+.quick:focus-visible { border-color: var(--accent); }
+.status > i { width: 5px; height: 5px; border-radius: 50%; background: var(--text-muted); }
+.status[data-tone='positive'] > i { background: var(--success); }
+.status[data-tone='attention'] > i { background: var(--warning); }
+.quick { width: 24px; padding: 0; color: var(--accent); }
+.quick:disabled { color: var(--text-muted); cursor: default; }
+
+.popover { display: grid; width: min(350px, calc(100vw - 34px)); gap: 9px; }
+
+.heading,
+.versions,
+.list > li { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+.detail,
+.versions,
+.list > li > span { color: var(--text-secondary); font-size: 12px; }
+.path { overflow: hidden; padding: 6px 8px; border-radius: 6px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 11px; overflow-wrap: anywhere; }
+.versions > span { min-width: 0; }
+.list { display: grid; max-height: 205px; gap: 0; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.list > li { padding: 5px 0; border-block-start: 1px solid var(--border); }
+.list > li > code { min-width: 0; overflow: hidden; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.list > li > span { flex: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.actions:empty { display: none; }
+
+@container (max-width: 490px) {
+  .status { position: relative; width: 27px; padding: 0; }
+  .status > span { display: none; }
+  .status > i { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; }
+}
+
+@media (width <= 720px) {
+  .status { position: relative; width: 27px; padding: 0; }
+  .status > span { display: none; }
+  .status > i { position: absolute; inset-block-start: 3px; inset-inline-end: 3px; }
+}

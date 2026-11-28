@@ -1,5 +1,6 @@
 import { isRecord } from './validation.ts'
 import { createHash } from 'node:crypto'
+import type { SkillRelease } from '#common/contracts'
 
 export const agentSkillBundleFormatVersion = 1 as const
 export const readSkillResourceToolName = 'read_skill_resource'
@@ -28,11 +29,13 @@ export interface AgentSkillBundleSnapshot {
   fingerprint: string
   catalog: readonly AgentSkillCatalogEntry[]
   resources: readonly AgentSkillResource[]
+  release?: SkillRelease
 }
 
 export function createAgentSkillBundleSnapshot(
   catalogInput: AgentSkillCatalogEntry[],
   resourcesInput: AgentSkillResource[],
+  release?: SkillRelease,
 ): AgentSkillBundleSnapshot {
   const catalog = catalogInput
     .map((entry) => ({ ...entry }))
@@ -47,6 +50,7 @@ export function createAgentSkillBundleSnapshot(
     fingerprint,
     catalog: Object.freeze(catalog.map((entry) => Object.freeze(entry))),
     resources: Object.freeze(resources.map((resource) => Object.freeze(resource))),
+    ...(release && { release }),
   })
 }
 

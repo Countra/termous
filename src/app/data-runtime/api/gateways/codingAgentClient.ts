@@ -1,6 +1,6 @@
 import { TermousApiError, TermousApiTransport } from '#shared/api'
 import type { CodingAgentGateway } from '#entities/coding-agent'
-import { decodeCodingAgentFileDiff, decodeCodingAgentSubagents } from '#common/coding-agent'
+import { decodeCodingAgentFileDiff, decodeCodingAgentIntegration, decodeCodingAgentSubagents } from '#common/coding-agent'
 import { decodeCodingAgentPlanReview, decodeCodingAgentSettingsContext, decodeCodingAgentImage, decodeCodingAgentOperation, decodeCodingAgentQueue, decodeCodingAgentModels, decodeCodingAgentSettings, decodeCodingAgentResult, decodeCodingAgentCatalog, decodeCodingAgentInstallations, decodeCodingAgentResource, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentSession, decodeCodingAgentSessions, decodeCodingAgentSnapshot, type CodingAgentAction, type CodingAgentCatalogEntry, type CodingAgentCommand, type CodingAgentInstallation, type CodingAgentModel, type CodingAgentOperation, type CodingAgentQueuePage, type CodingAgentResource, type CodingAgentResult, type CodingAgentScope, type CodingAgentSettings, type CodingAgentSettingsPatch } from '#common/coding-agent'
 
 const root = '/api/v1/coding-agent'
@@ -15,6 +15,9 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
   disconnect(scope: CodingAgentScope) { return this.request<void>(`${root}/disconnect`, { method: 'POST', body: { ...requestScope(scope), confirmed: true }, timeoutMs: 20_000 }) }
   sessions(scope: CodingAgentScope, query: { cursor?: string; search?: string; archived?: boolean; directory?: string }, signal?: AbortSignal) { return this.request(`${root}/sessions?${params(scope, query)}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentSessions) }
   session(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}?${params(scope)}`, { signal }).then(decodeCodingAgentSession) }
+  integration(scope: CodingAgentScope, id: string, kind: 'mcp' | 'skills', reload: boolean, signal?: AbortSignal) {
+    return this.request(`${root}/sessions/${part(id)}/integrations/${kind}?${params(scope, { reload: reload || undefined })}`, { signal, timeoutMs: 6500 }).then(decodeCodingAgentIntegration)
+  }
   subagents(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) {
     return this.request(`${root}/sessions/${part(id)}/subagents?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentSubagents)
   }

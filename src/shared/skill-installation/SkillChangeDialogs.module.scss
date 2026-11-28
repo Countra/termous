@@ -1,0 +1,6 @@
+.content { display: grid; gap: 9px; }
+.path { display: block; overflow-wrap: anywhere; color: var(--text-secondary); font-size: 11px; }
+.list { display: grid; gap: 6px; max-height: 210px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+.list > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; background: var(--surface-subtle); }
+.list > li > div { min-width: 0; }
+.list > li > small { color: var(--text-muted); }

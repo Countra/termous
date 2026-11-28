@@ -1,4 +1,38 @@
 {
+  "integrations": {
+    "mcpTitle": "Termous MCP",
+    "skillsTitle": "Project skills",
+    "mcpLabel": "Termous MCP · {{state}}",
+    "mcpSettingsHint": "{{state}} · Open MCP settings",
+    "mcp": {
+      "checking": "Checking",
+      "available": "Available in this session",
+      "disabled": "MCP service is off",
+      "unloaded": "Resume the session to check",
+      "needs_configuration": "Check configuration and reconnect",
+      "connecting": "Connecting to MCP",
+      "unauthorized": "Check client authorization",
+      "connection_failed": "Connection failed. Check configuration and authorization.",
+      "restricted": "No Termous tools available in this session",
+      "unverified": "Current MCP status could not be verified"
+    },
+    "skills": {
+      "checking": "Checking project skills",
+      "update": "Project skill updates available",
+      "attention": "Project skills have conflicts",
+      "missing": "Project skills need installation",
+      "ready": "Project skills discovered",
+      "installed": "Project skills are installed. Check discovery status.",
+      "unavailable": "Project skills could not be checked"
+    },
+    "discovery": {
+      "discovered": "Enabled",
+      "disabled": "Disabled",
+      "unknown": "Unknown discovery status",
+      "otherSource": "Found at another location",
+      "undiscovered": "Awaiting discovery"
+    }
+  },
   "title": "Coding Agent",
   "workbenchActivity": "New coding workbench activity",
   "openWorkbench": "Open workbench",

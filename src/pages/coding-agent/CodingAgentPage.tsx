@@ -46,7 +46,7 @@ export function CodingAgentPage({ inbox, cloud, generation, inboxIntent, onInbox
 
   return <div className={styles.page} data-tour="coding-agent-workspace">
     <div className={styles.surface} data-tour="coding-agent-local" hidden={remote} inert={remote}>
-      <CodingAgentWorkspace {...local} workbenchAction={generation && <Tooltip title={label} placement="bottomRight">
+      <CodingAgentWorkspace {...local} integrationActive={local.integrationActive !== false && !remote} workbenchAction={generation && <Tooltip title={label} placement="bottomRight">
         <button ref={entry} type="button" className={styles.entry} data-tour="coding-agent-cross-device" aria-label={label} onClick={() => setView({ generation, open: true })}>
           <MonitorSmartphone size={17} aria-hidden="true" />
           {count > 0 && <span aria-hidden="true">{count > 99 ? '99+' : count}</span>}

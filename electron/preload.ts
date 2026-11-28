@@ -174,6 +174,13 @@ const bridge = {
   skillInstall: {
     selectDirectory: (client) => ipcRenderer.invoke(skillInstallIPCChannels.selectDirectory, client),
     install: (request) => ipcRenderer.invoke(skillInstallIPCChannels.install, request),
+    management: {
+      inspectSession: session => ipcRenderer.invoke(skillInstallIPCChannels.inspectSession, session),
+      history: () => ipcRenderer.invoke(skillInstallIPCChannels.history),
+      prepare: selection => ipcRenderer.invoke(skillInstallIPCChannels.prepare, selection),
+      remember: plan => ipcRenderer.invoke(skillInstallIPCChannels.remember, plan),
+      relocate: id => ipcRenderer.invoke(skillInstallIPCChannels.relocate, id),
+    },
   },
   settings: {
     get: async (module) => unwrapSettings(await ipcRenderer.invoke(settingsIPCChannels.get, module)),

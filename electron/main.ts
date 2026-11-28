@@ -1,5 +1,7 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
 import { registerCodingAgentFileReferenceIPC } from './coding-agent/fileReferenceIPC'
+import { SkillInstallHistory } from './skills/installHistory'
+import { createSessionSkillTarget } from './skills/sessionTarget'
 import { prepareCodingAgentShutdown, readCodingAgentExitActivity, type CodingAgentShutdownIntent } from './coding-agent/shutdown'
 import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelopmentLease } from './platform/environment'
 import { prepareNativeNotifications } from './platform/nativeNotifications'
@@ -182,7 +184,7 @@ const skillsSource = new AgentSkillBundleSource({
   mode: VITE_DEV_SERVER_URL ? 'development' : 'production',
   rootDirectory: skillsDirectory,
 })
-const skillInstaller = new SkillInstaller(skillsSource, skillsDirectory)
+const skillInstaller = new SkillInstaller(skillsSource, skillsDirectory, new SkillInstallHistory(path.join(app.getPath('userData'), 'skill-installations.json')))
 // Worker 入口可位于 ASAR，操作系统工作目录必须是归档之外的真实目录。
 const workerWorkingDirectory = desktopChannel === 'production' ? process.resourcesPath : process.env.APP_ROOT
 const integrationHost: IntegrationHostSupervisor = new IntegrationHostSupervisor({
@@ -1335,10 +1337,12 @@ function registerCoreProcessControls() {
 }
 
 function registerAgentRuntimeControls() {
+  void skillInstaller.recover().catch(() => reportElectronProcessEvent('skills-install-recovery-failed', {}, 'warn'))
   registerSkillInstallIPC({
     ipcMain,
     isTrustedSender: isTrustedMainIPCEvent,
     installer: skillInstaller,
+    manage: { installer: skillInstaller, resolveSession: createSessionSkillTarget(() => coreProcess.initialize(), () => app.getPath('home')) },
     pickDirectory: async (event) => {
       const target = BrowserWindow.fromWebContents(event.sender)
       if (!target || target.isDestroyed()) return null
