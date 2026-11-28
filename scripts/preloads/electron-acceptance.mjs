@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
 import { sandboxPreloadEntries } from '../build/preload-entries.mjs'
 import { registerTextClipboardIPC } from '../../electron/system-clipboard/text-ipc.ts'
 import { registerStartupIPC } from '../../electron/startupIPC.ts'
 
-const output = process.argv[2]
-const preloads = process.argv[3]
-app.setPath('userData', path.join(output, 'profile'))
-app.setPath('sessionData', path.join(output, 'profile'))
+// Electron 启动选项会改变 argv 的位置，验收目录以入口文件的位置为准。
+const output = path.dirname(fileURLToPath(import.meta.url))
+const preloads = process.env.TERMOUS_PRELOAD_ACCEPTANCE_DIR
 // 验收按顺序销毁窗口，全部探测结束后再显式退出宿主。
 app.on('window-all-closed', () => {})
 const windows = []
@@ -19,7 +20,10 @@ async function create(entry, sandbox = true) {
     preload: path.join(preloads, `${entry}.cjs`), sandbox, contextIsolation: true, nodeIntegration: false,
   } })
   windows.push(window)
-  window.webContents.on('preload-error', (_event, _file, error) => { failures.push(`${entry}: ${error.message}`) })
+  window.webContents.on('preload-error', (_event, file, error) => {
+    failures.push(`${entry}: ${error.message}`)
+    console.error(`验收 preload 加载失败 ${file}`, error)
+  })
   window.webContents.on('render-process-gone', (_event, details) => {
     failures.push(`${entry}: renderer ${details.reason} (${details.exitCode})`)
     console.error(entry, details)
@@ -32,6 +36,11 @@ async function create(entry, sandbox = true) {
 }
 
 async function main() {
+  if (!preloads || !path.isAbsolute(preloads)) throw new Error('preload 验收需要正式产物目录的绝对路径')
+  const profile = path.join(output, 'profile')
+  mkdirSync(profile, { recursive: true })
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
   await app.whenReady()
   for (const { entry, bridge, probe, channel } of sandboxPreloadEntries) {
     ipcMain.handle(channel, () => ({ fixture: entry }))
@@ -40,6 +49,8 @@ async function main() {
       const result = await window.webContents.executeJavaScript(`window[${JSON.stringify(bridge)}][${JSON.stringify(probe)}]()`)
       assert.deepEqual(result, { fixture: entry })
       window.destroy()
+    } catch (error) {
+      throw new Error(`${entry} 沙箱桥接验收失败`, { cause: error })
     } finally { ipcMain.removeHandler(channel) }
   }
   const window = await create('preload', false)

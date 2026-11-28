@@ -22,12 +22,15 @@ await build({ configFile: false, root, logLevel: 'warn', ssr: { noExternal: true
   rolldownOptions: { external: ['electron'], output: { format: 'es', entryFileNames: 'acceptance.mjs', codeSplitting: false } },
 } })
 const environment = sanitizedWorkerEnvironment(process.env)
+environment.TERMOUS_PRELOAD_ACCEPTANCE_DIR = outputs.electron
+environment.XDG_CACHE_HOME = path.join(output, 'cache')
+await mkdir(environment.XDG_CACHE_HOME)
 for (const name of ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) {
   if (process.env[name]) environment[name] = process.env[name]
 }
 const switches = args.length ? ['--no-sandbox'] : []
 if (switches.length) console.log('本次仅验收沙箱 preload 的 JavaScript 与 IPC；不代表 OS sandbox 验收通过。')
-const child = spawn(require('electron'), [...switches, path.join(output, 'acceptance.mjs'), output, outputs.electron], {
+const child = spawn(require('electron'), [...switches, path.join(output, 'acceptance.mjs')], {
   cwd: root, env: environment, stdio: 'inherit', windowsHide: true,
 })
 let timedOut = false
