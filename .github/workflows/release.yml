@@ -121,8 +121,15 @@ jobs:
         shell: bash
         env:
           WEB_SHA: ${{ steps.termous.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
           TERMOUS_REPOSITORIES_READ_TOKEN: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
-        run: python termous-buildtools/ci.py resolve --web-sha "$WEB_SHA"
+        run: |
+          declared_version=$(python -c 'import json, sys; print(json.load(sys.stdin)["version"])' < web/package.json)
+          if [[ "$declared_version" != "$RELEASE_VERSION" ]]; then
+            echo "Web 版本与 Release 标签不一致。包版本为 $declared_version，标签版本为 $RELEASE_VERSION。" >&2
+            exit 1
+          fi
+          python termous-buildtools/ci.py resolve --web-sha "$WEB_SHA" --release-tags web/.github/release-tags.json
   prepare-release:
     name: Prepare Draft Release
     needs: metadata
@@ -354,16 +361,16 @@ jobs:
           assert_draft
           gh release upload "$TERMOUS_RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
   verify-release:
-    name: Verify receipts and clean Draft assets
+    name: Verify Draft receipts and digests
     needs:
       - prepare-release
       - build
     runs-on: ubuntu-24.04
-    environment: release
     permissions:
       contents: write
     outputs:
       content_fingerprint: ${{ steps.trusted-assets.outputs.content_fingerprint }}
+      receipts: ${{ steps.trusted-assets.outputs.receipts }}
     steps:
       - name: Checkout Termous
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -406,33 +413,16 @@ jobs:
             exit 1
           }
           echo "content_fingerprint=$content_fingerprint" >> "$GITHUB_OUTPUT"
-      - name: Delete temporary receipts
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-        run: |
-          mapfile -t receipts < <(
-            jq -r \
-              '.assets[] | select(.name | endswith(".receipt.json")) | .name' \
-              build/release-evidence/release.receipts.json
-          )
-          (( ${#receipts[@]} > 0 )) || { echo "未找到待清理的 receipt。" >&2; exit 1; }
-          for receipt in "${receipts[@]}"; do
-            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --json isDraft --jq .isDraft)"
-            [[ "$draft" == "true" ]] || {
-              echo "Release 已不再是 Draft，拒绝删除 receipt。" >&2
-              exit 1
-            }
-            gh release delete-asset "$TAG" "$receipt" --yes --repo "$GITHUB_REPOSITORY"
-          done
+          receipts="$(jq -c '[.assets[].name | select(endswith(".receipt.json"))]' \
+            build/release-evidence/release.receipts.json)"
+          echo "receipts=$receipts" >> "$GITHUB_OUTPUT"
   verify-final-release:
-    name: Verify final Draft Release assets
+    name: Clean receipts and verify final Draft assets
     needs:
       - prepare-release
       - verify-release
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: write
     outputs:
@@ -446,6 +436,29 @@ jobs:
           persist-credentials: false
       - name: Prepare release verifier
         uses: ./web/.github/actions/release-tools
+      - name: Delete verified receipts still on the Draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          VERIFIED_RECEIPTS: ${{ needs.verify-release.outputs.receipts }}
+        run: |
+          snapshot="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)"
+          if [[ "$(jq -r .isDraft <<< "$snapshot")" != "true" ]]; then
+            echo "Release 已不再是 Draft，拒绝清理收据。" >&2
+            exit 1
+          fi
+          remaining="$(jq -r --argjson verified "$VERIFIED_RECEIPTS" \
+            '.assets[].name | select(. as $name | $verified | index($name))' <<< "$snapshot")"
+          while IFS= read -r receipt; do
+            [[ -n "$receipt" ]] || continue
+            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [[ "$draft" != "true" ]]; then
+              echo "Release 已不再是 Draft，拒绝清理收据。" >&2
+              exit 1
+            fi
+            gh release delete-asset "$TAG" "$receipt" --yes --repo "$GITHUB_REPOSITORY"
+          done <<< "$remaining"
       - name: Verify final public asset set
         shell: bash
         env:

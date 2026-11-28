@@ -37,9 +37,17 @@ test('CI 与 Release 共用三平台构建和同一份提交锁', async () => {
   }
   const ordinary = ci.jobs.sources.steps.find(s => s.id === 'sources')
   assert.match(ordinary.run, /--matching-branch/)
+  assert.doesNotMatch(ordinary.run, /--release-tags/)
   const publishing = release.jobs.metadata.steps.find(s => s.id === 'sources')
   assert.doesNotMatch(publishing.run, /--matching-branch/)
   assert.match(publishing.run, /--web-sha/)
+  assert.match(publishing.run, /--release-tags web\/\.github\/release-tags\.json/)
+  assert.match(publishing.run, /"\$declared_version" != "\$RELEASE_VERSION"/)
+  assert.equal(publishing.env.RELEASE_VERSION, '${{ steps.release.outputs.version }}')
+  const tags = JSON.parse(await readFile(new URL('../../.github/release-tags.json', import.meta.url), 'utf8'))
+  for (const component of ['core', 'remote', 'rdp', 'libwebrtc', 'video']) {
+    assert.match(tags[component], /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/)
+  }
 })
 
 test('CI 保持只读且不消费 GitHub 发布凭据', async () => {
