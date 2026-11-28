@@ -35,10 +35,10 @@ test('先展示思考强度，在同一弹层切换模型并隔离滚轮', async
   fireEvent.wheel(list, { deltaY: 100 })
   expect(f.wheel).not.toHaveBeenCalled()
   await user.click(within(dialog).getByRole('button', { name: 'codingAgent.backToEffort' }))
-  expect(within(dialog).getByRole('slider')).toBeVisible()
+  await waitFor(() => expect(within(dialog).getByRole('slider')).toBeVisible())
   within(dialog).getByRole('button', { name: 'codingAgent.selectModel' }).focus()
   await user.keyboard('{Enter}')
-  expect(within(dialog).getByRole('group')).toBeVisible()
+  await waitFor(() => expect(within(dialog).getByRole('group')).toBeVisible())
   expect(f.apply).not.toHaveBeenCalled()
 })
 
@@ -51,7 +51,7 @@ test('模型选择提交原生默认强度并返回强度页，重选当前项�
   await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
   await user.click(screen.getByRole('button', { name: 'Second' }))
   await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ model: 'second', effort: 'medium' }))
-  expect(screen.getByRole('slider')).toBeVisible()
+  await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
 })
 
 test('强度提交期间防止重复操作，失败后保留原生确认值和面板', async () => {
@@ -133,7 +133,7 @@ test('目录外原生模型不猜测强度能力，仍可进入模型列表', as
   expect(screen.queryByRole('slider')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'codingAgent.resetEffort' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
-  expect(screen.getByRole('button', { name: 'codingAgent.backToEffort' })).toBeVisible()
+  await waitFor(() => expect(screen.getByRole('button', { name: 'codingAgent.backToEffort' })).toBeVisible())
   expect(f.apply).not.toHaveBeenCalled()
 })
 

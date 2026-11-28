@@ -57,7 +57,7 @@
     "test:preloads:electron": "node scripts/preloads/run-acceptance.mjs",
     "test:update-simulation": "node --test \"scripts/update-simulation/**/*.test.mjs\"",
     "test:update-simulation:acceptance": "pnpm run build:update-simulation && node scripts/update-simulation/run-acceptance.mjs",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
+    "typecheck": "node --max-old-space-size=4096 ./node_modules/typescript/bin/tsc --noEmit && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
