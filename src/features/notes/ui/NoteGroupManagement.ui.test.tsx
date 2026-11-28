@@ -63,7 +63,9 @@ it('仅从把手拖动分组，侧栏、弹窗和重新打开后的顺序一致'
   const nav = screen.getByRole('navigation', {name: 'notes.collections'})
   const runbooks = await within(nav).findByRole('button', {name: 'Runbooks'})
   const grip = within(nav).getByRole('button', {name: 'notes.reorderGroup Runbooks'})
-  const backUpRow = within(nav).getAllByRole('listitem')[0]
+  const sourceRow = grip.closest('li')!
+  const backupRow = within(nav).getByRole('button', {name: 'Backups'}).closest('li')!
+  vi.spyOn(backupRow, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 40, 210, 32))
   const transfer = dataTransfer()
 
   expect(runbooks).not.toHaveAttribute('draggable')
@@ -71,18 +73,19 @@ it('仅从把手拖动分组，侧栏、弹窗和重新打开后的顺序一致'
   expect(transfer.types).toEqual([])
 
   fireEvent.dragStart(grip, {dataTransfer: transfer})
-  expect(transfer.setDragImage).toHaveBeenCalledWith(grip.closest('li'), expect.any(Number), expect.any(Number))
+  expect(transfer.setDragImage).toHaveBeenCalledWith(sourceRow, expect.any(Number), expect.any(Number))
+  await waitFor(() => expect(sourceRow).toHaveAttribute('data-group-dragging', 'true'))
   const ungrouped = within(nav).getByRole('button', {name: 'notes.ungrouped'})
   fireEvent.dragOver(ungrouped, {dataTransfer: transfer})
   expect(ungrouped).toHaveAttribute('data-target', 'false')
-  const over = createEvent.dragOver(backUpRow, {dataTransfer: transfer})
-  const drop = createEvent.drop(backUpRow, {dataTransfer: transfer})
-  // jsdom 不提供原生 DragEvent，显式补充位置以覆盖放到上方的行为。
-  for (const event of [over, drop]) Object.defineProperty(event, 'clientY', {value: -1})
-  fireEvent(backUpRow, over)
-  expect(backUpRow).toHaveAttribute('data-group-drop', 'before')
-  fireEvent(backUpRow, drop)
-  expect(groupOrder(nav)).toEqual(['Runbooks', 'Backups', 'Monitoring'])
+  const over = createEvent.dragOver(backupRow, {dataTransfer: transfer})
+  const drop = createEvent.drop(backupRow, {dataTransfer: transfer})
+  // jsdom 没有原生 DragEvent 和布局，模拟指针落在目标行的上半区。
+  for (const event of [over, drop]) Object.defineProperty(event, 'clientY', {value: 44})
+  fireEvent(backupRow, over)
+  await waitFor(() => expect(backupRow).toHaveAttribute('data-group-drop', 'before'))
+  fireEvent(backupRow, drop)
+  await waitFor(() => expect(groupOrder(nav)).toEqual(['Runbooks', 'Backups', 'Monitoring']))
   expect(api.place).not.toHaveBeenCalled()
   expect(api.saveGroup).not.toHaveBeenCalled()
 

@@ -25,7 +25,8 @@ export function useNoteGroupDrag(groups: NoteGroup[], disabled: boolean, move: M
     setDrag(undefined)
   }, [])
 
-  useEffect(reset, [enabled, order, reset])
+  // 列表更新后先结束旧拖动，避免延迟清理取消用户刚从新列表发起的拖动。
+  useLayoutEffect(reset, [enabled, order, reset])
   useEffect(() => {
     if (!dragging) return
     function cancel(event: KeyboardEvent) {
