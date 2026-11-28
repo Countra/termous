@@ -5,8 +5,6 @@ import {
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
-  PanelRightClose,
-  PanelRightOpen,
 } from 'lucide-react'
 import {
   useCallback,
@@ -25,7 +23,7 @@ import type {
   FileBookmarkInput,
 } from '#entities/file'
 import { normalizeRemotePosixPath } from '#shared/path'
-import { uiStyles } from '#shared/ui'
+import { PanelToggleIcon, uiStyles } from '#shared/ui'
 import {
   buildBookmarkGroups,
   findBookmarkForPath,
@@ -448,11 +446,7 @@ export const FileBookmarksRail = forwardRef<HTMLButtonElement, FileBookmarksRail
           onClick={() => onExpandedChange(!expanded)}
         >
           <span>{t('files.manageBookmarks')}</span>
-          {expanded ? (
-            <PanelRightClose size={14} aria-hidden="true" />
-          ) : (
-            <PanelRightOpen size={14} aria-hidden="true" />
-          )}
+          <PanelToggleIcon side="right" expanded={expanded} size={16} />
         </button>
       </Tooltip>
       </nav>

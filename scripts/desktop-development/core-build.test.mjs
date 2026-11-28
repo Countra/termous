@@ -21,7 +21,7 @@ async function prepareNativeSources(workspace) {
   return root
 }
 
-test('开发构建为三平台提供同目录且使用相同原生标签的两个产物', async t => {
+test('开发构建为三平台保留原生标签并只为 Core 启用全文索引', async t => {
   const workspace = await mkdtemp(path.join(os.tmpdir(), 'termous-core-build-'))
   t.after(() => rm(workspace, { recursive: true, force: true }))
   await prepareNativeSources(workspace)
@@ -37,9 +37,11 @@ test('开发构建为三平台提供同目录且使用相同原生标签的两�
         },
       })
       assert.equal(calls.length, 2)
-      const outputs = calls.map(({ command, args }) => {
+      const outputs = calls.map(({ command, args }, index) => {
         assert.equal(command, 'go')
-        assert.equal(args.includes('-tags=desktopcapture_native'), enabled)
+        const native = enabled ? ',desktopcapture_native' : ''
+        const search = index === 1 ? ',sqlite_fts5' : ''
+        assert.ok(args.includes(`-tags=termous_dev${native}${search}`))
         return args[args.indexOf('-o') + 1]
       })
       assert.equal(outputs[1], executable)

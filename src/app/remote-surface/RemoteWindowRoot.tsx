@@ -5,6 +5,7 @@ import { getRemoteWindowBridge } from '#shared/bridge'
 import { RemoteControlPage } from '#pages/remote-control'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { RemoteAgentSurface } from './ui/RemoteAgentSurface.tsx'
+import { RemoteDisconnectDialog } from './ui/RemoteDisconnectDialog'
 import { RemoteFeedback } from '#features/remote-control'
 import styles from './RemoteWindowRoot.module.scss'
 
@@ -32,6 +33,7 @@ export default function RemoteWindowRoot() {
       ? language === 'zh-CN' ? '窗口加载失败，请关闭后重新打开。' : 'Could not load the window. Close it and open it again.'
       : language === 'zh-CN' ? '请从桌面设备列表打开远程控制。' : 'Open remote control from the desktop device list.'
   return <TermousUiProvider language={language} theme={theme}>
+    <RemoteDisconnectDialog bridge={bridge?.disconnectPrompt} language={language} />
     {failed ? <main className={styles.unavailable}>
       <RemoteFeedback message={message} action={bridge ? <Button size="small" onClick={() => void bridge.close().catch(() => setCloseFailed(true))}>
         {language === 'zh-CN' ? '关闭窗口' : 'Close window'}

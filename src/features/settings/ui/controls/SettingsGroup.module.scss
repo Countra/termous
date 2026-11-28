@@ -111,10 +111,6 @@
   outline-offset: 3px;
 }
 
-.details[open] > summary > svg {
-  transform: rotate(90deg);
-}
-
 .details > div {
   max-width: 68ch;
   margin-top: 8px;

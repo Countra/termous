@@ -1,0 +1,36 @@
+.editor {
+  display: grid;
+  gap: 8px;
+  padding-block: 4px;
+}
+
+.editor .input {
+  padding: 9px 11px;
+  border-radius: 8px;
+  line-height: 1.55;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+
+.count {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.count[data-over-limit='true'] {
+  color: var(--danger);
+}

@@ -35,7 +35,7 @@ import type { RuntimeBootstrap } from '../contracts/runtimeBootstrap.ts'
 import type { RuntimeEventWriter } from './runtimeEventWriter.ts'
 import { RuntimeContextImages } from '../context/runtimeContextImages.ts'
 import { ownRuntimeImageMessages } from '../context/runtimeImageLifetime.ts'
-import type { ImageResourceReference } from '#common/contracts'
+import { isInterruptedAgentToolResult, type ImageResourceReference } from '#common/contracts'
 import { runtimeResourceStream } from '../provider/runtimeResourceStream.ts'
 import { runtimeBootstrapConfiguration } from '../contracts/runtimeBootstrap.ts'
 import { createRuntimeContextGate, runtimeContextFailureMessage } from './runtimeContextGate.ts'
@@ -450,13 +450,16 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
             steerSources.delete(value.message)
           }
         }
-        bridge.handle(value)
+        bridge.handle(value, aborted)
         if (value.type === 'message_end' && value.message.role === 'assistant') {
           for (const part of value.message.content) if (part.type === 'toolCall') callArguments.set(part.id, part.arguments)
         }
         if (value.type === 'message_end' && value.message.role === 'toolResult') {
           const result = value.message
-          observeToolResult(result.toolCallId, result.toolName, callArguments.get(result.toolCallId), { content: result.content, details: result.details }, result.isError)
+          // Pi 为未派发的调用补齐中止结果，包括已校验但尚未执行的调用。
+          if (!(aborted && result.durationMs === undefined && isInterruptedAgentToolResult(result.isError, result.content))) {
+            observeToolResult(result.toolCallId, result.toolName, callArguments.get(result.toolCallId), { content: result.content, details: result.details }, result.isError)
+          }
         }
         if (value.type === 'message_end' && value.message.role === 'assistant') {
           requestSupplements.set(value.message, requestSupplementalTokens)
@@ -468,7 +471,12 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
           const contextMessages = value.message.stopReason === 'error' || value.message.stopReason === 'aborted'
             ? agent.state.messages.slice(0, -1)
             : agent.state.messages
-          await compaction.observeContext(standardMessages(contextMessages), providerUsage)
+          try {
+            await compaction.observeContext(standardMessages(contextMessages), providerUsage)
+          } finally {
+            // 保持尾片段、usage、context_usage 的既有邻接关系，再发布独立回复记录。
+            bridge.completeAssistantResponse()
+          }
         }
         await options.events.waitForCapacity()
       },

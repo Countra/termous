@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import type {
   TerminalSettings,
   WindowSettings,
 } from '#common/contracts'
+import type { CodingAgentEvent, CodingAgentSnapshot } from '#common/coding-agent'
 import type { AgentSetupGateway } from '#features/agent-setup'
 
 const childState = vi.hoisted(() => ({
@@ -430,6 +431,76 @@ describe('设置弹层装配合同', () => {
     expect(screen.getByRole('tab', { name: 'settings.tabAgent' }))
       .toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('agent-settings')).toBeInTheDocument()
+  })
+
+  it('从桌面编程智能体入口打开专属设置，离线编辑也由统一保存栏手动提交', async () => {
+    const user = userEvent.setup()
+    const value = { installation_id: '', executable: '', recent_directories: [] }
+    const codingAgentGateway = {
+      settings: vi.fn().mockResolvedValue({ revision: 3, value }),
+      discover: vi.fn().mockResolvedValue([]),
+      snapshot: vi.fn().mockResolvedValue({ connection: { source_id: '', generation: '', state: 'disconnected', capabilities: {} } }),
+      subscribe: vi.fn(() => () => undefined),
+      settingsContext: vi.fn(),
+      saveSettings: vi.fn().mockResolvedValue({ revision: 4, value: { ...value, show_reasoning_summaries: true } }),
+    }
+    const onCodingAgentSettingsSaved = vi.fn()
+    renderSettingsDialog({ initialTab: 'coding-agent', codingAgentGateway, onCodingAgentSettingsSaved })
+    expect(screen.getByRole('tab', { name: 'codingAgent.title' })).toHaveAttribute('aria-selected', 'true')
+    const agentTabs = within(await screen.findByRole('group', { name: 'codingAgent.settingsTitle' })).getByRole('tablist')
+    expect(screen.getByRole('combobox', { name: 'codingAgent.engine' })).toBeEnabled()
+    expect(screen.getByText('Codex')).toBeInTheDocument()
+    expect(agentTabs).toHaveAttribute('aria-orientation', 'horizontal')
+    expect(within(agentTabs).getAllByRole('tab').map(tab => tab.textContent)).toEqual([
+      'codingAgent.installation', 'codingAgent.generalSettings',
+      'codingAgent.newSessionDefaults', 'codingAgent.contextSettings', 'codingAgent.chatDisplay',
+    ])
+    const installationTab = within(agentTabs).getByRole('tab', { name: 'codingAgent.installation' })
+    const generalTab = within(agentTabs).getByRole('tab', { name: 'codingAgent.generalSettings' })
+    const displayTab = within(agentTabs).getByRole('tab', { name: 'codingAgent.chatDisplay' })
+    await user.click(installationTab)
+    await user.keyboard('{ArrowRight}')
+    expect(generalTab).toHaveFocus()
+    expect(screen.getByRole('tabpanel', { name: /codingAgent\.generalSettings/ })).toHaveAttribute('id', generalTab.getAttribute('aria-controls'))
+    expect(await screen.findByText('codingAgent.installationUnavailableStatus')).toBeInTheDocument()
+    await user.keyboard('{End}')
+    expect(displayTab).toHaveFocus()
+    expect(displayTab).toHaveAttribute('aria-selected', 'true')
+    await user.click(screen.getByRole('switch', { name: 'codingAgent.showReasoningSummaries' }))
+    expect(codingAgentGateway.saveSettings).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'app.save' }))
+    await waitFor(() => expect(onCodingAgentSettingsSaved).toHaveBeenCalledTimes(1))
+    expect(codingAgentGateway.saveSettings).toHaveBeenCalledExactlyOnceWith(3, { show_reasoning_summaries: true })
+    expect(codingAgentGateway.settingsContext).not.toHaveBeenCalled()
+  })
+
+  it('统一设置只展示已保存安装的可用状态，当前连接仍用于读取原生设置', async () => {
+    const user = userEvent.setup()
+    const scope = { source_id: 'local', generation: 'one' }
+    const snapshot: CodingAgentSnapshot = { connection: { ...scope, state: 'connected', capabilities: {} }, sequence: 1, sessions: [], interactions: [], closing: false }
+    let emit!: (event: CodingAgentEvent) => void
+    const codingAgentGateway = {
+      settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+      discover: vi.fn().mockResolvedValue([{ id: 'native', kind: 'path', path: '/native/codex', available: true }]),
+      snapshot: vi.fn().mockResolvedValue(snapshot),
+      subscribe: vi.fn((callback: typeof emit) => { emit = callback; return () => undefined }),
+      settingsContext: vi.fn().mockResolvedValue({ context: {}, compact_scope: '', permissions: [], presets: [], approval_policies: [], reviewers: [], warnings: [] }),
+    }
+    renderSettingsDialog({ initialTab: 'coding-agent', codingAgentGateway })
+    expect(await screen.findByText('codingAgent.installationAvailable')).toBeInTheDocument()
+    expect(screen.queryByText('codingAgent.connected')).not.toBeInTheDocument()
+    await waitFor(() => expect(codingAgentGateway.settingsContext).toHaveBeenCalledWith(scope, '', expect.any(AbortSignal)))
+    const executable = screen.getByRole('textbox', { name: 'codingAgent.executable' })
+    await user.type(executable, '/draft/codex')
+    expect(codingAgentGateway.discover).toHaveBeenCalledTimes(1)
+    codingAgentGateway.discover.mockRejectedValueOnce(new Error('draft failed'))
+    await user.click(screen.getByRole('button', { name: 'codingAgent.detect' }))
+    expect(await screen.findByText('draft failed')).toBeInTheDocument()
+    expect(screen.getByText('codingAgent.installationAvailable')).toBeInTheDocument()
+    const otherEngineScope = { ...scope, engine_id: 'claude-code' }
+    act(() => emit({ ...otherEngineScope, type: 'connection', sequence: 2, snapshot: { ...snapshot, sequence: 2, connection: { ...snapshot.connection, ...otherEngineScope } } }))
+    expect(screen.getByText('codingAgent.installationAvailable')).toBeInTheDocument()
+    expect(codingAgentGateway.settingsContext).toHaveBeenCalledTimes(1)
   })
 
   it('向导页签锚点激活对应面板并保留懒挂载实例及未保存草稿', async () => {

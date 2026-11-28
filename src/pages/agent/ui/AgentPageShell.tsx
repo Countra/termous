@@ -11,7 +11,7 @@ import { AgentSurfaceFeedback } from './AgentSurfaceFeedback.tsx'
 import { AgentFeedbackStore } from '../model/surface/agentFeedback.ts'
 import { AgentSurfaceAdapter } from '../model/surface/agentSurfaceAdapter.ts'
 import { AgentSurfaceMessageCache, projectAgentSurface } from '../model/surface/agentSurfaceProjection.ts'
-import { waitForAgentComposition, type AgentPresentation } from '../model/surface/agentPresentation.ts'
+import { discardAgentSessionPresentation, waitForAgentComposition, type AgentPresentation } from '../model/surface/agentPresentation.ts'
 import type { AgentSurfaceModel } from '../model/surface/agentSurfaceModel.ts'
 import { detachedWindowStyles as styles } from '#shared/ui'
 
@@ -33,6 +33,7 @@ export function AgentPage({ onReturnToPage, onDetachedChange, appearance, ...pro
   const adapter = useMemo(() => new AgentSurfaceAdapter(feedback, () => translate.current('agent.attachments.failed')), [feedback])
   const publisher = useMemo(() => new DetachedStatePublisher(), [])
   const presentation = useRef<AgentPresentation>({})
+  const removedDuringHandoff = useRef(new Set<string>())
   const environment = useMemo<DetachedAppearance>(() => appearance ?? {
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
     language: i18n?.resolvedLanguage?.startsWith('zh') ? 'zh-CN' : 'en-US',
@@ -41,11 +42,21 @@ export function AgentPage({ onReturnToPage, onDetachedChange, appearance, ...pro
     snapshot: () => publisher.snapshot(), command: packet => adapter.handle(packet),
     retainResponse: packet => adapter.retainResponse(packet),
     prepare: async () => { await waitForAgentComposition(root.current); feedback.cancel(); adapter.inputSequence = 0 },
-    returned: value => { if (value && typeof value === 'object') presentation.current = value as AgentPresentation },
+    returned: value => {
+      if (value && typeof value === 'object') presentation.current = value as AgentPresentation
+      // 独立窗口可能带回删除前的交互快照，回收后不能复活已删除会话的展开状态。
+      for (const id of removedDuringHandoff.current) discardAgentSessionPresentation(presentation.current, id)
+      removedDuringHandoff.current.clear()
+    },
     finishReturn: () => finishDetachedMotion(placeholder.current),
     navigate: () => onReturnToPage?.() ?? Promise.resolve(true), cancelFeedback: () => feedback.cancel(),
   }, environment, !props.remote)
   const detached = window.phase === 'detached' || window.phase === 'returning'
+  const onSessionDeleted = (sessionId: string) => {
+    discardAgentSessionPresentation(presentation.current, sessionId)
+    if (window.phase !== 'embedded') removedDuringHandoff.current.add(sessionId)
+    props.onSessionDeleted?.(sessionId)
+  }
   useEffect(() => { onDetachedChange?.(detached); return () => onDetachedChange?.(false) }, [detached, onDetachedChange])
   const focus = window.focus
   useEffect(() => {
@@ -64,11 +75,14 @@ export function AgentPage({ onReturnToPage, onDetachedChange, appearance, ...pro
       restoring={window.restoring} onReturn={() => void window.returnWindow(true)} onFocus={() => void window.focus()} />}
   </SurfacePublication>, [adapter, detached, feedback, notices, publisher, window])
   const openSettings = () => { void window.reveal(); props.onOpenSettings?.() }
+  const openModelSettings = () => { void window.reveal(); props.onOpenModelSettings?.() }
   return <div className={styles.surface} ref={root} data-tour="agent-workspace">
     {window.error && <Alert className={styles.error} type="warning" showIcon closable title={t('agent.window.failed')} />}
     <AgentWorkspaceHost {...props} active={props.active || detached || window.phase === 'opening'}
+      onSessionDeleted={onSessionDeleted}
       backgroundActive={detached}
-      feedback={feedback} onOpenSettings={props.onOpenSettings ? openSettings : undefined} renderSurface={renderSurface} />
+      feedback={feedback} onOpenSettings={props.onOpenSettings ? openSettings : undefined}
+      onOpenModelSettings={props.onOpenModelSettings ? openModelSettings : undefined} renderSurface={renderSurface} />
   </div>
 }
 

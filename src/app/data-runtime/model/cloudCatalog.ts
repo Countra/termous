@@ -7,8 +7,8 @@ const fields = {
   terminal_fonts: ['terminalFonts'], code_snippet_groups: ['codeSnippetGroups'], code_snippets: ['codeSnippets'],
   file_bookmark_groups: ['fileBookmarkGroups'], file_bookmarks: ['fileBookmarks'], forward_profiles: ['forwardProfiles'],
   remote_desktop_profiles: ['remoteDesktopProfiles'], remote_desktop_credential_bindings: ['remoteDesktopProfiles'],
-  // 改名预设由功能 Gateway 接收失效提示后读取，不驻留在应用目录快照中。
-  file_rename_presets: [],
+  // 这些功能按需读取自己的数据，只订阅失效提示。
+  file_rename_presets: [], notes: [], note_groups: [],
 } as const
 
 export const cloudDatasets = Object.keys(fields)

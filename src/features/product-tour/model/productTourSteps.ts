@@ -3,7 +3,7 @@ export type { ProductTourStep, ProductTourStepId, ProductTourLabels } from './pr
 import { productTourFeatureSteps } from './productTourFeatureSteps.ts'
 import { getProductTourTopic, type ProductTourTopicId } from './productTourTopics.ts'
 
-export const PRODUCT_TOUR_VERSION = 6
+export const PRODUCT_TOUR_VERSION = 7
 
 const stepBlueprints: ProductTourStepBlueprint[] = [
   { id: 'welcome' },

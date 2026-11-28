@@ -99,6 +99,59 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('终端剪贴板事件与生命周期', () => {
+  it('远控锁定时把 Tab 留给界面导航，解除锁定后交回终端', () => {
+    setup()
+    const pressTab = (shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, cancelable: true })
+      return { forwarded: terminalMock.keyHandler!(event), prevented: event.defaultPrevented }
+    }
+    act(() => transportMock.onEvent!({
+      type: 'input_lock',
+      message: { type: 'input_lock', input_lock: { locked: true, owner: 'remote_control' } },
+    }))
+    expect(pressTab()).toEqual({ forwarded: false, prevented: false })
+    expect(pressTab(true)).toEqual({ forwarded: false, prevented: false })
+    act(() => transportMock.onEvent!({
+      type: 'input_lock',
+      message: { type: 'input_lock', input_lock: { locked: false } },
+    }))
+    expect(pressTab()).toEqual({ forwarded: true, prevented: false })
+  })
+
+  it('收回控制权失败时提示错误并继续阻止本机输入', async () => {
+    const { runtimeRef } = setup()
+    act(() => transportMock.onEvent!({
+      type: 'input_lock',
+      message: { type: 'input_lock', input_lock: { locked: true, owner: 'remote_control', device_id: 'phone' } },
+    }))
+    act(() => transportMock.onEvent!({
+      type: 'request_error', scope: 'input_takeover', code: 'TAKEOVER_FAILED', retryable: true, message: '收回失败',
+    }))
+    expect(await screen.findByText('remoteControl.takeoverFailed')).toBeInTheDocument()
+    expect(runtimeRef.current!.sendTextToSession('s1', 'pwd', { execute: false })).toBe('not_ready')
+    expect(transportMock.sendInput).not.toHaveBeenCalled()
+  })
+
+  it('终端失权或重连时更新输入绑定，填入保留队列返回结果', () => {
+    const {runtimeRef} = setup()
+    const runtime = runtimeRef.current!
+    const binding = runtime.captureSessionInputBinding('s1')
+    expect(typeof binding).toBe('symbol')
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('sent')
+    expect(new TextDecoder().decode(transportMock.sendInput.mock.lastCall?.[0])).toBe('pwd')
+    transportMock.sendInput.mockReturnValue(false)
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('not_ready')
+    act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: true}}}))
+    expect(runtime.captureSessionInputBinding('s1')).toBeUndefined()
+    expect(runtime.sendTextToSession('s1', 'pwd', {execute: false})).toBe('not_ready')
+    act(() => transportMock.onEvent!({type: 'input_lock', message: {type: 'input_lock', input_lock: {locked: false}}}))
+    const renewed = runtime.captureSessionInputBinding('s1')
+    expect(typeof renewed).toBe('symbol')
+    expect(renewed).not.toBe(binding)
+    act(() => transportMock.onEvent!({type:'transport_state',state:'live',attempt:1}))
+    expect(runtime.captureSessionInputBinding('s1')).not.toBe(renewed)
+    expect(transportMock.sendInput).toHaveBeenCalledTimes(2)
+  })
   it.each(['', 'Unidentified', 'KeyV'])('键码为“%s”时首轮和连续粘贴均只发送一次', async (code) => {
     const { press, shortcuts, nativePaste } = setup()
     for (let attempt = 0; attempt < 2; attempt += 1) {

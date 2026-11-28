@@ -14,6 +14,8 @@ export class AgentSurfaceAdapter {
     if (packet.operation === 'command' && isAgentDetachedCommand(packet.payload)) {
       // 输入另有序号保护，纯正文读取可安全重读；不将复制的长正文保留整代连接。
       return !['workspace.onDraftChange', 'workspace.onQueuedTurnEditChange',
+        'workspace.onLoadFinalText', 'archive.onLoadFinalText', 'workspace.onLoadProcess', 'archive.onLoadProcess',
+        'workspace.onLoadNavigation', 'archive.onLoadNavigation', 'workspace.onLoadNavigationPreview', 'archive.onLoadNavigationPreview',
         'workspace.onLoadMessageText', 'archive.onLoadMessageText', 'workspace.onLoadFileReview', 'archive.onLoadFileReview'].includes(packet.payload.name)
     }
     return true
@@ -31,6 +33,8 @@ export class AgentSurfaceAdapter {
     // 已确认输入的重试只补回执；会话随后切换也不能把它误判为未保存内容而阻塞收回。
     if (command.inputSequence !== undefined && command.inputSequence <= this.inputSequence) return
     if (command.name.startsWith('workspace.') && command.owner !== agentEditorOwner(this.model)) throw new Error('agent_editor_changed')
+    if (/^archive\.on(?:LoadNavigation|LoadNavigationPreview|NavigateMessage|CancelNavigation|LoadProcess|ReleaseProcess|LoadFinalText|LoadMessageText)$/u.test(command.name)
+      && command.owner !== (this.model.archive?.selectedSession?.id ?? 'none')) throw new Error('agent_editor_changed')
     const action = agentSurfaceActions(this.model).get(command.name)
     if (!action) throw new Error('agent_command_unavailable')
     const result = action(...command.args)

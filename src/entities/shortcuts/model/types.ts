@@ -7,6 +7,7 @@ import type {
 
 export const SHORTCUT_ACTION_IDS = [
   'app.host_launcher.open',
+  'app.search.open',
   'terminal.copy_selection',
   'terminal.paste',
   'terminal.completion.trigger',
@@ -24,6 +25,7 @@ export const SHORTCUT_ACTION_IDS = [
   'files.rename_focused',
   'files.delete_selection',
   'files.editor.save',
+  'notes.editor.save',
 ] as const
 
 export type ShortcutActionId = typeof SHORTCUT_ACTION_IDS[number]
@@ -38,6 +40,7 @@ export const SHORTCUT_SCOPES = [
   'files.standalone',
   'files.list',
   'files.editor',
+  'notes.editor',
 ] as const
 
 export type ShortcutScope = typeof SHORTCUT_SCOPES[number]

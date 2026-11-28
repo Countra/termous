@@ -45,6 +45,7 @@ import {
   resolveTransferOrigin,
   transferDisplayName,
   transferProgress,
+  transferSpeed,
   transferStatusClass,
 } from '#entities/file'
 
@@ -108,7 +109,7 @@ export function TransferQueuePanel({
     0,
   )
   const activeSpeed = activeTasks.reduce(
-    (total, task) => total + Math.max(0, task.speed_bytes_per_sec || task.average_speed_bytes_per_sec),
+    (total, task) => total + transferSpeed(task),
     0,
   )
   const activeProgressIndeterminate = activeTasks.some(isTransferProgressIndeterminate)
@@ -490,7 +491,7 @@ function TransferRow({
   const canDelete = isClearableTransferTask(task)
   const localDirectoryPath = resolveTransferLocalDirectory(task)
   const progress = transferProgress(task)
-  const speed = task.speed_bytes_per_sec || task.average_speed_bytes_per_sec
+  const speed = transferSpeed(task)
   const currentName = transferDisplayName(task)
   const totalFiles = Math.max(0, task.total_files || task.source_paths.length)
   const completedFiles = Math.max(0, Math.min(totalFiles, task.completed_files || 0))

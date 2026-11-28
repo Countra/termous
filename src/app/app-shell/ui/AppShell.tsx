@@ -1,6 +1,7 @@
 import {
   Bot,
   ClipboardList,
+  CodeXml,
   ChevronDown,
   CircleHelp,
   DatabaseZap,
@@ -11,8 +12,7 @@ import {
   Monitor,
   MonitorCog,
   MonitorPlay,
-  PanelLeftClose,
-  PanelLeftOpen,
+  NotebookPen,
   PlugZap,
   Route,
   Server,
@@ -24,10 +24,10 @@ import { Button, Dropdown, Space, Tooltip, type MenuProps } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
-import type { CloudTab, WindowCloseBehavior } from '#common/contracts'
+import type { CloudTab } from '#common/contracts'
 import type { LocalShell } from '#entities/session'
 import type { NavigationTarget, PageKey } from '#shared/model'
-import { contextActionMenuPopupClassName } from '#shared/ui'
+import { contextActionMenuPopupClassName, PanelToggleButton } from '#shared/ui'
 import { BrandVersionControl, useOpenUpdateWindow } from '#features/update'
 import { WindowControls } from './WindowControls'
 import { SidebarAccountMenu, type SidebarAccountIdentity } from './SidebarAccountMenu'
@@ -37,9 +37,9 @@ export interface AppShellProps {
   account?: SidebarAccountIdentity
   onOpenAccount?: (tab: CloudTab) => void
   notificationControl?: ReactNode
+  searchControl?: ReactNode
   page: PageKey
   appVersion: string
-  windowCloseBehavior: WindowCloseBehavior
   sidebarCollapsed: boolean
   contentInert?: boolean
   actionBusy: boolean
@@ -48,7 +48,6 @@ export interface AppShellProps {
   onOpenLocalTerminal: (shell: LocalShell) => void
   onOpenProductTour: () => void
   onToggleSidebar: () => void
-  onBeforeClose?: () => Promise<void>
   onCloseError?: (error: unknown) => void
   children: React.ReactNode
 }
@@ -63,7 +62,9 @@ const navItems = [
   { key: 'forwards' as const, icon: Route },
   { key: 'mounts' as const, icon: HardDrive },
   { key: 'snippets' as const, icon: FileCode2 },
+  { key: 'notes' as const, icon: NotebookPen },
   { key: 'audit' as const, icon: ClipboardList },
+  { key: 'coding-agent' as const, icon: CodeXml },
 ]
 
 const topbarPageIcons: Partial<Record<PageKey, typeof TerminalSquare>> = {
@@ -80,9 +81,9 @@ export function AppShell({
   account,
   onOpenAccount,
   notificationControl,
+  searchControl,
   page,
   appVersion,
-  windowCloseBehavior,
   sidebarCollapsed,
   contentInert = false,
   actionBusy,
@@ -91,7 +92,6 @@ export function AppShell({
   onOpenLocalTerminal,
   onOpenProductTour,
   onToggleSidebar,
-  onBeforeClose,
   onCloseError,
   children,
 }: AppShellProps) {
@@ -178,7 +178,7 @@ export function AppShell({
           </div>
         </div>
         <nav className={styles['primary-nav']}>
-          {navItems.map((item) => {
+          {navItems.filter((item) => item.key !== 'coding-agent' || platform !== 'web').map((item) => {
             const Icon = item.icon
             return (
               <Tooltip key={item.key} title={sidebarCollapsed ? t(`nav.${item.key}`) : undefined} placement="right">
@@ -245,12 +245,11 @@ export function AppShell({
         <header className={styles['window-chrome']}>
           <div className={styles['chrome-drag-region']}>
             <Tooltip title={sidebarCollapsed ? t('app.expand') : t('app.collapse')}>
-              <Button
-                type="text"
-                className={styles['icon-button']}
+              <PanelToggleButton
+                side="left"
+                expanded={!sidebarCollapsed}
                 onClick={onToggleSidebar}
                 aria-label={sidebarCollapsed ? t('app.expand') : t('app.collapse')}
-                icon={sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               />
             </Tooltip>
             <div className={styles['chrome-title']}>
@@ -318,17 +317,14 @@ export function AppShell({
                 </Dropdown>
               </Space.Compact>
             </div>
-            {notificationControl ? <>
+            {(searchControl || notificationControl) && <>
               <span className={styles['topbar-action-divider']} aria-hidden="true" />
-              <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>
-            </> : null}
-            {showWindowControls ? (
-              <WindowControls
-                closeBehavior={windowCloseBehavior}
-                onBeforeClose={onBeforeClose}
-                onCloseError={onCloseError}
-              />
-            ) : null}
+              <div className={styles['topbar-utilities']}>
+                {searchControl}
+                {notificationControl && <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>}
+              </div>
+            </>}
+            {showWindowControls ? <WindowControls onCloseError={onCloseError} /> : null}
           </div>
         </header>
         <main className={styles['content-frame']} inert={contentInert}>{children}</main>

@@ -22,6 +22,7 @@ interface ForwardEditorFieldsProps extends ForwardEndpointDraft {
   disabled?: boolean
   compact?: boolean
   idPrefix?: string
+  labels?: Partial<{ listen: string; bindHost: string; bindPort: string; target: string; dynamicHint: string }>
   onChange: (patch: Partial<ForwardEndpointDraft>) => void
 }
 
@@ -34,6 +35,7 @@ export function ForwardEditorFields({
   disabled = false,
   compact = false,
   idPrefix = 'forward',
+  labels,
   onChange,
 }: ForwardEditorFieldsProps) {
   const { t } = useTranslation()
@@ -46,12 +48,12 @@ export function ForwardEditorFields({
     ].filter(Boolean).join(' ')}>
       <div className={scopedClassName('forward-editor-endpoint-group')}>
         <span className={scopedClassName('forward-editor-group-label')}>
-          {mode === 'remote' ? t('forwards.route.remoteListen') : t('forwards.route.localListen')}
+          {labels?.listen ?? t(mode === 'remote' ? 'forwards.route.remoteListen' : 'forwards.route.localListen')}
         </span>
         <div className={scopedClassName('forward-editor-field-grid')}>
           <label className={scopedClassName('forward-field')}>
             <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
-              {mode === 'remote' ? t('forwards.remoteBindHost') : t('forwards.localBindHost')}
+              {labels?.bindHost ?? t(mode === 'remote' ? 'forwards.remoteBindHost' : 'forwards.localBindHost')}
             </span>
             <Input
               id={`${idPrefix}-bind-host`}
@@ -62,12 +64,13 @@ export function ForwardEditorFields({
             />
           </label>
           <label className={`${scopedClassName('forward-field')} ${scopedClassName('is-port')}`}>
-            <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
-              {mode === 'remote' ? t('forwards.remoteBindPort') : t('forwards.localBindPort')}
+            <span id={`${idPrefix}-bind-port-label`} className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>
+              {labels?.bindPort ?? t(mode === 'remote' ? 'forwards.remoteBindPort' : 'forwards.localBindPort')}
             </span>
             <InputNumber
               id={`${idPrefix}-bind-port`}
               name={`${idPrefix}-bind-port`}
+              aria-labelledby={`${idPrefix}-bind-port-label`}
               min={1}
               max={65535}
               disabled={disabled}
@@ -81,12 +84,12 @@ export function ForwardEditorFields({
       {mode === 'dynamic' ? (
         <div className={scopedClassName('forwarding-socks-hint')}>
           <Network size={15} aria-hidden="true" />
-          <span>{t('forwards.dynamicHint')}</span>
+          <span>{labels?.dynamicHint ?? t('forwards.dynamicHint')}</span>
         </div>
       ) : (
         <div className={scopedClassName('forward-editor-endpoint-group')}>
           <span className={scopedClassName('forward-editor-group-label')}>
-            {mode === 'remote' ? t('forwards.route.localTarget') : t('forwards.route.remoteTarget')}
+            {labels?.target ?? t(mode === 'remote' ? 'forwards.route.localTarget' : 'forwards.route.remoteTarget')}
           </span>
           <div className={scopedClassName('forward-editor-field-grid')}>
             <label className={scopedClassName('forward-field')}>
@@ -100,10 +103,11 @@ export function ForwardEditorFields({
               />
             </label>
             <label className={`${scopedClassName('forward-field')} ${scopedClassName('is-port')}`}>
-              <span className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>{t('forwards.targetPort')}</span>
+              <span id={`${idPrefix}-target-port-label`} className={`${uiStyles['field-label']} ${scopedClassName('field-label')}`}>{t('forwards.targetPort')}</span>
               <InputNumber
                 id={`${idPrefix}-target-port`}
                 name={`${idPrefix}-target-port`}
+                aria-labelledby={`${idPrefix}-target-port-label`}
                 min={1}
                 max={65535}
                 disabled={disabled}

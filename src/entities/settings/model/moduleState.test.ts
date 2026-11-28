@@ -15,6 +15,22 @@ test('连接模块支持旧版本和 RDP 回收设置版本，拒绝未来版本
   assert.throws(() => decodeSettingsSnapshot({ ...snapshot('connection'), schema_version: 3 }), /SETTINGS_UNSUPPORTED_VERSION/)
 })
 
+test('Coding Agent 设置目录和快照兼容新旧版本，保留原生配置并拒绝未知版本', () => {
+  for (const schema_version of [2, 1]) {
+    const value = schema_version === 1 ? { recent_directories: [] } : { recent_directories: [], codex: { context: { window: 200000 }, defaults: { mode: 'plan' } } }
+    const coding = { ...snapshot('coding_agent'), schema_version, value, state: { status: 'saved', context_apply: 'next_connection', defaults_apply: 'new_session' } }
+    const entry = { id: 'coding_agent', schema_version, backup: 'exclude', apply: 'immediate', snapshot: coding }
+    assert.deepEqual(decodeSettingsSnapshot(coding, 'coding_agent'), coding)
+    assert.deepEqual(decodeSettingsCatalogue({ instance_id: 'core', modules: [entry] }).modules[0].snapshot, coding)
+    assert.throws(() => decodeSettingsCatalogue({ instance_id: 'core', modules: [{ ...entry, schema_version: schema_version === 1 ? 2 : 1 }] }), /SETTINGS_INVALID_CATALOGUE/)
+  }
+  for (const schema_version of [0, 3, '2', null]) {
+    const coding = { ...snapshot('coding_agent'), schema_version }
+    assert.throws(() => decodeSettingsSnapshot(coding), /SETTINGS_UNSUPPORTED_VERSION/)
+    assert.throws(() => decodeSettingsCatalogue({ instance_id: 'core', modules: [{ id: 'coding_agent', schema_version, backup: 'exclude', apply: 'immediate', snapshot: coding }] }), /SETTINGS_UNSUPPORTED_VERSION/)
+  }
+})
+
 test('画面分析目录和快照接纳双模型开关版本，拒绝旧版及未来版本', () => {
   const analysis = { ...snapshot('screen_analysis'), schema_version: 2, value: { detector_enabled: false, ocr_enabled: true } }
   const entry = { id: 'screen_analysis', schema_version: 2, backup: 'include', apply: 'immediate', snapshot: analysis }

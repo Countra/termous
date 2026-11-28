@@ -18,7 +18,7 @@ export async function checkWorkflowLayout(window: BrowserWindow, harness: Harnes
     await until(async () => Math.abs((await widths())[index] - expected) < 1, `${label}未恢复默认宽度`)
   }
   // 用同一 DOM 节点验证切换布局不会重新挂载截图编辑器。
-  await js(window, `window.layoutCanvas=document.querySelector('section[aria-label="画面编排"]')`)
+  await js(window, `void (window.layoutCanvas=document.querySelector('section[aria-label="画面编排"]'))`)
   for (const [label, delta] of [['调整执行链宽度', 40], ['调整步骤详情宽度', -50]] as const) {
     const point = await js(window, `(()=>{const r=document.querySelector('[role="separator"][aria-label="${label}"]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`) as { x: number; y: number }
     window.webContents.sendInputEvent({ type: 'mouseMove', ...point })

@@ -1,4 +1,8 @@
 import { NotificationClient } from './gateways/notificationClient'
+import { CodingAgentClient } from './gateways/codingAgentClient'
+import { CodingAgentWorkspaceClient } from './gateways/codingAgentWorkspaceClient'
+import type { CodingAgentWorkspaceGateway } from '#entities/coding-agent'
+import type { CodingAgentGateway, CodexMcpGateway } from '#entities/coding-agent'
 import { AIRuntimeClient } from './gateways/aiRuntimeClient'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
 import { CloudClient } from './gateways/cloudClient'
@@ -43,10 +47,15 @@ import { McpAccessClient } from './gateways/mcpAccessClient'
 import { HostClient } from './gateways/hostsClient'
 import { ObservabilityClient } from './gateways/observabilityClient'
 import { RuntimeClient } from './gateways/runtimeClient'
+import { CodingWorkbenchClient } from './gateways/codingWorkbenchClient'
+import type { InboxGateway } from '#common/coding-workbench'
 import { ServiceClient } from './gateways/serviceClient'
 import { SessionClient } from './gateways/sessionsClient'
 import { SettingsClient } from './gateways/settingsClient'
 import { SnippetClient } from './gateways/snippetsClient'
+import { NotesClient } from './gateways/notesClient'
+import { SearchClient } from './gateways/searchClient'
+import type { NoteGateway } from '#entities/note'
 import { TransferClient } from './gateways/transferClient'
 
 type DomainGateway<Client extends TermousApiTransport> = Omit<
@@ -55,6 +64,9 @@ type DomainGateway<Client extends TermousApiTransport> = Omit<
 >
 
 export interface RuntimeGateways {
+  readonly codingWorkbench: InboxGateway
+	readonly codingWorkspace: CodingAgentWorkspaceGateway
+	readonly codingAgent: CodingAgentGateway & CodexMcpGateway
   readonly agentIntegrations: AgentIntegrationsGateway
   readonly aiRuntime: AIRuntimeGateway
   readonly invalidateFileRenamePresets: () => void
@@ -66,6 +78,8 @@ export interface RuntimeGateways {
   readonly runtime: DomainGateway<RuntimeClient>
   readonly settings: DomainGateway<SettingsClient>
   readonly snippets: DomainGateway<SnippetClient>
+  readonly notes: NoteGateway & Pick<NotesClient, 'previewForward' | 'startForward' | 'forwardReceipt'>
+  readonly search: SearchClient
   readonly fileCatalog: DomainGateway<FileCatalogClient>
   readonly mounts: DomainGateway<MountClient>
   readonly forwards: DomainGateway<ForwardClient>
@@ -126,6 +140,11 @@ export function createRuntimeGatewaysFromConfig(
   const remoteDesktop = new RemoteDesktopClient(config)
 
   return {
+    codingAgent: new CodingAgentClient(config),
+    notes: new NotesClient(config),
+    search: new SearchClient(config),
+    codingWorkbench: new CodingWorkbenchClient(config),
+    codingWorkspace: new CodingAgentWorkspaceClient(config),
     aiRuntime: new AIRuntimeClient(config),
     agentIntegrations: new AgentIntegrationsClient(config),
     desktopWorkflow: new WorkflowClient(config),

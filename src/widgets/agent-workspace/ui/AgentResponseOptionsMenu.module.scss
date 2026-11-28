@@ -157,11 +157,15 @@
 }
 
 .row:disabled,
-.option-row:disabled,
-.option-row[aria-disabled='true'] {
+.option-row:disabled {
   color: var(--text-muted);
   cursor: default;
   opacity: 0.56;
+}
+
+.option-row[aria-disabled='true'] {
+  color: var(--text-muted);
+  cursor: default;
 }
 
 .row-label {
@@ -212,11 +216,15 @@
 }
 
 .pane {
+  --agent-picker-max-height: min(392px, calc(100vh - 40px));
+
   position: absolute;
   right: calc(100% + 6px);
   bottom: 0;
   width: 292px;
-  max-height: min(392px, calc(100vh - 40px));
+  display: flex;
+  flex-direction: column;
+  max-height: var(--agent-picker-max-height);
   overflow: hidden;
   padding: 5px;
 }
@@ -239,7 +247,14 @@
 }
 
 .model-pane {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--agent-picker-max-height) - 12px);
   gap: 5px;
+}
+
+.model-pane > :not(.model-scroll) {
+  flex-shrink: 0;
 }
 
 .search:global(.ant-input-affix-wrapper) {
@@ -268,7 +283,9 @@
 }
 
 .model-scroll {
+  min-height: 0;
   max-height: min(326px, calc(100vh - 96px));
+  flex-shrink: 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -340,6 +357,58 @@
   font-weight: 580;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.model-status {
+  max-width: 116px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning);
+  font-size: 10px;
+  line-height: 18px;
+  padding: 0 5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.retained-model {
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 5px;
+}
+
+.root-model-status {
+  margin: 3px 4px 5px;
+}
+
+.model-availability {
+  display: grid;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--warning) 6%, transparent);
+  font-size: 11px;
+  gap: 4px;
+  line-height: 1.5;
+  padding: 8px;
+}
+
+.model-availability > strong {
+  color: var(--warning);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.model-availability > p,
+.model-empty-hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.model-empty-hint {
+  padding: 7px 9px;
 }
 
 .model-empty {

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import type { CoreFatalEvent } from '#common/contracts'
 import { getTermousBridge } from '#shared/bridge'
 import { writeClipboardText } from '#shared/clipboard'
-import { confirmDialogStyles } from '#shared/ui'
+import { confirmDialogStyles, DisclosureSummary } from '#shared/ui'
 import styles from './App.module.scss'
 
 export function CoreFatalDialog({ fatal }: { fatal: CoreFatalEvent | null }) {
@@ -66,7 +66,7 @@ export function CoreFatalDialog({ fatal }: { fatal: CoreFatalEvent | null }) {
           <p>{fatal?.message}</p>
         </div>
         <details className={styles['core-fatal-details']}>
-          <summary>{t('app.diagnosticsDetails')}</summary>
+          <DisclosureSummary>{t('app.diagnosticsDetails')}</DisclosureSummary>
           <pre>{[fatal?.code, fatal?.details].filter(Boolean).join('\n\n')}</pre>
         </details>
         <div className={styles['core-fatal-actions']}>

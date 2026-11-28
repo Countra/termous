@@ -1,0 +1,127 @@
+.card {
+  container: note-forward / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin-block: 14px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--surface-subtle) 55%, transparent);
+  color: var(--text-primary);
+  line-height: 1.4;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 134px;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.identity { min-width: 0; }
+
+.identity strong {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metadata {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.metadata span:last-child {
+  overflow: hidden;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--border-strong);
+  text-overflow: ellipsis;
+}
+
+.status {
+  --status-tone: var(--text-secondary);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: color-mix(in srgb, var(--status-tone) 85%, var(--text-primary));
+  font-size: 11px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+
+  &::before {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--status-tone);
+    content: '';
+  }
+
+  &[data-tone='success'] { --status-tone: var(--success); }
+  &[data-tone='warning'] { --status-tone: var(--warning); }
+  &[data-tone='danger'] { --status-tone: var(--danger); }
+  &[data-tone='active'] { --status-tone: var(--accent); }
+}
+
+@container note-forward (width < 335px) {
+  .identity strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.task-link { margin-inline-start: auto; }
+
+.feedback {
+  padding: 0 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

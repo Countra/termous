@@ -17,7 +17,7 @@ const appStyles = readSource('../app/main/App.module.scss')
 
 test('应用壳层使用共置样式，窗口控制复用共享 SCSS Modules', () => {
   assert.match(appShellSource, /import styles from '\.\/AppShell\.module\.scss'/)
-  assert.match(appShellSource, /import \{ contextActionMenuPopupClassName \} from '#shared\/ui'/)
+  assert.match(appShellSource, /import\s*\{[^}]*\bcontextActionMenuPopupClassName\b[^}]*\}\s*from '#shared\/ui'/)
   assert.match(appShellSource, /styles\['app-shell'\]/)
   assert.match(appShellSource, /classNames=\{\{ root: styles\['topbar-connect-dropdown'\] \}\}/)
   assert.match(windowControlsSource, /windowControlStyles as styles/)

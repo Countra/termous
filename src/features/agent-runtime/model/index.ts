@@ -80,3 +80,4 @@ export { decodeAgentResourceRecoveryView } from './agentResourceRecoveryProtocol
 export { decodeAgentResourceConnectionView } from './agentResourceConnectionProtocol.ts'
 export { useAgentResourceRecovery } from './useAgentResourceRecovery.ts'
 export { useAgentResourceBindingConnection } from './useAgentResourceBindingConnection.ts'
+export { decodeAgentNavigationPage, decodeAgentNavigationPreview } from './agentNavigationProtocol.ts'

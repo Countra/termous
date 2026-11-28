@@ -11,6 +11,7 @@ export type DetailsTabKey =
   | 'forwards'
   | 'aliases'
   | 'snippets'
+  | 'notes'
 
 export function parseDetailsTabKey(value: unknown): DetailsTabKey {
   return value === 'files' ||
@@ -24,6 +25,7 @@ export function parseDetailsTabKey(value: unknown): DetailsTabKey {
     value === 'forwards' ||
     value === 'aliases' ||
     value === 'snippets' ||
+    value === 'notes' ||
     value === 'overview'
     ? value
     : 'overview'

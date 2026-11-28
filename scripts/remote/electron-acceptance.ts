@@ -23,7 +23,8 @@ const { bridge } = createPreview(new URLSearchParams('agent'))
 let attachment = Buffer.alloc(0)
 let creates = 0, closes = 0, authenticatedRequests = 0, terminalFrames = 0
 let rejectUpgrade = false
-let activeLocalTransfer = false
+let localTransferStatus: 'empty' | 'active' | 'failed' | 'disconnected' = 'empty'
+let pauseNextCreate: Promise<void> | undefined
 const originalMessageBox = dialog.showMessageBox
 const server = createServer(async (request, response) => {
   try {
@@ -47,8 +48,21 @@ const server = createServer(async (request, response) => {
     let value: unknown
     if (route === '/api/v1/remote-control/status') value = { generation: '1', available: true }
     else if (route === '/api/v1/cloud/status') value = { generation: '1', authenticated: true }
-    else if (route === '/api/v1/remote-control/connections') { creates++; value = (await (creates === 1 ? bridge.connection() : bridge.reconnect()) as { value: unknown }).value }
-    else if (route.endsWith('/local-transfers')) value = { tasks: activeLocalTransfer ? [{ id: 'active-transfer', state: 'running', remote_id: '', name: 'fixture.txt', direction: 'download', confirmed_bytes: 0, total_bytes: 1, resumable: false }] : [] }
+    else if (route === '/api/v1/remote-control/connections') {
+      creates++
+      const paused = pauseNextCreate
+      pauseNextCreate = undefined
+      if (paused) await paused
+      value = (await (creates === 1 ? bridge.connection() : bridge.reconnect()) as { value: unknown }).value
+    }
+    else if (route.endsWith('/local-transfers')) {
+      if (localTransferStatus === 'failed' || localTransferStatus === 'disconnected') {
+        response.writeHead(localTransferStatus === 'failed' ? 503 : 409, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ error: { code: localTransferStatus === 'failed' ? 'remote_operation_failed' : 'remote_connection_unavailable' } }))
+        return
+      }
+      value = { tasks: localTransferStatus === 'active' ? [{ id: 'active-transfer', state: 'running', remote_id: '', name: 'fixture.txt', direction: 'download', confirmed_bytes: 0, total_bytes: 1, resumable: false }] : [] }
+    }
     else if (route.endsWith('/request')) {
       const result = await bridge.request(input.request, 'preview')
       if (!result.ok) { response.writeHead(400, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ error: { code: result.code } })); return }
@@ -186,20 +200,91 @@ try {
   assert.equal(nullBinding.code, 'remote_disconnected')
   const staleSend = await remote.webContents.executeJavaScript(`window.termousRemote.send(new Uint8Array(${JSON.stringify(Array.from(input))}), "preview")`)
   assert.equal(staleSend.ok, false)
-  // 只替换隔离进程的确认回执：取消保留窗口，再确认关闭，不弹出测试系统对话框。
-  activeLocalTransfer = true
-  let confirmations = 0
-  dialog.showMessageBox = async () => ({ response: ++confirmations === 1 ? 0 : 1, checkboxChecked: false })
+  // 先在正常的远控渲染窗口验证主题确认框，系统对话框只在渲染未呈现时兜底。
+  localTransferStatus = 'active'
+  let nativePrompts = 0
+  dialog.showMessageBox = async () => { nativePrompts++; return { response: 1, checkboxChecked: false } }
   const closeWindow = () => remote.webContents.executeJavaScript(process.platform === 'darwin' ? 'window.termousRemote.close()' : 'document.querySelector("header button[aria-label=关闭]").click()')
+  const dialogContains = (message: string) => remote.webContents.executeJavaScript(
+    `document.querySelector('[role="dialog"]')?.textContent.includes(${JSON.stringify(message)}) === true`)
+  const pressDialogButton = (label: string) => remote.webContents.executeJavaScript(
+    `Array.from(document.querySelectorAll('[role="dialog"] button')).find(button => button.textContent.replace(/\\s/g, '') === ${JSON.stringify(label)})?.click()`)
+  const dialogGone = () => remote.webContents.executeJavaScript('!document.querySelector(\'[role="dialog"]\')')
   await closeWindow()
-  await until(() => confirmations === 1)
+  await until(() => dialogContains('关闭远控窗口？'))
+  assert.equal(await dialogContains('1 项使用本机文件的传输将在断开后暂停。'), true)
+  await until(() => remote.webContents.executeJavaScript(`(() => {
+    const modal = document.querySelector('.confirm-modal')
+    return !!modal && getComputedStyle(modal).opacity === '1' && modal.getBoundingClientRect().width >= 419
+  })()`))
+  await remote.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+  await writeFile(path.join(output, 'disconnect-prompt.png'), (await remote.webContents.capturePage()).toPNG())
+  await pressDialogButton('取消')
+  await until(dialogGone)
   assert.equal(remote.isDestroyed(), false)
   assert.equal(closes, 1)
+
+  localTransferStatus = 'failed'
+  await remote.webContents.executeJavaScript('void window.termousRemote.disconnect().then(result => { window.__disconnectResult = result })')
+  await until(() => dialogContains('断开远控连接？'))
+  assert.equal(await dialogContains('暂时无法核对文件传输'), true)
+  await pressDialogButton('保持连接')
+  await until(dialogGone)
+  assert.deepEqual(await remote.webContents.executeJavaScript('window.__disconnectResult'), { ok: true, value: false })
+  assert.equal(closes, 1)
+
+  localTransferStatus = 'active'
   if (process.platform !== 'darwin') await until(() => remote.webContents.executeJavaScript('Boolean(document.querySelector("header button[aria-label=关闭]:not(:disabled)"))'))
   await closeWindow()
+  await until(() => dialogContains('关闭远控窗口？'))
+  await pressDialogButton('关闭窗口')
   await until(() => closes === 2 && remote.isDestroyed())
-  assert.equal(confirmations, 2)
+  assert.equal(nativePrompts, 0)
   await until(() => sockets.clients.size === 0)
+
+  const openWindow = async (waitForConnection = true) => {
+    const reply = await launcher.webContents.executeJavaScript('window.acceptance.call("remote:open", "1", "host", "Termous Workstation")')
+    assert.equal(reply.ok, true)
+    const target = BrowserWindow.getAllWindows().find(item => item !== launcher)
+    assert(target)
+    await until(() => target.webContents.executeJavaScript('Boolean(window.termousRemote) && Boolean(document.querySelector("header"))'))
+    if (waitForConnection) assert.equal((await target.webContents.executeJavaScript('window.termousRemote.connection()')).ok, true)
+    return target
+  }
+  localTransferStatus = 'failed'
+  const fallbackWindow = await openWindow()
+  await until(() => fallbackWindow.webContents.executeJavaScript('document.body.innerText.includes("Development")'))
+  localTransferStatus = 'active'
+  await fallbackWindow.loadURL('data:text/html,<title>Remote fallback fixture</title>')
+  fallbackWindow.close()
+  await until(() => fallbackWindow.isDestroyed() && closes === 3)
+  assert.equal(nativePrompts, 1)
+
+  localTransferStatus = 'disconnected'
+  const disconnectedWindow = await openWindow()
+  disconnectedWindow.close()
+  await until(() => disconnectedWindow.isDestroyed() && closes === 4)
+  assert.equal(nativePrompts, 1)
+
+  // 建连回执迟到时，断开必须等连接建立并关闭实际连接。
+  localTransferStatus = 'empty'
+  let releaseCreate!: () => void
+  pauseNextCreate = new Promise<void>(resolve => { releaseCreate = resolve })
+  try {
+    const pendingWindow = await openWindow(false)
+    await pendingWindow.webContents.executeJavaScript(`
+      void window.termousRemote.disconnect().then(value => { window.__pendingDeparture = value });
+      window.termousRemote.bootstrap();
+    `)
+    assert.equal(await pendingWindow.webContents.executeJavaScript('window.__pendingDeparture'), undefined)
+    releaseCreate()
+    await until(() => pendingWindow.webContents.executeJavaScript('Boolean(window.__pendingDeparture)'))
+    assert.deepEqual(await pendingWindow.webContents.executeJavaScript('window.__pendingDeparture'), { ok: true, value: true })
+    assert.equal(closes, 5)
+    pendingWindow.destroy()
+  } finally {
+    releaseCreate()
+  }
   // 同一网络读取可以包含大量小帧；慢渲染应施加背压，不能直接关闭连接。
   const received: number[] = []
   let streamClosed = false

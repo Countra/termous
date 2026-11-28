@@ -700,6 +700,7 @@ export interface AgentRun {
 }
 
 export const agentRunEventKinds = [
+  'assistant_response',
   'status',
   'message_delta',
   'message_part',
@@ -743,6 +744,7 @@ interface AgentRunEventBase<Kind extends AgentRunEventKind, Payload> {
 }
 
 export type AgentRunEvent =
+  | AgentRunEventBase<'assistant_response', { assistant_response: import('./assistantResponse.ts').AgentAssistantResponse }>
   | AgentRunEventBase<'status', { status: { status: AgentRunStatus } }>
   | AgentRunEventBase<'message_delta', {
       message_delta: {

@@ -49,6 +49,7 @@ export function shortcutScopePriority(scope: ShortcutScope) {
       return 500
     case 'terminal.selection':
     case 'files.editor':
+    case 'notes.editor':
       return 400
     case 'terminal.writable':
     case 'terminal.disconnected':

@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createProductTourProgress } from '../model/productTourProgress.ts'
 import { PRODUCT_TOUR_VERSION } from '../model/productTourSteps.ts'
+import { getProductTourTopic, productTourTopics } from '../model/productTourTopics.ts'
 import { ProductTourGuide, type ProductTourGuideProps } from './ProductTourGuide.tsx'
 import type { ProductTourControllerProps } from './ProductTourController.tsx'
 
@@ -19,13 +20,24 @@ function render(element: ReactElement) {
 function props(legacy?: string): ProductTourGuideProps {
   const values = new Map(legacy ? [['termous.ui.productTour.completedVersion', legacy]] : [])
   return {
-    ready: true, autoStartEligible: false, blocked: false, manualRequestKey: 0,
+    ready: true, autoStartEligible: false, blocked: false, manualRequestKey: 0, codingAgentAvailable: true,
     onPrepareStep: vi.fn(), onBlocked: vi.fn(), onError: vi.fn(), onActiveChange: vi.fn(), onSessionChange: vi.fn(),
     progress: createProductTourProgress(() => ({ getItem: key => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } })),
   }
 }
 
 beforeEach(() => { state.props = null })
+
+it('按客户端能力展示编程专题，笔记专题可直接开始', async () => {
+  const value = props()
+  const user = userEvent.setup()
+  const view = render(<ProductTourGuide {...value} manualRequestKey={1} />)
+  await waitFor(() => expect(screen.getByRole('button', { name: /productTour.topics.codingAgent.title/ })).toBeVisible())
+  view.rerender(<ProductTourGuide {...value} manualRequestKey={1} codingAgentAvailable={false} />)
+  expect(screen.queryByRole('button', { name: /productTour.topics.codingAgent.title/ })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /productTour.topics.notes.title/ }))
+  expect(await screen.findByTestId('guide-session')).toHaveTextContent('notes')
+})
 
 it('选择、准备、讲解和返回列表保持向导会话，整轮退出才恢复业务调度', async () => {
   const value = props()
@@ -70,13 +82,13 @@ it('专题完成后返回选择页，展示完成信息并可继续另一专题'
   render(<StrictMode><ProductTourGuide {...value} manualRequestKey={1} /></StrictMode>)
   await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible())
   expect(screen.queryByTestId('guide-session')).not.toBeInTheDocument()
-  expect(screen.getAllByRole('button', { name: /productTour.topics\./ })).toHaveLength(10)
+  expect(screen.getAllByRole('button', { name: /productTour.topics\./ })).toHaveLength(productTourTopics.length)
   await user.click(screen.getByRole('button', { name: /productTour.topics.automation.title/ }))
   await waitFor(() => expect(screen.getByTestId('guide-session')).toHaveTextContent('automation'))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   act(() => {
     state.props?.onActiveChange?.(true)
-    state.props?.completionStore?.writeCompletedVersion(PRODUCT_TOUR_VERSION)
+    state.props?.completionStore?.writeCompletedVersion(getProductTourTopic('automation').version)
     state.props?.onFinished?.('completed')
     state.props?.onActiveChange?.(false)
   })

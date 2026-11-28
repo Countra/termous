@@ -1,0 +1,58 @@
+.panel {
+  position: relative;
+  min-width: 0;
+  margin: 0 12px -1px;
+  border: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-subtle);
+  color: var(--text-primary);
+}
+
+.bar { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 3px 7px; }
+
+.summary {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 30px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+
+.summary:hover, .summary[aria-expanded='true'] { background: var(--row-hover-bg); }
+.summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.target, .chevron { flex: none; color: var(--text-secondary); }
+.chevron { margin-inline-start: auto; transition: transform 140ms ease; }
+.summary[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+.status { flex: none; max-width: 48%; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.objective { flex: 1 1 auto; min-width: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
+.duration { flex: none; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.duration::before { margin-inline-end: 7px; content: '·'; }
+.actions { display: flex; flex: none; align-items: center; gap: 2px; }
+.action:global(.ant-btn) { width: 28px; height: 28px; border-radius: 6px; color: var(--text-secondary); }
+.action:global(.ant-btn):not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
+.action:global(.ant-btn):disabled { color: var(--text-muted); }
+.details { min-width: 0; padding: 4px 12px 5px; border-top: 1px solid var(--border); }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; }
+.footer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footer > button { flex: none; }
+.warning { margin-bottom: 8px; }
+
+@container (max-width: 440px) {
+  .panel { margin-inline: 8px; }
+  .bar { gap: 2px; }
+  .summary { gap: 5px; }
+  .duration::before { margin-inline-end: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .summary, .chevron { transition: none; } }

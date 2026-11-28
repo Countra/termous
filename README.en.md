@@ -30,6 +30,7 @@ Core features run locally without a cloud account. Configuration sync and device
 | Working across multiple hosts | Split sessions, send commands through the session command console, and inspect each session's output and results |
 | Graphical remote tasks | Connect over RDP / VNC, exchange files when needed, and turn repetitive actions into automation workflows |
 | AI-assisted troubleshooting | Share connections, terminal selections, or images with the assistant, then inspect and act within granted permissions and approvals |
+| Project development | Manage Codex sessions in Coding Agent and resume authorized work from a trusted device |
 | Working across devices | Optionally sync connection configuration or access resources explicitly authorized on another trusted device |
 
 ## Quick start
@@ -62,6 +63,12 @@ Organize access methods around each host without duplicating its asset informati
 - Send commands to the current, selected, or all connected sessions through the command console. Inspect separate output, exit codes where available, and interruption state.
 - Manage snippets, command completion, and Bash / Zsh / Fish aliases, with alias synchronization across hosts.
 - Optional natural-language AI command suggestions are off by default. Suggestions are inserted into the input area for you to review and execute.
+
+### Notes and global search
+
+- Organize notes by group and tag, edit them in rich text or Markdown source, and associate them with hosts and connection profiles.
+- Open global search from the top bar to find text and code in saved notes, then open the highlighted match.
+- Preview and start temporary port forwarding from a note. Remote controllers browse notes and manage forwarding according to the host's permissions.
 
 ### Remote desktops
 
@@ -119,6 +126,12 @@ The assistant works with actual connection resources to explain output, investig
 - Execute short sequences of desktop pointer and keyboard actions with per-step results, background queries, and cancellation. Query the original task after a lost response without replaying dispatched input.
 - Tool activity retains progress, results, and approval information so you can review commands, target resources, and operation scope before granting access.
 
+### Coding Agent
+
+- Choose a local Codex installation and organize sessions by project with Plan mode, a message queue, image attachments, and native questions and approvals.
+- Open authorized projects and sessions from the cross-device workbench to answer questions and review approval requests.
+- Check and manage Termous MCP in a session, and install or update project-level Skills. [Coding Agent](./docs/coding-agent.md)
+
 ### Extensions and search
 
 - Add or import third-party MCPs using local commands, HTTP, or OAuth sign-in, and choose which sources a conversation can use.
@@ -130,7 +143,7 @@ The assistant works with actual connection resources to explain output, investig
 ### External AI clients
 
 - External AI tools use authorized capabilities through MCP, with permissions and approval policies managed per client. Installing skills does not grant access.
-- Bundled [Termous Skills](https://github.com/Countra/termous-skills) cover connections, files, server operations, desktops, and automation. Install them from MCP settings for Codex, Claude Code, or a custom directory.
+- MCP settings can import an authorized token into a selected Codex installation. They also support installing Skills for Codex, Claude Code, or a custom directory, with installation paths, versions, and available updates. [Termous Skills](https://github.com/Countra/termous-skills)
 
 MCP service exposes Termous tools to external clients, separately from importing third-party extensions into the built-in assistant. Local file, command, and web search tools are available only to the built-in assistant.
 
@@ -140,12 +153,14 @@ Continue working with resources shared by another Termous device without copying
 
 - Access authorized terminals, files, RDP / VNC desktops, and the host desktop between trusted devices on the same account, switching workspaces in a separate remote window.
 - Choose Full control or Custom access on the host device. Remote access is off by default, existing granular permissions are preserved, and local files remain limited to authorized directories.
+- Access grants follow connection profiles. After a profile changes, the controller can reconnect affected sessions when prompted.
 - Use the host device's AI assistant according to its access policy, model configuration, and tool permissions. Conversations become available when the host assistant is ready.
 - Desktop viewing and input control are separate. Local users can reclaim input control and inspect connection and transfer status.
 
 ### Cloud account and configuration sync
 
 - Optional account and QR sign-in, profile management, two-factor authentication, and trusted devices, alongside local features that need no account.
+- After trust is established, the app can initialize the cloud device name from the system device name. Device names can also be edited in the device list.
 - Preview and confirm differences between local and cloud configuration when first enabling sync. Subsequent changes can sync automatically within the confirmed scope. Signing in or authorizing a device does not automatically upload local configuration.
 - End-to-end encrypted configuration, with personal recovery keys, approval from another trusted device, and optional managed cloud recovery.
 - Uses the official cloud service by default, with support for another compatible service. Remote file contents, AI conversations, and machine-local settings are outside configuration sync.

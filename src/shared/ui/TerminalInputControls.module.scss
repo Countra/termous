@@ -1,0 +1,81 @@
+.status {
+  --terminal-input-status-color: var(--text-secondary);
+
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 9px;
+
+  &[data-tone='active'] { --terminal-input-status-color: var(--accent); }
+  &[data-tone='attention'] { --terminal-input-status-color: var(--warning); }
+}
+
+.icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--terminal-input-status-color) 13%, transparent);
+  color: var(--terminal-input-status-color);
+}
+
+.copy {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+
+  strong {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
+  }
+}
+
+.action:global(.ant-btn) {
+  max-width: 100%;
+  height: auto;
+  min-height: 30px;
+  flex: none;
+  gap: 6px;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+
+  &:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--surface-subtle);
+    color: var(--text-primary);
+  }
+
+  &[data-emphasized]:not(:disabled) {
+    border-color: color-mix(in srgb, var(--accent) 36%, var(--border-strong));
+    background: var(--accent-soft);
+    color: color-mix(in srgb, var(--accent) 72%, var(--text-primary));
+  }
+
+  &:not(:disabled):hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--border-strong));
+    background: color-mix(in srgb, var(--accent) 20%, var(--surface-subtle));
+    color: var(--text-primary);
+  }
+
+  &:not(:disabled):active {
+    background: color-mix(in srgb, var(--accent) 28%, var(--surface-subtle));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}

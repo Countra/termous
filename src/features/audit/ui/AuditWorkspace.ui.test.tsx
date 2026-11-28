@@ -206,7 +206,10 @@ describe('审计中心', () => {
     const props = { api, onClose: vi.fn(), onSelect: vi.fn() }
     const scroll = vi.fn()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll })
-    const view = render(<ConfigProvider><AuditDetailsPanel {...props} id="one" /></ConfigProvider>)
+    const details = (id: string) => (
+      <ConfigProvider theme={{ token: { motion: false } }}><AuditDetailsPanel {...props} id={id} /></ConfigProvider>
+    )
+    const view = render(details('one'))
     fireEvent.click(await screen.findByRole('button', { name: '加载更多' }))
     await screen.findByText('已加载 2 条')
     const list = screen.getByRole('list', { name: '关联事件' })
@@ -214,12 +217,12 @@ describe('审计中心', () => {
     expect(rows[0]).toHaveAttribute('aria-current', 'step')
     fireEvent.click(within(rows[1]).getByRole('button', { name: '查看详情' }))
     expect(props.onSelect).toHaveBeenCalledWith('two')
-    view.rerender(<ConfigProvider><AuditDetailsPanel {...props} id="two" /></ConfigProvider>)
+    view.rerender(details('two'))
     await screen.findByText('two')
     expect(api.events).toHaveBeenCalledTimes(2)
     expect(within(screen.getByRole('list', { name: '关联事件' })).getAllByRole('listitem')[1]).toHaveAttribute('aria-current', 'step')
     expect(scroll).toHaveBeenCalledWith({ block: 'start' })
-    expect(document.activeElement).toHaveAttribute('aria-label', '审计详情')
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-label', '审计详情'))
   })
 
   it('关联事件加载和失败不显示空结果，重试后恢复，关闭时取消请求', async () => {

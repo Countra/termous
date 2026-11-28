@@ -12,3 +12,4 @@ export {
 export { AgentDraftSessionCoordinator } from './AgentDraftSessionCoordinator.ts'
 export { AgentImageRequests } from './agentImageRequests.ts'
 export { loadAgentMessageText } from './loadAgentMessageText.ts'
+export { AgentNavigationReader } from './AgentNavigationReader.ts'

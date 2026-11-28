@@ -38,8 +38,8 @@ export function AIRuntimeTaskProgress({ task, downloadSize, statusUnavailable }:
   const total = task.total || downloadSize
   const percent = total > 0 ? Math.min(100, Math.floor(task.downloaded / total * 1000) / 10) : 0
   const finishing = task.total > 0 && task.downloaded >= task.total
-  const title = !downloading ? t(`settings.aiRuntime.phases.${task.phase}`)
-    : statusUnavailable ? t('settings.aiRuntime.downloadStatusUnavailable')
+  const title = statusUnavailable ? t('settings.aiRuntime.taskStatusUnavailable')
+    : !downloading ? t(`settings.aiRuntime.phases.${task.phase}`)
       : finishing ? t('settings.aiRuntime.downloadFinishing')
         : task.downloaded === 0 ? t('settings.aiRuntime.downloadConnecting') : t('settings.aiRuntime.phases.downloading')
 
@@ -71,6 +71,6 @@ export function AIRuntimeTaskProgress({ task, downloadSize, statusUnavailable }:
         </>}
       </dl>
     </>}
-    {!task.cancellable && <p className={styles.notice}>{t('settings.aiRuntime.writing')}</p>}
+    {!statusUnavailable && !task.cancellable && <p className={styles.notice}>{t('settings.aiRuntime.writing')}</p>}
   </div>
 }

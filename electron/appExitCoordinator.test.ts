@@ -222,3 +222,40 @@ test('安装失败恢复仍在等待时，退出立即关闭 Core 并让恢复�
   assert.equal(closeCalls, 1)
   assert.equal(quitCalls, 1)
 })
+
+test('安装恢复期间取消退出后继续恢复，下一次退出重新停止 Core', async () => {
+  let finishRecovery!: () => void
+  const coreRecovered = new Promise<void>(resolve => { finishRecovery = resolve })
+  let decideExit!: (stopped: boolean) => void
+  const exitDecision = new Promise<boolean>(resolve => { decideExit = resolve })
+  let exitAttempts = 0
+  let closeCalls = 0
+  const coordinator = new AppExitCoordinator({
+    shutdownCore: async (reason) => {
+      if (reason === 'application_update') return true
+      return ++exitAttempts === 1 ? exitDecision : true
+    },
+    prepareForExit: () => undefined,
+    recoverAfterFailedUpdateInstall: async (canResume) => {
+      await coreRecovered
+      return canResume()
+    },
+    closeAllWindows: () => { closeCalls += 1 },
+    quitApplication: () => undefined,
+  })
+  await coordinator.prepareUpdateInstall()
+  const recovery = coordinator.handleUpdateInstallerFailure(new Error('installer failed'))
+  const cancelled = coordinator.requestApplicationExit('main_window')
+  let recovered = false
+  void recovery.then(() => { recovered = true })
+  finishRecovery()
+  await new Promise<void>(resolve => setImmediate(resolve))
+  assert.equal(recovered, false)
+  decideExit(false)
+  assert.equal(await recovery, true)
+  assert.equal((await cancelled).coreStopped, false)
+  assert.equal(closeCalls, 0)
+  assert.equal((await coordinator.requestApplicationExit('main_window')).coreStopped, true)
+  assert.equal(exitAttempts, 2)
+  assert.equal(closeCalls, 1)
+})

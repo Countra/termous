@@ -28,7 +28,6 @@ jobs:
     outputs:
       source_lock: ${{ steps.sources.outputs.source_lock }}
       buildtools_sha: ${{ steps.sources.outputs.buildtools_sha }}
-      archive_started: ${{ steps.sources.outputs.archive_started }}
       prerelease: ${{ steps.release.outputs.prerelease }}
       release_date: ${{ steps.release.outputs.release_date }}
       tag: ${{ steps.release.outputs.tag }}
@@ -122,8 +121,15 @@ jobs:
         shell: bash
         env:
           WEB_SHA: ${{ steps.termous.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
           TERMOUS_REPOSITORIES_READ_TOKEN: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
-        run: python termous-buildtools/ci.py resolve --web-sha "$WEB_SHA"
+        run: |
+          declared_version=$(python -c 'import json, sys; print(json.load(sys.stdin)["version"])' < web/package.json)
+          if [[ "$declared_version" != "$RELEASE_VERSION" ]]; then
+            echo "Web 版本与 Release 标签不一致。包版本为 $declared_version，标签版本为 $RELEASE_VERSION。" >&2
+            exit 1
+          fi
+          python termous-buildtools/ci.py resolve --web-sha "$WEB_SHA" --release-tags web/.github/release-tags.json
   prepare-release:
     name: Prepare Draft Release
     needs: metadata
@@ -134,7 +140,6 @@ jobs:
     outputs:
       source_lock: ${{ needs.metadata.outputs.source_lock }}
       buildtools_sha: ${{ needs.metadata.outputs.buildtools_sha }}
-      archive_started: ${{ needs.metadata.outputs.archive_started }}
       prerelease: ${{ needs.metadata.outputs.prerelease }}
       release_date: ${{ needs.metadata.outputs.release_date }}
       tag: ${{ needs.metadata.outputs.tag }}
@@ -190,6 +195,7 @@ jobs:
     environment: release
     permissions:
       contents: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -242,12 +248,16 @@ jobs:
           config = json.loads(config_path.read_text(encoding="utf-8"))
           config["checks"]["tests"] = False
           config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+      - name: Resolve archive attempt context
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python termous-buildtools/ci.py archive-context
       - name: Build and verify desktop package
         id: desktop-build
         shell: bash
         env:
           TERMOUS_ARCHIVE_KIND: release
-          TERMOUS_ARCHIVE_STARTED: ${{ needs.prepare-release.outputs.archive_started }}
           TARGET_PLATFORM: ${{ matrix.platform }}
           TERMOUS_ELECTRON_ACCEPTANCE_NO_SANDBOX: ${{ matrix.platform == 'linux' && '1' || '0' }}
           TERMOUS_REPOSITORIES_READ_TOKEN: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
@@ -351,16 +361,16 @@ jobs:
           assert_draft
           gh release upload "$TERMOUS_RELEASE_TAG" "${assets[@]}" --clobber --repo "$GITHUB_REPOSITORY"
   verify-release:
-    name: Verify receipts and clean Draft assets
+    name: Verify Draft receipts and digests
     needs:
       - prepare-release
       - build
     runs-on: ubuntu-24.04
-    environment: release
     permissions:
       contents: write
     outputs:
       content_fingerprint: ${{ steps.trusted-assets.outputs.content_fingerprint }}
+      receipts: ${{ steps.trusted-assets.outputs.receipts }}
     steps:
       - name: Checkout Termous
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
@@ -403,33 +413,16 @@ jobs:
             exit 1
           }
           echo "content_fingerprint=$content_fingerprint" >> "$GITHUB_OUTPUT"
-      - name: Delete temporary receipts
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.prepare-release.outputs.tag }}
-        run: |
-          mapfile -t receipts < <(
-            jq -r \
-              '.assets[] | select(.name | endswith(".receipt.json")) | .name' \
-              build/release-evidence/release.receipts.json
-          )
-          (( ${#receipts[@]} > 0 )) || { echo "未找到待清理的 receipt。" >&2; exit 1; }
-          for receipt in "${receipts[@]}"; do
-            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --json isDraft --jq .isDraft)"
-            [[ "$draft" == "true" ]] || {
-              echo "Release 已不再是 Draft，拒绝删除 receipt。" >&2
-              exit 1
-            }
-            gh release delete-asset "$TAG" "$receipt" --yes --repo "$GITHUB_REPOSITORY"
-          done
+          receipts="$(jq -c '[.assets[].name | select(endswith(".receipt.json"))]' \
+            build/release-evidence/release.receipts.json)"
+          echo "receipts=$receipts" >> "$GITHUB_OUTPUT"
   verify-final-release:
-    name: Verify final Draft Release assets
+    name: Clean receipts and verify final Draft assets
     needs:
       - prepare-release
       - verify-release
     runs-on: ubuntu-24.04
+    environment: release
     permissions:
       contents: write
     outputs:
@@ -443,6 +436,29 @@ jobs:
           persist-credentials: false
       - name: Prepare release verifier
         uses: ./web/.github/actions/release-tools
+      - name: Delete verified receipts still on the Draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare-release.outputs.tag }}
+          VERIFIED_RECEIPTS: ${{ needs.verify-release.outputs.receipts }}
+        run: |
+          snapshot="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,assets)"
+          if [[ "$(jq -r .isDraft <<< "$snapshot")" != "true" ]]; then
+            echo "Release 已不再是 Draft，拒绝清理收据。" >&2
+            exit 1
+          fi
+          remaining="$(jq -r --argjson verified "$VERIFIED_RECEIPTS" \
+            '.assets[].name | select(. as $name | $verified | index($name))' <<< "$snapshot")"
+          while IFS= read -r receipt; do
+            [[ -n "$receipt" ]] || continue
+            draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+            if [[ "$draft" != "true" ]]; then
+              echo "Release 已不再是 Draft，拒绝清理收据。" >&2
+              exit 1
+            fi
+            gh release delete-asset "$TAG" "$receipt" --yes --repo "$GITHUB_REPOSITORY"
+          done <<< "$remaining"
       - name: Verify final public asset set
         shell: bash
         env:
@@ -583,3 +599,37 @@ jobs:
           gh api --method PATCH \
             "repos/$GITHUB_REPOSITORY/releases/$release_id" \
             -F draft=false > /dev/null
+  archive-retention:
+    name: Finalize shared archive retention
+    needs: [metadata, build]
+    if: ${{ always() && needs.metadata.outputs.buildtools_sha != '' && (inputs.upload == true || vars.TERMOUS_UPLOAD_ARTIFACTS == 'true') }}
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout pinned Web
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ needs.metadata.outputs.termous_sha }}
+          path: web
+          persist-credentials: false
+      - name: Checkout buildtools
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: Countra/termous-buildtools
+          ref: ${{ needs.metadata.outputs.buildtools_sha }}
+          path: termous-buildtools
+          token: ${{ secrets.TERMOUS_REPOSITORIES_READ_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-python@42375524e23c412d93fb67b49958b491fce71c38
+        with:
+          python-version: "3.12"
+      - name: Install archive dependencies
+        run: python termous-buildtools/ci.py bootstrap
+      - name: Prune shared archives
+        env:
+          TERMOUS_MINIO_ACCESS_KEY: ${{ secrets.TERMOUS_MINIO_ACCESS_KEY }}
+          TERMOUS_MINIO_SECRET_KEY: ${{ secrets.TERMOUS_MINIO_SECRET_KEY }}
+          TERMOUS_MINIO_SESSION_TOKEN: ${{ secrets.TERMOUS_MINIO_SESSION_TOKEN }}
+        run: python termous-buildtools/build.py prune-archives --config termous-buildtools/configs/release.linux.json

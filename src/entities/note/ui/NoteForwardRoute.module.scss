@@ -1,0 +1,68 @@
+.route {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--app-bg) 62%, transparent);
+}
+
+.route[data-single-endpoint] { grid-template-columns: minmax(0, 1fr); }
+
+.endpoint { position: relative; min-width: 0; padding: 7px 10px; }
+.endpoint + .endpoint { border-inline-start: 1px solid var(--border); }
+
+.endpoint dt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.endpoint dt svg { flex: none; color: var(--accent); }
+.endpoint dd { margin: 2px 0 0; }
+
+.endpoint code {
+  padding: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: "JetBrains Mono", "Cascadia Code", SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.route[data-preview] {
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.route[data-preview] .endpoint {
+  padding: 13px 15px;
+}
+
+.route[data-preview] .endpoint + .endpoint { padding-inline-start: 20px; }
+.route[data-preview] .endpoint dd { margin-block-start: 5px; }
+
+.arrow {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: -12px;
+  width: 23px;
+  height: 23px;
+  transform: translateY(-50%);
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--termous-modal-bg, var(--app-bg));
+  color: var(--text-secondary);
+}
+
+@container note-forward (width < 360px) {
+  .route { grid-template-columns: minmax(0, 1fr); }
+  .endpoint + .endpoint { border-block-start: 1px solid var(--border); border-inline-start: 0; }
+  .route[data-preview] .endpoint + .endpoint { padding-inline-start: 15px; }
+  .arrow { display: none; }
+}

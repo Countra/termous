@@ -546,6 +546,11 @@
       "CLOUD_PERSONAL_SETUP_MISSING": "本机恢复密钥待办与当前申请不匹配，请先查询操作状态。",
       "CLOUD_PERSONAL_LOCAL_PENDING": "云端已启用恢复密钥，但本机密钥校验或保存尚未完成。请查询操作状态继续完成，无需重新生成密钥。",
       "authorization_expired": "授权申请已过期，请在请求设备重新申请。",
+      "device_limit_reached": "可信设备数量已达上限。请先移除其他可信设备。",
+      "device_enrollment_limit_reached": "待授权设备数量已达上限。请先清理待授权设备。",
+      "approval_attempts_exhausted": "验证次数已用尽，请在请求设备重新发起授权。",
+      "last_trusted_device": "请先授权另一台能够访问工作区的可信设备。",
+      "request_body_too_large": "批准材料超过允许的大小。",
       "authorization_stale": "账号、可信成员或恢复设置已变化，请查询状态后重新发起。",
       "membership_uninitialized": "可信成员尚未初始化。请在首台可信设备重新连接后重试。",
       "approval_material_expired": "批准材料已过期，请刷新申请后再次验证身份。",
@@ -584,6 +589,7 @@
       "service_unavailable": "云服务暂时不可用，请稍后重试。",
       "rate_limited": "请稍后再试。",
       "refresh_unconfirmed": "请重新登录以继续使用云服务。",
+      "refresh_recovering": "正在恢复云连接，登录状态已保留。",
       "unauthorized": "登录失败，请检查邮箱、密码和邮箱验证状态。",
       "configuration_invalid": "云服务地址配置无效，请检查本机配置文件。",
       "local_keys_unavailable": "无法读取本机密钥，请恢复密钥库访问后重试。",
@@ -602,7 +608,13 @@
     },
     "deviceList": "已登记设备",
     "unknownPlatform": "未知系统",
+    "revokedDevices": "已撤销设备",
+    "deleteDevice": "删除设备",
+    "deleteDeviceHint": "设备将立即失去云端访问权限。删除记录会保留在网页版用户中心，设备上已下载的数据仍会保留。",
+    "devicePrevious": "上一页",
+    "deviceNext": "下一页",
     "deviceColumns": {
+      "lastActive": "最后活跃",
       "name": "设备名称",
       "authorization": "授权状态",
       "created": "登记时间",
@@ -701,6 +713,8 @@
       "terminal_fonts": "终端字体",
       "code_snippet_groups": "代码片段分组",
       "code_snippets": "代码片段",
+      "notes": "笔记",
+      "note_groups": "笔记分组",
       "file_bookmark_groups": "文件书签分组",
       "file_bookmarks": "文件书签",
       "file_rename_presets": "改名预设",
@@ -978,6 +992,8 @@
     "expand": "展开",
     "back": "返回",
     "reorder": "拖动调整顺序",
+    "resizeSidebar": "调整侧边栏宽度",
+    "resizeSidebarHint": "拖动或使用方向键调宽，双击恢复默认宽度",
     "moveUp": "上移",
     "moveDown": "下移",
     "windowControls": "窗口控制",
@@ -986,7 +1002,19 @@
     "restore": "还原",
     "close": "关闭",
     "closeConfirmTitle": "关闭 Termous？",
-    "closeConfirmDescription": "当前窗口将关闭，所有正在连接或已连接的终端会话、远程桌面、SFTP 文件会话、传输任务和端口转发都会断开或停止。",
+    "closeConfirmDescription": "退出将断开连接，传输和端口转发可能中断。",
+    "updateExitTitle": "继续安装更新？",
+    "continueUpdate": "继续更新",
+    "exitActiveTasks": "{{count}} 个任务在运行",
+    "exitPendingRequests": "{{count}} 项待答或待确认",
+    "exitActivitySeparator": "，",
+    "exitActivity": "Coding Agent 有 {{activity}}。",
+    "exitActivityChanged": "Coding Agent 状态已更新，当前有 {{activity}}。",
+    "exitCheckFailedTitle": "无法核对 Coding Agent 状态",
+    "exitCheckFailedDescription": "Termous 仍在运行。请重试检查。",
+    "exitShutdownFailedTitle": "暂时无法安全退出",
+    "exitShutdownFailedDescription": "部分文件修改可能尚未保存。",
+    "exitDiscardChanges": "放弃未保存修改并退出",
     "minimizeToTray": "最小化到托盘",
     "exitAndDisconnect": "退出并断开",
     "coreFatalTitle": "后端连接异常",
@@ -1014,9 +1042,23 @@
     "remote": "远控创建的会话"
   },
   "remoteControl": {
-    "controlled": "正在被远程控制",
-    "takeover": "收回输入权",
-    "takeoverFailed": "未能收回输入权，请检查连接"
+    "controlled": "远程控制中",
+    "localInputPaused": "本机输入已暂停",
+    "controlDeviceId": "控制设备 ID · {{id}}",
+    "takeover": "收回控制权",
+    "takeoverFailed": "未能收回控制权，请重试",
+    "profileAccess": {
+      "selectedOnly": "仅看已选",
+      "authorized": "已授权 {{authorized}} / {{total}}",
+      "noMatch": "未找到匹配项",
+      "noMatchHint": "试试其他关键词。",
+      "noSelected": "暂无已选项",
+      "noSelectedHint": "可在全部列表中勾选要授权的条目。",
+      "showAll": "查看全部",
+      "clearSearch": "清除搜索",
+      "grantGroup": "授权本组",
+      "removeGroup": "移除本组授权"
+    }
   },
   "nav": {
     "account": "账号",
@@ -1070,6 +1112,8 @@
     "sessions": {
       "remoteOrigin": "远程创建",
       "title": "会话",
+      "collapseSidebar": "收起会话栏",
+      "expandSidebar": "展开会话栏",
       "new": "新建会话",
       "untitled": "新会话",
       "search": "搜索会话",
@@ -1139,19 +1183,23 @@
       "model": "模型",
       "selectModel": "选择模型",
       "configureProvider": "配置 Provider",
+      "manageModels": "管理模型",
       "modelUnavailable": "当前模型不可用",
       "modelUnavailableReason": {
         "removed": "模型已移除",
         "provider_disabled": "Provider 已停用",
         "catalog_stale": "模型目录待同步",
-        "missing": "远程目录缺失"
+        "missing": "远程目录缺失",
+        "configuration_missing": "模型配置不存在",
+        "unknown": "模型不可用"
       },
       "modelUnavailableHint": {
-        "removed": "该模型已从 Termous 模型目录移除，请为会话选择其他可用模型。",
-        "provider_disabled": "请在 AI 助手设置中启用该 Provider，或为会话选择其他可用模型。",
-        "catalog_stale": "请在 AI 助手设置中同步该 Provider 的模型目录，或为会话选择其他可用模型。",
+        "removed": "该模型已从本机配置移除。请选择其他模型，或到模型服务中恢复。",
+        "provider_disabled": "请到模型服务中启用该服务，或选择其他可用模型。",
+        "catalog_stale": "请到模型服务中同步该服务的模型目录，或选择其他可用模型。",
         "missing": "远程 Provider 当前未返回该模型，请同步模型目录或选择其他可用模型。",
-        "unknown": "请在 AI 助手设置中检查 Provider 和模型目录，或选择其他可用模型。"
+        "configuration_missing": "当前目录中没有这条模型配置，历史名称仅供识别。请选择其他模型，或到模型服务中检查配置。",
+        "unknown": "请到模型服务中检查服务和模型目录，或选择其他可用模型。"
       },
       "returnToActiveRun": "返回运行会话",
       "returnToQueuedSession": "返回排队会话"
@@ -1188,6 +1236,12 @@
           "text": "帮我整理服务部署前的检查清单，先说明需要确认哪些环境信息。"
         }
       }
+    },
+    "process": {
+      "load": "加载过程",
+      "completed": "已完成", "ended": "已结束", "incomplete": "回复未完成",
+      "loading": "正在加载过程…", "failed": "内容加载失败，已保留现有内容。", "retry": "重试",
+      "older": "加载更早的过程", "newer": "加载后续过程"
     },
     "conversation": {
       "jumpToLatest": "回到最新消息",
@@ -1361,6 +1415,9 @@
       "resetResponseOptions": "恢复默认配置",
       "modelSearch": "搜索模型",
       "noMatchingModels": "没有匹配的模型",
+      "noConfiguredModels": "暂无可选择的模型，请先配置或恢复模型。",
+      "noAvailableModels": "当前没有可用模型，请到模型服务中检查服务状态和模型目录。",
+      "currentModelSelection": "当前选择",
       "modelDetails": "模型详情",
       "modelAlias": "显示名称",
       "contextBudget": "上下文窗口",
@@ -2145,6 +2202,12 @@
     "disconnectFailed": "远程桌面断开失败",
     "disableInput": "禁用本地输入",
     "reclaimControl": "收回控制",
+    "vncHandoff": {
+      "switching": { "status": "交接中", "title": "正在切换至远端设备", "description": "VNC 正在为远端设备建立画面连接。" },
+      "viewing": { "status": "远端观看", "title": "桌面已切换至远端设备", "description": "本机画面已暂停。远端结束观看后会自动恢复。" },
+      "returning": { "status": "收回中", "title": "正在收回桌面", "description": "远端连接结束后将恢复本机画面。" },
+      "cancel": "取消切换", "reclaim": "收回桌面", "failed": "暂时无法确认桌面已收回"
+    },
     "sendClipboard": "将本机剪贴板发送到远端",
     "receiveClipboard": "将远端剪贴板复制到本机",
     "clipboardSent": "剪贴板已发送",
@@ -5389,6 +5452,47 @@
     }
   },
   "forwards": {
+    "remoteWorkbench": {
+      "profiles": "配置",
+      "tasks": "任务",
+      "newTemporary": "新建临时转发",
+      "temporaryHint": "远控断开后，转发继续在被控设备上运行。",
+      "source": "SSH 配置",
+      "noSources": "暂无可用的 SSH 配置",
+      "permission": "授权随 SSH 配置保留。删除配置时会移除对应授权。",
+      "access": {
+        "fullHint": "完全控制涵盖所有 SSH 配置。",
+        "search": "搜索主机或 SSH 配置",
+        "empty": "暂无 SSH 配置",
+        "emptyHint": "添加 SSH 配置后，即可指定它的端口转发权限。",
+        "limit": "最多可选择 {{count}} 项 SSH 配置。"
+      },
+      "listen": "监听地址",
+      "requestedBind": "请求绑定",
+      "controlledListen": "被控设备监听",
+      "listenPort": "监听端口",
+      "remoteListen": "SSH 服务器监听",
+      "controlledTarget": "被控设备目标",
+      "remoteBindHint": "监听由 SSH 服务器建立，绑定范围由服务端设置决定。",
+      "dynamicHint": "SOCKS5 代理运行在被控设备上，目标由客户端请求决定。",
+      "noTasks": "暂无转发任务",
+      "refreshing": "正在读取转发状态",
+      "uncertain": "操作结果待确认。正在核对原回执和被控设备上的任务。",
+      "versionChanged": "转发配置已变化，请刷新后重新操作。",
+      "stateChanged": "转发任务状态已变化，请刷新后重新操作。",
+      "alreadyRunning": "此配置已有运行中的转发。",
+      "detail": "转发详情",
+      "taskUnavailable": "被控设备上已找不到该转发任务。",
+      "noSavedProfile": "原转发配置已删除",
+      "target": "目标地址",
+      "route": "转发路径",
+      "connectionStats": "连接与流量",
+      "activeConnections": "当前连接",
+      "totalConnections": "累计连接",
+      "actions": "操作",
+      "moreActions": "更多操作 · {{name}}",
+      "page": "第 {{page}} 页"
+    },
     "autoStart": "启动时自动连接",
     "autoStartHint": "下次启动 Termous 时自动连接此转发。连接失败后可手动重试。",
     "autoStartBadge": "自动连接",
@@ -5487,6 +5591,7 @@
       "running": "运行中",
       "reconnecting": "正在恢复",
       "stopping": "停止中",
+      "cleanup_pending": "清理待确认",
       "stopped": "已停止",
       "failed": "失败"
     },
@@ -5593,6 +5698,7 @@
       "discard": "放弃并离开"
     },
     "descriptions": {
+      "coding-agent": "配置本机引擎、权限和会话偏好。",
       "general": "界面、窗口行为与系统通知。",
       "shortcuts": "为常用操作设置快捷键。",
       "terminal": "调整终端显示与命令补全。",
@@ -5620,12 +5726,20 @@
       "serviceStates": { "starting": "正在启动服务并检测环境…", "idle": "模型待准备，分析前会自动加载并预热", "loading": "正在加载模型…", "warming": "正在预热模型…", "ready": "模型已就绪", "busy": "正在分析画面…", "disconnected": "服务未连接，正在重连…", "maintenance": "正在维护推理环境…", "stopping": "服务正在停止", "failed": "推理准备失败", "unavailable": "服务状态暂不可用" },
       "preparationFailed": "预热请求未完成，可点击分析画面重试",
       "serviceFailed": "请检查 AI 服务日志、模型与运行环境，修复后重启服务。其他功能可继续使用。",
-      "cpuDescription": "已内置 CPU 推理环境。",
       "title": "运行环境", "cpu": "CPU", "gpu": "NVIDIA GPU", "unknown": "设备待确认",
-      "description": "已内置 CPU 环境；启用 GPU 需下载约 {{size}} GiB 的组件并替换当前组件。",
-      "download": "下载 GPU 组件", "check": "检查 GPU", "development": "开发模式下不支持安装组件。",
+      "gpuAcceleration": "启用 GPU 加速",
+      "description": "需下载约 {{size}} GiB 的 GPU 组件。",
+      "downloadHint": "下载并安装 GPU 组件后即可检查加速环境。",
+      "gpuIneligible": "GPU 加速尚不可用",
+      "gpuInstalled": "GPU 组件已安装",
+      "gpuUsingCpu": "当前服务使用 CPU。可检查 GPU 与驱动状态。",
+      "download": "下载 GPU 组件", "check": "检查 GPU",
+      "developmentTitle": "开发环境", "development": "推理组件由开发启动配置管理。",
+      "maintenanceUnavailable": "请在部署环境中管理推理组件。",
+      "loadingStatus": "正在读取运行环境…",
+      "statusReadFailed": "暂时无法读取运行环境，稍后自动重试。",
       "downloadConnecting": "正在连接下载源",
-      "downloadStatusUnavailable": "进度暂不可用",
+      "taskStatusUnavailable": "进度暂不可用",
       "downloadedLabel": "已下载",
       "downloadSpeedLabel": "下载速度",
       "downloadRemainingLabel": "预计剩余时间",
@@ -5644,11 +5758,11 @@
       "downloadSettings": "无法读取有效的网络代理设置，请在设置中检查并保存后重试。",
       "downloadRedirect": "下载源重定向异常，已停止下载。请稍后重试，当前 CPU 环境仍可使用。",
       "requirements": "GPU 加速需要 NVIDIA 显卡与支持 CUDA 12.8 的驱动，建议 570.65 或更新版本。",
-      "writing": "正在安装，无法取消，请保持应用运行。",
-      "failed": "环境维护失败", "repair": "组件不完整，请重新运行 Termous 安装包修复 CPU 环境。",
+      "writing": "请保持应用运行，直到当前步骤完成。",
+      "failed": "环境维护失败", "repair": "运行组件不完整，请重新运行 Termous 安装包进行修复。",
       "retry": "请检查网络、磁盘空间和权限后重试。",
-      "fallback": "GPU 检查未通过，已使用 CPU。GPU 组件仍保留，可更新驱动后再次检查。",
-      "ready": "GPU 和模型检查通过。",
+      "fallback": "上次 GPU 检查未通过。可检查驱动后重试。",
+      "checkPassed": "最近一次 GPU 和模型检查通过。",
       "phases": { "preflight": "检查运行环境…", "downloading": "正在下载 GPU 组件", "waiting": "等待当前画面分析结束…", "preparing": "校验组件并等待安装权限…", "installing": "安装 GPU 组件…", "checking": "检查 CPU、GPU 与模型…", "complete": "已完成", "failed": "未完成", "cancelled": "已取消" }
     },
     "rdpFileExchange": "文件交换",
@@ -5802,6 +5916,10 @@
         "editor": "编辑器"
       },
       "actions": {
+        "app_search_open": {
+          "name": "打开全局搜索",
+          "description": "在主窗口中打开全局搜索，查找应用内内容并跳转到结果。"
+        },
         "app_host_launcher_open": {
           "name": "打开主机连接",
           "description": "在当前应用窗口中打开主机连接面板。"
@@ -5873,6 +5991,10 @@
         "files_editor_save": {
           "name": "保存远程文件",
           "description": "保存远程文本编辑器中的当前文件。"
+        },
+        "notes_editor_save": {
+          "name": "保存笔记",
+          "description": "保存独立笔记页或工作台中正在编辑的笔记。"
         }
       },
       "scopes": {
@@ -5884,7 +6006,8 @@
         "terminal_disconnected": "SSH 会话已断开",
         "files_standalone": "独立文件列表",
         "files_list": "文件列表",
-        "files_editor": "远程文本编辑器"
+        "files_editor": "远程文本编辑器",
+        "notes_editor": "笔记编辑器"
       },
       "status": {
         "default": "默认",
@@ -6400,22 +6523,69 @@
         "afterInstall": "在客户端中重新加载 Skills；若未显示，请重启客户端。MCP 连接和授权需单独配置。",
         "status": {
           "installed": "已安装",
+          "removed": "已移除",
           "skipped": "已跳过",
           "failed": "失败"
         },
         "errors": {
-          "invalid_request": "安装请求无效，请重新选择目录。",
-          "invalid_directory": "目录不存在或不可访问，请重新选择目录。",
-          "unsafe_path": "目标包含链接或非目录项，或与内置 Skills 源目录重叠。请选择其他目录。",
-          "bundle_unavailable": "内置 Skills 缺失或校验失败，请修复或重新安装 Termous。",
-          "permission_denied": "没有目录写入权限，或文件正被占用。请检查后重新选择目录。",
+          "invalid_request": "本次操作请求无效，请重新发起。",
+          "invalid_directory": "安装目录不存在或不可访问。请检查目录后重试。",
+          "unsafe_path": "安装目录含有链接或非目录项，或与随附 Skills 的源目录重叠。请检查目录后重试。",
+          "bundle_unavailable": "随应用提供的 Skills 缺失或校验失败，请修复安装。",
+          "permission_denied": "无法写入安装目录。请检查写入权限和文件占用情况。",
           "disk_full": "磁盘空间不足，请释放空间后重试。",
-          "target_changed": "目标目录已变化。请重新选择目录并检查同名项目。",
-          "plan_expired": "目录选择已失效，请重新选择目录。",
-          "busy": "另一次安装操作正在进行，请稍后再试。",
-          "io_error": "无法完成文件操作，请检查目录和磁盘后重新选择目录。",
+          "target_changed": "安装目录或文件已变化。请重新检查后再操作。",
+          "plan_expired": "本次操作的预览已过期，请重新发起。",
+          "busy": "已有 Skills 操作正在进行，请稍后再试。",
+          "io_error": "无法完成文件操作，请检查目录和磁盘后重试。",
           "cleanup_failed": "暂存文件清理失败，请检查下方保留路径。",
-          "recovery_failed": "原 Skill 未能自动恢复。请先检查下方保留路径中的备份，再决定是否重试。"
+          "recovery_failed": "原 Skill 未能自动恢复。请先检查下方保留路径中的备份，再决定是否重试。",
+          "unsupported_engine": "当前引擎暂不支持项目级 Skills 安装。",
+          "non_local_core": "项目 Skills 安装需要连接本机 Core。"
+        },
+        "manage": {
+          "title": "Skills 安装记录",
+          "check": "重新检查安装记录",
+          "checking": "正在检查安装记录…",
+          "empty": "暂无安装记录",
+          "emptyHint": "选择目录安装 Skills，或登记已有的副本。",
+          "historyFailed": "无法检查安装记录",
+          "historyUnavailable": "安装记录不可用",
+          "historyUnsupported": "当前版本仍可选择目录手动安装 Skills。",
+          "update": "更新 Skills",
+          "reinstall": "重新安装 Skills",
+          "fillMissing": "补齐 Skills",
+          "fillAndUpdate": "补齐并更新",
+          "review": "查看文件冲突",
+          "relocate": "重新选择目录",
+          "recover": "检查并恢复",
+          "remember": "登记已有安装",
+          "remembered": "已登记安装",
+          "unknownVersion": "未知",
+          "installedVersion": "已安装版本 {{version}}",
+          "availableVersion": "随附版本 {{version}}",
+          "skillCount": "Skills（{{count}}）",
+          "recordedAt": "记录于 {{date}}",
+          "summaryPartial": "部分缺失",
+          "summaryReview": "需检查文件",
+          "summaryDirectory": "目录不可用",
+          "summaryRecovery": "待恢复",
+          "conflictHint": "替换这些 Skill 文件夹会覆盖其中的本地修改。",
+          "keepConflicts": "保留本地副本并继续",
+          "replaceConflicts": "替换所列文件夹",
+          "result": "已应用 {{changed}} 项更改，跳过 {{skipped}} 项，{{failed}} 项需检查。",
+          "state": {
+            "missing": "未安装",
+            "current": "已安装",
+            "update": "可更新",
+            "modified": "有本地改动",
+            "conflict": "有同名文件夹",
+            "newer": "本地版本较新",
+            "retired": "新版已不再提供",
+            "retired_modified": "不在随附清单中，本地有改动",
+            "retained": "不在随附清单中",
+            "unavailable": "无法检查"
+          }
         }
       },
       "title": "MCP 访问",
@@ -6633,24 +6803,61 @@
       "tokenValue": "访问令牌",
       "tokenCopied": "客户端令牌已复制",
       "clientConfig": "客户端配置",
-      "configFileTab": "配置文件",
-      "codexTab": "Codex",
-      "codexMethodLabel": "Codex 配置方式",
-      "codexManualMethod": "手动配置",
-      "codexWindowsMethod": "Windows 一键导入",
-      "codexCrossPlatform": "全平台",
-      "codexWindowsOnly": "仅 Windows",
-      "codexManualHint": "将此片段合并到 Codex 配置文件；若已存在 [mcp_servers.termous]，请替换原配置块。默认位置为 ~/.codex/config.toml，设置 CODEX_HOME 时使用该目录下的 config.toml。",
-      "codexWindowsHint": "复制后可直接在 CMD 或 PowerShell 中运行。命令会替换已有的 termous MCP 配置，并将令牌明文写入 Codex 配置文件。",
+      "configFileTab": "通用 JSON",
+      "codexTab": "Codex TOML",
+      "codexImportTab": "导入到 Codex",
+      "codexManagement": {
+          "importTarget": "导入目标",
+          "discoveringInstallations": "正在查找本机 Codex…",
+          "installationUnavailable": "不可用",
+          "currentConnection": "当前连接",
+          "noInstallations": "未找到可用的 Codex 安装。可复制 Codex TOML 手动配置。",
+          "discoveryFailed": "读取本机 Codex 安装失败",
+          "configPath": "配置文件",
+          "writePreview": "写入预览",
+          "registration": "注册名",
+          "client": "授权客户端",
+          "scopeCount": "已选 {{count}} 项权限",
+          "reading": "正在读取 Codex 配置…",
+          "previewFailed": "无法读取 Codex 配置",
+          "unavailable": "此窗口暂时无法导入。可复制 Codex TOML 手动配置。",
+          "unsupported": "当前 Codex 版本不支持应用内配置。请使用 Codex TOML 手动配置。",
+          "conflict": "配置或授权已变化。请核对最新内容后重新提交。",
+          "overrideHint": "项目或受管层中的注册项由其来源管理。导入仅写入预览中的用户配置。",
+          "import": "写入 Codex",
+          "importing": "正在写入 Codex…",
+          "importFailed": "Codex 写入未确认，已尝试回读。请核对配置和本次令牌后重试。",
+          "importReceipt": {
+            "success": "导入成功",
+            "written": "已写入 Codex 配置",
+            "unconfirmed": "导入结果待确认",
+            "applied": "注册项 {{name}} 已写入，并已检查当前会话。",
+            "pending_verification": "注册项 {{name}} 已写入。打开使用此配置的 Codex 会话后，可检查 Termous MCP 是否可用。",
+            "reconnect_required": "注册项 {{name}} 已保存。等当前任务结束后，重新连接 Codex 即可同步工具。",
+            "overridden": "注册项 {{name}} 已保存到用户配置，实际生效的配置来自覆盖层。",
+            "uncertain": "请核对目标配置和本次令牌，再决定是否重试。"
+          },
+          "installationKind": {
+            "selected": "已选路径",
+            "path": "系统 PATH",
+            "windows-app": "Windows 应用",
+            "standard": "本机安装",
+            "connected": "当前连接"
+          },
+          "result": {
+            "applied": "已保存，并已检查当前会话。",
+            "pending_verification": "已保存，可在会话中检查 MCP 是否可用。",
+            "reconnect_required": "已保存。请在任务结束后断开并重新连接 Codex，以同步工具。",
+            "overridden": "已保存到用户配置。当前会话使用更高优先级的配置。",
+            "uncertain": "提交结果待确认。请核对当前配置和客户端权限后再试。"
+          }
+      },
+      "codexManualHint": "新增或替换 mcp_servers.termous 及其子表。若设置了 CODEX_HOME，使用该目录的 config.toml。",
       "configCopied": "客户端配置已复制",
       "codexConfigCopied": "Codex 配置片段已复制",
-      "codexCommandCopied": "Codex 导入命令已复制",
       "copyTokenLabel": "复制客户端令牌",
       "copyConfigLabel": "复制客户端配置",
       "copyCodexConfigLabel": "复制 Codex 配置片段",
-      "copyCodexCommandLabel": "复制 Codex 导入命令",
-      "codexConfigCodeLabel": "Codex 配置文件片段",
-      "codexCommandCodeLabel": "Codex Windows 导入命令",
       "unknownClient": "未知客户端",
       "destructive": "高风险操作",
       "approval": {
@@ -6938,6 +7145,8 @@
         "host_key_trust_records": "主机指纹",
         "terminal_fonts": "终端字体",
         "code_snippet_groups": "代码片段分组",
+        "notes": "笔记",
+        "note_groups": "笔记分组",
         "code_snippets": "代码片段",
         "file_bookmark_groups": "书签分组",
         "file_bookmarks": "文件书签",
@@ -7073,7 +7282,7 @@
       },
       "workbenchTools": {
         "title": "会话工具",
-        "description": "右侧工具栏提供文件、系统监控、代码片段和别名管理。选中的终端文本可连同 SSH 连接引用到 AI 助手。"
+        "description": "连接 SSH 后，可在工作站右侧查看文件和系统监控，管理当前连接的笔记与端口转发，并使用命令别名和代码片段。选中的终端文本可连同 SSH 连接引用到 AI 助手。"
       },
       "files": {
         "title": "管理远程文件",
@@ -7101,7 +7310,7 @@
       },
       "forwards": {
         "title": "端口转发",
-        "description": "创建本地、远程或动态转发，保存配置或建立临时隧道。在列表中查看运行状态、流量与连接错误。"
+        "description": "选择 SSH 连接，创建本地转发、远程转发或动态代理。可保存后台配置并设置自动启动，也可直接开启临时转发。在运行实例中查看详情、停止或重启。"
       },
       "snippets": {
         "title": "复用常用命令",
@@ -7213,6 +7422,45 @@
         "description": "将助手独立打开，保留当前对话和任务。可聚焦独立窗口或返回主界面。",
         "fallbackDescription": "桌面客户端支持独立打开助手。若尚未就绪，请先完成配置；已独立打开时可从占位页聚焦或收回。"
       },
+      "globalSearch": {
+        "title": "全局搜索与正文定位",
+        "description": "用顶栏的「全局搜索」查找笔记正文、代码和地址。选择命中片段即可打开笔记并高亮对应位置。搜索快捷键可在「设置 → 快捷键」中调整。"
+      },
+      "notesLibrary": {
+        "title": "整理与浏览笔记",
+        "description": "在侧栏新建笔记、按分组浏览，或通过标签与关联资源筛选。关闭正文后，可从首页打开最近浏览的笔记。",
+        "fallbackDescription": "展开左侧笔记栏，即可新建笔记、切换分组或按标签和关联资源筛选。笔记首页还可打开近期浏览的笔记。"
+      },
+      "noteEditing": {
+        "title": "富文本与 Markdown",
+        "description": "在正文工具栏切换「富文本」和「Markdown」，两种模式编辑同一份正文。点顶部「保存」可继续编辑，点「完成」可回到阅读。",
+        "fallbackDescription": "打开一篇笔记后点「编辑」，或从侧栏新建笔记，即可在正文工具栏切换「富文本」和「Markdown」。点顶部「保存」后可继续编辑。"
+      },
+      "noteForwarding": {
+        "title": "从笔记启动临时转发",
+        "description": "在「插入」中选择「临时端口转发」，填写 SSH 配置和监听参数。保存后可从阅读页的卡片确认启动或停止任务。",
+        "fallbackDescription": "打开笔记进入编辑，从正文工具栏的「插入」添加「临时端口转发」。保存后，可在阅读页的卡片启动或停止转发。"
+      },
+      "codingAgent": {
+        "title": "打开编程智能体",
+        "description": "在本机工作台选择并连接编程引擎，开始处理本地代码任务。可在「设置 → 编程智能体」管理引擎选项。",
+        "fallbackDescription": "正在查看跨设备工作台时，可点左上角的「返回本机工作台」，再查看本机引擎和项目会话。"
+      },
+      "codingAgentSessions": {
+        "title": "按项目组织会话",
+        "description": "在左侧按项目浏览会话。新建会话时选择工作目录，已有会话可搜索或归档。",
+        "fallbackDescription": "在本机工作台连接编程引擎并展开左侧会话栏，即可浏览项目及会话。新建会话时选择对应的工作目录。"
+      },
+      "codingAgentMessages": {
+        "title": "发送、排队与停止",
+        "description": "在会话输入区按 Enter 发送，按 Ctrl+Enter 加入队列。任务执行时，可用右侧的停止按钮中止当前轮次。",
+        "fallbackDescription": "在本机工作台打开可用会话后，可在输入区按 Enter 发送或按 Ctrl+Enter 加入队列。运行中的任务可从输入区停止。"
+      },
+      "codingAgentCrossDevice": {
+        "title": "跨设备工作台",
+        "description": "从右上角进入跨设备工作台，按共享项目查看待处理事项、会话和投递记录。使用自定义访问时，在共享端的「管理访问范围 → 编程智能体」勾选授权设备和可见项目。",
+        "fallbackDescription": "登录并完成本机可信授权后，从右上角进入跨设备工作台。完全控制允许可信设备访问全部项目，自定义访问由共享端选择设备和项目。"
+      },
       "account": {
         "title": "账户与设备",
         "description": "从侧栏底部的账户入口管理云同步和设备。登录后可查看同步、设备与安全设置；本地终端、文件和桌面功能也可离线使用。"
@@ -7222,20 +7470,25 @@
         "description": "登录并完成设备信任后，在“同步”中选择需要同步的数据，查看同步状态与冲突。敏感数据经过端到端加密；向导不会启用同步或上传内容。",
         "fallbackDescription": "登录并完成设备信任后，在“同步”中选择需要同步的数据，查看同步状态与冲突。敏感数据经过端到端加密；向导不会启用同步或上传内容。"
       },
+      "cloudDeviceName": {
+        "title": "识别可信设备",
+        "description": "本机完成可信授权后，Termous 会用可用的系统名称补齐旧默认名。设备列表中可从本机设备的菜单修改显示名称。",
+        "fallbackDescription": "登录后，在「设备」中完成可信授权并查看设备名称。可从本机设备的菜单修改显示名称。"
+      },
       "cloudSecurity": {
         "title": "管理账户安全",
         "description": "登录后，在“安全”中管理双重验证、恢复与设备信任。安全设置按各自流程确认；请自行妥善保存恢复信息，向导不会读取或更改这些内容。",
         "fallbackDescription": "登录后，在“安全”中管理双重验证、恢复与设备信任。安全设置按各自流程确认；请自行妥善保存恢复信息，向导不会读取或更改这些内容。"
       },
       "remoteDevices": {
-        "title": "连接远程设备",
-        "description": "在“设备”中选择受信任且在线的设备进入远程控制。远端需允许访问；这与主机的 SSH、RDP 配置相互独立。",
-        "fallbackDescription": "登录后，在“设备”中选择在线且受信任的设备。远端需先允许远程控制。"
+        "title": "打开远控工作台",
+        "description": "在桌面端的「设备」列表选择已开启远控的可信在线设备，点「远程连接」。可在远控工作台切换获准使用的终端、文件、笔记和端口转发等功能。",
+        "fallbackDescription": "在桌面端登录并完成可信授权后，从「设备」列表连接已开启远控的可信在线设备。远控工作台按访问范围显示可用功能。"
       },
       "remotePermissions": {
-        "title": "远程访问范围",
-        "description": "选择完全控制或自定义访问。本地文件访问仍限于已授权目录。",
-        "fallbackDescription": "登录后，在本机设备的访问设置中选择完全控制或自定义访问。文件访问仍需授权目录。"
+        "title": "管理访问范围",
+        "description": "在被控端开启远程控制，选择完全控制或自定义。自定义可分别勾选主机连接、桌面和端口转发等资源。同一份连接配置修改后继续沿用原授权。",
+        "fallbackDescription": "在被控端登录并完成本机可信授权。从「设备 → 管理访问范围」开启远控，再设置完全控制或按资源自定义授权。"
       },
       "notifications": {
         "title": "集中查看消息",
@@ -7320,6 +7573,10 @@
         "title": "文件与挂载",
         "description": "多协议文件、书签、传输与系统挂载"
       },
+      "notes": {
+        "title": "笔记与搜索",
+        "description": "分组整理、正文编辑、临时转发与全文定位"
+      },
       "desktop": {
         "title": "远程桌面",
         "description": "桌面连接、文件交换与显示设置"
@@ -7331,6 +7588,10 @@
       "agent": {
         "title": "AI 助手",
         "description": "模型、会话资源、工作区与操作审批"
+      },
+      "codingAgent": {
+        "title": "编程智能体",
+        "description": "项目会话、消息队列与跨设备工作台"
       },
       "cloud": {
         "title": "云同步与备份",
@@ -7362,6 +7623,7 @@
     "unread": "未读",
     "source": "来源",
     "sources": {
+      "coding_agent": "编程智能体",
       "all": "全部来源",
       "agent": "AI 助手",
       "file": "文件传输",

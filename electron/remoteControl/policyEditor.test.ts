@@ -3,6 +3,42 @@ import test from 'node:test'
 import { RemoteCore } from './core.ts'
 import { RemotePolicyEditorSession } from './policyEditor.ts'
 
+test('端口转发只提交选择增减，主机继续支持更新授权', async () => {
+  const calls: unknown[] = []
+  const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })
+  core.request = async <T,>(_path: string, body?: unknown) => { calls.push(body); return {} as T }
+  const editor = new RemotePolicyEditorSession(core)
+  await editor.open(1, 'account', 'edit')
+  await editor.change(1, 'account', 'edit', 4, { kind: 'forwarding', add: ['ssh-one'], remove: ['ssh-two'] })
+  await assert.rejects(editor.change(1, 'account', 'edit', 5, { kind: 'forwarding', reauthorize: ['ssh-one'] }), /remote_invalid_request/)
+  await editor.change(1, 'account', 'edit', 5, { kind: 'hosts', reauthorize: ['host-one'] })
+  assert.deepEqual(calls.slice(1), [
+    { generation: 'account', revision: 4, change: { kind: 'forwarding', add: ['ssh-one'], remove: ['ssh-two'] } },
+    { generation: 'account', revision: 5, change: { kind: 'hosts', reauthorize: ['host-one'] } },
+  ])
+})
+
+test('设备和项目一起保存，拒绝旧授权参数和不完整的清单', async () => {
+  const calls: unknown[] = []
+  const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })
+  core.request = async <T,>(_path: string, body?: unknown) => { calls.push(body); return {} as T }
+  const editor = new RemotePolicyEditorSession(core)
+  await editor.open(2, 'account', 'edit')
+  const selection = { project_ids: ['one', 'two'], device_ids: ['phone', 'tablet'], device_version: 'version' }
+  const patch = (data: unknown) => editor.change(2, 'account', 'edit', 4, { kind: 'coding_scope', coding_scope: data })
+  await patch(selection)
+  assert.deepEqual(calls[calls.length - 1], { generation: 'account', revision: 4, change: { kind: 'coding_scope', coding_scope: selection } })
+  const before = calls.length
+  for (const invalid of [{ ...selection, role: 'manage' }, { device_ids: [] }, { ...selection, project_ids: null },
+    { ...selection, device_ids: ['phone', 'phone'] }, { ...selection, workspace_id: 'untrusted' }]) {
+    await assert.rejects(patch(invalid), /remote_invalid_request/)
+  }
+  await assert.rejects(editor.change(2, 'account', 'edit', 4, { kind: 'coding_revoke', coding_grant: { id: 'legacy' } }), /remote_invalid_request/)
+  assert.equal(calls.length, before)
+  await patch({ device_ids: [], project_ids: [] })
+  assert.equal(calls.length, before + 1)
+})
+
 test('原生目录句柄绑定窗口和编辑会话，关闭后不能派发写入', async () => {
   const calls: unknown[] = []
   const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })

@@ -4,6 +4,7 @@ import { termousNotificationClassName } from '#shared/ui'
 import { useMcpAccessRuntime } from '../runtime/mcpAccessContext'
 import { McpClientManagement } from './clients/McpClientManagement'
 import { McpServerSettings } from './settings/McpServerSettings'
+import { McpSkillInstallations } from './settings/McpSkillInstallations'
 import styles from './McpSettingsPanel.module.scss'
 
 export function McpSettingsPanel() {
@@ -20,6 +21,7 @@ export function McpSettingsPanel() {
     <div className={styles.stack}>
       <McpServerSettings runtime={runtime} onFailure={notifyFailure} />
       <McpClientManagement runtime={runtime} onFailure={notifyFailure} />
+      <McpSkillInstallations />
     </div>
   )
 }

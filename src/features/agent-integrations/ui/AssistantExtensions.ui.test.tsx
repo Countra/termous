@@ -225,7 +225,7 @@ it('部分导入失败后保留成功项，重试只提交失败项', async () =
   fireEvent.click(screen.getByRole('button', { name: 'extensions.preview' }))
   await screen.findByRole('checkbox', { name: second.name })
   fireEvent.click(screen.getByRole('button', { name: 'extensions.import' }))
-  expect(await screen.findByText('合成导入失败')).toBeVisible()
+  await waitFor(() => expect(screen.getByText('合成导入失败')).toBeVisible())
   expect(screen.getByRole('checkbox', { name: source.name })).toBeDisabled()
   expect(screen.getByRole('textbox')).toBeDisabled()
   expect(screen.getByRole('button', { name: 'extensions.preview' })).toBeDisabled()

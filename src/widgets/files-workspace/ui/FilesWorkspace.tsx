@@ -1,3 +1,4 @@
+import { RelatedNotesButton } from '#entities/note'
 import { systemClipboardReasonKey } from '#entities/system-clipboard'
 import { App as AntdApp, Breadcrumb, Button, Dropdown, Grid, Input, Table, Tooltip } from 'antd'
 import type { InputRef, MenuProps, TableColumnsType, TableProps } from 'antd'
@@ -23,7 +24,6 @@ import {
   Info,
   ListRestart,
   MoreHorizontal,
-  PanelRight,
   Pencil,
   RefreshCw,
   Scissors,
@@ -53,14 +53,14 @@ import {
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
 import { writeClipboardText } from '#shared/clipboard'
-import { confirmDialogStyles, modalSurfaceStyles, ConnectionEmptyState, EmptyState, uiStyles, termousNotificationClassName } from '#shared/ui'
+import { confirmDialogStyles, modalSurfaceStyles, ConnectionEmptyState, EmptyState, PanelToggleButton, uiStyles, termousNotificationClassName } from '#shared/ui'
 import { usePersistentJsonState } from '#shared/hooks'
 import type { TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
 import type { HostAsset } from '#entities/host-asset'
 import type { FileAccessProfile } from '#entities/file-access-profile'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
-import { fileOperationCapabilities } from '#entities/file'
+import { fileOperationCapabilities, transferSpeed } from '#entities/file'
 import type { AgentConnectionReferenceProps } from '#entities/agent'
 import type { ThemeMode } from '#shared/theme'
 import type {
@@ -3156,7 +3156,7 @@ function FilesWorkspaceContent({
     0,
   )
   const activeTransferSpeed = activeTransfers.reduce(
-    (total, task) => total + Math.max(0, task.speed_bytes_per_sec || task.average_speed_bytes_per_sec),
+    (total, task) => total + transferSpeed(task),
     0,
   )
   const activeTransferProgress = activeTotalBytes > 0
@@ -3288,6 +3288,8 @@ function FilesWorkspaceContent({
 
         <div className={styles['files-location-bar']} role="toolbar" aria-label={t('files.pathNavigation')}>
           <div className={styles['files-navigation-cluster']}>
+            {activeFileSession && <RelatedNotesButton target={activeFileSession.file_access_profile_id
+              ? {kind: 'file_profile', id: activeFileSession.file_access_profile_id} : {kind: 'host', id: activeFileSession.host_id}} />}
             <div className={styles['files-history-actions']}>
               <Tooltip title={t('files.back')}>
                 <Button
@@ -3707,13 +3709,14 @@ function FilesWorkspaceContent({
             ) : null}
             <div className={styles['files-view-actions']} role="group" aria-label={t('files.workspacePanels')}>
               <Tooltip title={t('files.details')}>
-                <Button
+                <PanelToggleButton
                   ref={inspectorToggleRef}
-                  type="text"
-                  className={`${styles['files-workspace-toggle']} ${inspectorOpen ? styles['is-active'] : ''}`}
+                  side="right"
+                  expanded={inspectorOpen}
+                  iconSize={16}
+                  className={styles['files-panel-toggle']}
                   aria-label={t('files.details')}
                   aria-pressed={inspectorOpen}
-                  icon={<PanelRight size={15} aria-hidden="true" />}
                   onClick={() => {
                     if (inspectorOpen) {
                       closeInspector()
@@ -3723,7 +3726,7 @@ function FilesWorkspaceContent({
                   }}
                 >
                   <span className={styles['files-workspace-toggle-label']}>{t('files.details')}</span>
-                </Button>
+                </PanelToggleButton>
               </Tooltip>
               <Tooltip title={t('files.transfers')}>
                 <Button

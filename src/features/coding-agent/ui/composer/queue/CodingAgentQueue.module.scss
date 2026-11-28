@@ -1,0 +1,119 @@
+.queue {
+  position: relative;
+  margin: 0 10px -7px;
+  padding: 3px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+  background: var(--surface-subtle);
+}
+
+.resume-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  margin: -3px -4px 3px;
+  padding: 4px 6px 4px 11px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 11px 11px 0 0;
+  background: color-mix(in srgb, var(--surface-strong) 68%, transparent);
+}
+
+.resume-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.resume-status > svg { flex: none; }
+.resume-action:global(.ant-btn) { flex: none; gap: 5px; height: 26px; padding-inline: 7px; font-size: 12px; }
+
+.list {
+  max-height: min(25vh, 180px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.item { position: relative; }
+.item[data-dragging] { opacity: 0.55; }
+
+.item[data-drop]::after {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  pointer-events: none;
+  content: '';
+}
+
+.item[data-drop='before']::after { inset-block-start: 0; }
+.item[data-drop='after']::after { inset-block-end: 0; }
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 1px 3px 1px 1px;
+  border-radius: 7px;
+  transition: background-color 120ms ease;
+}
+
+.row:hover, .row:focus-within, .row[data-editing] { background: var(--row-hover-bg); }
+
+.handle {
+  display: grid;
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.handle[draggable='true'] { cursor: grab; }
+.handle[draggable='true']:active { cursor: grabbing; }
+.queue-icon, .grip-icon { grid-area: 1 / 1; }
+.grip-icon { visibility: hidden; }
+.row:hover .handle[draggable='true'] .grip-icon { visibility: visible; }
+.row:hover .handle[draggable='true'] .queue-icon { visibility: hidden; }
+
+.preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.references { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 1px 8px 5px 33px; }
+.attachment-label { overflow: hidden; max-width: 150px; color: var(--text-secondary); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+
+.actions, .footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.actions { flex-shrink: 0; }
+.actions :global(.ant-btn) { width: 26px; height: 26px; }
+.actions :global(.ant-btn):not(:disabled) { color: var(--text-secondary); }
+.actions :global(.ant-btn):not(:disabled):is(:hover, :focus-visible) { color: var(--text-primary); }
+
+.footer { padding: 3px 6px 0; }
+.notice { margin: 4px 8px; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.footer .notice { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) { .row { transition: none; } }

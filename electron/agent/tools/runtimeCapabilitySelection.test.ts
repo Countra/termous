@@ -12,9 +12,53 @@ import { identifyTool, externalToolSource, localToolSource, termousToolSource } 
 import { withToolDescription } from '../contracts/toolDescriptions.ts'
 import { initialTools } from './discovery/initialTools.ts'
 import type { ToolCapability } from '../contracts/toolCapabilities.ts'
+import type { RuntimeResourceBinding } from '../contracts/resourceBindings.ts'
 
 const tool = (name: string) => identifyTool({ name, label: name, description: '基础说明', parameters: Type.Object({}),
   execute: async () => ({ content: [], details: {} }) }, name.startsWith('termous.local.') ? localToolSource : termousToolSource)
+
+test('桌面绑定预加载滚动，同时保留混合绑定原有入口和八项预算', () => {
+  const names = [...new Set(runtimeCapabilities.flatMap(capability => capability.steps.flatMap(step => step.tools.map(name => capabilityToolName(capability, name)))))]
+  const entries = names.map(original => ({ original, trusted: true, capability: runtimeCapability(original) }))
+  const scroll = 'termous.desktops.pointer.scroll'
+  const before = entries.map(entry => ({ ...entry, capability: entry.capability ? { ...entry.capability,
+    discovery: { ...entry.capability.discovery, preload: entry.capability.discovery.preload?.filter(rule => capabilityToolName(entry.capability!, rule.tool) !== scroll) } } : undefined }))
+  const common = { host_id: 'host', host_name: 'Host', bound_at: '2026-11-15T00:00:00Z' }
+  const desktops: RuntimeResourceBinding[] = [
+    { kind: 'host_desktop', host_name: '', bound_at: common.bound_at, desktop_target: { kind: 'host_desktop', instance_id: 'core', host: { id: 'screen', kind: 'screen', generation: 1, title: 'Screen' } } },
+    { ...common, kind: 'desktop_profile', protocol: 'rdp', desktop_profile_id: 'profile', desktop_profile_name: 'Desktop' },
+    { ...common, kind: 'desktop_session', protocol: 'vnc', desktop_profile_id: 'profile', desktop_profile_name: 'Desktop', session_id: 'session', connection_generation: 1 },
+  ]
+  const companions: RuntimeResourceBinding[] = [
+    { ...common, kind: 'ssh_profile', platform: 'linux', ssh_profile_id: 'ssh', ssh_profile_name: 'Shell' },
+    { ...common, kind: 'file_profile', engine: 'sftp', ssh_profile_id: 'ssh', file_access_profile_id: 'files', file_access_profile_name: 'Files' },
+    { kind: 'desktop_workflow', workflow_id: 'flow', workflow_name: 'Flow', workflow_version: 1, host_name: '', bound_at: common.bound_at },
+  ]
+  for (const desktop of desktops) {
+    const loaded = initialTools(entries, [desktop], () => true)
+    assert.ok(loaded.includes(scroll))
+    assert.ok(loaded.includes('termous.desktops.capture'))
+    assert.ok(loaded.includes('termous.desktops.execute'))
+    assert.ok(loaded.length <= 8)
+    for (const companion of companions) assert.deepEqual(initialTools(entries, [desktop, companion], () => true), initialTools(before, [desktop, companion], () => true))
+    assert.ok(!initialTools(entries, [desktop], name => name !== scroll).includes(scroll))
+    assert.ok(!initialTools(entries.map(entry => ({ ...entry, trusted: false })), [desktop], () => true).includes(scroll))
+  }
+  assert.ok(initialTools(entries, [], () => true).includes('termous.desktops.sources'))
+})
+
+test('滚动的中英文用途召回准确入口，仍遵守来源和可用性过滤', async () => {
+  const name = 'termous.desktops.pointer.scroll'
+  const discovery = new RuntimeToolDiscovery([name, 'termous.desktops.pointer.click', 'termous.desktops.keyboard.key'].map(tool), value => value, [])
+  const entry = discovery.registry.entries.find(entry => entry.original === name)!
+  for (const query of ['滚动 列表', '横向 滚动', 'scroll panel', 'horizontal scroll']) assert.ok(createToolSearch({ query })(entry) > 0, query)
+  const response = await discovery.tool.execute('search', { query: 'scroll panel', source: 'local' })
+  const body = JSON.parse(response.content.find(part => part.type === 'text')!.text)
+  assert.ok(!body.tools.some((entry: { original_name: string }) => entry.original_name === name))
+  const restricted = new RuntimeToolDiscovery([tool(name)], value => value, [], () => '不可用')
+  restricted.loadNames([name])
+  assert.ok(!restricted.publish().some(entry => entry.name === name))
+})
 
 test('说明投影与目录重建幂等，受管模式不重新加入手动授权参数', () => {
   const name = 'termous.desktops.pointer.click'

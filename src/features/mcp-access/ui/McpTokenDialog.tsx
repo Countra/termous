@@ -1,37 +1,40 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, App as AntdApp, Button, Modal, Segmented, Tabs } from 'antd'
-import { Check, Clipboard, FileCode2, FileJson2, KeyRound, Monitor, SquareTerminal } from 'lucide-react'
+import { Alert, App as AntdApp, Button, Modal, Tabs } from 'antd'
+import { Check, Clipboard, FileCode2, FileJson2, KeyRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { CodexMark, type CodexMcpGateway } from '#entities/coding-agent'
 import type { McpClientToken } from '#entities/mcp-access'
 import { getTermousBridge } from '#shared/bridge'
 import { termousNotificationClassName } from '#shared/ui'
+import { buildCodexMcpConfig } from '../model/codexMcpConfig'
+import { McpCodexImport } from './McpCodexImport'
 import styles from './McpTokenDialog.module.scss'
 
-type ConfigTab = 'config' | 'codex'
-type CodexSetupMode = 'manual' | 'windows'
-type CopyTarget = 'token' | 'config' | 'codexConfig' | 'codexCommand'
+type ConfigTab = 'config' | 'codexConfig' | 'codexImport'
+type CopyTarget = 'token' | Exclude<ConfigTab, 'codexImport'>
 
 const initialCopyState: Record<CopyTarget, boolean> = {
   token: false,
   config: false,
   codexConfig: false,
-  codexCommand: false,
 }
 
 export function McpTokenDialog({
   result,
   endpoint,
+  codexMcp,
   onClose,
 }: {
   result: McpClientToken | null
   endpoint: string
+  codexMcp?: CodexMcpGateway
   onClose: () => void
 }) {
   const { t } = useTranslation()
   const { notification } = AntdApp.useApp()
   const [closing, setClosing] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [activeConfigTab, setActiveConfigTab] = useState<ConfigTab>('config')
-  const [codexSetupMode, setCodexSetupMode] = useState<CodexSetupMode>('manual')
   const [copying, setCopying] = useState<CopyTarget | null>(null)
   const [copied, setCopied] = useState(initialCopyState)
   const [copyAnnouncement, setCopyAnnouncement] = useState('')
@@ -39,47 +42,24 @@ export function McpTokenDialog({
   const operationRef = useRef(0)
   const feedbackTimersRef = useRef<Partial<Record<CopyTarget, number>>>({})
   const visibleResult = closing ? null : result
-  const artifacts = useMemo(() => visibleResult ? {
-    config: JSON.stringify({
-      mcpServers: {
-        termous: {
-          type: 'http',
-          url: endpoint,
-          headers: { Authorization: `Bearer ${visibleResult.token}` },
+  const artifacts = useMemo(() => {
+    if (!visibleResult) return { config: '', codexConfig: '' }
+    return {
+      config: JSON.stringify({
+        mcpServers: {
+          termous: {
+            type: 'http',
+            url: endpoint,
+            headers: { Authorization: `Bearer ${visibleResult.token}` },
+          },
         },
-      },
-    }, null, 2),
-    codexConfig: buildCodexConfig(endpoint, visibleResult.token),
-    codexCommand: buildCodexImportCommand(endpoint, visibleResult.token),
-  } : { config: '', codexConfig: '', codexCommand: '' }, [endpoint, visibleResult])
-  const codexArtifact = codexSetupMode === 'manual'
-    ? {
-        badge: t('settings.mcp.codexCrossPlatform'),
-        codeLabel: t('settings.mcp.codexConfigCodeLabel'),
-        content: artifacts.codexConfig,
-        copyLabel: t('settings.mcp.copyCodexConfigLabel'),
-        copyTarget: 'codexConfig' as const,
-        format: 'TOML',
-        hint: t('settings.mcp.codexManualHint'),
-        path: '~/.codex/config.toml',
-      }
-    : {
-        badge: t('settings.mcp.codexWindowsOnly'),
-        codeLabel: t('settings.mcp.codexCommandCodeLabel'),
-        content: artifacts.codexCommand,
-        copyLabel: t('settings.mcp.copyCodexCommandLabel'),
-        copyTarget: 'codexCommand' as const,
-        format: 'CMD / PowerShell',
-        hint: t('settings.mcp.codexWindowsHint'),
-        path: '',
-      }
-  const codexArtifactCopied = copied[codexArtifact.copyTarget]
+      }, null, 2),
+      codexConfig: buildCodexMcpConfig(endpoint, visibleResult.token),
+    }
+  }, [endpoint, visibleResult])
 
   useEffect(() => {
-    if (result) {
-      setActiveConfigTab('config')
-      setCodexSetupMode('manual')
-    }
+    if (result) setActiveConfigTab('config')
   }, [result])
 
   useEffect(() => () => {
@@ -121,9 +101,7 @@ export function McpTokenDialog({
         ? t('settings.mcp.tokenCopied')
         : target === 'config'
           ? t('settings.mcp.configCopied')
-          : target === 'codexConfig'
-            ? t('settings.mcp.codexConfigCopied')
-            : t('settings.mcp.codexCommandCopied')
+          : t('settings.mcp.codexConfigCopied')
       setCopied((current) => ({ ...current, [target]: true }))
       setCopyAnnouncement(announcement)
       const previousTimer = feedbackTimersRef.current[target]
@@ -145,11 +123,23 @@ export function McpTokenDialog({
     }
   }
 
+  const configurationTabs = [
+    {
+      key: 'config', icon: FileJson2, label: t('settings.mcp.configFileTab'),
+      format: 'JSON', copyLabel: t('settings.mcp.copyConfigLabel'),
+    },
+    {
+      key: 'codexConfig', icon: FileCode2, label: t('settings.mcp.codexTab'),
+      format: 'TOML', path: '~/.codex/config.toml', hint: t('settings.mcp.codexManualHint'),
+      copyLabel: t('settings.mcp.copyCodexConfigLabel'),
+    },
+  ] as const
+
   return (
     <Modal
       open={Boolean(result)}
       centered
-      width={640}
+      width={680}
       rootClassName={styles['token-modal-root']}
       title={(
         <div className={styles['token-title']}>
@@ -161,7 +151,7 @@ export function McpTokenDialog({
         </div>
       )}
       footer={(
-        <Button type="primary" disabled={closing} onClick={close}>
+        <Button type="default" disabled={closing || importing} onClick={close}>
           {t('settings.mcp.tokenSaved')}
         </Button>
       )}
@@ -203,111 +193,40 @@ export function McpTokenDialog({
               className={styles['config-tabs']}
               activeKey={activeConfigTab}
               onChange={(key) => setActiveConfigTab(key as ConfigTab)}
-              items={[
-                {
-                  key: 'config',
-                  label: (
-                    <span className={styles['tab-label']}>
-                      <FileJson2 size={14} aria-hidden="true" />
-                      {t('settings.mcp.configFileTab')}
-                    </span>
-                  ),
-                  children: (
-                    <div className={styles['artifact-panel']}>
-                      <header className={styles['artifact-toolbar']}>
-                        <span>JSON</span>
-                        <Button
-                          type="text"
-                          className={`${styles['config-copy']} ${copied.config ? styles['is-copied'] : ''}`}
-                          icon={copied.config ? <Check size={15} /> : <Clipboard size={15} />}
-                          loading={copying === 'config'}
-                          disabled={copying !== null && copying !== 'config'}
-                          aria-label={t('settings.mcp.copyConfigLabel')}
-                          onClick={() => void copy('config', artifacts.config)}
-                        >
-                          {copied.config ? t('settings.mcp.copied') : t('app.copy')}
-                        </Button>
-                      </header>
-                      <pre tabIndex={0}>{artifacts.config}</pre>
-                    </div>
-                  ),
-                },
-                {
-                  key: 'codex',
-                  label: (
-                    <span className={styles['tab-label']}>
-                      <SquareTerminal size={14} aria-hidden="true" />
-                      {t('settings.mcp.codexTab')}
-                    </span>
-                  ),
-                  children: (
-                    <div className={styles['codex-panel']}>
-                      <div className={styles['codex-method-heading']}>
-                        <span>{t('settings.mcp.codexMethodLabel')}</span>
-                        <Segmented<CodexSetupMode>
-                          block
-                          size="small"
-                          className={styles['codex-method-switch']}
-                          value={codexSetupMode}
-                          aria-label={t('settings.mcp.codexMethodLabel')}
-                          options={[
-                            {
-                              value: 'manual',
-                              icon: <FileCode2 size={13} aria-hidden="true" />,
-                              label: t('settings.mcp.codexManualMethod'),
-                            },
-                            {
-                              value: 'windows',
-                              icon: <Monitor size={13} aria-hidden="true" />,
-                              label: t('settings.mcp.codexWindowsMethod'),
-                            },
-                          ]}
-                          onChange={setCodexSetupMode}
-                        />
+              tabBarGutter={0}
+              animated={false}
+              items={[...configurationTabs.map(({ key, icon: Icon, label, format, copyLabel, ...detail }) => ({
+                key,
+                label: <span className={styles['tab-label']}><Icon size={14} aria-hidden="true" />{label}</span>,
+                children: (
+                  <div className={styles['artifact-panel']}>
+                    <header className={styles['artifact-toolbar']}>
+                      <div className={styles['artifact-label']}>
+                        <span>{format}</span>
+                        {'path' in detail && <code>{detail.path}</code>}
                       </div>
-
-                      <div className={`${styles['codex-method-note']} ${codexSetupMode === 'windows'
-                        ? styles['is-windows']
-                        : ''}`}>
-                        <span>{codexArtifact.badge}</span>
-                        <p>{codexArtifact.hint}</p>
-                      </div>
-
-                      <div className={styles['artifact-panel']}>
-                        <header className={styles['artifact-toolbar']}>
-                          <div className={styles['artifact-label']}>
-                            <span>{codexArtifact.format}</span>
-                            {codexArtifact.path ? <code>{codexArtifact.path}</code> : null}
-                          </div>
-                          <Button
-                            type="text"
-                            className={`${styles['config-copy']} ${codexArtifactCopied
-                              ? styles['is-copied']
-                              : ''}`}
-                            icon={codexArtifactCopied
-                              ? <Check size={15} />
-                              : <Clipboard size={15} />}
-                            loading={copying === codexArtifact.copyTarget}
-                            disabled={copying !== null && copying !== codexArtifact.copyTarget}
-                            aria-label={codexArtifact.copyLabel}
-                            onClick={() => void copy(codexArtifact.copyTarget, codexArtifact.content)}
-                          >
-                            {codexArtifactCopied
-                              ? t('settings.mcp.copied')
-                              : t('app.copy')}
-                          </Button>
-                        </header>
-                        <pre
-                          tabIndex={0}
-                          aria-label={codexArtifact.codeLabel}
-                        >
-                          {codexArtifact.content}
-                        </pre>
-                      </div>
-                    </div>
-                  ),
-                },
-              ]}
+                      <Button
+                        type="text"
+                        className={`${styles['config-copy']} ${copied[key] ? styles['is-copied'] : ''}`}
+                        icon={copied[key] ? <Check size={15} /> : <Clipboard size={15} />}
+                        loading={copying === key}
+                        disabled={copying !== null && copying !== key}
+                        aria-label={copyLabel}
+                        onClick={() => void copy(key, artifacts[key])}
+                      >
+                        {copied[key] ? t('settings.mcp.copied') : t('app.copy')}
+                      </Button>
+                    </header>
+                    {'hint' in detail && <p className={styles['artifact-note']}>{detail.hint}</p>}
+                    <pre tabIndex={0} aria-label={label}>{artifacts[key]}</pre>
+                  </div>
+                ),
+              })), {
+                key: 'codexImport',
+                label: <span className={styles['tab-label']}><CodexMark size={14} />{t('settings.mcp.codexImportTab')}</span>,
+                children: <McpCodexImport key={`${visibleResult.client.id}:${visibleResult.client.revision}`}
+                  gateway={codexMcp} credential={visibleResult} busy={importing} onBusy={setImporting} />,
+              }]}
             />
           </section>
 
@@ -327,33 +246,4 @@ async function copyText(value: string) {
     return
   }
   await navigator.clipboard.writeText(value)
-}
-
-function buildCodexImportCommand(endpoint: string, token: string) {
-  const configLines = buildCodexConfigLines(endpoint, token)
-  const script = [
-    "Set-Variable -Name h -Value ([Environment]::GetEnvironmentVariable('CODEX_HOME'))",
-    "if ([string]::IsNullOrWhiteSpace((Get-Variable -Name h -ValueOnly))) { Set-Variable -Name h -Value ([IO.Path]::Combine([Environment]::GetFolderPath('UserProfile'), '.codex')) }",
-    '[void][IO.Directory]::CreateDirectory((Get-Variable -Name h -ValueOnly))',
-    'codex mcp remove termous',
-    `if ((Get-Variable -Name LASTEXITCODE -ValueOnly) -eq 0) { @('', ${configLines.map(quotePowerShell).join(', ')}) | Add-Content -LiteralPath ([IO.Path]::Combine((Get-Variable -Name h -ValueOnly), 'config.toml')); codex mcp get termous }`,
-  ].join('; ')
-  return `powershell.exe -NoProfile -Command "${script}"`
-}
-
-function buildCodexConfig(endpoint: string, token: string) {
-  return buildCodexConfigLines(endpoint, token).join('\n')
-}
-
-function buildCodexConfigLines(endpoint: string, token: string) {
-  return [
-    '[mcp_servers.termous]',
-    `url = '${endpoint}'`,
-    'tool_timeout_sec = 180',
-    `http_headers = { Authorization = 'Bearer ${token}' }`,
-  ]
-}
-
-function quotePowerShell(value: string) {
-  return `'${value.replace(/'/g, "''")}'`
 }

@@ -5,20 +5,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { FeatureSidePanel } from '../shared/ui/FeatureSidePanel'
 import styles from '../shared/ui/FeatureSidePanel.module.scss'
 import sidePanelStyles from '../shared/ui/SidePanelControls.module.scss'
+import panelToggleStyles from '../shared/ui/PanelToggleButton.module.scss'
 
 vi.mock('antd', () => ({
   Button: ({
     icon,
     className,
     onClick,
+    disabled,
     'aria-label': ariaLabel,
+    'aria-expanded': ariaExpanded,
   }: {
     icon?: ReactNode
     className?: string
     onClick?: () => void
+    disabled?: boolean
     'aria-label'?: string
+    'aria-expanded'?: boolean
   }) => (
-    <button type="button" className={className} aria-label={ariaLabel} onClick={onClick}>
+    <button type="button" className={className} disabled={disabled} aria-label={ariaLabel} aria-expanded={ariaExpanded} onClick={onClick}>
       {icon}
     </button>
   ),
@@ -110,7 +115,7 @@ describe('FeatureSidePanel 样式与常驻合同', () => {
     )
 
     const panel = view.container.querySelector('aside')
-    const resizeEdge = panel?.querySelector('[aria-hidden="true"]')
+    const resizeEdge = panel?.querySelector('[data-panel-resize-edge]')
     const toggle = screen.getByRole('button', { name: '收起' })
     const toggleZone = toggle.parentElement
 
@@ -125,11 +130,11 @@ describe('FeatureSidePanel 样式与常驻合同', () => {
     )
     expect(toggle).toHaveClass(
       sidePanelStyles['panel-side-toggle'],
-      sidePanelStyles['panel-side-toggle-right'],
+      panelToggleStyles.button,
     )
+    expect(toggle).toBeDisabled()
     expect(toggleZone).toHaveClass(
       sidePanelStyles['panel-toggle-zone'],
-      sidePanelStyles['panel-toggle-zone-right'],
     )
     expect(panel).not.toHaveClass('details-panel', 'is-resizing')
     expect(resizeEdge).not.toHaveClass('details-resize-edge')
@@ -223,6 +228,7 @@ describe('FeatureSidePanel 样式与常驻合同', () => {
     )
 
     const toggle = screen.getByRole('button', { name: label })
+    expect(toggle).toHaveAttribute('aria-expanded', String(!collapsed))
     await user.tab()
     expect(toggle).toHaveFocus()
     await user.keyboard('{Enter}')

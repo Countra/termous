@@ -2,6 +2,14 @@ import { lstat, mkdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { SkillInstallClient, SkillInstallError } from '#common/contracts'
 
+const skillStagingPrefix = '.termous-skill-install-'
+
+export interface SkillLocation {
+  client: SkillInstallClient
+  base_directory: string
+  target_directory: string
+}
+
 export class SkillInstallFailure extends Error {
   readonly code: SkillInstallError
   constructor(code: SkillInstallError) { super(code); this.code = code }
@@ -13,6 +21,26 @@ export function isSkillInstallClient(value: unknown): value is SkillInstallClien
 
 export function resolveSkillInstallDirectory(base: string, client: SkillInstallClient) {
   return client === 'custom' ? base : path.join(base, client === 'codex' ? '.agents' : '.claude', 'skills')
+}
+
+export function skillStagingPrefixes(location: SkillLocation) {
+  const target = location.target_directory
+  const adjacent = path.dirname(target)
+  if (location.client !== 'custom' || adjacent === target) return [path.join(adjacent, skillStagingPrefix)]
+  // 自定义路径沿用旧版的目录内暂存能力，已知客户端的发现目录仍从外部暂存。
+  let outsideDiscovery: string | undefined
+  for (let current = target; path.dirname(current) !== current; current = path.dirname(current)) {
+    if (path.basename(current).toLowerCase() !== 'skills') continue
+    const parent = path.dirname(current)
+    if (['.agents', '.claude', '.codex'].includes(path.basename(parent).toLowerCase())) outsideDiscovery = parent
+  }
+  return (outsideDiscovery ? [outsideDiscovery] : [adjacent, target]).map(parent => path.join(parent, skillStagingPrefix))
+}
+
+export function isSkillStagePath(location: SkillLocation, directory: string) {
+  // 恢复已落盘的旧暂存记录时仍接受相邻路径。
+  const prefixes = [path.join(path.dirname(location.target_directory), skillStagingPrefix), ...skillStagingPrefixes(location)]
+  return prefixes.some(prefix => directory.startsWith(prefix) && /^[a-z0-9]{6}$/i.test(directory.slice(prefix.length)))
 }
 
 export async function entryStat(target: string) {

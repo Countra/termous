@@ -1,5 +1,13 @@
 import { isHostDesktopTarget } from './desktop-target.ts'
 export const agentDetachedCommands = [
+  'workspace.onLoadProcess', 'archive.onLoadProcess',
+  'workspace.onReleaseProcess', 'archive.onReleaseProcess',
+  'workspace.onLoadFinalText', 'archive.onLoadFinalText',
+  'workspace.onRetryConversation',
+  'workspace.onLoadNavigation', 'archive.onLoadNavigation',
+  'workspace.onLoadNavigationPreview', 'archive.onLoadNavigationPreview',
+  'workspace.onNavigateMessage', 'archive.onNavigateMessage',
+  'workspace.onCancelNavigation', 'archive.onCancelNavigation',
   'workspace.onLoadFileReview',
   'archive.onLoadFileReview',
   'workspace.onReadLocalDirectory',
@@ -90,6 +98,9 @@ const ids = (value: unknown) => Array.isArray(value) && value.length <= 8 && val
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const placement = (value: unknown) => value === 'before' || value === 'after'
 const singleIdCommands = new Set<AgentDetachedCommandName>([
+  'workspace.onReleaseProcess', 'archive.onReleaseProcess',
+  'workspace.onLoadFinalText', 'archive.onLoadFinalText',
+  'workspace.onLoadNavigationPreview', 'archive.onLoadNavigationPreview',
   'workspace.onLoadMessageText', 'archive.onLoadMessageText',
   'workspace.onSelectSession', 'workspace.onArchiveSession', 'workspace.onDeleteSession', 'workspace.onModelChange',
   'workspace.onRemoveAttachment', 'workspace.onRetryAttachment', 'workspace.onBeginQueuedTurnEdit',
@@ -97,6 +108,8 @@ const singleIdCommands = new Set<AgentDetachedCommandName>([
   'management.onDeleteGroup',
 ])
 const noArgumentCommands = new Set<AgentDetachedCommandName>([
+  'workspace.onRetryConversation',
+  'workspace.onCancelNavigation', 'archive.onCancelNavigation',
   'workspace.onReadLocalDirectory',
   'workspace.onReadIntegrations',
   'workspace.onLoadOlder', 'workspace.onLoadNewer', 'workspace.onLoadLatest',
@@ -137,6 +150,14 @@ export function isAgentDetachedCommand(value: unknown): value is AgentDetachedCo
   if (args.length > 3) return false
   const [a, b, c] = args
   switch (value.name) {
+    case 'workspace.onLoadProcess': case 'archive.onLoadProcess': return args.length >= 1 && args.length <= 2 && id(a) && (b === undefined || placement(b))
+    case 'workspace.onLoadNavigation': case 'archive.onLoadNavigation':
+      return args.length <= 1 && (a === undefined || record(a)
+        && Object.keys(a).every(key => ['cursor', 'direction', 'anchorMessageId', 'limit'].includes(key))
+        && (a.cursor === undefined || typeof a.cursor === 'string' && a.cursor.length > 0 && a.cursor.length <= 512)
+        && (a.direction === undefined || placement(a.direction)) && (a.anchorMessageId === undefined || id(a.anchorMessageId))
+        && (a.limit === undefined || Number.isInteger(a.limit) && Number(a.limit) > 0 && Number(a.limit) <= 200))
+    case 'workspace.onNavigateMessage': case 'archive.onNavigateMessage': return args.length === 2 && id(a) && id(b)
     case 'workspace.onLoadFileReview': case 'archive.onLoadFileReview':
       return args.length >= 2 && args.length <= 3 && id(a) && typeof b === 'string' && /^[a-f0-9]{64}$/u.test(b) && (c === undefined || typeof c === 'string' && c.length <= 4096)
     case 'workspace.onChangeLocalDirectory': return args.length === 2 && typeof a === 'string' && a.length > 0 && a.length <= 32768 && Number.isSafeInteger(b) && Number(b) > 0

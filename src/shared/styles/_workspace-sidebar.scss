@@ -1,0 +1,34 @@
+$header-start: 46px;
+
+@mixin width($expanded-width) {
+  --workspace-sidebar-width: calc(#{$expanded-width} * var(--workspace-sidebar-progress, 1));
+
+  // 只过渡折叠进度，拖动和窗口缩放时宽度直接响应。
+  transition: --workspace-sidebar-progress 180ms cubic-bezier(0.22, 0.68, 0.25, 1);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+@mixin toggle($top: 9px) {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: $top;
+  inset-inline-start: 8px;
+}
+
+@mixin pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: clip;
+  transition: opacity 140ms ease;
+
+  &[inert] {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}

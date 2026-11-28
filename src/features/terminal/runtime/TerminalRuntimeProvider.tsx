@@ -567,6 +567,7 @@ export function TerminalRuntimeProvider({
     }
     detachedInputLocksRef.current.set(sessionId, next)
     if (entry) {
+      entry.inputBinding = Symbol()
       entry.inputLock = next
       entry.terminal.options.disableStdin = next.locked
       if (next.locked) {
@@ -591,6 +592,11 @@ export function TerminalRuntimeProvider({
     [isEntryEnded],
   )
 
+  const captureSessionInputBinding = useCallback((sessionId: string) => {
+    const entry = entriesRef.current.get(sessionId)
+    return entry && !entry.disposed && canAcceptTerminalInput(entry) && entry.transport.isLive() ? entry.inputBinding : undefined
+  }, [canAcceptTerminalInput])
+
   const sendTextToSession = useCallback((sessionId: string, text: string, options?: { execute?: boolean }): TerminalSendResult => {
     const entry = entriesRef.current.get(sessionId)
     if (!entry) {
@@ -609,12 +615,17 @@ export function TerminalRuntimeProvider({
         completionRuntime.markUncertain(sessionId)
         return 'not_ready'
       }
-      completionRuntime.applyProgrammaticInput(sessionId, text, options)
-      entry.terminal.focus()
-      return 'sent'
     } catch {
       return 'failed'
     }
+    try {
+      completionRuntime.applyProgrammaticInput(sessionId, text, options)
+      if (activeSessionIdRef.current === sessionId) entry.terminal.focus()
+    } catch {
+      // 输入已入队；视图销毁或补全状态失效不能让调用方再次发送相同字节。
+      completionRuntime.markUncertain(sessionId)
+    }
+    return 'sent'
   }, [canAcceptTerminalInput, completionRuntime])
 
   const sendTextToActive = useCallback(
@@ -899,6 +910,7 @@ export function TerminalRuntimeProvider({
             return
           }
           if (event.type === 'transport_state') {
+            if (currentEntry.transportState !== event.state) currentEntry.inputBinding = Symbol()
             completionRuntime.applyTransportState(sessionId, event.state)
             if (event.state !== 'live') {
               stopCompletionStatusReconciliation(sessionId)
@@ -925,6 +937,8 @@ export function TerminalRuntimeProvider({
             applySessionInputLock(sessionId, event.message.input_lock)
           } else if (event.type === 'input_lock') {
             applySessionInputLock(sessionId, event.message.input_lock)
+          } else if (event.type === 'request_error' && event.scope === 'input_takeover') {
+            void message.error(tRef.current('remoteControl.takeoverFailed'))
           }
           handleTerminalTransportEvent(
             currentEntry,
@@ -965,6 +979,7 @@ export function TerminalRuntimeProvider({
         resizeTimer: null,
         suppressCompletionInput: false,
         inputLock: detachedInputLocksRef.current.get(sessionId) ?? { locked: false },
+        inputBinding: Symbol(),
         completionPromptAnchor: null,
         disposed: false,
       }
@@ -1206,6 +1221,10 @@ export function TerminalRuntimeProvider({
         if (result.result === 'handled' || result.result === 'blocked') {
           event.preventDefault()
           event.stopPropagation()
+          return false
+        }
+        // 输入锁定时保留浏览器的 Tab 导航，让键盘可以离开终端并到达收回按钮。
+        if (entry.inputLock.locked && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
           return false
         }
         return true
@@ -1644,6 +1663,7 @@ export function TerminalRuntimeProvider({
       selectAllSession,
       focusSession,
       sendTextToSession,
+      captureSessionInputBinding,
       sendTextToActive,
       takeBackSessionInput: sessionId => entriesRef.current.get(sessionId)?.transport.takeBackInput() ?? false,
       subscribeSessionInputLock,
@@ -1692,6 +1712,7 @@ export function TerminalRuntimeProvider({
       selectAllSession,
       sendTextToActive,
       sendTextToSession,
+      captureSessionInputBinding,
       subscribeSessionInputLock,
       setViewportCompletionActive,
       setViewportCompletionVisible,

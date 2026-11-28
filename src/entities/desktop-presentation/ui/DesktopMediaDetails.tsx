@@ -1,4 +1,5 @@
-import { ChevronRight, MonitorPlay } from 'lucide-react'
+import { MonitorPlay } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import { h264LevelLabel } from '@termous/remote-protocol/presentation'
 import type { RemoteDesktopMediaDetails } from '#entities/remote-desktop'
 import { desktopMediaMetrics, formatMediaBitrate } from '../model/mediaMetrics'
@@ -39,7 +40,7 @@ export function DesktopMediaDetails({ value, zh }: { value: RemoteDesktopMediaDe
       </> : null}
     </dl>
     {video ? <details className={styles.advanced}>
-      <summary><ChevronRight size={14} aria-hidden="true" />{label('编码与诊断', 'Encoding and diagnostics')}</summary>
+      <summary><DisclosureIcon />{label('编码与诊断', 'Encoding and diagnostics')}</summary>
       <dl className={styles.rows}>
         <Metric label={label('传输与编码', 'Transport / codec')} value={negotiated ? 'WebRTC / H.264 Constrained Baseline' : 'WebRTC / H.264'} />
         {p?.stability?.target ? <>

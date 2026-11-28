@@ -1,0 +1,39 @@
+.heading { display: flex; align-items: center; position: relative; min-height: 32px; gap: 2px; padding-inline: 4px; border-radius: 6px; transition: background-color 140ms ease; }
+.heading:is(:hover, :has(:focus-visible), :has(.actions[data-open])) { background: var(--row-hover-bg); }
+.heading:is(:hover, :has(:focus-visible), :has(.actions[data-open])) .project { color: var(--text-primary); }
+.heading:has(.actions):is(:hover, :has(:focus-visible)) .project, .heading:has(.actions[data-open]) .project { padding-inline-end: 56px; }
+.heading[data-dragging] { opacity: 0.45; }
+.heading[data-sort-edge]::after { content: ''; position: absolute; right: 5px; left: 5px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+.heading[data-sort-edge='before']::after { top: -2px; }
+.heading[data-sort-edge='after']::after { bottom: -2px; }
+.project { display: flex; align-items: center; flex: 1; min-width: 0; height: 32px; padding: 0 4px; gap: 7px; border: 0; border-radius: 5px; background: transparent; color: var(--text-secondary); font: inherit; font-size: 12px; font-weight: 550; text-align: left; cursor: pointer; transition: color 140ms ease; }
+.project svg { flex-shrink: 0; }
+.project:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.project[draggable='true']:active, .heading[data-dragging] .project { cursor: grabbing; }
+.name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icon { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; flex-shrink: 0; color: var(--text-muted); }
+.pinned { color: var(--text-muted); }
+.feedback { display: inline-flex; align-items: center; flex-shrink: 0; gap: 5px; padding-inline-end: 4px; color: var(--accent); font-size: 10px; white-space: nowrap; }
+.actions { display: flex; align-items: center; position: absolute; inset-inline-end: 4px; top: 4px; gap: 2px; opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.actions :global(.ant-btn) { width: 24px; height: 24px; padding: 0; border-radius: 5px; color: var(--text-muted); }
+.actions :global(.ant-btn):not(:disabled):hover { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
+.heading:is(:hover, :has(:focus-visible)) .actions, .actions[data-open] { opacity: 1; pointer-events: auto; }
+.preview { box-sizing: border-box; width: max-content; min-width: min(210px, calc(100vw - 36px)); max-width: min(280px, calc(100vw - 36px)); padding: 4px 5px; }
+.preview-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 24px; }
+.directories + .preview-footer { margin-top: 6px; padding-top: 5px; border-top: 1px solid var(--border); }
+.summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-width: 0; color: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.summary > span { white-space: nowrap; }
+.running { display: inline-flex; align-items: center; gap: 4px; }
+.running i { width: 4px; height: 4px; border-radius: 50%; background: var(--success); }
+.directories { display: grid; gap: 4px; max-height: 116px; margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; list-style: none; }
+.directories:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.directories li { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 20px; color: var(--text-secondary); font-size: 12px; line-height: 20px; }
+.directories svg { flex-shrink: 0; color: var(--text-muted); }
+.directories span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-actions { display: flex; align-items: center; flex-shrink: 0; gap: 2px; }
+.preview-actions :global(.ant-btn) { width: 24px; height: 24px; padding: 0; border-radius: 5px; color: var(--text-muted); }
+.preview-actions :global(.ant-btn):not(:disabled):hover { color: var(--text-primary); background: var(--row-hover-bg); }
+
+@media (hover: none) { .actions { opacity: 1; pointer-events: auto; } .heading:has(.actions) .project { padding-inline-end: 56px; } }
+
+@media (prefers-reduced-motion: reduce) { .heading, .project, .actions { transition: none; } }

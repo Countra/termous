@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { RuntimeToolProgress } from './runtimeToolProgress.ts'
+import { agentToolInterruptedText } from '#common/contracts'
 
 const skill = () => ({ content: [{ type: 'text' as const, text: '说明' }], details: { kind: 'skill_resource', uri: 'skill://fixture/A', sha256: 'same', size: 6 } })
 const read = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }], details: { kind: 'mcp', originalToolName: 'fixture', readOnly: true, result: { content: [], structuredContent: value } } })
@@ -22,6 +23,22 @@ test('脚本详情摘要区分当前修订与所读版本，检查点恢复也�
     assert.match(current.summary(), /"number":2/)
     assert.doesNotMatch(current.summary(), /private script body/)
   }
+})
+
+test('恢复历史时中断结果不覆盖已取得的回执，真实失败仍进入摘要', () => {
+  const progress = new RuntimeToolProgress()
+  const result = { role: 'toolResult' as const, toolCallId: 'done', toolName: 'termous.sessions.close',
+    content: [{ type: 'text' as const, text: '{"completed":true}' }], isError: false, timestamp: 1 }
+  progress.replay([
+    result,
+    { ...result, toolCallId: 'cancelled', content: [{ type: 'text', text: 'Operation aborted' }], isError: true, timestamp: 2 },
+    { ...result, toolCallId: 'unconfirmed', content: [{ type: 'text', text: agentToolInterruptedText }], isError: true, timestamp: 3 },
+    { ...result, toolCallId: 'failed', toolName: 'termous.sessions.get',
+      content: [{ type: 'text', text: '{"error":{"code":"session_not_found"}}' }], isError: true, timestamp: 4 },
+  ], () => false)
+  const { facts } = progress.snapshot()
+  assert.equal(facts.find(fact => fact.tool === result.toolName)?.values.completed, true)
+  assert.equal(facts.find(fact => fact.tool === 'termous.sessions.get')?.outcome, 'error:session_not_found')
 })
 
 test('历史重复启动回放第三次提示；真实运行身份和版本进入摘要，不以旁白更新版本', () => {

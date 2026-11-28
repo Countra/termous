@@ -1,5 +1,6 @@
-import { Button, Segmented, Tooltip } from 'antd'
-import { ChevronLeft, ChevronRight, Monitor, PanelLeft, PanelRight } from 'lucide-react'
+import { Segmented, Tooltip } from 'antd'
+import { Monitor, PanelLeft, PanelRight } from 'lucide-react'
+import { PanelToggleButton } from '#shared/ui'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels'
@@ -58,8 +59,8 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         { value: 'canvas', label: t('desktopWorkflow.editorCanvas'), icon: <Monitor size={14} /> },
         { value: 'details', label: t('desktopWorkflow.properties'), icon: <PanelRight size={14} /> },
       ]} /> : <>
-        <Button type="text" className={styles.toggle} data-panel-toggle="chain" data-active={chainDocked || undefined} aria-expanded={chainDocked} aria-label={t('desktopWorkflow.executionChain')} title={t(chainDocked ? 'desktopWorkflow.collapseChain' : 'desktopWorkflow.expandChain')} icon={<PanelLeft size={14} />} onClick={() => onPresentation({ chainCollapsed: chainDocked })}>{t('desktopWorkflow.executionChain')}<ChevronLeft size={12} className={styles.chevron} /></Button>
-        <Button type="text" className={styles.toggle} data-panel-toggle="details" data-active={detailsDocked || undefined} aria-expanded={detailsDocked} aria-label={t('desktopWorkflow.properties')} title={t(detailsDocked ? 'desktopWorkflow.collapseProperties' : 'desktopWorkflow.expandProperties')} icon={<PanelRight size={14} />} onClick={() => onPresentation({ propertiesVisible: !detailsDocked })}>{t('desktopWorkflow.properties')}<ChevronRight size={12} className={styles.chevron} /></Button>
+        <PanelToggleButton side="left" expanded={chainDocked} iconSize={16} className={styles.toggle} data-panel-toggle="chain" data-active={chainDocked || undefined} aria-label={t('desktopWorkflow.executionChain')} title={t(chainDocked ? 'desktopWorkflow.collapseChain' : 'desktopWorkflow.expandChain')} onClick={() => onPresentation({ chainCollapsed: chainDocked })}>{t('desktopWorkflow.executionChain')}</PanelToggleButton>
+        <PanelToggleButton side="right" expanded={detailsDocked} iconSize={16} className={styles.toggle} data-panel-toggle="details" data-active={detailsDocked || undefined} aria-label={t('desktopWorkflow.properties')} title={t(detailsDocked ? 'desktopWorkflow.collapseProperties' : 'desktopWorkflow.expandProperties')} onClick={() => onPresentation({ propertiesVisible: !detailsDocked })}>{t('desktopWorkflow.properties')}</PanelToggleButton>
       </>}
     </div>
     <Group groupRef={group} elementRef={element} className={styles.group} disabled={busy || compact} resizeTargetMinimumSize={{ fine: 8, coarse: 20 }} onLayoutChanged={(sizes, meta) => {
@@ -79,7 +80,7 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
       {separator('details', detailsDocked)}
       <Panel id="details" minSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.min : 0} maxSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.max : 0} defaultSize={layout.detailsWidth} className={styles.panel} inert={!detailsDocked} aria-hidden={!detailsDocked}>
         {detailsDocked && <aside className={styles.properties} aria-label={t('desktopWorkflow.properties')}><header className={styles.header}>
-          <PanelRight size={14} /><strong>{t('desktopWorkflow.properties')}</strong><Tooltip title={t(compact ? 'desktopWorkflow.backToCanvas' : 'desktopWorkflow.collapseProperties')}><Button type="text" size="small" aria-label={t('desktopWorkflow.collapseProperties')} icon={<ChevronRight size={15} />} onClick={() => collapse('details')} /></Tooltip>
+          <PanelRight size={14} /><strong>{t('desktopWorkflow.properties')}</strong><Tooltip title={t(compact ? 'desktopWorkflow.backToCanvas' : 'desktopWorkflow.collapseProperties')}><PanelToggleButton side="right" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseProperties')} onClick={() => collapse('details')} /></Tooltip>
         </header><div className={styles['property-content']}>{properties || <p className={styles.hint}>{t('desktopWorkflow.selectStep')}</p>}</div></aside>}
       </Panel>
     </Group>

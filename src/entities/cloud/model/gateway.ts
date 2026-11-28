@@ -3,6 +3,7 @@ import type { CloudAuthAction, CloudConflict, CloudDevice, CloudPreview, CloudRe
 import type { CloudProfile, CloudProfilePatch, CloudAuthorization, CloudAuthorizationKind, CloudAuthorizationAction, CloudAuthorizationInput, CloudSecurityOverview, CloudRecoveryStatus } from '#common/contracts'
 import type { CloudPersonalRecoveryStatus, CloudPersonalRecoverySetup, CloudPersonalRecoveryOperation, CloudWorkspaceRestart, CloudArchive, CloudArchivePreview } from '#common/contracts'
 import type { CloudAccountChange, CloudEvent } from '#common/contracts'
+import type { CloudDeviceManagementPage } from '#common/contracts'
 
 export interface CloudGateway {
   qrLogin(input: CloudQRLoginInput): Promise<CloudQRLogin>
@@ -55,9 +56,11 @@ export interface CloudGateway {
   mfaDisable(generation: string, revision: string, proof: CloudMFAProof): Promise<CloudMFAStatus>
   mfaRegenerate(generation: string, revision: string, proof: CloudMFAProof): Promise<CloudMFACodes>
   devices(): Promise<CloudDevice[]>
+  managedDevices(generation: string, view: 'current' | 'revoked', after: string, signal?: AbortSignal): Promise<CloudDeviceManagementPage>
   updateDeviceName(generation: string, name: string, expectedRevision: string): Promise<CloudDevice>
   sessions(): Promise<CloudSession[]>
   revokeDevice(generation: string, id: string): Promise<void>
+  deleteDevice(generation: string, id: string): Promise<void>
   revokeSession(generation: string, id: string): Promise<void>
   preview(generation: string): Promise<CloudPreview>
   confirm(generation: string, previewId: string): Promise<CloudStatus>

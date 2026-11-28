@@ -2,6 +2,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+  overflow: clip;
   container-name: agent-conversation;
   container-type: inline-size;
 }
@@ -15,6 +16,8 @@
   overscroll-behavior: contain;
   scroll-padding-bottom: 36px;
 }
+
+.has-navigation { padding-left: 36px; }
 
 .message-stack {
   width: min(820px, calc(100% - 40px));
@@ -236,14 +239,6 @@
   outline-offset: 2px;
 }
 
-.reasoning-chevron {
-  transition: transform 0.14s ease;
-}
-
-.reasoning[open] .reasoning-chevron {
-  transform: rotate(90deg);
-}
-
 .reasoning > div {
   margin: 4px 0 0 6px;
   border-left: 2px solid color-mix(in srgb, var(--accent) 28%, var(--border));
@@ -423,10 +418,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reasoning-chevron {
-    transition: none;
-  }
-
   .streaming-state svg,
   .run-pending svg {
     animation: none;

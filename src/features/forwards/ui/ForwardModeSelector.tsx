@@ -13,10 +13,13 @@ interface ForwardModeSelectorProps {
   value?: ForwardMode
   disabled?: boolean
   compact?: boolean
+  ariaLabel?: string
+  modeLabel?: (mode: ForwardMode) => string
+  tooltipForMode?: (mode: ForwardMode) => string
   onChange?: (value: ForwardMode) => void
 }
 
-export function ForwardModeSelector({ value, disabled, compact = false, onChange }: ForwardModeSelectorProps) {
+export function ForwardModeSelector({ value, disabled, compact = false, ariaLabel, modeLabel, tooltipForMode, onChange }: ForwardModeSelectorProps) {
   const { t } = useTranslation()
 
   return (
@@ -27,6 +30,7 @@ export function ForwardModeSelector({ value, disabled, compact = false, onChange
         compact ? scopedClassName('is-compact') : '',
       ].filter(Boolean).join(' ')}
       value={value}
+      aria-label={ariaLabel}
       disabled={disabled}
       onChange={(nextValue) => onChange?.(nextValue as ForwardMode)}
       options={forwardModes.map((mode) => {
@@ -34,8 +38,8 @@ export function ForwardModeSelector({ value, disabled, compact = false, onChange
         return {
           value: mode,
           icon: <Icon size={compact ? 13 : 14} aria-hidden="true" />,
-          label: <span className={scopedClassName('forward-mode-label')}>{t(`forwards.modeName.${mode}`)}</span>,
-          tooltip: modeTooltip(mode, t),
+          label: <span className={scopedClassName('forward-mode-label')}>{modeLabel?.(mode) ?? t(`forwards.modeName.${mode}`)}</span>,
+          tooltip: tooltipForMode?.(mode) ?? modeTooltip(mode, t),
         }
       })}
     />

@@ -20,6 +20,7 @@ import {
 } from './core/connectionMetricsStore.tsx'
 import {
   RemoteDesktopRuntimeContext,
+  type RemoteViewerReclaim,
 } from './core/remoteDesktopRuntimeContext.ts'
 import { useRemoteDesktopSessionFeed } from './core/useRemoteDesktopSessionFeed.ts'
 import type {
@@ -61,6 +62,8 @@ export function RemoteDesktopRuntimeProvider({
   const [sessions, setSessions] = useState<RemoteDesktopSession[]>([])
   const pendingSessionActionsRef = useRef(new Set<string>())
   const [pendingSessionActionIds, setPendingSessionActionIds] = useState<ReadonlySet<string>>(new Set())
+  const reclaimRequests = useRef(new Map<string, RemoteViewerReclaim>())
+  const [pendingRemoteViewerReclaims, setPendingRemoteViewerReclaims] = useState<ReadonlyMap<string, RemoteViewerReclaim>>(() => new Map())
   const [hiddenSessionIds, setHiddenSessionIds] = useState<string[]>([])
   const hiddenSessionIdsRef = useRef(new Set<string>())
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
@@ -390,12 +393,39 @@ export function RemoteDesktopRuntimeProvider({
     commitViewerState(sessionId, { viewOnly })
   }, [commitViewerState])
 
-  const reclaimRemoteViewer = useCallback(async (sessionId: string) => {
-    const session = sessionsRef.current.get(sessionId)
-    if (!session || !apiRef.current.execution) return
-    await apiRef.current.execution.reclaim(sessionId, session.connection_generation, false)
-    reconcileSessions(await apiRef.current.remoteDesktopSessions())
-  }, [reconcileSessions])
+  const reclaimRemoteViewer = useCallback(async (expected: RemoteDesktopSession) => {
+    const api = apiRef.current
+    const id = expected.id
+    const session = sessionsRef.current.get(id)
+    if (!api.execution || session?.protocol !== 'vnc' || !session.remote_viewer
+      || session.connection_generation !== expected.connection_generation
+      || session.remote_viewer.attachment_id !== expected.remote_viewer?.attachment_id) {
+      throw new Error('desktop_generation_stale')
+    }
+    const connectionGeneration = session.connection_generation
+    const attachmentId = session.remote_viewer.attachment_id
+    const requests = reclaimRequests.current
+    if (requests.get(id)?.connectionGeneration === connectionGeneration) return
+    const request = { connectionGeneration, attachmentId }
+    requests.set(id, request)
+    setPendingRemoteViewerReclaims(new Map(requests))
+    try {
+      await api.execution.reclaim(id, connectionGeneration, false)
+      const beforeRead = sessionsRef.current.get(id)
+      if (apiRef.current !== api || beforeRead?.connection_generation !== connectionGeneration
+        || beforeRead.remote_viewer?.attachment_id !== attachmentId) return
+      const updated = (await api.remoteDesktopSessions()).find((candidate) => candidate.id === id)
+      // 补读只更新本次收回的会话，期间收到的实时事件优先。
+      if (apiRef.current !== api || sessionsRef.current.get(id) !== beforeRead) return
+      if (updated) upsertSession(updated)
+      else removeSession(id)
+    } finally {
+      if (requests.get(id) === request) {
+        requests.delete(id)
+        setPendingRemoteViewerReclaims(new Map(requests))
+      }
+    }
+  }, [removeSession, upsertSession])
 
   const submitCredentials = useCallback(async (sessionId: string, credentials: RemoteDesktopCredentials) => {
     const session = sessionsRef.current.get(sessionId)
@@ -503,7 +533,8 @@ export function RemoteDesktopRuntimeProvider({
     setPresentation,
     resizeDesktop,
     setViewOnly,
-    reclaimRemoteViewer,
+    reclaimRemoteViewer: api.execution ? reclaimRemoteViewer : undefined,
+    pendingRemoteViewerReclaims,
     focusViewer,
     blurViewer,
     submitCredentials,
@@ -514,6 +545,7 @@ export function RemoteDesktopRuntimeProvider({
   }), [
     api.desktopFiles,
     api.automation,
+    api.execution,
     hiddenSessionIds,
     closeViewer,
     selectSession,
@@ -524,6 +556,7 @@ export function RemoteDesktopRuntimeProvider({
     createSession,
     duplicateSession,
     pendingSessionActionIds,
+    pendingRemoteViewerReclaims,
     focusViewer,
     reconnectSession,
     registerViewport,

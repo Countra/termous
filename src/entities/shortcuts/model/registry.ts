@@ -38,6 +38,9 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('app.host_launcher.open', 'global', 'app.global', [
     chord('KeyH', 'H', ['control', 'shift']),
   ], { allowInEditable: true }),
+  action('app.search.open', 'global', 'app.global', [
+    chord('KeyF', 'F', ['primary', 'shift']),
+  ], { allowInEditable: true }),
   action('terminal.copy_selection', 'terminal', 'terminal.selection', [
     chord('KeyC', 'c', ['primary']),
     chord('KeyC', 'C', ['primary', 'shift']),
@@ -81,12 +84,15 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('files.editor.save', 'editor', 'files.editor', [
     chord('KeyS', 's', ['primary']),
   ], { allowInEditable: true }),
+  action('notes.editor.save', 'editor', 'notes.editor', [
+    chord('KeyS', 's', ['primary']),
+  ], { allowInEditable: true }),
 ])
 
 function conflictDomainsForScope(scope: ShortcutScope) {
   if (scope === 'app.global') return ['application'] as const
   if (scope.startsWith('terminal.')) return ['terminal'] as const
-  if (scope === 'files.editor') return ['editor'] as const
+  if (scope === 'files.editor' || scope === 'notes.editor') return ['editor'] as const
   return ['files'] as const
 }
 

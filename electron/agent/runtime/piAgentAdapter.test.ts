@@ -136,6 +136,18 @@ for (const [history, apiMode] of [
       assert.equal(await agent.continue(), 'completed')
       await writer.flush()
       assert.equal(requests, 3)
+      const responses = events.filter(event => event.kind === 'assistant_response')
+      // 工具发现夹具另外应答一次模型请求，也必须有独立回复记录。
+      assert.equal(responses.length, requests + 1)
+      assert.deepEqual(responses.map(event => (event.payload.assistant_response as { stop_reason: string }).stop_reason), ['tool_use', 'tool_use', 'tool_use', 'stop'])
+      for (let index = 0; index < events.length; index++) {
+        const event = events[index]!
+        if (event.kind === 'context_usage' && (event.payload.context_usage as { provider_usage?: unknown }).provider_usage) {
+          assert.equal(events[index - 2]!.kind, 'message_part')
+          assert.equal(events[index - 1]!.kind, 'usage')
+          assert.equal(events[index + 1]!.kind, 'assistant_response')
+        }
+      }
       assert.deepEqual(calls, [{ session_ids: ['ses_new'], command: 'ls /root', client_request_id: 'new_operation' }])
       assert.deepEqual(bootstrap, original)
       assert.equal(events.filter((event) => event.kind === 'tool_failed').length, 1)

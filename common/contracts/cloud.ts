@@ -16,6 +16,8 @@ export interface CloudStatus {
   workspace_id?: string
   key_epoch?: string
   confirmed: boolean
+  notes_preview_required?: boolean
+  notes_error_code?: string
   auto_sync: boolean
   pending: number
   conflicts: number
@@ -52,7 +54,11 @@ export interface CloudDevice {
   recipient: string
   status: 'pending' | 'active' | 'revoked'
   created_at: string
+  last_active_at?: string
 }
+
+export type CloudManagedDevice = Pick<CloudDevice, 'id' | 'platform' | 'name' | 'status' | 'created_at' | 'last_active_at'> & { membership_cleanup?: boolean }
+export interface CloudDeviceManagementPage { items: CloudManagedDevice[]; next: string; has_more: boolean }
 
 export interface CloudSession {
   id: string
@@ -62,7 +68,7 @@ export interface CloudSession {
   revoked: boolean
 }
 
-export const cloudAccountAreas = ['profile', 'devices', 'sessions', 'security', 'mfa', 'recovery', 'authorizations', 'workspaces', 'rekey'] as const
+export const cloudAccountAreas = ['profile', 'devices', 'sessions', 'security', 'mfa', 'recovery', 'authorizations', 'workspaces', 'rekey', 'coding_workbench'] as const
 export type CloudAccountArea = typeof cloudAccountAreas[number]
 export interface CloudAccountChange { generation: string; changes: CloudAccountArea[]; operations: string[] }
 export interface CloudEvent {

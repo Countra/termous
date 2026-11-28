@@ -35,8 +35,8 @@ export function ShortcutRuntimeProvider({
   const availability = useMemo(() => ({ 'files.copy_to_system': { visible: publish.visible, available: publish.available, unavailableReasonKey: publish.available ? undefined : systemClipboardReasonKey(publish.reason) } }), [publish.visible, publish.available, publish.reason])
   const platform = useMemo(() => normalizeShortcutPlatform(getTermousBridge()?.platform), [])
   const effectiveBindings = useMemo(
-    () => resolveEffectiveShortcutBindings(settings).filter(binding => binding.actionId !== 'files.copy_to_system' || publish.visible),
-    [settings, publish.visible],
+    () => resolveEffectiveShortcutBindings(settings, platform).filter(binding => binding.actionId !== 'files.copy_to_system' || publish.visible),
+    [settings, platform, publish.visible],
   )
   const index = useMemo(
     () => compileShortcutIndex(effectiveBindings.filter(binding => binding.actionId !== 'files.copy_to_system' || publish.available), platform),

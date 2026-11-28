@@ -1,7 +1,8 @@
 import { Input, InputNumber } from 'antd'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Server, Settings2, ShieldCheck } from 'lucide-react'
+import { Server, Settings2, ShieldCheck } from 'lucide-react'
+import { DisclosureIcon } from '#shared/ui'
 import type { FileAccessProfileEditorViewProps } from '../../model/types.ts'
 import { FileProfileField, FileProfileForm, FileProfileSection } from '../../ui/FileProfileForm.tsx'
 import formStyles from '../../ui/FileProfileForm.module.scss'
@@ -42,7 +43,7 @@ export function SMBProfileEditor(props: FileAccessProfileEditorViewProps) {
     <div className={`${formStyles.section} ${formStyles.wide}`}>
       <button type="button" className={styles['advanced-toggle']} disabled={disabled} aria-expanded={showAdvanced} aria-controls={advancedId} onClick={() => setAdvanced(!showAdvanced)}>
         <span><Settings2 size={15} aria-hidden="true" />{t('files.smb.advanced')}</span>
-        <ChevronDown size={14} aria-hidden="true" className={showAdvanced ? styles.expanded : undefined} />
+        <DisclosureIcon expanded={showAdvanced} />
       </button>
       <div id={advancedId} hidden={!showAdvanced}>
         {showAdvanced ? <div className={`${formStyles.grid} ${styles.advanced}`}>

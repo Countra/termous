@@ -1,16 +1,79 @@
 import { app, BrowserWindow } from 'electron'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
-import { writeFile } from 'node:fs/promises'
+import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { WebSocketServer, WebSocket } from 'ws'
 import { DesktopIndicatorRuntime } from '../../electron/desktopIndicator/runtime.ts'
+import { raiseWindowsIndicator } from '../../electron/desktopIndicator/platform.ts'
 import { AppExitCoordinator } from '../../electron/appExitCoordinator.ts'
 import type { DesktopControlSnapshot } from '../../common/contracts/desktop-controls.ts'
 
+const exec = promisify(execFile)
+function windowHandle(window: BrowserWindow) {
+  const handle = window.getNativeWindowHandle()
+  return handle.length === 8 ? handle.readBigInt64LE().toString() : handle.readInt32LE().toString()
+}
+
+async function checkWindowsOrder(probe: string, bar: BrowserWindow, badge: BrowserWindow) {
+  const other = new BrowserWindow({ ...bar.getBounds(), frame: false, show: false, skipTaskbar: true, title: 'Termous 层级验收' })
+  // 用真实 HWND 顺序验证窗口是否被遮挡，Electron 的置顶标记只作为附加断言。
+  const order = async () => {
+    const { stdout } = await exec('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', probe,
+      '-Bar', windowHandle(bar), '-Badge', windowHandle(badge), '-Other', windowHandle(other)], { timeout: 5000, windowsHide: true })
+    return JSON.parse(stdout) as { barAbove: boolean; badgeAbove: boolean; barAboveBadge: boolean; foreground: string }
+  }
+  try {
+    other.show()
+    const normal = await order()
+    assert.equal(normal.barAbove, true, '状态条应在普通窗口上方')
+    assert.equal(normal.badgeAbove, true, '徽标应在普通窗口上方')
+
+    other.setAlwaysOnTop(true, 'screen-saver')
+    other.moveTop()
+    assert.equal(bar.isAlwaysOnTop(), true)
+    await assertRestacked('同为置顶窗口覆盖后应恢复浮层层级')
+
+    const moveTop = bar.moveTop
+    let attempts = 0
+    bar.moveTop = () => {
+      if (++attempts < 3) throw new Error('模拟原生窗口暂时无法调整层级')
+      moveTop.call(bar)
+    }
+    try {
+      bar.setAlwaysOnTop(false)
+      await assertRestacked('系统置顶标记丢失后应重试并恢复浮层层级', () => attempts >= 3)
+    } finally {
+      if (!bar.isDestroyed()) bar.moveTop = moveTop
+    }
+
+    other.setAlwaysOnTop(false)
+    other.once('always-on-top-changed', () => other.hide())
+    raiseWindowsIndicator(other)
+    assert.equal(other.isVisible(), false, '置顶状态通知期间隐藏的窗口应保持隐藏')
+
+    async function assertRestacked(message: string, ready = () => true) {
+      const deadline = performance.now() + 4500
+      do {
+        assert.ok(!bar.isDestroyed() && !badge.isDestroyed(), '层级调整失败期间应保留原有浮层和收回入口')
+        const actual = await order()
+        assert.equal(actual.foreground, normal.foreground, '恢复置顶不应切换前台窗口')
+        if (ready() && actual.barAbove && actual.badgeAbove && actual.barAboveBadge) return
+        await new Promise(resolve => setTimeout(resolve, 100))
+      } while (performance.now() < deadline)
+      assert.fail(message)
+    }
+  } finally { other.destroy() }
+}
+
 async function main() {
-const [root, output] = process.argv.slice(2)
-app.setPath('userData', path.join(output, 'electron-profile'))
+const [renderer, electron, output, orderProbe] = process.argv.slice(2)
+const profile = path.join(output, 'electron-profile')
+await mkdir(profile)
+app.setPath('userData', profile)
+app.setPath('sessionData', profile)
 app.on('window-all-closed', () => { /* 崩溃恢复期间保持测试进程存活。 */ })
 const snapshot: DesktopControlSnapshot = { instance_id: 'fixture-core', controls: [{
   target: { kind: 'host_desktop', instance_id: 'fixture-capture', host: { id: 'display', title: '测试桌面', kind: 'screen', generation: 1 } },
@@ -48,11 +111,14 @@ const until = async (check: () => boolean | Promise<boolean>) => {
 }
 let runtime: DesktopIndicatorRuntime | undefined
 let exitCommitted = false
+let exitCode = 0
+let stackingWarnings = 0
 const createRuntime = () => new DesktopIndicatorRuntime({ config: async () => ({ apiBaseUrl: url, apiToken: 'fixture-token', version: 'test' }),
   exitCommitted: () => exitCommitted,
-  appearance: () => ({ language: 'zh-CN', theme: 'dark' }), preload: path.join(root, 'dist-electron/desktop-indicator-preload.cjs'),
-  renderer: path.join(root, 'dist/index.html'),
-  warn: code => console.log(code), reclaimFailed: () => { throw new Error('不应触发收回失败') },
+  appearance: () => ({ language: 'zh-CN', theme: 'dark' }), preload: path.join(electron, 'desktop-indicator-preload.cjs'),
+  renderer: path.join(renderer, 'index.html'),
+  warn: code => { if (code === 'desktop_indicator_stacking_failed') stackingWarnings++; console.log(code) },
+  reclaimFailed: () => { throw new Error('不应触发收回失败') },
 })
 try {
   await app.whenReady()
@@ -66,6 +132,10 @@ try {
   assert.equal(badge.isAlwaysOnTop(), true)
   assert.equal(bar.isFocused(), false)
   assert.equal(badge.isFocused(), false)
+  if (process.platform === 'win32') {
+    await checkWindowsOrder(orderProbe, bar, badge)
+    assert.equal(stackingWarnings, 1, '连续的层级调整失败应合并为一次诊断')
+  }
   assert.equal(await badge.webContents.executeJavaScript('Boolean(window.termous || window.termousDesktopAutomation)'), false)
   await assert.rejects(badge.webContents.executeJavaScript(`window.termousDesktopIndicator.reclaim(${JSON.stringify({ instance_id: snapshot.instance_id, ...snapshot.controls[0] })})`))
   await writeFile(path.join(output, 'bar.png'), (await bar.webContents.capturePage()).toPNG())
@@ -140,15 +210,15 @@ try {
   assert.equal(BrowserWindow.getAllWindows().length, 0)
   assert.equal(ws.clients.size, 0)
   assert.equal(reclaims, 1)
-  console.log('桌面浮层原生验收通过：沙箱、置顶、不抢焦点、收回、重授权、断线、崩溃恢复、取消退出及协调器强制销毁；未注入真实输入。')
+  console.log('桌面浮层原生验收通过，覆盖沙箱、置顶、焦点保留、收回、重授权、断线、崩溃恢复和退出。')
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, platform: process.platform, reclaims }))
-} catch (error) { console.error(error); process.exitCode = 1 }
+} catch (error) { console.error(error); exitCode = 1 }
 finally {
   runtime?.close()
   for (const client of ws.clients) client.terminate()
   ws.close()
   server.close()
-  app.exit(process.exitCode ?? 0)
+  app.exit(exitCode)
 }
 }
 void main().catch(error => { console.error(error); app.exit(1) })

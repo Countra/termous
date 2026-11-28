@@ -18,8 +18,8 @@ export function shellExecutable(directory, platform = process.platform, arch = p
   return path.join(directory, `${platform === 'win32' ? 'win' : 'linux'}${suffix}-unpacked`, identity.executableName + (platform === 'win32' ? '.exe' : ''))
 }
 
-export async function shellFingerprint(root, version, platform, arch) {
-  const hash = createHash('sha256').update(JSON.stringify({ root, version, platform, arch, identity }))
+export async function shellFingerprint(root, version, platform, arch, builderVersion = require('electron-builder/package.json').version) {
+  const hash = createHash('sha256').update(JSON.stringify({ root, version, platform, arch, identity, builderVersion }))
   for (const file of ['scripts/desktop-development/bootstrap.mjs', 'scripts/desktop-development/prepare.mjs', 'scripts/desktop-development/build-shell.mjs', 'scripts/desktop-development/cache.mjs', ...['png', 'ico', 'icns'].map(ext => `${identity.iconDirectory}/icon.${ext}`)]) {
     hash.update(await readFile(path.join(root, file)))
   }
@@ -29,6 +29,9 @@ export async function shellFingerprint(root, version, platform, arch) {
 async function validateShell(directory) {
   const executable = shellExecutable(directory)
   if (!(await stat(executable)).isFile()) throw new Error('开发壳缺少可执行文件')
+  if (process.platform === 'win32' && Number(require('electron/package.json').version.split('.')[0]) >= 45) {
+    if (!(await stat(executable.replace(/\.exe$/i, '_wer.dll'))).isFile()) throw new Error('开发壳缺少 Windows 崩溃诊断组件')
+  }
   const resources = process.platform === 'darwin' ? path.resolve(executable, '../../Resources') : path.join(path.dirname(executable), 'resources')
   const metadata = JSON.parse(await readFile(path.join(resources, 'app/package.json'), 'utf8'))
   if (metadata.termousDesktopChannel !== 'development' || metadata.productName !== identity.name || metadata.main !== 'bootstrap.mjs') throw new Error('开发壳身份校验失败')

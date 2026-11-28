@@ -20,8 +20,9 @@ function setup(patch: Partial<React.ComponentProps<typeof ScreenshotCanvas>> = {
   vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 40, width: 500, height: 250 } as DOMRect)
   vi.spyOn(image, 'getBoundingClientRect').mockImplementation(() => {
     const width = Number.parseFloat(canvas.style.width); const height = Number.parseFloat(canvas.style.height)
-    const offset = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)$/.exec(canvas.style.transform)!
-    const left = 20 + (500 - width) / 2 + Number(offset[1]); const top = 40 + (250 - height) / 2 + Number(offset[2])
+    // CSSOM 可以省略为零的第二轴，测量夹具须接受标准的两种序列化形式。
+    const offset = /translate\((-?[\d.]+)px(?:,\s*(-?[\d.]+)px)?\)$/.exec(canvas.style.transform)!
+    const left = 20 + (500 - width) / 2 + Number(offset[1]); const top = 40 + (250 - height) / 2 + Number(offset[2] ?? 0)
     return { x: left, y: top, left, top, right: left + width, bottom: top + height, width, height, toJSON() {} }
   })
   viewport.setPointerCapture = vi.fn(); viewport.hasPointerCapture = vi.fn().mockReturnValue(true); viewport.releasePointerCapture = vi.fn()

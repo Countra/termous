@@ -5,7 +5,6 @@ import type {
   AgentModelProviderInput,
   AgentModelProviderUpdateInput,
   AgentModelUpdateInput,
-  AgentReasoningLevel,
 } from '#entities/agent'
 import type { AgentSetupGateway } from '#features/agent-setup'
 import { decodeAgentDefaultModelStatus } from '#entities/agent'
@@ -30,8 +29,39 @@ const agentPath = '/api/v1/agent'
 const modelProbeTimeoutMs = 25_000
 
 export class AgentSetupClient extends TermousApiTransport implements AgentSetupGateway {
+  private readonly changeListeners = new Set<() => void>()
+
   constructor(config: Partial<AppConfig> = {}, private readonly settingsCentre = new SettingsClient(config)) {
     super(config)
+  }
+
+  subscribeChanges(listener: () => void) {
+    let subscribed = true
+    let pending = false
+    const notify = () => {
+      if (pending) return
+      pending = true
+      // 观察通知与写入回执分离，合并同轮失效；解除订阅后丢弃尚未交付的通知。
+      queueMicrotask(() => { pending = false; if (subscribed) listener() })
+    }
+    this.changeListeners.add(notify)
+    let previous = this.settingsCentre.getModule('agent')
+    const unsubscribe = this.settingsCentre.subscribeSettings(() => {
+      const next = this.settingsCentre.getModule('agent')
+      if (next === previous) return
+      previous = next
+      notify()
+    })
+    return () => { subscribed = false; this.changeListeners.delete(notify); unsubscribe() }
+  }
+
+  private async change<T>(request: Promise<T>): Promise<T> {
+    try {
+      return await request
+    } finally {
+      // 请求失败也可能已经部分保存或遇到版本冲突；通知观察方回读，不重放写入。
+      this.changeListeners.forEach((listener) => listener())
+    }
   }
 
   async settings(signal?: AbortSignal) {
@@ -43,19 +73,9 @@ export class AgentSetupClient extends TermousApiTransport implements AgentSetupG
     return this.request<unknown>(`${agentPath}/default-model/status`, options).then(decodeAgentDefaultModelStatus)
   }
 
-  updateSettings(input: {
-    default_model_id: string
-    default_reasoning_level: AgentReasoningLevel
-    global_context_window_tokens: number
-    global_max_output_tokens: number
-    context_compaction_threshold_percent: number
-    max_concurrent_runs: number
-    connect_ssh_profile_on_bind: boolean
-    show_turn_token_usage: boolean
-    expected_revision: number
-  }, signal?: AbortSignal) {
+  updateSettings(input: Parameters<AgentSetupGateway['updateSettings']>[0], signal?: AbortSignal) {
     const { expected_revision, ...patch } = input
-    return this.settingsCentre.updateModule('agent', patch, { expectedRevision: expected_revision, signal }).then((snapshot) => decodeAgentSettings({ ...snapshot.value, revision: snapshot.revision }))
+    return this.change(this.settingsCentre.updateModule('agent', patch, { expectedRevision: expected_revision, signal }).then((snapshot) => decodeAgentSettings({ ...snapshot.value, revision: snapshot.revision })))
   }
 
   readiness(signal?: AbortSignal) {
@@ -63,15 +83,11 @@ export class AgentSetupClient extends TermousApiTransport implements AgentSetupG
   }
 
   setup(signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/setup`, { method: 'POST', body: {}, signal }).then(decodeAgentSetupResult)
+    return this.change(this.request<unknown>(`${agentPath}/setup`, { method: 'POST', body: {}, signal }).then(decodeAgentSetupResult))
   }
 
-  updateMcpPolicy(input: {
-    approval_bypass: boolean
-    sync_scopes: boolean
-    expected_revision: number
-  }, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/mcp-policy`, { method: 'PATCH', body: input, signal }).then(decodeAgentMcpPolicy)
+  updateMcpPolicy(input: Parameters<AgentSetupGateway['updateMcpPolicy']>[0], signal?: AbortSignal) {
+    return this.change(this.request<unknown>(`${agentPath}/mcp-policy`, { method: 'PATCH', body: input, signal }).then(decodeAgentMcpPolicy))
   }
 
   modelProviders(cursor?: string, signal?: AbortSignal) {
@@ -81,17 +97,17 @@ export class AgentSetupClient extends TermousApiTransport implements AgentSetupG
   }
 
   createModelProvider(input: AgentModelProviderInput, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/model-providers`, { method: 'POST', body: input, signal }).then(decodeAgentModelProvider)
+    return this.change(this.request<unknown>(`${agentPath}/model-providers`, { method: 'POST', body: input, signal }).then(decodeAgentModelProvider))
   }
 
   updateModelProvider(id: string, input: AgentModelProviderUpdateInput, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }).then(decodeAgentModelProvider)
+    return this.change(this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }).then(decodeAgentModelProvider))
   }
 
   deleteModelProvider(id: string, expectedRevision: number, signal?: AbortSignal) {
-    return this.request<void>(`${agentPath}/model-providers/${encodeURIComponent(id)}`, {
+    return this.change(this.request<void>(`${agentPath}/model-providers/${encodeURIComponent(id)}`, {
       method: 'DELETE', body: { expected_revision: expectedRevision }, signal,
-    })
+    }))
   }
 
   testModelProvider(id: string, expectedRevision: number, signal?: AbortSignal) {
@@ -101,7 +117,7 @@ export class AgentSetupClient extends TermousApiTransport implements AgentSetupG
   }
 
   refreshProviderModels(id: string, expectedRevision: number, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(id)}/models/refresh`, { method: 'POST', body: { expected_revision: expectedRevision }, signal }).then(decodeAgentModelProvider)
+    return this.change(this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(id)}/models/refresh`, { method: 'POST', body: { expected_revision: expectedRevision }, signal }).then(decodeAgentModelProvider))
   }
 
   models(filter: AgentModelListQuery = {}, cursor?: string, signal?: AbortSignal) {
@@ -115,20 +131,20 @@ export class AgentSetupClient extends TermousApiTransport implements AgentSetupG
 
   model(id: string, signal?: AbortSignal) { return this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}`, { signal }).then(decodeAgentModel) }
   createModel(providerId: string, input: AgentModelCreateInput, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(providerId)}/models`, {
+    return this.change(this.request<unknown>(`${agentPath}/model-providers/${encodeURIComponent(providerId)}/models`, {
       method: 'POST', body: input, signal,
-    }).then(decodeAgentModelCreateResult)
+    }).then(decodeAgentModelCreateResult))
   }
-  updateModel(id: string, input: AgentModelUpdateInput, signal?: AbortSignal) { return this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }).then(decodeAgentModel) }
+  updateModel(id: string, input: AgentModelUpdateInput, signal?: AbortSignal) { return this.change(this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}`, { method: 'PATCH', body: input, signal }).then(decodeAgentModel)) }
   removeModel(id: string, expectedRevision: number, signal?: AbortSignal) {
-    return this.request<void>(`${agentPath}/models/${encodeURIComponent(id)}`, {
+    return this.change(this.request<void>(`${agentPath}/models/${encodeURIComponent(id)}`, {
       method: 'DELETE', body: { expected_revision: expectedRevision }, signal,
-    })
+    }))
   }
   restoreModel(id: string, expectedRevision: number, signal?: AbortSignal) {
-    return this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}/restore`, {
+    return this.change(this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}/restore`, {
       method: 'POST', body: { expected_revision: expectedRevision }, signal,
-    }).then(decodeAgentModel)
+    }).then(decodeAgentModel))
   }
   testModel(id: string, expectedRevision: number, signal?: AbortSignal) { return this.request<unknown>(`${agentPath}/models/${encodeURIComponent(id)}/test`, { method: 'POST', body: { expected_revision: expectedRevision, confirm_potential_cost: true }, signal, timeoutMs: modelProbeTimeoutMs }).then(decodeAgentModelTestResult) }
 }

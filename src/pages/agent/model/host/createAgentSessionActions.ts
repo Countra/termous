@@ -28,19 +28,18 @@ interface Context {
   selected: import('#entities/agent').AgentSession | undefined
   providerById: Map<string, import('#entities/agent').AgentModelProvider>
   newSessionReasoningLevel: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
+  onSessionDeleted?: (sessionId: string) => void
   selectedModel: import('#entities/agent').AgentModel | undefined
 }
 
-export function createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel }: Context) {
+export function createAgentSessionActions({ workspaceInfrastructureReady, controller, setDraftGroupId, readiness, firstRunnableModelId, modelById, setDraftModelId, setDraftReasoningLevel, activeRun, workspaceSessions, management, draftAttachments, notificationRef, tRef, remote, perform, selected, providerById, newSessionReasoningLevel, selectedModel, onSessionDeleted }: Context) {
   const actions: Pick<NonNullable<AgentSurfaceModel['workspace']>, 'onCreateSession' | 'onSelectSession' | 'onReturnToActiveRun' | 'onArchiveSession' | 'onDeleteSession' | 'onModelChange' | 'onReasoningChange' | 'onResetResponseOptions'> = {
     onCreateSession: (groupId) => {
       if (!workspaceInfrastructureReady) return
       controller.selectSession(undefined)
       setDraftGroupId(groupId)
-      const modelId = readiness.settings.default_model_id ?? firstRunnableModelId
-      const model = modelId ? modelById.get(modelId) : undefined
-      setDraftModelId(modelId)
-      setDraftReasoningLevel(model?.effective_default_reasoning_level ?? 'off')
+      setDraftModelId(undefined)
+      setDraftReasoningLevel(undefined)
     },
     onSelectSession: (sessionId) => controller.selectSession(sessionId),
     onReturnToActiveRun: () => {
@@ -61,6 +60,7 @@ export function createAgentSessionActions({ workspaceInfrastructureReady, contro
     onDeleteSession: (sessionId) => void management.perform([sessionId], async () => {
       const session = requireSession(controller.getSnapshot().sessions, sessionId)
       await controller.deleteSession(sessionId, session.revision)
+      onSessionDeleted?.(sessionId)
       draftAttachments.clear(sessionId)
     }).catch((error: unknown) => notifyError(notificationRef.current, tRef.current, error, 'generic', remote)),
     onModelChange: (modelId) => void perform(async () => {
@@ -111,8 +111,8 @@ export function createAgentSessionActions({ workspaceInfrastructureReady, contro
         model.effective_default_reasoning_level,
       )
       if (!selected) {
-        setDraftModelId(model.id)
-        setDraftReasoningLevel(reasoningLevel)
+        setDraftModelId(undefined)
+        setDraftReasoningLevel(undefined)
         return
       }
       await controller.updateSession(selected.id, {

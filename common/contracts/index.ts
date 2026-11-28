@@ -3,8 +3,11 @@ export { isHostDesktopTarget, hostDesktopTargetKey, type HostDesktopTarget, type
 export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity } from './agent-progress.ts'
 export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge } from './notification.ts'
 export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
-export type { RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
+export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
+export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
+export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
 export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
+export { textClipboardChannels } from './system-clipboard.ts'
 export type {
   AgentRuntimeCommandResult,
   AgentRuntimeRunRef,
@@ -16,11 +19,13 @@ export type {
   AgentSkillsBundleState,
   AgentSkillsBundleStatus,
 } from './agent-runtime.ts'
-export { agentRuntimeProtocolVersion } from './agent-runtime.ts'
+export { agentRuntimeProtocolVersion, agentToolInterruptedCode, agentToolInterruptedText, isInterruptedAgentToolResult } from './agent-runtime.ts'
 export type { MountSettings, MountSettingsState, MountCacheState, MountCacheClear } from './mount-settings.ts'
 export { skillInstallIPCChannels } from './skill-install.ts'
 export type { LoginItemState, LoginItemResponse, LoginItemError } from './login-item.ts'
 export type { SkillInstallBridge, SkillInstallClient, SkillInstallPolicy, SkillInstallError, SkillInstallPlan, SkillInstallResult, SkillInstallResponse } from './skill-install.ts'
+export type { InstalledSkillState, InstalledSkill, SkillInstallation, SkillSessionTarget, SkillInstallSelection } from './skill-install.ts'
+export { compareSkillReleaseVersions, decodeSkillRelease, isSkillReleaseVersion, skillReleaseFile, type SkillRelease } from './skill-release.ts'
 export { canonicalizeMcpFileToolName } from './mcp-file-tools.ts'
 export { isAgentTerminalReferenceOrigin, type AgentTerminalReferenceOrigin } from './agent-attachment.ts'
 export type {
@@ -52,6 +57,7 @@ export type {
   TrayRecentHost,
 } from './application'
 export { appDebugModeArgument, decodeAppBuildInfo } from './application.ts'
+export { appExitChannels, type AppExitBridge, type AppExitDecision, type AppExitPromptData, type AppExitPromptMessage, type AppExitReply, type CodingAgentExitActivity } from './app-exit.ts'
 export type {
   AppearanceSettings,
   ConnectionSettings,
@@ -174,3 +180,4 @@ export * from './web-search.ts'
 
 export { workflowExchangeChannels, isWorkflowFileRequest, isWorkflowExportLocationRequest } from './workflow-exchange.ts'
 export type { WorkflowFileBridge, WorkflowFileRequest, WorkflowFileResponse, WorkflowFileProgress, WorkflowExportLayout, WorkflowFileErrorDetails, WorkflowExportLocationRequest } from './workflow-exchange.ts'
+export type * from './app-search.ts'

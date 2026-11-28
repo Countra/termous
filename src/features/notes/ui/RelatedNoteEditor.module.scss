@@ -1,0 +1,82 @@
+.editor {
+  --note-document-bg: var(--surface);
+
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  container: related-note-editor / inline-size;
+}
+
+.header {
+  display: grid;
+  min-width: 0;
+  min-height: 51px;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding-block-end: 10px;
+  border-block-end: 1px solid var(--border);
+}
+
+.heading {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+}
+
+.full-editor:global(.ant-btn) {
+  width: 29px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--text-secondary);
+}
+
+.scroll {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-inline: 3px 6px;
+  scroll-padding-block-start: 85px;
+  scrollbar-color: var(--termous-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+  container: note-document / inline-size;
+}
+
+.binding {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  margin-inline-start: 2px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.binding svg { flex: none; }
+.binding span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.feedback {
+  flex: none;
+  margin-block-start: 8px;
+}
+
+@container related-note-editor (width < 355px) {
+  .header { grid-template-columns: minmax(0, 1fr); }
+  .header > :last-child { width: 100%; }
+}

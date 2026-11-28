@@ -12,10 +12,6 @@
 
 .raw-details {
   margin-left: 25px;
-
-  svg { transition: transform 160ms ease; }
-
-  &[aria-expanded='true'] svg { transform: rotate(90deg); }
 }
 
 .tool-row summary {
@@ -46,14 +42,9 @@
   outline-offset: 1px;
 }
 
-.tool-row[open] .tool-disclosure {
-  transform: rotate(90deg);
-}
-
 .tool-disclosure {
   display: inline-flex;
   color: var(--text-muted);
-  transition: transform 0.14s ease;
 }
 
 .tool-status-icon {
@@ -138,12 +129,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .raw-details svg { transition: none; }
-
-  .tool-disclosure {
-    transition: none;
-  }
-
   .tool-row.is-running .tool-status-icon,
   .tool-row.is-queued .tool-status-icon {
     animation: none;

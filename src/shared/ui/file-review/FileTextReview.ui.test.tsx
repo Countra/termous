@@ -19,7 +19,7 @@ it('完整上下文按页渲染，截断片段不标成文件末尾', () => {
   const view = render(<FileTextReview after={Array.from({ length: 1000 }, (_, i) => `text-${i}\n`).join('') + 'partial'} incomplete />)
   expect(view.container.querySelectorAll('code')).toHaveLength(100)
   expect(screen.queryByTitle('fileReview.noNewline')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByTitle('Next Page'))
+  fireEvent.click(screen.getByRole('button', { name: 'Next Page' }))
   expect(screen.queryByText('text-0')).not.toBeInTheDocument()
   expect(screen.getByText('text-100')).toBeInTheDocument()
   expect(view.container.querySelectorAll('code')).toHaveLength(100)

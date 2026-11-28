@@ -1,0 +1,7 @@
+@mixin surface {
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 72%, transparent);
+  border-radius: 12px;
+  background: var(--termous-dropdown-bg) !important;
+  box-shadow: var(--shadow-soft), var(--inner-highlight);
+}

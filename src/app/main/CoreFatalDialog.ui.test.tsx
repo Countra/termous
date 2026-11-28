@@ -1,23 +1,17 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { I18nextProvider } from 'react-i18next'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import type { CoreFatalEvent, TermousBridge } from '#common/contracts'
 import { i18n } from '#shared/i18n'
 import { CoreFatalDialog } from './CoreFatalDialog'
 
 const originalBridge = Object.getOwnPropertyDescriptor(window, 'termous')
-const getComputedStyle = window.getComputedStyle.bind(window)
 const failure: CoreFatalEvent = {
   title: '内部标题', code: 'DB_MIGRATION_FAILED',
   message: '执行第 31 版迁移失败：磁盘空间不足。',
   details: '最后确认版本：30\n目标版本：37',
 }
-
-beforeEach(() => {
-  // JSDOM 不实现伪元素计算样式，组件的滚动条检测仍使用真实元素样式。
-  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => getComputedStyle(element))
-})
 
 afterEach(() => {
   if (originalBridge) Object.defineProperty(window, 'termous', originalBridge)
@@ -43,8 +37,8 @@ function installBridge(options: {
     clipboard: { writeText, readText: async () => '' },
     windowControls: {
       minimize: async () => true, toggleMaximize: async () => true, requestClose: async () => true,
-      minimizeToTray: async () => true, confirmClose: close, isMaximized: async () => false,
-      onMaximizeState: () => () => undefined, onCloseRequest: () => () => undefined,
+      confirmClose: close, isMaximized: async () => false,
+      onMaximizeState: () => () => undefined,
     },
   }
   Object.defineProperty(window, 'termous', { configurable: true, value: bridge })

@@ -1,0 +1,62 @@
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
+
+.frame {
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--app-bg);
+  color: var(--text-primary);
+  container: note-library / inline-size;
+}
+
+.library,
+.drawer {
+  --notes-sidebar-bg: color-mix(in srgb, var(--sidebar-bg) 76%, var(--app-bg-elevated));
+}
+
+.library {
+  --notes-sidebar-width: var(--notes-expanded-sidebar-width, clamp(260px, 30cqi, 318px));
+
+  @include sidebar.width(var(--notes-sidebar-width));
+
+  position: relative;
+  display: grid;
+  height: 100%;
+  min-height: 0;
+  grid-template-columns: var(--workspace-sidebar-width) minmax(0, 1fr);
+}
+
+.library[data-sidebar-collapsed='true'] {
+  --workspace-sidebar-progress: 0;
+}
+
+.library[data-sidebar-overlay='true'] {
+  --workspace-sidebar-width: 0px;
+
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sidebar-toggle:global(.ant-btn) {
+  @include sidebar.toggle(12px);
+}
+
+.sidebar-slot {
+  --notes-sidebar-heading-inset: #{sidebar.$header-start};
+
+  @include sidebar.pane;
+}
+
+.drawer {
+  --notes-sidebar-width: 100%;
+  --notes-sidebar-heading-inset: 8px;
+}
+
+.drawer :global(.ant-drawer-body) {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: var(--notes-sidebar-bg);
+}

@@ -1,4 +1,4 @@
-import type { CloudConflict, CloudDevice, CloudEvent, CloudPreview, CloudRekeyStatus, CloudSession, CloudStatus } from '#common/contracts'
+import type { CloudConflict, CloudDevice, CloudDeviceManagementPage, CloudEvent, CloudManagedDevice, CloudPreview, CloudRekeyStatus, CloudSession, CloudStatus } from '#common/contracts'
 import { normalizeDevicePlatform } from './devicePlatform.ts'
 import type { CloudProfile, CloudQRLogin } from '#common/contracts'
 import { cloudAccountAreas } from '#common/contracts'
@@ -52,6 +52,8 @@ export function decodeCloudStatus(value: unknown): CloudStatus {
     email: optional(r.email), user_id: optional(r.user_id), device_id: optional(r.device_id), workspace_id: optional(r.workspace_id), key_epoch: optional(r.key_epoch),
     device_status: r.device_status === undefined ? undefined : choice(r.device_status, ['pending', 'active', 'revoked']),
     confirmed: boolean(r.confirmed), auto_sync: boolean(r.auto_sync), pending: integer(r.pending), conflicts: integer(r.conflicts),
+    ...(r.notes_preview_required === undefined ? {} : {notes_preview_required: boolean(r.notes_preview_required)}),
+    ...(r.notes_error_code === undefined ? {} : {notes_error_code: optional(r.notes_error_code)}),
     last_success: r.last_success === undefined ? undefined : date(r.last_success),
   }
 }
@@ -77,7 +79,15 @@ export function decodeCloudDevice(value: unknown): CloudDevice {
   const r = record(value)
   const revision = r.name_revision === undefined ? undefined : text(r.name_revision, 19)
   if (revision !== undefined && (!/^(0|[1-9]\d*)$/.test(revision) || BigInt(revision) > 9223372036854775807n)) throw new Error('CLOUD_RESPONSE_INVALID')
-  return { id: text(r.id), platform: normalizeDevicePlatform(r.platform === undefined ? undefined : text(r.platform, 64)), user_id: text(r.user_id), name: text(r.name), name_revision: revision, signing_key: text(r.signing_key), recipient: text(r.recipient), status: choice(r.status, ['pending', 'active', 'revoked']), created_at: date(r.created_at) }
+  return { ...decodeManagedDevice(r), user_id: text(r.user_id), name_revision: revision, signing_key: text(r.signing_key), recipient: text(r.recipient) }
+}
+function decodeManagedDevice(value: unknown): CloudManagedDevice {
+  const r = record(value)
+  return { id: text(r.id), platform: normalizeDevicePlatform(r.platform === undefined ? undefined : text(r.platform, 64)), name: text(r.name), status: choice(r.status, ['pending', 'active', 'revoked']), created_at: date(r.created_at), last_active_at: r.last_active_at === undefined ? undefined : date(r.last_active_at), membership_cleanup: r.membership_cleanup === undefined ? undefined : boolean(r.membership_cleanup) }
+}
+export function decodeCloudDeviceManagement(value: unknown): CloudDeviceManagementPage {
+  const r = record(value)
+  return { items: decodeCloudList(r.items, decodeManagedDevice), next: text(r.next, 128), has_more: boolean(r.has_more) }
 }
 export function decodeCloudSession(value: unknown): CloudSession {
   const r = record(value)

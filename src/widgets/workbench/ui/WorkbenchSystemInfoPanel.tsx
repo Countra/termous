@@ -1,7 +1,5 @@
 import {
   Cable,
-  ChevronDown,
-  ChevronRight,
   Clock3,
   Cpu,
   HardDrive,
@@ -14,7 +12,7 @@ import {
 } from 'lucide-react'
 import { Button, Skeleton, Tooltip } from 'antd'
 import { useState, type ReactNode } from 'react'
-import { uiStyles, WorkspaceEmptyState as WorkbenchEmptyState } from '#shared/ui'
+import { DisclosureIcon, uiStyles, WorkspaceEmptyState as WorkbenchEmptyState } from '#shared/ui'
 import type { Session } from '#entities/session'
 import { formatWorkbenchTime } from '../model/workbenchFormatters'
 import styles from './WorkbenchDetails.module.scss'
@@ -156,7 +154,7 @@ function SystemInfoTreeRow({
       >
         <span className={styles['system-info-tree-label']}>
           <span className={styles['system-info-tree-toggle']} aria-hidden="true">
-            {hasChildren ? expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} /> : null}
+            {hasChildren ? <DisclosureIcon expanded={expanded} /> : null}
           </span>
           {node.icon ? <span className={styles['system-info-tree-icon']}>{node.icon}</span> : null}
           <span>{node.label}</span>

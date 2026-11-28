@@ -100,6 +100,7 @@ export interface TerminalRuntimeContextValue {
   selectAllSession: (sessionId: string) => boolean
   focusSession: (sessionId: string) => boolean
   sendTextToSession: (sessionId: string, text: string, options?: { execute?: boolean }) => TerminalSendResult
+  captureSessionInputBinding: (sessionId: string) => symbol | undefined
   sendTextToActive: (text: string, options?: { execute?: boolean }) => TerminalSendResult
   takeBackSessionInput: (sessionId: string) => boolean
   subscribeSessionInputLock: (sessionId: string, listener: () => void) => () => void

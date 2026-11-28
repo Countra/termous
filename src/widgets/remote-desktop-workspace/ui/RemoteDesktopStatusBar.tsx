@@ -3,31 +3,33 @@ import type { RemoteDesktopSession } from '#entities/remote-desktop'
 import type { RemoteDesktopViewerState } from '#features/remote-desktop'
 import { RemoteDesktopConnectionQuality } from './RemoteDesktopConnectionQuality.tsx'
 import { DesktopTransferStatus } from './files/DesktopTransferStatus'
+import type { VncHandoffPhase } from './VncHandoffState'
 import styles from './RemoteDesktopStatusBar.module.scss'
 
 interface Props {
   session?: RemoteDesktopSession
   viewerState?: RemoteDesktopViewerState
+  vncHandoffPhase?: VncHandoffPhase
   filesOpen?: boolean
   onOpenTransfers?: () => void
 }
 
-export function RemoteDesktopStatusBar({ session, viewerState, filesOpen, onOpenTransfers }: Props) {
+export function RemoteDesktopStatusBar({ session, viewerState, vncHandoffPhase, filesOpen, onOpenTransfers }: Props) {
   const { t } = useTranslation()
   const reconnectAttempt = session?.reconnect_attempt ?? 0
   const reconnectMaxAttempts = session?.reconnect_max_attempts ?? 0
-  return <footer className={styles.statusbar} data-tour="desktop-status">
+  return <footer className={styles.statusbar}>
     <div className={styles['status-context']}>
-      <span className={styles.dot} data-status={session?.status} />
-      <strong>{t(session ? `remoteDesktop.status.${session.status}` : 'app.noSessions')}</strong>
+      <span className={styles.dot} data-status={vncHandoffPhase === 'switching' || vncHandoffPhase === 'returning' ? 'reconnecting' : session?.status} />
+      <strong>{t(vncHandoffPhase ? `remoteDesktop.vncHandoff.${vncHandoffPhase}.status` : session ? `remoteDesktop.status.${session.status}` : 'app.noSessions')}</strong>
       {session && <span className={styles['status-host']}>{session.host_name}</span>}
       {viewerState?.targetLabel && <span className={styles['status-target']}>{viewerState.targetLabel}</span>}
-      {viewerState?.desktopName && <span className={styles['desktop-name']}>{viewerState.desktopName}</span>}
-      {session?.status === 'reconnecting' && reconnectAttempt > 0 && reconnectMaxAttempts > 0 && <span className={styles['reconnect-progress']}>{t('remoteDesktop.reconnectProgress', { current: reconnectAttempt, total: reconnectMaxAttempts })}</span>}
+      {!vncHandoffPhase && viewerState?.desktopName && <span className={styles['desktop-name']}>{viewerState.desktopName}</span>}
+      {!vncHandoffPhase && session?.status === 'reconnecting' && reconnectAttempt > 0 && reconnectMaxAttempts > 0 && <span className={styles['reconnect-progress']}>{t('remoteDesktop.reconnectProgress', { current: reconnectAttempt, total: reconnectMaxAttempts })}</span>}
     </div>
     <div className={styles.actions}>
       {session?.protocol === 'rdp' && onOpenTransfers && <DesktopTransferStatus sessionId={session.id} open={filesOpen} onOpen={onOpenTransfers} />}
-      {session && <RemoteDesktopConnectionQuality sessionId={session.id} connected={viewerState?.connection === 'connected'} showSshLatency={session.route === 'ssh_tunnel'} />}
+      {session && !vncHandoffPhase && <RemoteDesktopConnectionQuality sessionId={session.id} connected={viewerState?.connection === 'connected'} showSshLatency={session.route === 'ssh_tunnel'} />}
     </div>
   </footer>
 }

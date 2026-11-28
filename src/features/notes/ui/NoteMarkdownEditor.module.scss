@@ -1,0 +1,111 @@
+.editor,
+.host {
+  display: flex;
+  min-width: 0;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+
+.host {
+  min-height: 12rem;
+}
+
+.host :global(.cm-editor) {
+  min-width: 0;
+  flex: 1;
+  outline: none;
+}
+
+.host :global(.cm-scroller) {
+  height: auto;
+  flex: 1;
+  overflow: visible;
+  font-family: 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+  font-size: 13.5px;
+  line-height: 1.73;
+}
+
+.host :global(.cm-content) {
+  min-width: 0;
+  min-height: 12rem;
+  align-self: stretch;
+  padding-block: 16px 18px;
+  color: var(--text-primary);
+  font-variant-ligatures: none;
+}
+
+.host :global(.cm-line) {
+  padding-inline: 0;
+}
+
+.host :global(.cm-gutters-before) {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: auto 100%;
+  inline-size: max-content;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.host [class~='cm-lineNumbers'] {
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+}
+
+.host :global(.cm-gutters-before) [class~='cm-lineNumbers'] [class~='cm-gutterElement'] {
+  padding-inline: 0 13px;
+}
+
+// 让 CodeMirror 按行号位数分配窄栏宽度，侧栏正文无需固定缩进。
+.host[data-variant='workbench'] :global(.cm-gutters-before) {
+  position: static;
+  inline-size: auto;
+}
+
+.host[data-variant='workbench'] :global(.cm-gutters-before) [class~='cm-lineNumbers'] [class~='cm-gutterElement'] {
+  min-inline-size: 0;
+  padding-inline: 0 7px;
+}
+
+.host [class~='cm-activeLine'],
+.host [class~='cm-activeLineGutter'] {
+  background: transparent;
+}
+
+.host :global(.cm-focused) [class~='cm-activeLine'] {
+  border-radius: 4px;
+  background: var(--note-line-focus);
+}
+
+.host :global(.cm-focused) [class~='cm-activeLineGutter'] {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.host :global(.cm-editor .cm-cursor) {
+  box-sizing: content-box;
+  width: var(--note-caret-width, 2px);
+  padding-block: 1px;
+  margin-block-start: -1px;
+  margin-left: 0;
+  border-left: 0;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+@media (forced-colors: active) {
+  .host :global(.cm-editor .cm-cursor) {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
+.host :global(.cm-editor.cm-focused) [class~='cm-selectionBackground'] {
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+}
+
+.host :global(.cm-placeholder) {
+  color: var(--text-muted);
+}

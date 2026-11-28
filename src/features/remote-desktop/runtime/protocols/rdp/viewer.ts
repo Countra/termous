@@ -304,11 +304,14 @@ export function createRdpViewer(options: RemoteDesktopViewerCreateOptions): Remo
     canvas.addEventListener('contextmenu', (event) => event.preventDefault(), listenerOptions)
     canvas.addEventListener('wheel', (event) => {
       if (!owned) return
+      const delta = event.deltaY || event.deltaX
+      if (!Number.isFinite(delta) || delta === 0) return
+      const horizontal = !event.deltaY
       inputEpoch++
       event.preventDefault(); flushMotion()
-      const delta = event.deltaY || event.deltaX
-      const rotation = delta > 0 ? 0x0188 : 120
-      input({ case: 'mouse', value: { flags: (event.deltaY ? 0x0200 : 0x0400) | rotation, ...position(event) } })
+      // DOM 向下／右为正；RDP 只对纵向反号，横向保持右正。
+      const rotation = (horizontal ? delta : -delta) > 0 ? 120 : 0x0188
+      input({ case: 'mouse', value: { flags: (horizontal ? 0x0400 : 0x0200) | rotation, ...position(event) } })
     }, { ...listenerOptions, passive: false })
     keyboard.addEventListener('keydown', (event) => {
       if (!authority() || ime.composing || event.isComposing || event.key === 'Process') return

@@ -27,7 +27,7 @@ describe('OCR 编辑观察生命周期', () => {
     expect(screen.queryByRole('button', { name: '结果 40' })).not.toBeInTheDocument()
     view.rerender(<OCRPreviewPanel observation={observation} spans={spans} selected={40} onSelect={select} />)
     expect(screen.getByRole('button', { name: '结果 40' })).toHaveAttribute('aria-pressed', 'true')
-    fireEvent.click(screen.getByTitle('Previous Page'))
+    fireEvent.click(screen.getByRole('button', { name: 'Previous Page' }))
     expect(screen.getByRole('button', { name: '结果 20' })).toBeVisible()
     expect(screen.queryByRole('button', { name: '结果 40' })).not.toBeInTheDocument()
     view.rerender(<OCRPreviewPanel observation={observation} spans={spans} selected={0} onSelect={select} />)

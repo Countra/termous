@@ -26,6 +26,22 @@ test('扫码由 Go 协调，StrictMode 单次创建且离开后取消待确认�
   expect(api.qrLogin).toHaveBeenLastCalledWith(expect.objectContaining({ action: 'cancel', id: 'qr-test' }))
 })
 
+test('等待扫描时二维码绘制实际前景和背景像素', async () => {
+  const { api, status } = fixture()
+  status.qr_login = undefined
+  const page = render(<AccountQRLogin api={api} generation="fixture" reauthenticate={false} />)
+  await waitFor(() => expect(api.qrLogin).toHaveBeenCalledOnce())
+  await waitFor(() => {
+    const canvas = page.container.querySelector('canvas')
+    if (!canvas) throw new Error('二维码 Canvas 未挂载')
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('二维码绘图后端不可用')
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+    expect(pixels.some((value, index) => index % 4 === 0 && value === 15 && pixels[index + 1] === 17 && pixels[index + 2] === 22 && pixels[index + 3] === 255)).toBe(true)
+    expect(pixels.some((value, index) => index % 4 === 0 && value === 255 && pixels[index + 1] === 255 && pixels[index + 2] === 255 && pixels[index + 3] === 255)).toBe(true)
+  })
+})
+
 test('重新验证绑定原账号，已批准时离开只退订，不取消登录', async () => {
   const { api } = fixture('approved')
   const page = render(<AccountQRLogin api={api} generation="fixture" reauthenticate />)

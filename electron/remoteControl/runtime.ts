@@ -3,13 +3,14 @@ import { randomUUID } from 'node:crypto'
 import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf'
 import { RequestSchema } from '@termous/remote-protocol'
-import type { AppLanguage, AppTheme, RemoteBootstrap, RemoteConnection, RemoteDevice, RemotePolicy, RemoteLocalTask, RemoteLocalSelection, SettingsSnapshot } from '#common/contracts'
-import { appDebugModeArgument } from '#common/contracts'
+import type { AppLanguage, AppTheme, RemoteBootstrap, RemoteConnection, RemoteDevice, RemotePolicy, RemoteLocalTask, RemoteLocalSelection, RemoteDisconnectPromptData, SettingsSnapshot } from '#common/contracts'
+import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
 import { RemoteCore, RemoteCoreError, result, validId } from './core'
 import { RemoteTerminalStream } from './stream'
 import { RemoteLocalTransfers } from './files'
 import { RemoteAgentContent } from './agentContent'
 import { RemotePolicyEditorSession } from './policyEditor'
+import { RemoteDisconnectPrompt } from './disconnectPrompt'
 import { DesktopDiagnosticLog } from './desktopDiagnostics'
 import { desktopDiagnosticLevel } from '@termous/remote-protocol/desktop-diagnostics'
 
@@ -28,7 +29,8 @@ interface Entry {
   streamOpening?: Promise<void>
   reconnecting?: Promise<RemoteConnection>
   files: RemoteLocalTransfers
-  allowClose?: boolean; closing?: boolean
+  disconnectPrompt: RemoteDisconnectPrompt
+  allowClose?: boolean; leaving?: boolean
   desktopDiagnostics?: DesktopDiagnosticLog
 }
 
@@ -197,7 +199,9 @@ export class RemoteControlRuntime {
     }))
     ipcMain.handle('remote:devices', (event, generation: string) => result(async () => {
       this.main(event, generation)
-      return (await this.options.core.request<{ devices: RemoteDevice[] }>(`/remote-control/devices?generation=${encodeURIComponent(generation)}`)).devices ?? []
+      const { devices, local_device } = await this.options.core.request<{ devices: RemoteDevice[]; local_device?: RemoteDevice }>(`/remote-control/devices?generation=${encodeURIComponent(generation)}`)
+      if (!this.options.devURL || !local_device) return devices ?? []
+      return [...(devices ?? []).filter(device => device.id !== local_device.id), { ...local_device, local_debug: true }]
     }))
     ipcMain.handle('remote:policy', (event, generation: string) => result(async () => { this.main(event, generation); return this.policy(generation) }))
     ipcMain.handle('remote:configure', (event, generation: string, revision: number, enabled: boolean, ids: unknown, accessMode: unknown) => result(async () => {
@@ -250,7 +254,10 @@ export class RemoteControlRuntime {
     }))
     ipcMain.handle('remote:request', (event, input: JsonValue, id: string) => result(async () => {
       const { entry, base } = await this.active(event, id)
-      if (JSON.stringify(input).length > 65536) throw new RemoteCoreError('remote_invalid_request')
+      if (JSON.stringify(input).length > 65536) {
+        const coding = input !== null && typeof input === 'object' && 'coding' in input
+        throw new RemoteCoreError(coding ? 'coding_request_too_large' : 'remote_invalid_request')
+      }
       const request = fromJson(RequestSchema, input)
       if (!request.operation.case || request.operation.case === 'hello') throw new RemoteCoreError('remote_invalid_request')
       if (request.operation.case === 'transfer') {
@@ -292,12 +299,11 @@ export class RemoteControlRuntime {
         if (Number.isSafeInteger(sequence) && entry.connection?.id === id) entry.stream?.consume(sequence)
       } catch { this.options.warn('remote_ipc_forbidden') }
     })
-    ipcMain.handle('remote:disconnect', event => result(async () => {
-      const entry = this.own(event)
-      if (!await this.confirmDisconnect(entry)) return false
-      await this.disconnect(entry)
-      return true
-    }))
+    ipcMain.on(remoteDisconnectChannels.reply, (event, id: unknown, reply: unknown) => {
+      try { this.own(event).disconnectPrompt.reply(event.senderFrame, id, reply) }
+      catch { this.options.warn('remote_ipc_forbidden') }
+    })
+    ipcMain.handle('remote:disconnect', event => result(() => this.requestDeparture(this.own(event), 'disconnect')))
     ipcMain.handle('remote:close', event => { this.own(event).window.close() })
   }
 
@@ -314,7 +320,11 @@ export class RemoteControlRuntime {
     const isMac = process.platform === 'darwin'
     const window = new BrowserWindow({ width: 1220, height: 800, minWidth: 860, minHeight: 560, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : 'default', show: false, title: `Termous · ${name}`, icon: this.options.icon, autoHideMenuBar: true, backgroundColor: appearance.theme === 'dark' ? '#0f1116' : '#f4f5f7', webPreferences: { preload: this.options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, additionalArguments: this.options.debugMode ? [appDebugModeArgument] : [] } })
     const opening = this.options.core.request<RemoteConnection>('/remote-control/connections', { generation, device_id: deviceId, operation_id: randomUUID() })
-    const entry: Entry = { window, bootstrap: { generation, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening, files: new RemoteLocalTransfers(this.options.core, this.options.warn) }
+    const entry: Entry = {
+      window, bootstrap: { generation, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening,
+      files: new RemoteLocalTransfers(this.options.core, this.options.warn),
+      disconnectPrompt: new RemoteDisconnectPrompt(window),
+    }
     this.entries.set(key, entry)
     void opening.then(async connection => { entry.connection = connection; if (window.isDestroyed()) await this.disconnect(entry) }).catch(() => this.options.warn('remote_connection_failed'))
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -327,11 +337,7 @@ export class RemoteControlRuntime {
     window.on('close', event => {
       if (entry.allowClose) return
       event.preventDefault()
-      if (entry.closing) return
-      entry.closing = true
-      void this.confirmDisconnect(entry).then(accepted => {
-        if (accepted && !window.isDestroyed()) { entry.allowClose = true; window.close() }
-      }).catch(() => this.options.warn('remote_close_check_failed')).finally(() => { entry.closing = false })
+      void this.requestDeparture(entry, 'close').catch(() => this.options.warn('remote_close_check_failed'))
     })
     window.once('closed', () => { this.entries.delete(key); void this.disconnect(entry).catch(() => this.options.warn('remote_disconnect_failed')) })
     try {
@@ -354,6 +360,7 @@ export class RemoteControlRuntime {
   }
 
   private reconnect(entry: Entry): Promise<RemoteConnection> {
+    if (entry.leaving || entry.allowClose || entry.window.isDestroyed()) return Promise.reject(new RemoteCoreError('remote_disconnected'))
     if (entry.reconnecting) return entry.reconnecting
     const previous = entry.opening
     const opening = (async () => {
@@ -378,22 +385,44 @@ export class RemoteControlRuntime {
     return opening
   }
 
-  private async confirmDisconnect(entry: Entry): Promise<boolean> {
-    if (!entry.connection || entry.window.isDestroyed()) return true
+  private async requestDeparture(entry: Entry, intent: RemoteDisconnectPromptData['intent']): Promise<boolean> {
+    if (entry.leaving || entry.window.isDestroyed()) return false
+    entry.leaving = true
+    const opening = entry.opening
+    try {
+      // 断开时先等已发出的创建请求结算。初次建连时关闭窗口仍由关闭回调清理迟到的连接。
+      if (intent === 'disconnect' || entry.reconnecting) await opening.catch(() => undefined)
+      if (entry.window.isDestroyed() || entry.opening !== opening) return false
+      const activeTransfers = await this.activeTransferCount(entry)
+      if (entry.window.isDestroyed() || entry.opening !== opening) return false
+      if (activeTransfers !== undefined && !await entry.disconnectPrompt.ask({ intent, activeTransfers }, entry.bootstrap.language)) return false
+      // 提示打开期间连接可能被替换，确认只适用于当时核对的连接。
+      if (entry.window.isDestroyed() || entry.opening !== opening) return false
+      if (intent === 'close') {
+        entry.allowClose = true
+        entry.window.close()
+      } else {
+        await this.disconnect(entry)
+      }
+      return true
+    } finally {
+      entry.leaving = false
+    }
+  }
+
+  private async activeTransferCount(entry: Entry): Promise<number | null | undefined> {
+    if (!entry.connection) return undefined
     try {
       const base = `/remote-control/connections/${encodeURIComponent(entry.connection.id)}`
       const { tasks } = await this.options.core.request<{ tasks: RemoteLocalTask[] }>(`${base}/local-transfers?generation=${encodeURIComponent(entry.bootstrap.generation)}`)
-      if (!(tasks ?? []).some(task => ['preparing', 'running', 'publishing', 'published'].includes(task.state))) return true
-    } catch { this.options.warn('remote_transfer_status_unavailable') }
-    if (entry.window.isDestroyed()) return true
-    const zh = entry.bootstrap.language === 'zh-CN'
-    const answer = await dialog.showMessageBox(entry.window, {
-      type: 'question', title: 'Termous',
-      message: zh ? '断开后，使用此设备文件的传输将暂停。' : 'Transfers using this device will pause when disconnected.',
-      detail: zh ? '被控电脑上的会话和任务会保留。' : 'Sessions and tasks on the controlled computer will remain.',
-      buttons: zh ? ['保持连接', '断开连接'] : ['Stay connected', 'Disconnect'], defaultId: 0, cancelId: 0,
-    })
-    return answer.response === 1
+      const active = (tasks ?? []).filter(task => ['preparing', 'running', 'publishing', 'published'].includes(task.state)).length
+      return active || undefined
+    } catch (error) {
+      // Core 确认连接已不存在时，关闭窗口无需再次确认断开。
+      if (error instanceof RemoteCoreError && error.code === 'remote_connection_unavailable') return undefined
+      this.options.warn('remote_transfer_status_unavailable')
+      return null
+    }
   }
 
   updateAppearance() {
@@ -402,5 +431,11 @@ export class RemoteControlRuntime {
       if (!entry.window.isDestroyed()) entry.window.webContents.send('remote:appearance', entry.bootstrap)
     }
   }
-  close() { clearInterval(this.timer); for (const entry of this.entries.values()) entry.window.close() }
+  close() {
+    clearInterval(this.timer)
+    for (const entry of this.entries.values()) {
+      entry.allowClose = true
+      entry.window.close()
+    }
+  }
 }

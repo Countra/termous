@@ -1,0 +1,169 @@
+.task-body {
+  display: grid;
+  min-width: 0;
+  gap: 20px;
+  margin-bottom: 12px;
+}
+
+.task-heading {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+
+  h3 {
+    justify-self: start;
+    border-radius: 3px;
+    margin: 0;
+    font-size: 20px;
+    font-weight: 650;
+    overflow-wrap: anywhere;
+
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  }
+
+  p { margin: 0; color: var(--text-secondary); font-size: 13px; overflow-wrap: anywhere; }
+}
+
+.task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.section {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+
+  h4 {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
+  }
+}
+
+.route-stops,
+.statistics {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.route-stops {
+  --marker-size: 34px;
+
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 14px;
+  list-style: none;
+}
+
+.route-stop {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  grid-template-columns: var(--marker-size) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 11px;
+
+  &:not(:last-child)::after {
+    position: absolute;
+    top: calc(var(--marker-size) + 4px);
+    bottom: -12px;
+    border-inline-start: 1px solid var(--border-strong);
+    content: '';
+    inset-inline-start: calc(var(--marker-size) / 2);
+  }
+}
+
+.route-marker {
+  display: grid;
+  width: var(--marker-size);
+  height: var(--marker-size);
+  align-self: start;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.route-stop:first-child .route-marker {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.route-endpoint {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+
+  > code { color: var(--text-primary); font-size: 13px; font-weight: 600; }
+  > span { color: var(--text-secondary); font-size: 13px; }
+}
+
+.route-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-size: 12px;
+
+  > span { color: var(--text-primary); font-weight: 600; }
+  > small { min-width: 0; color: var(--text-secondary); font-size: 11px; }
+}
+
+.route-copy:global(.ant-btn) {
+  width: 30px;
+  height: 30px;
+  color: var(--text-secondary);
+
+  &:hover { color: var(--accent); }
+}
+
+.statistics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+
+  dl { min-width: 0; margin: 0; padding: 12px 14px; }
+  dt { color: var(--text-secondary); font-size: 11px; }
+  dd { color: var(--text-primary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+}
+
+.connection-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+
+  dd { margin: 4px 0 0; font-size: 22px; font-weight: 650; line-height: 1.15; }
+}
+
+.traffic-totals {
+  display: grid;
+  align-content: center;
+  gap: 6px;
+  border-inline-start: 1px solid var(--border);
+
+  > div,
+  dt { display: flex; align-items: center; }
+
+  > div { flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+  dt { gap: 6px; }
+  dt > svg { color: var(--text-muted); }
+  dd { margin: 0; font-size: 13px; font-weight: 600; }
+}
+
+@container forwarding-panel (max-width: 360px) {
+  .statistics { grid-template-columns: minmax(0, 1fr); }
+
+  .traffic-totals {
+    border-block-start: 1px solid var(--border);
+    border-inline-start: 0;
+  }
+}

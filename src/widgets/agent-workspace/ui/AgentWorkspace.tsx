@@ -1,7 +1,8 @@
-import { Drawer, Skeleton } from 'antd'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Drawer, Skeleton, Tooltip } from 'antd'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ConfirmDialog } from '#shared/ui'
+import { usePersistentBooleanState, useRafResizablePanelWidth } from '#shared/hooks'
+import { ConfirmDialog, PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
 import { useAgentWorkspaceBreakpoints } from '../model/useAgentWorkspaceBreakpoints.ts'
 import { agentComposerInputHistory } from '../model/useAgentComposerHistory.ts'
 import { isActiveAgentRun, type AgentWorkspaceProps } from '../model/types.ts'
@@ -14,13 +15,36 @@ import { AgentWorkspaceHeader } from './AgentWorkspaceHeader.tsx'
 import styles from './AgentWorkspace.module.scss'
 
 const unavailableToolImage = async (): Promise<Blob> => { throw new Error('AGENT_IMAGE_UNAVAILABLE') }
+const minSidebarWidth = 210
+const maxSidebarWidth = 480
+const conversationMinWidth = 420
+const inspectorWidth = 296
 
 export function AgentWorkspace(props: AgentWorkspaceProps) {
   const { t } = useTranslation()
   const workspaceRef = useRef<HTMLDivElement>(null)
+  const sidebarId = useId()
+  const drawerSidebarId = `${sidebarId}-drawer`
   const breakpoints = useAgentWorkspaceBreakpoints(workspaceRef)
+  const [sessionsCollapsed, setSessionsCollapsed] = usePersistentBooleanState('termous.agent.session-sidebar-collapsed.v1', false)
   const [sessionsOpen, setSessionsOpen] = useState(props.presentation?.sessionsOpen ?? false)
   const [inspectorOpen, setInspectorOpen] = useState(props.presentation?.inspectorOpen ?? false)
+  const showSkeleton = props.loading && props.sessions.length === 0
+  const dockedSessions = !breakpoints.sessionsOverlay
+  const sessionsExpanded = dockedSessions ? !sessionsCollapsed : sessionsOpen
+  const sessionsToggleLabel = t(dockedSessions
+    ? sessionsCollapsed ? 'agent.sessions.expandSidebar' : 'agent.sessions.collapseSidebar'
+    : 'agent.sessions.title')
+  const dockedInspector = inspectorOpen && !breakpoints.inspectorOverlay
+  const resizeEnabled = breakpoints.width > 0 && dockedSessions && !sessionsCollapsed && !showSkeleton
+  const reservedWidth = conversationMinWidth + (dockedInspector ? inspectorWidth : 0)
+  const sidebarLimit = breakpoints.width
+    ? Math.min(maxSidebarWidth, Math.max(minSidebarWidth, breakpoints.width - reservedWidth)) : maxSidebarWidth
+  const sidebarResize = useRafResizablePanelWidth({
+    storageKey: 'termous.agent.session-sidebar-width.v1',
+    defaultWidth: 252, minWidth: minSidebarWidth, maxWidth: sidebarLimit,
+    side: 'left', targetRef: workspaceRef, cssVariableName: '--agent-session-sidebar-width', enabled: resizeEnabled,
+  })
   useEffect(() => {
     if (props.presentation) { props.presentation.sessionsOpen = sessionsOpen; props.presentation.inspectorOpen = inspectorOpen }
   }, [inspectorOpen, props.presentation, sessionsOpen])
@@ -36,6 +60,9 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
   const onLoadNewer = useStableEventHandler(props.onLoadNewer ?? ignoreHistoryLoad)
   const onLoadLatest = useStableEventHandler(props.onLoadLatest ?? ignoreHistoryLoad)
   const onLoadMessageText = useStableEventHandler(props.onLoadMessageText ?? unavailableMessageText)
+  const onLoadProcess = useStableEventHandler(props.onLoadProcess ?? ignoreHistoryLoad)
+  const onReleaseProcess = useStableEventHandler((messageId: string) => props.onReleaseProcess?.(messageId))
+  const onLoadFinalText = useStableEventHandler(props.onLoadFinalText ?? unavailableMessageText)
   const onAttachFiles = useStableEventHandler(props.onAttachFiles)
   const onRemoveAttachment = useStableEventHandler(props.onRemoveAttachment)
   const onRetryAttachment = useStableEventHandler(props.onRetryAttachment)
@@ -97,10 +124,11 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     : 0
 
   useEffect(() => {
-    if (!breakpoints.sessionsOverlay) setSessionsOpen(false)
-  }, [breakpoints.sessionsOverlay])
-  const sidebar = (
+    if (dockedSessions) setSessionsOpen(false)
+  }, [dockedSessions])
+  const renderSessions = (placement: 'docked' | 'drawer') => (
     <AgentSessionSidebar
+      id={placement === 'docked' ? sidebarId : drawerSidebarId}
       sessions={props.sessions}
       selectedSessionId={props.selected_session_id}
       disabled={props.busy || props.run_blocked}
@@ -111,7 +139,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
       onSelect={(id) => { props.onSelectSession(id); setSessionsOpen(false) }}
       onArchive={(id) => props.onArchiveSession(id)}
       onDelete={setDeleteSessionId}
-      onClose={breakpoints.sessionsOverlay ? () => setSessionsOpen(false) : undefined}
+      onClose={placement === 'drawer' ? () => setSessionsOpen(false) : undefined}
     />
   )
   const inspector = (
@@ -125,7 +153,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     />
   )
 
-  if (props.loading && props.sessions.length === 0) {
+  if (showSkeleton) {
     return <div ref={workspaceRef} data-agent-workspace className={styles.workspace}><div className={styles.skeleton}><Skeleton active paragraph={{ rows: 10 }} /></div></div>
   }
 
@@ -133,9 +161,26 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
     <div
       ref={workspaceRef}
       data-agent-workspace
-      className={`${styles.workspace} ${inspectorOpen && !breakpoints.inspectorOverlay ? styles['has-inspector'] : ''} ${breakpoints.sessionsOverlay ? styles['has-sessions-overlay'] : ''}`}
+      data-sessions-collapsed={sessionsCollapsed || undefined}
+      className={`${styles.workspace} ${dockedInspector ? styles['has-inspector'] : ''} ${breakpoints.sessionsOverlay ? styles['has-sessions-overlay'] : ''}`}
     >
-      {!breakpoints.sessionsOverlay ? sidebar : null}
+      <Tooltip title={sessionsToggleLabel} placement="bottomLeft">
+        <PanelToggleButton
+          side="left"
+          expanded={sessionsExpanded}
+          className={styles['session-toggle']}
+          aria-label={sessionsToggleLabel}
+          aria-controls={dockedSessions ? sidebarId : sessionsOpen ? drawerSidebarId : undefined}
+          onClick={() => {
+            if (dockedSessions) setSessionsCollapsed(collapsed => !collapsed)
+            else setSessionsOpen(open => !open)
+          }}
+        />
+      </Tooltip>
+      {dockedSessions && <div className={styles['session-pane']} inert={sessionsCollapsed} aria-hidden={sessionsCollapsed || undefined}>
+        {renderSessions('docked')}
+      </div>}
+      {resizeEnabled && <SidebarResizeHandle controls={sidebarId} resize={sidebarResize} />}
       <section className={styles.main}>
         <AgentWorkspaceHeader
           windowAction={props.windowAction}
@@ -144,9 +189,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           activeRunElsewhere={activeRunElsewhere}
           queuedSessionElsewhere={Boolean(queuedSessionElsewhere)}
           stopDisabled={props.stop_busy}
-          sessionsOverlay={breakpoints.sessionsOverlay}
           inspectorOpen={inspectorOpen}
-          onOpenSessions={() => setSessionsOpen(true)}
           onToggleInspector={() => setInspectorOpen((open) => !open)}
           onReturnToActiveRun={props.onReturnToActiveRun}
           onReturnToQueuedSession={() => {
@@ -155,6 +198,12 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           onStop={() => void props.onStop()}
         />
         <AgentConversation
+          conversationError={props.conversationError} onRetryConversation={props.onRetryConversation}
+          onLoadProcess={props.onLoadProcess ? onLoadProcess : undefined} onReleaseProcess={props.onReleaseProcess ? onReleaseProcess : undefined}
+          onLoadFinalText={props.onLoadFinalText ? onLoadFinalText : undefined}
+          navigationVersion={props.navigationVersion} navigationTarget={props.navigationTarget}
+          onLoadNavigation={props.onLoadNavigation} onLoadNavigationPreview={props.onLoadNavigationPreview}
+          onNavigateMessage={props.onNavigateMessage} onCancelNavigation={props.onCancelNavigation}
           onLoadOlder={props.onLoadOlder ? onLoadOlder : undefined}
           onLoadMessageText={props.onLoadMessageText ? onLoadMessageText : undefined}
           onLoadNewer={props.onLoadNewer ? onLoadNewer : undefined}
@@ -207,6 +256,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           models={props.models}
           selectedModelId={props.selected_model_id}
           defaultModelId={props.default_model_id}
+          responseOptionsOverridden={props.response_options_overridden}
           selectedModelName={selectedSession?.model_name}
           selectedModelAlias={selectedSession?.model_alias}
           selectedProviderName={selectedSession?.provider_name}
@@ -251,7 +301,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
           onContextCompressionPendingChange={props.onContextCompressionPendingChange}
         />
       </section>
-      {inspectorOpen && !breakpoints.inspectorOverlay ? inspector : null}
+      {dockedInspector ? inspector : null}
       <Drawer
         open={sessionsOpen && breakpoints.sessionsOverlay}
         aria-label={t('agent.sessions.title')}
@@ -261,7 +311,7 @@ export function AgentWorkspace(props: AgentWorkspaceProps) {
         closable={false}
         destroyOnHidden
         onClose={() => setSessionsOpen(false)}
-      >{sidebar}</Drawer>
+      >{renderSessions('drawer')}</Drawer>
       <Drawer
         open={inspectorOpen && breakpoints.inspectorOverlay}
         aria-label={t('agent.inspector.title')}

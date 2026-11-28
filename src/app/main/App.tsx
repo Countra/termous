@@ -5,14 +5,20 @@ import type { NotificationTarget } from '#entities/notification'
 import type { CloudTab, CloudAuthorizationTarget } from '#common/contracts'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
-import { App as AntdApp } from 'antd'
+import { App as AntdApp, Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { AppShell } from '#app/app-shell'
+import { AppExitDialog } from './AppExitDialog'
+import { AppSearchDialog, AppSearchTrigger } from '#features/app-search'
+import { useNoteSearchNavigation } from './model/useNoteSearchNavigation'
 import { ConfirmDialog, termousNotificationClassName } from '#shared/ui'
 import { HostsPage, type HostsPageProps } from '#pages/hosts'
 import { AgentPage } from '#pages/agent'
 import { AuditPage } from '#pages/audit'
+import { CodingAgentPage } from '#pages/coding-agent'
+import { useCodingWorkbenchInbox } from '#features/coding-agent'
+import type { InboxTarget } from '#common/coding-workbench'
 import { projectAgentDesktopReferences } from './model/agentDesktopReferences.ts'
 import { useAgentWorkflowReferences } from './model/useAgentWorkflowReferences.ts'
 import { useStorageStatus } from './model/useStorageStatus.ts'
@@ -45,6 +51,9 @@ import { AccountApprovalCoordinator, useCloudProfile } from '#features/cloud-acc
 import { useAccountWelcome } from './model/useAccountWelcome'
 import { snippetToInput } from '#entities/snippet'
 import { SnippetsPage, type SnippetsPageProps } from '#pages/snippets'
+import { ConnectedNotesLibrary } from './ui/ConnectedNotesLibrary'
+import { NoteNavigation, NoteForwardNavigation, NoteForwardContext, NoteForwardMonitor, NoteForwardRuntime, watchLocalNoteChanges, type NoteEditorRequest, type NoteLibraryIntent, type NoteReference } from '#entities/note'
+import { buildNoteResources } from './model/noteResources'
 import { VaultPage } from '#pages/vault'
 import {
   HostKeyCoordinator,
@@ -272,6 +281,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [cloudStatus, page])
   const [hostSaving, setHostSaving] = useState(false)
   const hostSavingRef = useRef(false)
+  const noteSavingRef = useRef(false)
+  const handleNoteBusy = useCallback((busy: boolean) => { noteSavingRef.current = busy }, [])
   const settingsBoundary = useRef({ dirty: false, busy: false })
   const [settingsDirty, setSettingsDirty] = useState(false)
   const [settingsBusy, setSettingsBusy] = useState(false)
@@ -290,7 +301,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [])
   const setPage = useCallback((nextPage: PageKey) => {
     // 聚合创建提交后无法撤回，异步连接回调也不能在此期间卸载草稿页。
-    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty) return
+    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteSavingRef.current)) return
     if (nextPage !== 'account') completeAccountWelcome()
     setCurrentPage(nextPage)
   }, [completeAccountWelcome])
@@ -300,9 +311,35 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (openAccount) setPage('account')
   }, [closeAccountAuth, setPage])
   const [settingsInitialTab, setSettingsInitialTab] = useState<SettingsPageTabKey>('general')
+  const [codingAgentSettingsVersion, setCodingAgentSettingsVersion] = useState(0)
   const [vaultDirty, setVaultDirty] = useState(false)
   const [hostsDirty, setHostsDirty] = useState(false)
   const [snippetsDirty, setSnippetsDirty] = useState(false)
+  const [noteResourceIntent, setNoteResourceIntent] = useState<NoteLibraryIntent>()
+  const [noteForwardId, setNoteForwardId] = useState('')
+  const [noteForwardTaskId, setNoteForwardTaskId] = useState('')
+  const noteForwardRuntime = useMemo(() => new NoteForwardRuntime({
+    preview: source => gateways.notes.previewForward(source),
+    start: (source, version, operation) => gateways.notes.startForward(source, version, operation),
+    stop: async (id, operation) => {
+      await gateways.forwards.stopForward(id)
+      return {operation_id: operation, instance_id: id}
+    },
+    receipt: async (operation, action) => action === 'start' ? gateways.notes.forwardReceipt(operation) : undefined,
+    task: id => gateways.forwards.getForward(id),
+  }), [gateways.notes, gateways.forwards])
+  const [noteEpoch, setNoteEpoch] = useState(0)
+  useEffect(() => watchLocalNoteChanges(() => setNoteEpoch(value => value + 1)), [])
+  const noteResources = useMemo(() => buildNoteResources({
+    hostAssets: data.hostAssets, sshAccessProfiles: data.sshAccessProfiles, fileAccessProfiles: data.fileAccessProfiles,
+    remoteDesktopProfiles: data.remoteDesktopProfiles, forwardProfiles: data.forwardProfiles,
+  }), [data.hostAssets, data.sshAccessProfiles, data.fileAccessProfiles, data.remoteDesktopProfiles, data.forwardProfiles])
+  const accessCatalogVersion = useMemo(() => JSON.stringify([
+    data.hostAssets.map(host => [host.id, host.name]),
+    data.sshAccessProfiles.map(profile => [profile.id, profile.host_id, profile.name]),
+    data.fileAccessProfiles.map(profile => [profile.id, profile.host_id, profile.name, profile.engine]),
+    data.remoteDesktopProfiles.map(profile => [profile.id, profile.host_id, profile.name, profile.protocol]),
+  ]), [data.hostAssets, data.sshAccessProfiles, data.fileAccessProfiles, data.remoteDesktopProfiles])
   const [workflowDirty, setWorkflowDirty] = useState(false)
   const [workflowDetached, setWorkflowDetached] = useState(false)
   const workflowNavigationBlocked = page === 'remote-desktop' && workflowDirty && !workflowDetached
@@ -384,6 +421,34 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   const notificationNavigationBlocked = useRef(false)
   const [accountTab, setAccountTab] = useState<CloudTab>('sync')
+  const [codingAgentTarget, setCodingAgentTarget] = useState<{ engine_id?: string; source_id: string; session_id: string }>()
+  const [inboxIntent, setInboxIntent] = useState<InboxTarget & { generation: string }>()
+  const handleInboxIntent = useCallback((target: InboxTarget) => {
+    setInboxIntent(current => current === target ? undefined : current)
+  }, [])
+  const inboxGeneration = apiReady && cloudStatus?.authenticated && cloudStatus.device_status === 'active' ? cloudStatus.generation : undefined
+  const inbox = useCodingWorkbenchInbox(gateways.codingWorkbench, gateways.cloud, inboxGeneration)
+  const inboxSeen = useRef<{ generation: string; keys: Set<string> }>(undefined)
+  useEffect(() => {
+    if (!inboxGeneration) { inboxSeen.current = undefined; return }
+    if (!inbox.value) return
+    const activity = inbox.value.cards.filter(card => card.status === 'pending' || card.kind === 'final' || card.status === 'failed')
+    const cardKey = (card: typeof activity[number]) => JSON.stringify([card.host,card.grant,card.session,card.turn,card.item,card.kind,card.status,card.digest])
+    const keys = new Set(activity.map(cardKey))
+    const previous = inboxSeen.current
+    inboxSeen.current = { generation: inboxGeneration, keys }
+    if (previous?.generation !== inboxGeneration) return
+    const changed = activity.find(card => !previous.keys.has(cardKey(card)))
+    if (!changed) return
+    notification.info({ key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
+      actions: <Button size="small" onClick={() => {
+        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
+        setInboxIntent({ generation: inboxGeneration, host: changed.host, grant: changed.grant, session: changed.session })
+        setPage('coding-agent')
+        notification.destroy('coding-workbench')
+      }}>{t('codingAgent.openWorkbench')}</Button> })
+  }, [inbox.value, inboxGeneration, gateways.cloud, notification, setPage, t, hostSavingRef])
+  useEffect(() => () => notification.destroy('coding-workbench'), [inboxGeneration, notification])
   const [accountAuthorization, setAccountAuthorization] = useState<{ generation: string; target: CloudAuthorizationTarget }>()
   const authorizationTarget = accountAuthorization?.generation === cloudStatus?.generation ? accountAuthorization?.target : undefined
   const openAccountAuthorization = useCallback((target: CloudAuthorizationTarget) => {
@@ -391,7 +456,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (generation) setAccountAuthorization({ generation, target })
   }, [gateways.cloud])
   useEffect(() => { setAccountAuthorization(undefined) }, [cloudStatus?.generation])
-  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, actions.reloadCloudDatasets)
+  const reloadCatalog = actions.reloadCloudDatasets
+  const reloadCloudDatasets = useCallback(async (datasets: string[], current: () => boolean) => {
+    await reloadCatalog(datasets, current)
+    if (current() && datasets.some(dataset => dataset === 'notes' || dataset === 'note_groups')) setNoteEpoch(value => value + 1)
+  }, [reloadCatalog])
+  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, reloadCloudDatasets)
   useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
   const navigateNotification = useCallback(async (target: NotificationTarget): Promise<boolean> => {
     if (target.kind === 'remote_agent') {
@@ -409,28 +479,34 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
         return true
       } catch { return false }
     }
-    if (hostSavingRef.current || notificationNavigationBlocked.current) return false
+    if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
     try {
       if (target.kind === 'cloud') {
         const status = await gateways.cloud.status()
         // 当前绑定认证失效时打开登录弹层；其他账号的历史消息只展示保留摘要。
-        if (status.binding_id !== target.binding_id || hostSavingRef.current || notificationNavigationBlocked.current) return false
+        if (status.binding_id !== target.binding_id || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setAccountTab(target.tab)
         setAccountAuthorization(target.authorization ? { generation: status.generation, target: target.authorization } : undefined)
         if (status.authenticated) setPage('account')
         else { accountAfterAuthentication.current = true; setAccountAuthOpen(true) }
         return true
       }
+      if (target.kind === 'coding_agent') {
+        setInboxIntent(undefined)
+        setCodingAgentTarget({ engine_id: target.engine_id, source_id: target.source_id, session_id: target.session_id })
+        setPage('coding-agent')
+        return true
+      }
       if (target.kind === 'agent') {
         const session = await gateways.agentWorkspace.session(target.session_id)
-        if (session.archived_at || hostSavingRef.current || notificationNavigationBlocked.current) return false
+        if (session.archived_at || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setNotificationSessionId(target.session_id)
         if (!agentDetached) setPage('agent')
         return true
       }
       if (target.kind === 'transfer') {
         const tasks = await gateways.transfers.transfers()
-        if (hostSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
+        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
         setNotificationTransferId(target.transfer_id)
         setPage('files')
         return true
@@ -448,7 +524,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     nextPage: NavigationTarget,
     options?: { settingsTab?: SettingsPageTabKey; accountTab?: CloudTab },
   ) => {
-    if (accountAuthBusy) return Promise.resolve(false)
+    if (accountAuthBusy || noteSavingRef.current) return Promise.resolve(false)
     if (nextPage === 'settings') {
       if (hostSavingRef.current) return Promise.resolve(false)
       if (!settingsOpen) {
@@ -489,8 +565,37 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     return Promise.resolve(true)
   }, [accountAuthBusy, gateways.cloud, agentDetached, clearAgentLaunchIntent, hostsDirty, invalidateFilesBookmarkManagementRequest, page, setPage, vaultDirty, workflowNavigationBlocked, settingsOpen, productTourGuided])
 
+  const noteSearch = useNoteSearchNavigation({
+    api: gateways.search, page, navigate: navigateToPage, restorePage: setPage,
+    clearRelated: () => setNoteResourceIntent(undefined), onError: showActionError,
+  })
+  const openRelatedNotes = useCallback((target: NoteReference, editor?: NoteEditorRequest) => {
+    void navigateToPage('notes').then(opened => {
+      if (!opened) return
+      if (!editor) {
+        setNoteResourceIntent({target})
+        return
+      }
+      const intent: NoteLibraryIntent = {target, editor: {...editor, settle: accepted => {
+        setNoteResourceIntent(current => current === intent ? undefined : current)
+        return editor.settle?.(accepted) ?? true
+      }}}
+      setNoteResourceIntent(intent)
+    })
+  }, [navigateToPage])
+  const openNoteForward = useCallback((id: string) => {
+    void navigateToPage('forwards').then(opened => { if (opened) setNoteForwardId(id) })
+  }, [navigateToPage])
+  const openNoteForwardTask = useCallback((id?: string) => {
+    void navigateToPage('forwards').then(opened => {if (opened) setNoteForwardTaskId(id ?? '')})
+  }, [navigateToPage])
+
   const openAgentSettings = useCallback(() => {
     navigateToPage('settings', { settingsTab: 'agent' })
+  }, [navigateToPage])
+
+  const openAgentModelSettings = useCallback(() => {
+    navigateToPage('settings', { settingsTab: 'models' })
   }, [navigateToPage])
 
   const launchAgent = useCallback((request: AgentLaunchRequest) => {
@@ -1022,15 +1127,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     }
   }
 
-  const shutdownBeforeClose = async () => {
-    const coreBridge = getTermousBridge()?.core
-    if (coreBridge) {
-      await coreBridge.shutdown()
-      return
-    }
-    await actions.disconnectAllConnections()
-  }
-
   const openFilesFromSession = async (session: Session) => {
     if (
       session.kind !== 'ssh'
@@ -1339,7 +1435,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     message: error,
     code: 'LOCAL_API_UNAVAILABLE',
   } : null)
+  const searchBlocked = !apiReady || Boolean(coreFatal) || actionBusy || hostSaving || settingsOpen || accountAuthOpen
   const productTourReady = !initializing && apiReady && !coreFatal
+  const codingAgentGateway = (getTermousBridge()?.platform ?? 'web') === 'web' ? undefined : gateways.codingAgent
   const agentReferenceResourcesReady = apiReady && !coreFatal && sessionSnapshotReady
   const agentFileResourcesReady = apiReady && !coreFatal && !initializing
   const getAgentReferenceSnapshot = useCallback((sourceSessionId: string) => projectTerminalAIReferenceSnapshot(
@@ -1390,7 +1488,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     _currentStep: ProductTourStep,
     nextStep: ProductTourStep,
   ) => {
-    if (settingsDirty || settingsBusy || accountAuthBusy) return true
+    if (settingsDirty || settingsBusy || accountAuthBusy || noteSavingRef.current) return true
     if (nextStep.route === 'settings') return false
     if (workflowNavigationBlocked && nextStep.route && nextStep.route !== 'remote-desktop') return true
     if (page === 'vault' && vaultDirty) {
@@ -1418,8 +1516,14 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   return (
     <ShortcutRuntimeProvider settings={data.settings.shortcuts}>
+      <AppExitDialog closeBehavior={apiReady ? data.settings.window.close_behavior : undefined} />
       {apiReady && !coreFatal && <FileSystemClipboardNotification />}
       <ShortcutWindowAdapter handlers={{
+        'app.search.open': () => {
+          if (searchBlocked || noteSavingRef.current) return 'blocked'
+          noteSearch.show()
+          return 'handled'
+        },
         'app.host_launcher.open': () => {
           if (actionBusy || hostSavingRef.current || settingsOpen) {
             return 'blocked'
@@ -1457,7 +1561,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
               api={gateways.commandDispatch}
               enabled={runtimeConfigReady}
             >
-              <McpAccessRuntimeProvider api={gateways.mcpAccess} enabled={apiReady && !coreFatal}>
+              <McpAccessRuntimeProvider api={gateways.mcpAccess} codexMcp={gateways.codingAgent} enabled={apiReady && !coreFatal}>
                 <GlobalFileSearchRuntimeProvider
                   api={gateways.files}
                   fileSessions={data.fileSessions}
@@ -1471,22 +1575,26 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                     onSessionCountChange={setActiveRemoteDesktopCount}
                     onSessionsChange={setRemoteDesktopRuntimeSessions}
                   >
+                    <NoteNavigation.Provider value={openRelatedNotes}>
+                    <NoteForwardNavigation.Provider value={openNoteForward}>
+                    <NoteForwardContext.Provider value={{runtime: noteForwardRuntime, device: t('notes.forward.localDevice'),
+                      canWrite: true, remote: false, openTask: openNoteForwardTask}}>
+                      <NoteForwardMonitor />
                     <AppShell
                       account={{ authenticated: cloudStatus?.authenticated === true, email: cloudStatus?.email, name: cloudProfile.profile?.name, avatar: cloudProfile.profile?.avatar }}
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
                       notificationControl={<NotificationControl api={gateways.notifications} enabled={runtimeConfigReady && !coreFatal} navigate={navigateNotification} />}
+                      searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
                       page={page}
                       appVersion={appVersion}
-                      windowCloseBehavior={data.settings.window.close_behavior}
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
                       actionBusy={actionBusy || hostSaving}
-                      onNavigate={navigateToPage}
+                      onNavigate={target => { void navigateToPage(target) }}
                       onOpenConnectionLauncher={openPageConnectionLauncher}
                       onOpenLocalTerminal={openLocalTerminalFromTopbar}
                       onOpenProductTour={() => { completeAccountWelcome(); setProductTourRequestKey((current) => current + 1) }}
                       onToggleSidebar={() => setSidebarCollapsed((current) => !current)}
-                      onBeforeClose={shutdownBeforeClose}
                       onCloseError={showActionError}
                     >
                       <div
@@ -1494,6 +1602,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         inert={page !== 'workbench'}
                       >
                         <WorkbenchPage
+                          notes={{api: gateways.notes, resources: noteResources, syncEpoch: noteEpoch}}
                           fileGateway={gateways.files}
                           observabilityGateway={gateways.observability}
                           serviceGateway={gateways.service}
@@ -1582,6 +1691,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           onRuntimeSummaryChange={setAgentRuntimeSummary}
                           onReferenceTargetsChange={setAgentReferenceTargets}
                           onOpenSettings={openAgentSettings}
+                          onOpenModelSettings={openAgentModelSettings}
                         />
                       </div>
 
@@ -1695,6 +1805,10 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       {page === 'mounts' ? <MountsPage {...mounts} fileProfiles={data.fileAccessProfiles} hosts={data.hostAssets} /> : null}
                       {page === 'forwards' ? (
                         <ForwardsPage
+                          initialProfileId={noteForwardId}
+                          initialInstanceId={noteForwardTaskId}
+                          onInitialInstanceHandled={() => setNoteForwardTaskId('')}
+                          onInitialProfileHandled={() => setNoteForwardId('')}
                           data={forwardManagementData}
                           actionBusy={actionBusy}
                           temporaryIntent={forwardTemporaryIntent}
@@ -1708,6 +1822,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       ) : null}
 
+                      <ConnectedNotesLibrary active={page === 'notes'} api={gateways.notes} resources={noteResources}
+                        resourceIntent={noteResourceIntent} searchIntent={noteSearch.intent} onBusyChange={handleNoteBusy} syncEpoch={noteEpoch} />
                       {page === 'snippets' ? (
                         <SnippetsPage
                           data={snippetManagementData}
@@ -1729,7 +1845,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       ) : null}
 
                       {page === 'audit' ? <AuditPage api={gateways.audit} /> : null}
-                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
+                      {page === 'coding-agent' ? <CodingAgentPage api={gateways.codingAgent} workspaceApi={gateways.codingWorkspace} target={codingAgentTarget} settingsVersion={codingAgentSettingsVersion}
+                        inbox={gateways.codingWorkbench} cloud={gateways.cloud} generation={inboxGeneration} snapshot={inbox.value} readError={inbox.error} refresh={inbox.refresh} inboxIntent={inboxIntent?.generation === inboxGeneration ? inboxIntent : undefined} onInboxIntentHandled={handleInboxIntent} drafts={inbox.drafts}
+                        onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }}
+                        integrationActive={!settingsOpen}
+                        onOpenMCPSettings={() => { void navigateToPage('settings', { settingsTab: 'mcp' }) }} /> : null}
+                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization}
+                        accessCatalogVersion={accessCatalogVersion} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div
                         className={`${styles['app-keepalive-page']} ${page === 'remote-desktop' ? styles['is-active'] : styles['is-hidden']}`}
@@ -1758,10 +1880,16 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         />
                       </div> : null}
                     </AppShell>
+                    <AppSearchDialog api={gateways.search} open={noteSearch.open} epoch={noteEpoch}
+                      close={noteSearch.close} beginSelection={noteSearch.beginSelection} openMatch={noteSearch.openMatch} />
+                    </NoteForwardContext.Provider>
+                    </NoteForwardNavigation.Provider>
+                    </NoteNavigation.Provider>
                     {accountAuthOpen && page !== 'account' ? <AccountAuthDialog api={gateways.cloud} onClose={closeAccountAuth} onAuthenticated={completeAccountAuth}
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
                       settingsGateway={gateways.settings} aiRuntimeGateway={gateways.aiRuntime} analysisGateway={gateways.desktopWorkflow} initialTab={settingsInitialTab}
+                      codingAgentGateway={codingAgentGateway} onCodingAgentSettingsSaved={() => setCodingAgentSettingsVersion(version => version + 1)}
                       onDirtyChange={handleSettingsDirtyChange} onBusyChange={handleSettingsBusyChange}
                       language={data.settings.language} appearanceSettings={data.settings.appearance}
                       terminalSettings={data.settings.terminal} sshSmoothScrollEnabled={sshSmoothScrollEnabled}
@@ -1783,6 +1911,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onUploadTerminalFont={uploadTerminalFont} onDeleteTerminalFont={deleteTerminalFont} />
                     <ProductTourGuide
                       ready={productTourReady && !accountWelcomePending}
+                      codingAgentAvailable={Boolean(codingAgentGateway)}
                       autoStartEligible={
                         data.credentials.length === 0
                         && data.hostAssets.length === 0
@@ -1842,7 +1971,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           setPendingPage(null)
         }}
         onConfirm={() => {
-          if (hostSavingRef.current || settingsBoundary.current.busy) return
+          if (hostSavingRef.current || settingsBoundary.current.busy || noteSavingRef.current) return
           const nextPage = pendingPage
           setPendingPage(null)
           if (page === 'hosts') {

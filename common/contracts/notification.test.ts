@@ -4,6 +4,17 @@ import { decodeNotification, notificationTarget, notificationText, validateNotif
 
 const base: NotificationMessage = { id: 'n', sequence: 1, kind: 'agent', outcome: 'success', occurred_at: new Date().toISOString(), source_id: 'run', session_id: 'session', operation: 'run', completed_files: 0, total_files: 0, skipped_items: 0, native_eligible: true, read: false }
 
+test('Coding Agent 通知来源隔离，停止与成功分别展示', () => {
+  const message = decodeNotification({ ...base, kind: 'coding_agent', outcome: 'stopped', operation: 'turn', coding_agent: { engine: 'codex', data_source_id: 'run', session_id: 'session', generation: 'one', turn_id: 'turn' } })
+  assert.deepEqual(notificationTarget(message), { kind: 'coding_agent', engine_id: 'codex', source_id: 'run', session_id: 'session' })
+  assert.equal(notificationText(message, 'zh-CN').title, 'Coding Agent · 本轮已停止')
+  assert.equal(notificationText({ ...message, outcome: 'success' }, 'en-US').title, 'Coding Agent · Turn completed')
+  assert.throws(() => decodeNotification({ ...message, coding_agent: { ...message.coding_agent, data_source_id: 'other' } }))
+  assert.throws(() => decodeNotification({ ...message, remote: { account: 'account', device_id: 'device' } }))
+  assert.throws(() => decodeNotification({ ...base, coding_agent: message.coding_agent }))
+  assert.throws(() => decodeNotification({ ...base, outcome: 'stopped' }))
+})
+
 test('会话通知显示标题与可见概览，对外不使用 Agent 名称', () => {
   const message = decodeNotification({ ...base, session_title: '排查网络连接', preview: '已修复连接配置，验证通过。' })
   for (const language of ['zh-CN', 'en-US']) {
@@ -32,7 +43,7 @@ test('审批具有独立受控目标且旧偏好默认启用审批通知', () =>
   assert.equal(notificationText(message, 'zh-CN').summary, '')
   assert.equal(notificationText(message, 'en-US').title, 'Command awaiting approval')
   assert.throws(() => decodeNotification({ ...message, expires_at: undefined }))
-  assert.deepEqual(validateNotificationPreferences({ enabled: false, agent: false, file: true }), { enabled: false, agent: false, file: true, approval: true, cloud: true })
+  assert.deepEqual(validateNotificationPreferences({ enabled: false, agent: false, file: true }), { enabled: false, agent: false, file: true, approval: true, cloud: true, coding_agent: true })
   assert.throws(() => validateNotificationPreferences({ enabled: true, agent: true, file: true, approval: 'yes' }))
 })
 

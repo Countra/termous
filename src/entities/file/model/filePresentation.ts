@@ -93,6 +93,12 @@ export function transferProgress(task: TransferTask) {
   return Math.max(0, Math.min(100, Math.round(task.progress_percent || 0)))
 }
 
+export function transferSpeed(task: Pick<TransferTask, 'status' | 'speed_bytes_per_sec'>) {
+  return task.status === 'running' && Number.isFinite(task.speed_bytes_per_sec)
+    ? Math.max(0, task.speed_bytes_per_sec)
+    : 0
+}
+
 export function isTransferRelatedToFileSession(
   task: TransferTask,
   fileSessionId: string,

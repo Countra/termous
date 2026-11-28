@@ -1,0 +1,58 @@
+@use '../../../../shared/styles/settings';
+
+.section { display: grid; gap: 12px; min-width: 0; }
+.section h3 { @include settings.heading; }
+.panel { @include settings.panel; }
+.field-actions { display: flex; justify-content: flex-end; }
+.row { @include settings.row; align-items: center; }
+.row + .row, .numeric-row + .numeric-row { border-top: 1px solid var(--border); }
+.row > div { min-width: 0; }
+.row strong, .row > label, .field-heading label { color: var(--text-primary); font-size: 13px; font-weight: 500; line-height: 1.6; }
+.row p, .field-heading p, .hint { @include settings.hint; color: var(--text-secondary); }
+.row > button { flex-shrink: 0; }
+.numeric-row { @include settings.row; grid-template-columns: minmax(0, 1fr) minmax(0, 284px); align-items: center; gap: 12px 20px; }
+.field-heading { display: grid; align-content: start; min-width: 0; }
+.field-heading p { margin-top: 5px; }
+.field-control { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
+.field-control > :global(.termous-select) { width: 100%; }
+.native-value { color: var(--text-secondary); font-size: 11px; line-height: 1.6; text-align: right; overflow-wrap: anywhere; }
+.advanced { border: 1px solid var(--border); border-radius: 10px; color: var(--text-secondary); font-size: 12px; }
+.advanced > summary { padding: 14px 16px; border-radius: 9px; cursor: pointer; user-select: none; }
+.advanced > summary:hover { background: var(--row-hover-bg); }
+.advanced > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.advanced[open] > summary { border-bottom: 1px solid var(--border); border-radius: 9px 9px 0 0; }
+.fields { display: grid; padding: 0 16px; }
+.field { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); align-items: start; gap: 20px; padding-block: 18px; }
+.field + .field { border-top: 1px solid var(--border); }
+.session-card { @include settings.panel; padding: 18px; }
+.session-identity { display: flex; align-items: center; gap: 12px; padding-bottom: 18px; }
+.session-icon { display: grid; flex: 0 0 36px; height: 36px; place-items: center; border: 1px solid var(--border); border-radius: 10px; color: var(--text-secondary); background: var(--surface); }
+.session-identity > div { display: grid; gap: 5px; min-width: 0; }
+.session-identity strong { color: var(--text-primary); font-size: 14px; font-weight: 550; overflow-wrap: anywhere; }
+.session-identity div > span { overflow: hidden; color: var(--text-secondary); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.session-summary { display: grid; grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 16px; margin: 0; padding-top: 16px; border-top: 1px solid var(--border); }
+.session-summary div { display: grid; gap: 6px; min-width: 0; }
+.session-summary dt { color: var(--text-secondary); font-size: 11px; }
+.session-summary dd { margin: 0; color: var(--text-secondary); font-size: 12px; font-weight: 500; overflow-wrap: anywhere; }
+.readout { margin: 0; padding: 4px 16px; font-size: 12px; }
+.readout > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding-block: 10px; }
+.readout > div + div { border-top: 1px solid var(--border); }
+.readout dt { color: var(--text-secondary); }
+.readout dd { margin: 0; color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+@container coding-agent-settings (max-width: 466px) {
+  .numeric-row { grid-template-columns: minmax(0, 1fr); }
+  .numeric-row .field-control { align-items: flex-start; }
+  .numeric-row .native-value { text-align: left; }
+}
+
+@media (width <= 800px) {
+  .field { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .field .native-value { align-self: flex-start; text-align: left; }
+}
+
+@media (width <= 400px) {
+  .session-summary { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .readout > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .readout dd { text-align: left; }
+}

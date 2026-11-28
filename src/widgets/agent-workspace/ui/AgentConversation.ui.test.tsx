@@ -128,6 +128,32 @@ describe('AgentConversation', () => {
     expect(screen.getByRole('button', { name: 'agent.conversation.jumpToLatest' })).toBeInTheDocument()
   })
 
+  it('正文尚未撑开时，布局滚动不能将待恢复的阅读位置改成尾部跟随', () => {
+    const saved = { top: 480, follow: false, anchor: 'message-one', offset: -20 }
+    const presentation: AgentWorkspacePresentation = { conversations: { one: saved } }
+    const props = { messages: [message('历史正文')], runStatus: 'completed' as const, loading: false, sessionKey: 'one', presentation }
+    const view = render(<AgentConversation {...props} active={false} />)
+    const viewport = view.container.querySelector('[role="log"]') as HTMLDivElement
+    const anchor = viewport.querySelector('article')!
+    let height = 100, top = 0
+    Object.defineProperties(viewport, {
+      clientHeight: { configurable: true, value: 300 },
+      scrollHeight: { configurable: true, get: () => height },
+      scrollTop: { configurable: true, get: () => top, set: (value: number) => { top = Math.max(0, Math.min(value, height - 300)) } },
+    })
+    vi.spyOn(viewport, 'getBoundingClientRect').mockReturnValue({ top: 100 } as DOMRect)
+    vi.spyOn(anchor, 'getBoundingClientRect').mockImplementation(() => ({ top: 420 - top, bottom: 500 - top }) as DOMRect)
+    view.rerender(<AgentConversation {...props} active />)
+    expect(top).toBe(0)
+    height = 500; top = 200
+    fireEvent.scroll(viewport)
+    expect(presentation.conversations!.one).toBe(saved)
+    height = 1_000
+    flushAnimationFrames()
+    expect(top).toBe(340)
+    expect(presentation.conversations!.one!.follow).toBe(false)
+  })
+
   it('用户正文上方展示发送时关联的资源，旧消息与助手回复不显示关联标签', async () => {
     const linked: AgentWorkspaceMessage = {
       ...message('查看镜像'), id: 'user-linked', role: 'user', status: 'completed',
@@ -153,7 +179,7 @@ describe('AgentConversation', () => {
   })
 
   it('每条消息仅在正文下方操作行显示时间，头部不再重复显示', () => {
-    const assistant = { ...message('助手正文'), status: 'completed' as const, duration_ms: 12_000 }
+    const assistant = { ...message('助手正文'), status: 'completed' as const, completed_at: '2026-08-29T00:00:12Z', duration_ms: 12_000 }
     const user = { ...message('用户正文'), id: 'message-user', role: 'user' as const, status: 'completed' as const }
     const view = render(
       <AgentConversation messages={[user, assistant]} runStatus="completed" loading={false} sessionKey="session-one" />,
@@ -167,6 +193,7 @@ describe('AgentConversation', () => {
       expect(article.querySelectorAll('time')).toHaveLength(1)
       expect(article.querySelector('header time')).toBeNull()
       expect(time).toBeVisible()
+      expect(time).toHaveAttribute('datetime', article === articles[0] ? user.created_at : assistant.completed_at)
       expect(time.parentElement).toContainElement(button)
       const body = within(article).getByText(article === articles[0] ? '用户正文' : '助手正文')
       expect(body.compareDocumentPosition(time) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()

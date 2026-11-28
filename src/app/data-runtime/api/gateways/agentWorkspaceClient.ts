@@ -12,6 +12,8 @@ import type {
   AgentWorkspaceGateway,
 } from '#features/agent-runtime'
 import {
+  decodeAgentConversationPage,
+  decodeAgentNavigationPage, decodeAgentNavigationPreview,
   decodeAgentMessagePage,
   decodeAgentQueueState,
   decodeAgentQueuedTurn,
@@ -55,6 +57,23 @@ const agentPath = '/api/v1/agent'
 type AgentRuntimeBridge = NonNullable<TermousBridge['agentRuntime']>
 
 export class AgentWorkspaceClient extends AgentSetupClient implements AgentWorkspaceGateway {
+  readonly conversationSupported = true
+  conversation(sessionId: string, options: import('#entities/agent').AgentConversationOptions = {}) {
+    const query = new URLSearchParams({ limit: String(options.limit ?? 100) })
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.direction) query.set('direction', options.direction)
+    if (options.messageId) query.set('message_id', options.messageId)
+    if (options.anchorMessageId) query.set('anchor_message_id', options.anchorMessageId)
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/conversation?${query}`, { signal: options.signal })
+      .then(value => decodeAgentConversationPage(value, sessionId, options.messageId))
+  }
+  messageProcess(sessionId: string, messageId: string, options: import('#entities/agent').AgentConversationOptions = {}) {
+    const query = new URLSearchParams({ limit: String(options.limit ?? 100) })
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.direction) query.set('direction', options.direction)
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/process?${query}`, { signal: options.signal })
+      .then(value => decodeAgentConversationPage(value, sessionId, messageId, true))
+  }
   fileReview(sessionId: string, reviewId: string, digest: string, cursor?: string, signal?: AbortSignal) {
     const params = new URLSearchParams({ digest })
     if (cursor) params.set('cursor', cursor)
@@ -93,6 +112,21 @@ export class AgentWorkspaceClient extends AgentSetupClient implements AgentWorks
     })
   }
   readonly timelineSupported = true
+  readonly navigationSupported = true
+
+  navigation(sessionId: string, options: import('#entities/agent').AgentNavigationOptions = {}) {
+    const query = new URLSearchParams({ limit: String(options.limit ?? 100) })
+    if (options.cursor) query.set('cursor', options.cursor)
+    if (options.direction) query.set('direction', options.direction)
+    if (options.anchorMessageId) query.set('anchor_message_id', options.anchorMessageId)
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/navigation?${query}`, { signal: options.signal })
+      .then(value => decodeAgentNavigationPage(value, sessionId))
+  }
+
+  navigationPreview(sessionId: string, messageId: string, signal?: AbortSignal) {
+    return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/navigation/${encodeURIComponent(messageId)}/preview`, { signal })
+      .then(value => decodeAgentNavigationPreview(value, sessionId, messageId))
+  }
   private readonly runtimeBridge?: AgentRuntimeBridge
 
   constructor(config: Partial<AppConfig> = {}, runtimeBridge = getTermousBridge()?.agentRuntime) {
@@ -253,6 +287,7 @@ export class AgentWorkspaceClient extends AgentSetupClient implements AgentWorks
     if (options.view) query.set('view', options.view)
     if (options.cursor) query.set('cursor', options.cursor)
     if (options.direction) query.set('direction', options.direction)
+    if (options.anchorMessageId) query.set('anchor_message_id', options.anchorMessageId)
     return this.request<unknown>(`${agentPath}/sessions/${encodeURIComponent(sessionId)}/messages?${query.toString()}`, {
       signal: options.signal,
     }).then(decodeAgentMessagePage)

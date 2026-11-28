@@ -8,6 +8,7 @@ import {
   Cpu,
   FolderOpen,
   Monitor,
+  NotebookPen,
   Server,
   Shield,
   Wrench,
@@ -63,6 +64,12 @@ export function WorkbenchDetailsPanel({
           label: t('workbench.detailsTabs.files'),
           icon: <FolderOpen size={17} aria-hidden="true" />,
           children: panels.files,
+        },
+        {
+          key: 'notes',
+          label: t('notes.title'),
+          icon: <NotebookPen size={17} aria-hidden="true" />,
+          children: panels.notes,
         },
         {
           key: 'system',

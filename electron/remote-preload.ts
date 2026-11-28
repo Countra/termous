@@ -1,10 +1,18 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { RemoteBootstrap, RemoteWindowBridge } from '#common/contracts'
-import { appDebugModeArgument } from '#common/contracts'
+import type { RemoteBootstrap, RemoteDisconnectPromptMessage, RemoteWindowBridge } from '#common/contracts'
+import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
 
 const bridge: RemoteWindowBridge = {
   desktopReceiverPolicy: 'prefer_level_51',
   debugMode: process.argv.includes(appDebugModeArgument),
+  disconnectPrompt: {
+    subscribe: callback => {
+      const listener = (_event: IpcRendererEvent, value: RemoteDisconnectPromptMessage) => callback(value)
+      ipcRenderer.on(remoteDisconnectChannels.prompt, listener)
+      return () => ipcRenderer.removeListener(remoteDisconnectChannels.prompt, listener)
+    },
+    reply: (id, reply) => ipcRenderer.send(remoteDisconnectChannels.reply, id, reply),
+  },
   desktopQualityDefaults: id => ipcRenderer.invoke('remote:desktop-quality-defaults', id),
   desktopICE: id => ipcRenderer.invoke('remote:desktop-ice', id),
   desktopDiagnostic: (id, value) => ipcRenderer.send('remote:desktop-diagnostic', id, value),

@@ -3,7 +3,7 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: 164px minmax(0, 1fr);
+  grid-template-columns: calc(164px + var(--settings-navigation-extra-width, 0px)) minmax(0, 1fr);
   overflow: hidden;
   background: var(--surface);
 }

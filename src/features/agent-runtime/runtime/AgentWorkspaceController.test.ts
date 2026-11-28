@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type {
+  AgentConversationPage,
   AgentMcpPolicy,
   AgentMessagePage,
   AgentQueueState,
@@ -37,6 +38,126 @@ import {
 } from './AgentWorkspaceController.ts'
 import { decodeAgentRunEventPage } from '../model/agentRuntimeProtocol.ts'
 import type { AgentWorkspaceObserver } from '../api/agentSubscription.ts'
+
+test('导航正文绑定当前会话，并在取消、切换和关闭后拒绝迟到结果', async (context) => {
+  for (const action of ['navigate', 'cancel', 'switch', 'close']) await context.test(action, async () => {
+    const gateway = new FakeGateway()
+    gateway.timelineSupported = true
+    gateway.navigationSupported = true
+    const controller = new AgentWorkspaceController({ gateway, socketFactory: () => new FakeSocket() as unknown as WebSocket })
+    try {
+      controller.start()
+      await settle()
+      controller.updateDraft('ags-session', '保留草稿')
+      const pending = deferred<AgentMessagePage>()
+      let signal: AbortSignal | undefined
+      gateway.messagesImpl = async (sessionId, options) => {
+        assert.equal(sessionId, 'ags-session')
+        assert.equal(options.anchorMessageId, 'question')
+        assert.equal(options.view, 'timeline')
+        signal = options.signal
+        return pending.promise
+      }
+      const before = controller.getSnapshot().messages['ags-session']
+      const operation = controller.navigateMessage('ags-session', 'question', 'navigation-request')
+      const result = action === 'navigate' ? operation : assert.rejects(operation, { name: 'AbortError' })
+      if (action === 'cancel') controller.cancelNavigation()
+      if (action === 'switch') controller.selectSession(undefined)
+      if (action === 'close') controller.close()
+      pending.resolve({ items: [agentMessageFixture({ id: 'question', role: 'user', sequence: 1 })], has_older: false, has_newer: true })
+      await result
+      const state = controller.getSnapshot()
+      if (action === 'navigate') {
+        assert.equal(state.messages['ags-session']?.[0]?.id, 'question')
+        assert.equal(state.navigation_target?.request_id, 'navigation-request')
+        assert.equal(controller.viewingHistory('ags-session'), true)
+      } else {
+        assert.equal(signal?.aborted, true)
+        assert.equal(state.messages['ags-session'], before)
+        assert.equal(state.navigation_target, undefined)
+      }
+      assert.equal(state.drafts['ags-session']?.text, '保留草稿')
+    } finally { controller.close() }
+  })
+})
+
+test('独立展示导航取消后不发布旧缓存中的提问定位，也不改变草稿和任务状态', async () => {
+  const gateway = new FakeGateway()
+  gateway.conversationSupported = true
+  const page: AgentConversationPage = { items: [{ message: agentMessageFixture({ id: 'question', role: 'user', status: 'completed', sequence: 1 }),
+    content: { version: 1, scope: 'full', has_process: false } }], has_older: false, has_newer: false }
+  const pending = deferred<AgentConversationPage>()
+  gateway.conversation = async (_id, options) => options?.anchorMessageId ? pending.promise : page
+  gateway.messageProcess = async () => ({ items: [], has_older: false, has_newer: false })
+  const controller = new AgentWorkspaceController({ gateway, socketFactory: () => new FakeSocket() as unknown as WebSocket })
+  try {
+    controller.start()
+    await settle()
+    controller.updateDraft('ags-session', '保留草稿')
+    const navigation = controller.navigateMessage('ags-session', 'question', 'stale-request')
+    const rejected = assert.rejects(navigation, { name: 'AbortError' })
+    controller.cancelNavigation()
+    pending.resolve(page)
+    await rejected
+    assert.equal(controller.getSnapshot().navigation_target, undefined)
+    assert.equal(controller.getSnapshot().drafts['ags-session']!.text, '保留草稿')
+  } finally { controller.close() }
+})
+
+test('运行中的会话重载仍读取展示首屏，不能只靠运行事件恢复正文', async () => {
+  const gateway = new FakeGateway()
+  gateway.conversationSupported = true
+  const user = agentMessageFixture({ id: 'agm-user', role: 'user', status: 'completed', sequence: 1,
+    parts: [agentTextPartFixture({ id: 'user-text', message_id: 'agm-user', text: '恢复时必须保留的提问' })] })
+  const page: AgentConversationPage = { items: [{ message: user, content: { version: 1, scope: 'full', has_process: false } }], has_older: true, has_newer: false }
+  let reads = 0
+  gateway.conversation = async () => { reads++; return page }
+  gateway.messageProcess = async () => ({ items: [], has_older: false, has_newer: false })
+  gateway.subscribeWorkspace = observer => {
+    observer.event({ type: 'snapshot', revision: 0, sessions: [agentSessionFixture()], active_runs: [agentRunFixture()] })
+    return { close: () => undefined }
+  }
+  const controller = new AgentWorkspaceController({ gateway })
+  try {
+    controller.start()
+    await settle()
+    assert.ok(reads > 0)
+    assert.equal(controller.conversation.window('ags-session')?.items[0]?.message.id, user.id)
+    const before = reads
+    await controller.reload()
+    assert.equal(reads, before + 1)
+    assert.equal(controller.getSnapshot().runs['agr-run']?.status, 'running')
+  } finally { controller.close() }
+})
+
+test('其他窗口删除会话会清理展示缓存并取消在途过程读取', async () => {
+  const gateway = new FakeGateway()
+  gateway.conversationSupported = true
+  const page: AgentConversationPage = { items: [{ message: agentMessageFixture({ status: 'completed' }),
+    content: { version: 1, scope: 'final_answer', run_id: 'agr-run', generation: 1, run_revision: 2,
+      response_id: 'final', stop_reason: 'stop', has_process: true } }], has_older: false, has_newer: false }
+  gateway.conversation = async () => page
+  const pending = deferred<AgentConversationPage>()
+  let signal: AbortSignal | undefined, observer!: AgentWorkspaceObserver
+  gateway.messageProcess = async (_session, _message, options) => { signal = options?.signal; return pending.promise }
+  gateway.subscribeWorkspace = value => {
+    observer = value
+    observer.event({ type: 'snapshot', revision: 0, sessions: [agentSessionFixture()], active_runs: [] })
+    return { close: () => undefined }
+  }
+  const controller = new AgentWorkspaceController({ gateway })
+  try {
+    controller.start()
+    await settle()
+    const reading = controller.conversation.loadProcess('ags-session', 'agm-assistant')
+    observer.event({ type: 'removed', revision: 1, entity: 'session', id: 'ags-session' })
+    assert.equal(signal?.aborted, true)
+    assert.equal(controller.conversation.window('ags-session'), undefined)
+    pending.resolve({ ...page, items: page.items.map(item => ({ ...item, content: { ...item.content, scope: 'process' } })) })
+    await reading
+    assert.equal(controller.conversation.process('agm-assistant'), undefined)
+  } finally { controller.close() }
+})
 
 test('时间线首屏和历史空页保留准确边界，不重复请求已到头的内容', async () => {
   const gateway = new FakeGateway()
@@ -1404,6 +1525,50 @@ test('HTTP 补拉压缩完成后补齐摘要元信息，并保留较新的实时
   }
 })
 
+test('正文已转入展示缓存时，补拉压缩活动仍补齐摘要且不覆盖实时占用', async () => {
+  const gateway = new FakeGateway()
+  gateway.timelineSupported = true
+  gateway.conversationSupported = true
+  gateway.conversation = async () => ({ items: [{ message: agentMessageFixture({ status: 'completed' }),
+    content: { version: 1, scope: 'final_answer', run_id: 'agr-run', generation: 1, run_revision: 2,
+      response_id: 'final', stop_reason: 'stop', has_process: true } }], has_older: false, has_newer: false })
+  gateway.messageProcess = async () => ({ items: [], has_older: false, has_newer: false })
+  const socket = new FakeSocket()
+  const controller = new AgentWorkspaceController({ gateway, socketFactory: () => socket as unknown as WebSocket })
+  const checkpoint = { boundary_message_sequence: 3, estimated_tokens: 7_000, created_at: agentFixtureTime }
+  controller.start()
+  try {
+    await waitFor(() => controller.getSnapshot().session_contexts['ags-session']?.phase === 'ready'
+      && Boolean(controller.conversation.window('ags-session')))
+    const pending = deferred<AgentSessionContext>()
+    gateway.contextImpl = async () => pending.promise
+    // 展示查询可能先取得最终正文，运行状态推送尚未追平；原始正文已被可重读缓存接管。
+    gateway.runImpl = async () => agentRunFixture({ event_sequence: 2 })
+    gateway.runEvents = async () => decodeAgentRunEventPage({ items: ['started', 'completed'].map((status, index) => ({
+      id: `compaction-${status}`, run_id: 'agr-run', generation: 1, sequence: index + 1,
+      kind: 'compaction', created_at: agentFixtureTime,
+      payload: { compaction: { compaction_id: 'compact-one', status, reason: 'threshold', assistant_message_id: 'agm-assistant',
+        after_part_sequence: 0, tokens_before: 26_000, ...(status === 'completed' ? { tokens_after: 7_000 } : {}) } },
+    })) })
+    socket.message({ type: 'snapshot', revision: 0, sessions: [agentSessionFixture()], active_runs: [agentRunFixture({ event_sequence: 2 })] })
+    await waitFor(() => gateway.contextCalls === 2)
+    assert.equal(controller.getSnapshot().messages['ags-session'], undefined)
+    const pendingSignal = gateway.contextSignals[gateway.contextSignals.length - 1]!
+    socket.message({ type: 'upsert', revision: 1, run_event: {
+      id: 'context-live', run_id: 'agr-run', generation: 1, sequence: 3,
+      kind: 'context_usage', created_at: agentFixtureTime, payload: { context_usage: {
+        estimated_tokens: 8_000, context_window_tokens: 32_768, estimated: true, warning: false, compression_available: false,
+      } },
+    } })
+    assert.equal(pendingSignal.aborted, false)
+    pending.resolve(contextFixture({ estimated_tokens: 26_000, checkpoint }))
+    await waitFor(() => Boolean(controller.getSnapshot().session_contexts['ags-session']?.value?.checkpoint))
+    const context = controller.getSnapshot().session_contexts['ags-session']!.value!
+    assert.equal(context.estimated_tokens, 8_000)
+    assert.deepEqual(context.checkpoint, checkpoint)
+  } finally { controller.close() }
+})
+
 test('旧任务占用事件不会取消同会话新任务的上下文回查', async () => {
   const gateway = new FakeGateway()
   const socket = new FakeSocket()
@@ -2640,8 +2805,12 @@ test('会话管理写入失败仍拒绝操作，不启动写后补读', async (c
 })
 
 class FakeGateway implements AgentWorkspaceGateway {
+  conversationSupported = false
+  conversation?: AgentWorkspaceGateway['conversation']
+  messageProcess?: AgentWorkspaceGateway['messageProcess']
   subscribeWorkspace?: AgentWorkspaceGateway['subscribeWorkspace']
   timelineSupported = false
+  navigationSupported = false
   groups: AgentSessionGroup[] = []
   sessionGroups: AgentWorkspaceGateway['sessionGroups'] = async () => ({ items: this.groups })
   createSessionGroup: AgentWorkspaceGateway['createSessionGroup'] = async (name) => {

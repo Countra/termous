@@ -17,6 +17,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { AgentReasoningLevel } from '#entities/agent'
 import type { AgentWorkspaceModelOption } from '../model/types.ts'
+import { projectAgentModelPicker } from '../model/agentModelPicker.ts'
+import { AgentModelAvailability } from './AgentModelAvailability.tsx'
 import { AgentModelPickerPane } from './AgentModelPickerPane.tsx'
 import { AgentReasoningPickerPane } from './AgentReasoningPickerPane.tsx'
 import styles from './AgentResponseOptionsMenu.module.scss'
@@ -32,6 +34,7 @@ export function AgentResponseOptionsMenu({
   selectedReasoningLevel,
   supportedReasoningLevels,
   defaultModelId,
+  responseOptionsOverridden = false,
   modelSelectionDisabled,
   reasoningSelectionDisabled,
   onModelChange,
@@ -47,6 +50,7 @@ export function AgentResponseOptionsMenu({
   selectedReasoningLevel: AgentReasoningLevel
   supportedReasoningLevels: AgentReasoningLevel[]
   defaultModelId?: string
+  responseOptionsOverridden?: boolean
   modelSelectionDisabled: boolean
   reasoningSelectionDisabled: boolean
   onModelChange: (modelId: string) => void
@@ -60,28 +64,30 @@ export function AgentResponseOptionsMenu({
   const paneRef = useRef<HTMLDivElement>(null)
   const modelRowRef = useRef<HTMLButtonElement>(null)
   const reasoningRowRef = useRef<HTMLButtonElement>(null)
-  const selectedModel = models.find((model) => model.id === selectedModelId)
-  const defaultModel = models.find((model) => model.id === defaultModelId && model.runnable)
-  const hasModelContext = models.length > 0 || Boolean(selectedModelId)
-  const hasRunnableModel = models.some((model) => model.runnable)
-  const modelUnavailable = Boolean(selectedModelId && (!selectedModel || !selectedModel.runnable))
-  const requiresConfiguration = !selectedModelId && !hasRunnableModel
-  const selectedModelLabel = selectedModel?.remote_model_id
-    || fallbackModelName
-    || t('agent.header.selectModel')
+  const selection = useMemo(() => projectAgentModelPicker(models, selectedModelId, {
+    name: fallbackModelName, alias: fallbackModelAlias, providerName: fallbackProviderName,
+  }), [models, selectedModelId, fallbackModelName, fallbackModelAlias, fallbackProviderName])
+  const defaultModel = selection.options.find((model) => model.id === defaultModelId && model.runnable)
+  const hasModelContext = selection.options.length > 0 || Boolean(selection.selected)
+  const unavailableReason = selection.selected?.unavailableReason
+  const modelUnavailable = Boolean(unavailableReason)
+  const requiresConfiguration = !selection.selected && !selection.hasRunnableModel
+  const selectedModelLabel = selection.selected?.name || t('agent.header.selectModel')
+  const selectedModelStatus = unavailableReason ? t(`agent.header.modelUnavailableReason.${unavailableReason}`) : undefined
   const selectedReasoningLabel = t(`settings.agent.reasoning.${selectedReasoningLevel}`)
   const resetDisabled = modelSelectionDisabled
     || !defaultModel
     || (
-      selectedModelId === defaultModel.id
+      !responseOptionsOverridden
+      && selectedModelId === defaultModel.id
       && selectedReasoningLevel === defaultModel.effective_default_reasoning_level
     )
   const paneLabel = pane === 'model'
     ? t('agent.header.model')
     : t('agent.composer.reasoning')
   const triggerSummary = useMemo(
-    () => `${selectedModelLabel} · ${selectedReasoningLabel}`,
-    [selectedModelLabel, selectedReasoningLabel],
+    () => `${selectedModelLabel} · ${selectedModelStatus ?? selectedReasoningLabel}`,
+    [selectedModelLabel, selectedModelStatus, selectedReasoningLabel],
   )
 
   useEffect(() => {
@@ -152,6 +158,8 @@ export function AgentResponseOptionsMenu({
               onOpen={() => openPane('model')}
               onKeyboardOpen={() => openPane('model', true)}
             />
+            {unavailableReason ? <div className={styles['root-model-status']}><AgentModelAvailability reason={unavailableReason} /></div>
+              : requiresConfiguration ? <p className={styles['model-empty-hint']}>{t('agent.composer.noAvailableModels')}</p> : null}
             <MenuRow
               buttonRef={reasoningRowRef}
               label={t('agent.composer.reasoning')}
@@ -185,7 +193,7 @@ export function AgentResponseOptionsMenu({
                   onOpenSettings()
                 }}
               >
-                <span>{t('agent.header.configureProvider')}</span>
+                <span>{t(selection.retainedSelection ? 'agent.header.manageModels' : 'agent.header.configureProvider')}</span>
                 <Settings2 size={13} aria-hidden="true" />
               </button>
             ) : null}
@@ -200,11 +208,7 @@ export function AgentResponseOptionsMenu({
             >
               {pane === 'model' ? (
                 <AgentModelPickerPane
-                  models={models}
-                  selectedModelId={selectedModelId}
-                  fallbackName={fallbackModelName}
-                  fallbackDisplayName={fallbackModelAlias}
-                  fallbackProviderName={fallbackProviderName}
+                  selection={selection}
                   onBack={returnToRoot}
                   onChange={(modelId) => {
                     onModelChange(modelId)
@@ -246,8 +250,10 @@ export function AgentResponseOptionsMenu({
           : <SlidersHorizontal size={13} aria-hidden="true" />}
       >
         <span className={styles['trigger-model']}>{selectedModelLabel}</span>
-        <span className={styles['trigger-separator']} aria-hidden="true">·</span>
-        <span className={styles['trigger-reasoning']}>{selectedReasoningLabel}</span>
+        {!modelUnavailable ? <>
+          <span className={styles['trigger-separator']} aria-hidden="true">·</span>
+          <span className={styles['trigger-reasoning']}>{selectedReasoningLabel}</span>
+        </> : null}
       </Button>
     </Popover>
   )

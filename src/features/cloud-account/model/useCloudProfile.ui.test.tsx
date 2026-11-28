@@ -18,7 +18,7 @@ const reconnect = (api: CloudGateway) => {
   api.acceptStatus({ ...status, revision: status.revision + 3, phase: 'ready' })
 }
 
-test.each(['network_unavailable', 'service_unavailable', 'rate_limited', 'response_incomplete'])('首次资料读取暂时失败后在网络恢复事件中自动重试：%s', async (code) => {
+test.each(['network_unavailable', 'service_unavailable', 'rate_limited', 'response_incomplete', 'refresh_recovering'])('首次资料读取暂时失败后在网络恢复事件中自动重试：%s', async (code) => {
   const api = gateway({ profile: vi.fn().mockRejectedValueOnce(new Error(code)).mockResolvedValue(value('current')) })
   const view = renderHook(() => useCloudProfile(api, 'generation', 'current'))
   await waitFor(() => expect(view.result.current.error).toBe(code))

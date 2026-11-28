@@ -120,7 +120,7 @@ test('build:renderer 在 Skills 校验成功后、Vite 构建前清理 Electron 
   )
   assert.match(
     packageJson.scripts['build:renderer:app'],
-    /^node scripts\/ci\/clean-electron-output\.mjs && vite build && node scripts\/agent\/check-worker-bundle\.mjs$/u,
+    /^node scripts\/ci\/clean-electron-output\.mjs && vite build && node scripts\/agent\/check-worker-bundle\.mjs && node scripts\/ci\/check-preload-bundles\.mjs$/u,
   )
 })
 

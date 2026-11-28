@@ -105,7 +105,9 @@ for (const api of ['responses', 'chat_completions'] as const) {
               assert.ok(click.parameters!.required.includes('screenshot_id'))
               assert.match(click.description!, /coordinate_space/)
               const keyboard = tools.find((tool) => tool.name === encoded('keyboard.shortcut'))!
-              assert.match(keyboard.description!, /pointer.click/)
+              assert.match(keyboard.description!, /Use a single action when its effect is clear/)
+              assert.match(keyboard.description!, /never replay uncertain input/)
+              assert.doesNotMatch(keyboard.description!, /For a visible target, pointer\.click/)
               if (startWithKeys && requests === 5) assert.match(String(init?.body), /尚无画面变化证据/)
             } else if (!inputAllowed) assert.ok(tools.every((tool) => !tool.name?.includes('_dpointer_')))
             if (requests <= 12) return response(api, encoded('capture'), {}, String(requests))

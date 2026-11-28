@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { syntheticAssistantResponse } from './assistantResponseMetadata.ts'
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import {
   retryAssistantCall,
@@ -7,7 +8,7 @@ import {
   type AssistantMessageEvent,
 } from '@earendil-works/pi-ai'
 import { RuntimeBoundedStream } from './runtimeBoundedStream.ts'
-import { runtimeProviderFailure, runtimeProviderRetryDetail, sanitizeRuntimeProviderError } from './runtimeProviderFailure.ts'
+import { runtimeProviderClassificationDetail, runtimeProviderFailure, sanitizeRuntimeProviderError } from './runtimeProviderFailure.ts'
 import { projectPiUsage, type RuntimeUsage } from './runtimeUsage.ts'
 import type { RuntimeRetryEvent } from '../contracts/runtimeEvents.ts'
 
@@ -136,14 +137,15 @@ export function createRuntimeRetryStreamFunction(
       if (previous && !previousAccounted) {
         const message = { ...previous, content: previousArchived ? [] : previous.content, stopReason: 'aborted' as const }
         delete message.errorMessage
-        return message
+        // 消费屏障取消时失败响应可能尚未存档；记录原始响应，不伪造一次取消请求。
+        return syntheticAssistantResponse(message, previousArchived ? undefined : previous)
       }
-      return {
+      return syntheticAssistantResponse({
         role: 'assistant', content: [], api: model.api, provider: model.provider, model: model.id,
         timestamp: Date.now(), stopReason: 'aborted',
         usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
           cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
-      }
+      })
     }
     const produce = async () => {
       if (signal?.aborted) return cancelledMessage()
@@ -187,17 +189,16 @@ export function createRuntimeRetryStreamFunction(
       const message = await stream.result()
       previous = message
       previousAccounted = false
+      if (message.stopReason !== 'error') return message
+      const detail = runtimeProviderClassificationDetail(message.errorMessage)
+      const classified = detail === message.errorMessage ? message : { ...message, errorMessage: detail }
       // 确定性错误可能附带上游故障提示，须先排除，避免文本分类误触发重试。
-      if (message.stopReason === 'error' && (isContextOverflow(message)
-        || ['AGENT_MODEL_AUTH_FAILED', 'AGENT_MODEL_CONTENT_FILTERED'].includes(runtimeProviderFailure(message.errorMessage).code)
-        || /\b(?:400|404|405|413|415|422)\b|invalid_request_error/iu.test(message.errorMessage ?? ''))) {
+      if (isContextOverflow(classified)
+        || ['AGENT_MODEL_AUTH_FAILED', 'AGENT_MODEL_CONTENT_FILTERED'].includes(runtimeProviderFailure(detail).code)
+        || /\b(?:400|404|405|413|415|422)\b|invalid_request_error/iu.test(detail ?? '')) {
         throw new RuntimeTerminalAssistantError(message)
       }
-      if (message.stopReason === 'error') {
-        const detail = runtimeProviderRetryDetail(message.errorMessage)
-        if (detail !== message.errorMessage) return { ...message, errorMessage: detail }
-      }
-      return message
+      return classified
     }
     const forward = async (event: AssistantMessageEvent) => {
       // 多次物理请求对 pi 仍是一个逻辑 Assistant，第二个 start 会把失败 partial 插入 loop 上下文。
@@ -244,7 +245,8 @@ export function createRuntimeRetryStreamFunction(
       }
       // 分类别名不得进入持久化、失败投影或重试 UI，最终失败仍返回供应商原始消息。
       if (message.stopReason === 'error' && previous) message = previous
-      if (message.stopReason === 'aborted' && previousArchived) message = cancelledMessage()
+      // 官方退避也可能在消费屏障取消后合成 aborted，仍须保留原响应身份。
+      if (message.stopReason === 'aborted' && previous?.stopReason === 'error') message = cancelledMessage()
       if (message.stopReason === 'pending') {
         await publish('failed')
         throw new Error('AGENT_MODEL_STREAM_INVALID')

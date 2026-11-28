@@ -2,7 +2,6 @@ import {
   AlertTriangle,
   BookOpenText,
   Braces,
-  ChevronRight,
   CircleGauge,
   History,
   PlugZap,
@@ -11,6 +10,7 @@ import {
 } from 'lucide-react'
 import { Button, Progress, Skeleton, Switch, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { PanelToggleButton } from '#shared/ui'
 import type { AgentWorkspaceInspectorState } from '../model/types.ts'
 import styles from './AgentInspector.module.scss'
 import { AgentTokenUsage } from './AgentTokenUsage.tsx'
@@ -52,11 +52,11 @@ export function AgentInspector({
       <div className={styles['inspector-header']}>
         <span><CircleGauge size={15} aria-hidden="true" /><strong>{t('agent.inspector.title')}</strong></span>
         <Tooltip title={t('app.collapse')}>
-          <Button
-            type="text"
+          <PanelToggleButton
+            side="right"
+            expanded
             className={styles['inspector-collapse']}
             aria-label={t('app.collapse')}
-            icon={<ChevronRight size={17} strokeWidth={2.2} />}
             onClick={onClose}
           />
         </Tooltip>

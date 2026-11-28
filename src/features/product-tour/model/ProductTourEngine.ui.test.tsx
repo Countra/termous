@@ -63,6 +63,29 @@ describe('使用向导引擎 generation 隔离', () => {
     await expect(engine.start()).resolves.toBe(true)
   })
 
+  it('导航期间出现的笔记抽屉优先，缓存页面的抽屉不影响向导启动', async () => {
+    const records: FakeDriverRecord[] = []
+    const onBlocked = vi.fn()
+    const page = document.createElement('div')
+    const drawer = document.createElement('div')
+    drawer.className = 'ant-drawer ant-drawer-open'
+    makeVisible(drawer)
+    page.append(drawer)
+    const prepare = vi.fn(() => {
+      document.body.append(page)
+      return true
+    })
+    const engine = createEngine(prepare, records, undefined, undefined, undefined, onBlocked)
+
+    await expect(engine.start()).resolves.toBe(false)
+    expect(onBlocked).toHaveBeenCalledOnce()
+    expect(records).toHaveLength(0)
+
+    page.setAttribute('inert', '')
+    await expect(engine.start()).resolves.toBe(true)
+    expect(records).toHaveLength(1)
+  })
+
   it('旧启动迟到后不会清除新启动状态或允许第三次启动越过', async () => {
     const firstPreparation = createDeferred()
     const secondPreparation = createDeferred()

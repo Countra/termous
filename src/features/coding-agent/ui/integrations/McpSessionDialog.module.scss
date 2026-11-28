@@ -1,0 +1,145 @@
+.modal {
+  max-width: calc(100vw - 24px);
+}
+
+.title,
+.status,
+.actions,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.title svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.body {
+  display: grid;
+  max-height: min(620px, calc(100dvh - 182px));
+  min-width: 0;
+  gap: 12px;
+  overflow: auto;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+
+.status {
+  min-width: 0;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  padding: 10px 12px;
+}
+
+.status-label {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.status-label > span,
+.details dt,
+.summary,
+.destination {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.status-label strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.details {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(76px, max-content) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 4px 12px;
+}
+
+.details dd {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.details code,
+.destination code {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.details code:empty {
+  display: none;
+}
+
+.select {
+  width: 100%;
+  min-width: 0;
+}
+
+.summary,
+.actions {
+  flex-wrap: wrap;
+}
+
+.actions {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.form,
+.field,
+.credential-options {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.form {
+  gap: 12px;
+}
+
+.field > label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.credential-options {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  padding: 9px 11px;
+}
+
+.destination {
+  margin: 0;
+}
+
+@media (width <= 480px) {
+  .status {
+    flex-wrap: wrap;
+  }
+
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+    padding-inline: 6px;
+  }
+
+  .details dd:not(:last-child) {
+    margin-bottom: 5px;
+  }
+}

@@ -177,12 +177,26 @@ export type AgentWorkspaceMessagePart =
   | { id: string; kind: 'response_failure'; failure: AgentResponseFailure; after_part_sequence: number }
 
 export interface AgentWorkspaceMessage {
+  process?: {
+    identity: string
+    finalPartIds: string[]
+    hasProcess: boolean
+    incomplete: boolean
+    loading: boolean
+    error?: string
+    hasOlder: boolean
+    hasNewer: boolean
+    loaded: boolean
+    cached?: boolean
+  }
+  sequence?: number
   image_sources?: AgentWorkspaceImage[]
   request_usage?: import('#entities/agent').AgentRequestUsage[]
   id: string
   role: 'user' | 'assistant'
   status: 'streaming' | 'completed' | 'failed' | 'interrupted' | 'interrupted_by_steer'
   created_at: string
+  completed_at?: string
   parts: AgentWorkspaceMessagePart[]
   attachments: AgentAttachment[]
   source_context?: AgentSourceContext
@@ -283,6 +297,17 @@ export interface AgentWorkspaceSessionManagement {
 }
 
 export interface AgentWorkspaceProps {
+  conversationError?: string
+  onRetryConversation?: () => Promise<void>
+  onLoadProcess?: (messageId: string, direction?: 'before' | 'after') => Promise<void>
+  onReleaseProcess?: (messageId: string) => void
+  onLoadFinalText?: (messageId: string) => Promise<string>
+  navigationVersion?: string
+  navigationTarget?: import('#entities/agent').AgentNavigationTarget
+  onLoadNavigation?: (options?: Omit<import('#entities/agent').AgentNavigationOptions, 'signal'>) => Promise<import('#entities/agent').AgentNavigationPage>
+  onLoadNavigationPreview?: (messageId: string) => Promise<import('#entities/agent').AgentNavigationPreview>
+  onNavigateMessage?: (messageId: string, requestId: string) => Promise<void>
+  onCancelNavigation?: () => void
   onReadIntegrations?: () => Promise<import('#entities/agent-integrations').IntegrationSelection>
   onReadLocalDirectory?: () => Promise<import('#entities/agent').AgentLocalDirectory>
   onChangeLocalDirectory?: (path: string, revision: number) => Promise<import('#entities/agent').AgentLocalDirectory>
@@ -304,6 +329,8 @@ export interface AgentWorkspaceProps {
   selected_model_id?: string
   default_model_id?: string
   selected_reasoning_level: AgentReasoningLevel
+  // 显式草稿选择即使与默认值相同，也需要允许恢复为跟随默认设置。
+  response_options_overridden?: boolean
   approval_policy: AgentApprovalPolicyState
   inspector: AgentWorkspaceInspectorState
   draft: string
@@ -380,6 +407,7 @@ export interface AgentWorkspaceProps {
 }
 
 export interface AgentWorkspacePresentation {
+  expandedProcesses?: Record<string, boolean>
   inspectorOpen?: boolean
   sessionsOpen?: boolean
   conversations?: Record<string, { top: number; follow: boolean; anchor?: string; offset?: number }>

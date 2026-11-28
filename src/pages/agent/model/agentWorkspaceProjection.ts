@@ -12,7 +12,7 @@ import type {
   AgentSession,
 } from '#entities/agent'
 import { isAgentModelRunnable, isAgentRunActive, isAgentRunTerminal, mergeAgentRetryActivity } from '#entities/agent'
-import { canonicalizeMcpFileToolName, type AgentRuntimeStatus } from '#common/contracts'
+import { agentToolInterruptedCode, canonicalizeMcpFileToolName, isInterruptedAgentToolResult, type AgentRuntimeStatus } from '#common/contracts'
 import { projectAgentToolImages } from './agentToolImages.ts'
 import { readDesktopBatchContent } from '#common/desktop-batch'
 import { AgentToolDetailCache } from './agentToolDetailCache.ts'
@@ -123,6 +123,7 @@ export function projectAgentMessages(
       ? undefined : matchingRun
     const messageEvents = matchingRun ? events.filter((event) => event.run_id === matchingRun.id && event.generation === matchingRun.generation) : []
     const streaming = message.status === 'pending' || message.status === 'streaming'
+    const finished = message.role === 'assistant' && !streaming && (!messageRun || isAgentRunTerminal(messageRun.status))
     const errorCode = messageRun?.error_code ?? message.turn_usage?.error_code
     const status: AgentWorkspaceMessage['status'] = errorCode === 'AGENT_RUN_STEERED'
       ? 'interrupted_by_steer'
@@ -148,9 +149,11 @@ export function projectAgentMessages(
       : undefined
     return {
       id: message.id,
+      sequence: message.sequence,
       role: message.role,
       status,
       created_at: message.created_at,
+      completed_at: finished ? messageRun?.completed_at ?? message.turn_usage?.completed_at : undefined,
       parts,
       image_sources: message.image_sources?.map(image => ({ ...image, id: `${image.part_id}:${image.content_index}:${image.revision}` })),
       attachments: message.attachments,
@@ -158,7 +161,7 @@ export function projectAgentMessages(
       resources: resourcePart?.resources,
       request_usage: message.request_usage,
       usage: usage && usage.total_tokens > 0 ? usage : undefined,
-      duration_ms: message.role === 'assistant' && !streaming && (!messageRun || isAgentRunTerminal(messageRun.status))
+      duration_ms: finished
         ? runDuration(messageRun?.started_at, messageRun?.completed_at)
           ?? runDuration(message.turn_usage?.started_at, message.turn_usage?.completed_at)
         : undefined,
@@ -323,7 +326,7 @@ function projectMessageParts(
       const batch = readDesktopBatchContent(result.tool_result.tool_name, result.tool_result.content)
       // 时间线可能从工具结果开始；缺少上一页调用参数不应隐藏已完成结果或图片。
       return [{ id: part.id, kind: 'tool', tool_call_id: part.tool_result.tool_call_id, name: canonicalizeMcpFileToolName(part.tool_result.tool_name),
-        status: batch?.state === 'running' ? 'running' : result.tool_result.is_error ? 'failed' : 'completed',
+        status: toolResultStatus(result.tool_result, batch?.state === 'running'),
         images: projectAgentToolImages(sessionID, result),
         desktop_batch: batch,
         web_search: toolDetails.webSearch(result), local_file: toolDetails.localFile(result),
@@ -350,6 +353,12 @@ function messagePartKey(messageId: string, partId: string) {
   return `${messageId}\u0000${partId}`
 }
 
+function toolResultStatus(result: Extract<AgentMessagePart, { kind: 'tool_result' }>['tool_result'], running: boolean) {
+  if (running) return 'running'
+  if (isInterruptedAgentToolResult(result.is_error, result.content)) return 'interrupted'
+  return result.is_error ? 'failed' : 'completed'
+}
+
 function projectToolPart(
   call: Extract<AgentMessagePart, { kind: 'tool_call' }>,
   result: Extract<AgentMessagePart, { kind: 'tool_result' }> | undefined,
@@ -367,11 +376,13 @@ function projectToolPart(
   const duration = terminalEvent && 'tool' in terminalEvent.payload ? terminalEvent.payload.tool.duration_ms : undefined
   const phaseEvent = [...toolEvents].reverse().find((event) => event.kind === 'tool_progress')
   const batch = result && readDesktopBatchContent(result.tool_result.tool_name, result.tool_result.content)
-  const status = call.response_failure ? 'failed' : result
-    ? batch?.state === 'running' ? 'running' : result.tool_result.is_error ? 'failed' : 'completed'
-    : run?.status === 'waiting_approval' ? 'waiting_approval'
-      : run && ['queued', 'starting', 'running'].includes(run.status) ? 'running'
-        : run?.status === 'failed' ? 'failed' : 'interrupted'
+  let status: AgentWorkspaceToolPart['status']
+  if (call.response_failure) status = 'failed'
+  else if (result) status = toolResultStatus(result.tool_result, batch?.state === 'running')
+  else if (terminalEvent?.kind === 'tool_failed' && terminalEvent.payload.tool.error_code === agentToolInterruptedCode) status = 'interrupted'
+  else if (run?.status === 'waiting_approval') status = 'waiting_approval'
+  else if (run && ['queued', 'starting', 'running'].includes(run.status)) status = 'running'
+  else status = run?.status === 'failed' ? 'failed' : 'interrupted'
   return {
     id: call.id,
     tool_call_id: call.tool_call.tool_call_id,

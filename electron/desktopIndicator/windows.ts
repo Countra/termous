@@ -2,10 +2,11 @@ import { BrowserWindow, screen, type IpcMainInvokeEvent } from 'electron'
 import { pathToFileURL } from 'node:url'
 import type { DesktopIndicatorState } from '#common/contracts'
 import { badgeSize, barSize, indicatorBounds, sameBounds } from './geometry.ts'
-import { configureIndicatorWindow } from './platform.ts'
+import { configureIndicatorWindow, raiseWindowsIndicator } from './platform.ts'
 
 type Role = DesktopIndicatorState['role']
 interface Entry { window: BrowserWindow; url: string; role: Role; ready: boolean }
+const windowsStackingIntervalMs = 500
 interface Options {
   preload: string; renderer: string; devURL?: string
   state(role: Role): DesktopIndicatorState
@@ -19,6 +20,8 @@ export class DesktopIndicatorWindows {
   private active = false
   private closed = false
   private appearance = ''
+  private nextStackingRefresh = 0
+  private stackingFailed = false
   constructor(private readonly options: Options) {
     screen.on('display-added', this.position)
     screen.on('display-removed', this.position)
@@ -31,6 +34,7 @@ export class DesktopIndicatorWindows {
     if (!active) {
       clearInterval(this.timer)
       this.timer = undefined
+      this.stackingFailed = false
       for (const e of this.entries) if (!e.window.isDestroyed()) e.window.hide()
       return
     }
@@ -38,8 +42,8 @@ export class DesktopIndicatorWindows {
       if (!this.entries.length && !this.retry) this.create()
       this.publish()
       this.position()
-      // 仅托管期间读取系统鼠标，位置不变时不操作窗口。
-      this.timer ??= setInterval(this.position, 34)
+      // 仅托管期间跟踪鼠标和显示器，窗口坐标变化时才重新定位。
+      if (this.active && this.entries.length) this.timer ??= setInterval(this.position, 34)
     } catch { this.failed() }
   }
   private create() {
@@ -92,12 +96,36 @@ export class DesktopIndicatorWindows {
       const state = this.options.state('bar')
       const appearance = `${state.theme}:${state.language}`
       if (appearance !== this.appearance) { this.appearance = appearance; this.publish() }
+      let stackingChanged = false
       for (const e of this.entries) {
         if (e.window.isDestroyed()) continue
-        if (!sameBounds(e.window.getBounds(), bounds[e.role])) e.window.setBounds(bounds[e.role], false)
-        if (e.ready && !e.window.isVisible()) e.window.showInactive()
+        if (!sameBounds(e.window.getBounds(), bounds[e.role])) {
+          e.window.setBounds(bounds[e.role], false)
+          stackingChanged ||= e.role === 'bar'
+        }
+        if (e.ready && !e.window.isVisible()) {
+          e.window.showInactive()
+          stackingChanged = true
+        }
       }
+      this.refreshStacking(stackingChanged)
     } catch { this.failed() }
+  }
+  private refreshStacking(force: boolean) {
+    if (process.platform !== 'win32' || !this.active) return
+    const now = performance.now()
+    if (!force && now < this.nextStackingRefresh) return
+    this.nextStackingRefresh = now + windowsStackingIntervalMs
+    // 先提升鼠标徽标，再提升收回条。两者重叠时优先显示可操作的收回条。
+    let failed = false
+    for (const entry of this.entries) {
+      if (!entry.ready || entry.window.isDestroyed() || !entry.window.isVisible()) continue
+      // 调整失败时保留可操作的浮层，下一次刷新继续尝试。
+      try { raiseWindowsIndicator(entry.window) } catch { failed = true }
+    }
+    const shouldWarn = failed && !this.stackingFailed
+    this.stackingFailed = failed
+    if (shouldWarn) this.options.warn('desktop_indicator_stacking_failed')
   }
   private failed() {
     if (this.closed) return
@@ -109,6 +137,7 @@ export class DesktopIndicatorWindows {
   private dispose() {
     clearInterval(this.timer)
     this.timer = undefined
+    this.stackingFailed = false
     const entries = this.entries
     this.entries = []
     for (const e of entries) if (!e.window.isDestroyed()) e.window.destroy()

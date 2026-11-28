@@ -60,7 +60,7 @@ export function DateTimePicker({
       allowClear={{
         clearIcon: <X size={11} strokeWidth={2} aria-hidden="true" />,
       }}
-      suffixIcon={<CalendarClock size={14} strokeWidth={1.8} aria-hidden="true" />}
+      suffix={<CalendarClock size={14} strokeWidth={1.8} aria-hidden="true" />}
       className={[styles.picker, className].filter(Boolean).join(' ')}
       classNames={{
         popup: {

@@ -1,3 +1,4 @@
+export type { AgentAssistantResponse } from './model/assistantResponse.ts'
 export {
   agentApiModes,
   agentModelAvailabilities,
@@ -192,3 +193,5 @@ export { decodeAgentLocalDirectory, type AgentLocalDirectory } from './model/loc
 export { readLocalFileResult, type AgentLocalFileResult } from './model/localFileResult.ts'
 export { readRuntimeWait, type AgentRuntimeWait } from './model/runtimeWait.ts'
 export { readWebSearchResult } from './model/webSearchResult.ts'
+export type { AgentNavigationEntry, AgentNavigationPage, AgentNavigationPreview, AgentNavigationOptions, AgentNavigationTarget } from './model/navigation.ts'
+export type { AgentConversationContent, AgentConversationItem, AgentConversationPage, AgentConversationOptions } from './model/conversation.ts'

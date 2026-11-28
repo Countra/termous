@@ -99,7 +99,7 @@ test('设备表格保留撤销权限和验证步骤，读取失败时保留已�
   await waitFor(() => expect(revoke).toBeEnabled())
   expect(row('pending').getByRole('button', { name: '撤销' })).toBeDisabled()
   expect(row('revoked').getByRole('button', { name: '撤销' })).toBeDisabled()
-  expect(row('revoked').getByText('—')).toBeInTheDocument()
+  expect(row('revoked').getAllByText('—')).toHaveLength(2)
   fireEvent.click(revoke)
   const dialog = await screen.findByRole('dialog', { name: '撤销' })
   expect(within(dialog).getByLabelText('密码')).toBeInTheDocument()

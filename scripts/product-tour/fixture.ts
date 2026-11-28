@@ -8,6 +8,8 @@ import { createDetachedFixture } from '../agent/detachedFixture'
 import { readinessFixture } from '../agent/detachedFixtureData'
 import { createModelServiceFixture } from '../settings/modelServiceFixture'
 
+export const tourWorkflowEventsURL = 'ws://127.0.0.1:1/tour-fixture'
+
 // 所有读写都停留在内存；未提供的操作明确拒绝，不能落到真实 Core 或外部服务。
 export async function unavailable(): Promise<never> { throw new Error('向导验收不执行业务操作') }
 
@@ -15,6 +17,7 @@ export function createTourFixture(unready: boolean, empty: boolean) {
   const agent = createDetachedFixture(unready ? 'missing' : 'ready')
   const setup: AgentSetupGateway = {
     ...agent.setup,
+    subscribeChanges: () => () => undefined,
     settings: async () => (await agent.setup.readiness()).settings,
     ...createModelServiceFixture(() => ({ ...readinessFixture().settings, default_model_id: 'model-0' }), false),
     updateSettings: unavailable, updateMcpPolicy: unavailable,
@@ -41,7 +44,7 @@ export function createTourFixture(unready: boolean, empty: boolean) {
     submitAnalysis: unavailable, getAnalysis: unavailable, listAnalyses: unavailable, cancelAnalysis: unavailable, clearAnalyses: unavailable,
     analysisElements: unavailable, analysisElement: unavailable, analysisSpans: unavailable, analysisSpan: unavailable, analysisGeometry: unavailable,
     analysisDiagnostics: unavailable, exportAnalysis: unavailable, analysisStorage: unavailable, analysisImage: unavailable, deleteAnalysis: unavailable,
-    run: unavailable, start: unavailable, control: unavailable, eventsURL: () => 'ws://127.0.0.1:1/tour-fixture',
+    run: unavailable, start: unavailable, control: unavailable, eventsURL: () => tourWorkflowEventsURL,
   }
   const data: DataPortabilityGateway = { dataPortabilitySummary: async () => ({ total_items: 0, asset_count: 0, asset_bytes: 0, datasets: [] }),
     createDataPortabilityPlan: unavailable, dataPortabilityPlanItems: unavailable, resolveDataPortabilityPlan: unavailable,

@@ -73,34 +73,11 @@
 }
 
 .toggle[class] {
-  height: 28px;
+  --panel-toggle-height: 28px;
+
   gap: 6px;
   padding-inline: 9px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  color: var(--text-muted);
   font-size: 12px;
-  transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
-}
-
-.toggle[data-active] {
-  border-color: var(--border);
-  color: var(--text-primary);
-  background: var(--surface);
-}
-
-.toggle[class]:hover {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.toggle .chevron {
-  color: var(--text-muted);
-  transition: transform 180ms ease;
-}
-
-.toggle:not([data-active]) .chevron {
-  transform: rotate(180deg);
 }
 
 .content {
@@ -176,7 +153,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .toggle, .toggle .chevron, .separator::after {
+  .toggle, .separator::after {
     transition: none;
   }
 

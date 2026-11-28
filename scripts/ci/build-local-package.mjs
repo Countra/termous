@@ -17,6 +17,7 @@ import {
 } from './release-manifest-contract.mjs'
 import { validateAgentSkillsBundleDirectory } from '../agent/validate-skills-bundle.mjs'
 import { validateDesktopBundle } from './desktop-bundle.mjs'
+import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
 
 const scriptPath = fileURLToPath(import.meta.url)
 const scriptDirectory = path.dirname(scriptPath)
@@ -190,6 +191,10 @@ export async function validatePackageArtifacts({
   await assertFile(path.join(packagedResources, 'icon.png'), '包内原生图标 icon.png')
   // 与 Electron 的实际启动位置一致：macOS 为 Contents，其他平台为应用根目录。
   const packagedApplication = path.dirname(packagedResources)
+  if (normalizedPlatform === 'win32') {
+    // Electron 45 的 WER 组件由 builder 随应用重命名，缺失会破坏原生崩溃诊断。
+    await assertFile(path.join(packagedApplication, `${identities.production.executableName}_wer.dll`), '包内 Windows 崩溃诊断组件')
+  }
   const corePaths = [path.join(packagedApplication, coreName)]
   const workerName = normalizedPlatform === 'win32' ? 'termous-rdp.exe' : 'termous-rdp'
   const desktopName = normalizedPlatform === 'win32' ? 'termous-desktop.exe' : 'termous-desktop'

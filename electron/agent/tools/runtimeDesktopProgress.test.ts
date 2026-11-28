@@ -8,6 +8,7 @@ import { progressData, progressFingerprint } from './runtimeToolEvidence.ts'
 const captureName = 'termous.desktops.capture'
 const keyboardName = 'termous.desktops.keyboard.shortcut'
 const clickName = 'termous.desktops.pointer.click'
+const scrollName = 'termous.desktops.pointer.scroll'
 const args = { attachment_id: 'current' }
 const reply = (name: string, data: unknown, readOnly = true) => ({ content: [], details: {
   kind: 'mcp', originalToolName: name, readOnly, result: { content: [], structuredContent: data },
@@ -58,7 +59,10 @@ test('重复接收按键但未观察到变化时给出纠正入口，不阻止�
     const notices = progress.drain()
     const notice = notices.find((item) => item.tool_name === keyboardName)!
     assert.match(notice.guidance, /尚无画面变化证据/)
+    assert.match(notice.guidance, /pointer.scroll/)
+    assert.match(notice.guidance, /不要求切换工具/)
     assert.ok(notice.next_tools.includes(clickName))
+    assert.ok(notice.next_tools.includes(scrollName))
     assert.ok(notice.next_tools.includes(captureName))
   }
 })
@@ -81,10 +85,25 @@ test('有画面变化的合法按键、不同按键与未知输入不会进入�
   }
 })
 
+test('连续 PageDown 的观察建议不阻止、隐藏或替换后续键盘操作', () => {
+  const name = 'termous.desktops.keyboard.key'
+  const progress = new RuntimeToolProgress()
+  for (let id = 0; id < 6; id++) {
+    assert.equal(progress.beforeCall(name, args), undefined)
+    assert.equal(progress.hidden(name), false)
+    progress.observe(name, { ...args, code: 'PageDown' }, reply(name, { operation: { state: 'accepted' } }, false), false)
+  }
+  const notices = progress.drain()
+  assert.deepEqual(notices.map(notice => notice.count), [3, 6])
+  assert.ok(notices.every(notice => notice.next_tools.includes(scrollName) && notice.guidance.includes('不要求切换工具')))
+})
+
 test('未授权鼠标不出现在恢复候选，诊断不保存按键或图片正文', () => {
-  const progress = new RuntimeToolProgress(Date.now, (name) => name !== clickName)
+  const progress = new RuntimeToolProgress(Date.now, (name) => name !== clickName && name !== scrollName)
   for (let id = 0; id < 3; id++) progress.observe(keyboardName, { ...args, codes: ['KeyY'] }, accepted(id), false)
   const notice = progress.drain()[0]!
   assert.ok(!notice.next_tools.includes(clickName))
+  assert.ok(!notice.next_tools.includes(scrollName))
+  assert.doesNotMatch(notice.guidance, /pointer\.scroll/)
   assert.doesNotMatch(JSON.stringify(progress.snapshot()), /KeyY|resource_image|frame_sequence/)
 })

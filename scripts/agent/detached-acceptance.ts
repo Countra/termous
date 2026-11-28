@@ -49,6 +49,52 @@ const open = async (reducedMotion = false) => {
 }
 
 try {
+  if (production) await host.loadFile(path.join(output, 'fixture/scripts/agent/detached-preview.html'), { query: { folding: '1' } })
+  else await host.loadURL('http://127.0.0.1:5183/scripts/agent/detached-preview.html?folding=1')
+  host.show()
+  host.focus()
+  await until(() => js(host, "document.visibilityState === 'visible'"), '验收窗口未进入可见状态')
+  await until(() => js(host, "!!document.querySelector('[data-agent-session-id=\"session-one\"] button:not([aria-label])')"), '折叠验收会话未加载')
+  await js(host, `document.querySelector('[data-agent-session-id="session-one"] button:not([aria-label])').click()`)
+  await until(() => js(host, "!!document.querySelector('[data-agent-process-entry]')"), '最终回答未形成过程入口')
+  assert.equal(await js(host, "document.querySelector('[data-agent-process-entry]').getAttribute('aria-expanded')"), 'false')
+  assert.equal(await js(host, "document.querySelectorAll('[data-agent-part=\"process-150\"]').length"), 0)
+  const processReads = () => js(host, 'Number(document.documentElement.dataset.fixtureProcessReads)')
+  assert.equal(await processReads(), 0, '收起过程不应提前请求')
+  await until(() => js(host, "document.body.textContent.includes('可以先按下面的顺序确认环境') && document.body.textContent.includes('帮我整理这台主机的检查顺序')"), '折叠后的完整正文未渲染')
+  await js(host, 'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+  await writeFile(path.join(output, 'conversation-folded.png'), (await host.webContents.capturePage()).toPNG())
+  await js(host, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(host, "!!document.querySelector('[data-agent-part=\"process-150\"]')"), '过程未按需读取')
+  assert.equal(await processReads(), 1)
+  await js(host, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(host, "!document.querySelector('[data-agent-part=\"process-150\"]')"), '收起后过程仍进入正文')
+  await js(host, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(host, "!!document.querySelector('[data-agent-part=\"process-150\"]')"), '主窗口未复用过程缓存')
+  assert.equal(await processReads(), 1, '重复展开不应重新请求已读页')
+  assert.equal(await js(host, "!!document.querySelector('[data-agent-process-entry]').parentElement.querySelector('[role=status]')"), false, '缓存命中不应闪烁加载提示')
+  const foldedWindow = await open()
+  assert.equal(await js(foldedWindow, "document.querySelector('[data-agent-process-entry]').getAttribute('aria-expanded')"), 'true')
+  await click(foldedWindow, '加载更早的过程')
+  await until(() => js(foldedWindow, "!!document.querySelector('[data-agent-part=\"process-51\"]')"), '独立窗口过程翻页失败')
+  await until(() => js(foldedWindow, "!document.querySelector('[data-agent-process-entry]').parentElement.querySelector('[role=status]')"), '过程分页未完成')
+  assert.equal(await processReads(), 2)
+  await js(foldedWindow, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(foldedWindow, "!document.querySelector('[data-agent-part=\"process-51\"]')"), '独立窗口收起后未释放正文')
+  await js(foldedWindow, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(foldedWindow, "!!document.querySelector('[data-agent-part=\"process-51\"]')"), '独立窗口重新展开丢失已读过程页')
+  assert.equal(await processReads(), 2, '独立窗口缓存激活不应重新请求过程')
+  assert.equal(await js(foldedWindow, "!!document.querySelector('[data-agent-process-entry]').parentElement.querySelector('[role=status]')"), false)
+  assert.equal(await js(foldedWindow, "document.querySelector('[data-agent-message=\"agm-assistant\"]').querySelectorAll('[data-agent-part=\"agp-text\"]').length"), 1)
+  await js(foldedWindow, 'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+  await writeFile(path.join(output, 'conversation-process-window.png'), (await foldedWindow.webContents.capturePage()).toPNG())
+  foldedWindow.close()
+  await until(() => foldedWindow.isDestroyed(), '过程展开状态未完成窗口交接')
+  assert.equal(await js(host, "document.querySelector('[data-agent-process-entry]').getAttribute('aria-expanded')"), 'true')
+  await js(host, "document.querySelector('[data-agent-process-entry]').click()")
+  await until(() => js(host, "!document.querySelector('[data-agent-part=\"process-150\"]')"), '收起过程未释放展示内容')
+  console.log('通过：权威最终正文折叠、过程按需分页、重复展开命中缓存、独立窗口与手动展开交接')
+
   for (const status of ['queued', 'running']) {
     if (production) await host.loadFile(path.join(output, 'fixture/scripts/agent/detached-preview.html'), { query: { run: status } })
     else await host.loadURL(`http://127.0.0.1:5183/scripts/agent/detached-preview.html?run=${status}`)
@@ -144,7 +190,9 @@ try {
   closeElsewhere.setBounds({ width: 620, height: 520 })
   await until(() => js(closeElsewhere, "(()=>{const log=document.querySelector('[role=log]');return log.scrollHeight-log.clientHeight>160})()"), '历史内容没有形成可验证的滚动区域')
   const scrollAnchor = await js(closeElsewhere, `(()=>{
-    const log=document.querySelector('[role=log]');log.scrollTop=60;log.dispatchEvent(new Event('scroll',{bubbles:true}));
+    const log=document.querySelector('[role=log]');
+    log.dispatchEvent(new WheelEvent('wheel',{deltaY:-120,bubbles:true}));
+    log.scrollTop=60;log.dispatchEvent(new Event('scroll',{bubbles:true}));
     const top=log.getBoundingClientRect().top;
     const anchor=[...log.querySelectorAll('[data-agent-message]')].find(node=>node.getBoundingClientRect().bottom>top);
     return {id:anchor.dataset.agentMessage,offset:anchor.getBoundingClientRect().top-top};
@@ -154,11 +202,16 @@ try {
   await until(() => closeElsewhere.isDestroyed(), '其他主页面下原生关闭未完成')
   assert(await js(host, "document.body.textContent.includes('模拟主页面：有未保存的修改')"))
   await click(host, '切换页面')
-  await until(() => js(host, `(()=>{
+  const restoredAnchor = () => js(host, `(()=>{
     const log=document.querySelector('[role=log]');
     const anchor=[...log.querySelectorAll('[data-agent-message]')].find(node=>node.dataset.agentMessage===${JSON.stringify(scrollAnchor.id)});
-    return Math.abs(anchor.getBoundingClientRect().top-log.getBoundingClientRect().top-(${JSON.stringify(scrollAnchor.offset)}))<2;
-  })()`), '后台收回后返回助手未恢复消息锚点')
+    return {top:log.scrollTop,height:log.scrollHeight,viewport:log.clientHeight,offset:anchor.getBoundingClientRect().top-log.getBoundingClientRect().top};
+  })()`)
+  try { await until(async () => Math.abs((await restoredAnchor()).offset - scrollAnchor.offset) < 2, '后台收回后返回助手未恢复消息锚点') }
+  catch (error) {
+    if (error instanceof Error) error.message += `；预期 ${JSON.stringify(scrollAnchor)}，实际 ${JSON.stringify(await restoredAnchor())}`
+    throw error
+  }
   host.setBounds(originalHostBounds)
   console.log('通过：原生 × 保持主窗口当前页面，后台收回后恢复消息锚点')
 
@@ -243,6 +296,13 @@ try {
 } catch (error) {
   console.error(error)
   console.error(consoleErrors.join('\n'))
+  if (!host.isDestroyed()) await js(host, `(() => {
+    const log = document.querySelector('[role=log]');
+    return { visibility: document.visibilityState, text: document.body.innerText.slice(0, 5000),
+      viewport: log && { top: log.scrollTop, height: log.scrollHeight, viewport: log.clientHeight },
+      messages: [...document.querySelectorAll('[data-agent-message]')].map(node => ({ id: node.dataset.agentMessage, top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })),
+      parts: [...document.querySelectorAll('[data-agent-part]')].map(node => ({ id: node.dataset.agentPart, text: node.textContent.slice(0, 100), top: node.getBoundingClientRect().top, height: node.getBoundingClientRect().height })) };
+  })()`).then(state => writeFile(path.join(output, 'failed-renderer.json'), JSON.stringify(state, null, 2))).catch(error => console.error('验收状态记录失败', error))
   if (!host.isDestroyed()) await host.webContents.capturePage().then(image => writeFile(path.join(output, 'failed-host.png'), image.toPNG())).catch(error => console.error('主窗口截图失败', error))
   if (child()) await child()!.webContents.capturePage().then(image => writeFile(path.join(output, 'failed-child.png'), image.toPNG())).catch(error => console.error('子窗口截图失败', error))
   process.exitCode = 1

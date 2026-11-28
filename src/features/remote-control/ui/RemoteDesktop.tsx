@@ -56,35 +56,56 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const runtime = useRef<RemoteDesktopSession>(undefined)
   const closing = useRef(Promise.resolve())
   const nativeNext = useRef(false)
-  const replaceNext = useRef(false)
+  const replaceNext = useRef<{ client: RemoteClient; entry: typeof entry }>(undefined)
   const pending = useRef(false)
   const reply = useRef<((value: Reply) => void) | undefined>(undefined)
   const [cursor, setCursor] = useState<CursorState>()
   const [challenge, setChallenge] = useState<Challenge>()
   const [password, setPassword] = useState(''), [username, setUsername] = useState('')
   const [phase, setPhase] = useState('idle'), [error, setError] = useState(''), [state, setState] = useState<DesktopState>()
-  const [attempt, setAttempt] = useState(0), [joined, setJoined] = useState(engine !== 'vnc')
+  const [attempt, setAttempt] = useState(0)
+  const [retainedVnc, setRetainedVnc] = useState<{ client: RemoteClient; entry: typeof entry }>()
   const [working, setWorking] = useState(false), [tool, setTool] = useState<'text' | 'clipboard'>()
   const [scaleChoice, setScaleChoice] = useState<{ scope: PresentationPreference; fit: boolean }>()
   const fit = scaleChoice?.scope === preference ? scaleChoice.fit : true
   const setFit = (value: boolean) => setScaleChoice({ scope: preference, fit: value })
   const [text, setText] = useState(''), [remoteClipboard, setRemoteClipboard] = useState('')
   const targetReady = hostTarget ? true : generation > 0n && !['failed', 'stopping'].includes(session!.state)
-  const running = joined && targetReady && (engine === 'vnc' || active)
+  const keepViewing = engine === 'vnc' && retainedVnc?.client === client && retainedVnc.entry === entry
+  const running = targetReady && (active || keepViewing)
   useEffect(() => () => mediaCallback.current?.(mediaKey), [mediaKey])
   useEffect(() => {
     mediaCallback.current?.(mediaKey, running && active ? { connectionId: client.connection.id, title: title || session?.name || hostTarget?.sourceId || id, transport: engine === 'vnc' ? 'rfb' : 'h264', phase, presentation, receiver, sample: phase === 'viewing' ? sample : undefined } : undefined)
   }, [mediaKey, client, title, session?.name, hostTarget?.sourceId, id, engine, phase, presentation, receiver, sample, running, active])
   useEffect(() => {
     setTool(undefined); setText(''); setRemoteClipboard('')
-    if (!running || !canvas.current || !video.current) { setPhase('idle'); setChallenge(undefined); return }
+    // 接替只用于确认时的会话。已经隐藏或换代时丢弃这次操作。
+    const replace = replaceNext.current?.client === client && replaceNext.current.entry === entry
+    replaceNext.current = undefined
+    if (!running || !canvas.current || !video.current) {
+      setRetainedVnc(undefined)
+      setPhase('idle'); setError(''); setChallenge(undefined); setPassword(''); setUsername('')
+      return
+    }
     let alive = true
     const view = new RemoteDesktopSession({ receiverPolicy: nativeNext.current ? 'native' : client.bridge?.desktopReceiverPolicy, capabilities: client.connection?.capabilities, onICE: listener => client.onEvent(event => { if (event.value.case === 'desktopIce') listener(event.value.value) }), protocol: engine === 'rdp' || engine === 'vnc' ? engine : undefined, onStreamState: listener => client.onEvent(event => { if (event.value.case === 'desktopStreamState') listener(event.value.value) }), request: value => client.desktop(value), ice: () => client.desktopICE(), diagnostic: client.bridge.desktopDiagnostic ? value => client.bridge.desktopDiagnostic!(client.connection.id, value) : undefined, diagnosticDebug: client.bridge.debugMode }, id, generation, {
       inputReset: () => { if (alive) { setCursor(undefined); setTool(undefined); setText('') } },
       resolution: value => { if (alive) setResolutionStatus(value.status) },
       presentation: value => { if (alive) setPresentation(value) },
       state: value => { if (alive) setState({ ...value }) },
-      status: (phase, reason) => { if (alive) { setPhase(phase); setError(reason ?? ''); if (phase === 'closed') { reply.current?.({ accept: false }); reply.current = undefined; setChallenge(undefined); setPassword(''); setUsername('') }; if (!hostTarget && reason === 'desktop_display_changed') setAttempt(value => value + 1) } },
+      status: (phase, reason) => {
+        if (!alive) return
+        setPhase(phase)
+        setError(reason ?? '')
+        // 首帧确认后才跨标签保留观看，未完成的 VNC 交接随标签离开取消。
+        if (engine === 'vnc' && phase === 'viewing') setRetainedVnc({ client, entry })
+        if (phase === 'closed') {
+          if (engine === 'vnc') setRetainedVnc(undefined)
+          reply.current?.({ accept: false }); reply.current = undefined
+          setChallenge(undefined); setPassword(''); setUsername('')
+        }
+        if (!hostTarget && reason === 'desktop_display_changed') setAttempt(value => value + 1)
+      },
       clipboard: value => { if (alive) setRemoteClipboard(value) },
       media: value => { if (alive) setSample(value) },
       receiver: value => { if (alive) setReceiver(value) },
@@ -99,9 +120,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     setResolutionStatus('idle'); setSample(undefined); setReceiver(undefined); setPresentation(undefined); setState(undefined); setCursor(undefined); setError('')
     const unbind = bindDesktopInput(video.current, view, () => { view.close(); setPhase('closed'); setError('desktop_input_uncertain') })
     const target = canvas.current, player = video.current
-    // 接替仅对本次明确操作生效；等待旧附着撤销，避免重连与自身争抢席位。
-    const replace = replaceNext.current
-    replaceNext.current = false
+    // 等待旧附着撤销，避免重连与自身争抢席位。
     void closing.current.then(async () => { await entry.ready; if (alive) return view.start(target, player, replace) })
     return () => { alive = false; reply.current?.({ accept: false }); reply.current = undefined; unbind(); closing.current = closing.current.then(() => view.close()); runtime.current = undefined }
   }, [client, engine, id, generation, hostTarget, running, attempt, preference, entry])
@@ -117,6 +136,11 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     try { await action() } catch (error) { if (runtime.current === view) setError(error instanceof Error ? error.message : 'desktop_operation_failed') } finally { if (runtime.current === view) { pending.current = false; setWorking(false) } }
   }
   const answer = (accept: boolean) => { const respond = reply.current; reply.current = undefined; setChallenge(undefined); respond?.({ accept, password, username }); setPassword(''); setUsername('') }
+  const replaceViewer = () => {
+    if (!active || !running) return
+    replaceNext.current = { client, entry }
+    setAttempt(value => value + 1)
+  }
   const reconnectNative = async () => {
     const current = runtime.current
     await current?.close()
@@ -170,15 +194,14 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       {phase !== 'viewing' || !running ? <div className={styles.overlay}>
         <div className={styles['overlay-content']}>
         <span className={styles['state-icon']} data-failed={phase === 'closed'}>{running && !['closed', 'paused'].includes(phase) ? <Spin /> : phase === 'closed' ? <CircleAlert size={24} /> : <Monitor size={24} />}</span>
-        <strong>{!joined ? copy.vncJoin : status}</strong>
-        {joined && running && ['connecting', 'idle'].includes(phase) ? <p>{copy.connectingHint}</p> : null}
-        {!joined ? <><p>{copy.vncHint}</p><Button type="primary" onClick={() => setJoined(true)}>{copy.vncJoin}</Button></> : null}
-        {phase === 'closed' ? <><p>{errorText}<br /><code>{errorCode}</code></p><Button icon={<RotateCcw size={14} />} disabled={working} onClick={() => setAttempt(value => value + 1)}>{copy.retry}</Button>{error === 'desktop_h264_unsupported' ? <Button loading={working} onClick={() => void act(reconnectNative)}>{i18n.language.startsWith('zh') ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button> : null}{error === 'desktop_control_locked' ? <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={() => { replaceNext.current = true; setAttempt(value => value + 1) }}><Button>{copy.replace}</Button></Popconfirm> : null}</> : null}
+        <strong>{status}</strong>
+        {running && ['connecting', 'idle'].includes(phase) ? <p>{engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint}</p> : null}
+        {phase === 'closed' ? <><p>{errorText}<br /><code>{errorCode}</code></p><Button icon={<RotateCcw size={14} />} disabled={working} onClick={() => setAttempt(value => value + 1)}>{copy.retry}</Button>{error === 'desktop_h264_unsupported' ? <Button loading={working} onClick={() => void act(reconnectNative)}>{i18n.language.startsWith('zh') ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button> : null}{active && running && error === 'desktop_control_locked' ? <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={replaceViewer}><Button>{copy.replace}</Button></Popconfirm> : null}</> : null}
         </div>
       </div> : null}
     </div>
     <DesktopMediaStatusBar value={media} targetSize={state} copy={copy} zh={i18n.language?.startsWith('zh') ?? false} getContainer={getContainer} />
-    <Modal getContainer={getContainer} open={!!challenge} title={<span className={styles.identity}><ShieldCheck size={18} />{challenge?.kind === 'ssh_certificate' ? 'SSH' : engine.toUpperCase()} · {certificate ? copy.challenge : copy.credentials}</span>} onCancel={() => answer(false)} mask={{ closable: false }} okText={certificate ? copy.once : copy.send} cancelText={copy.reject} onOk={() => answer(true)} destroyOnHidden>
+    <Modal getContainer={getContainer} open={active && !!challenge} title={<span className={styles.identity}><ShieldCheck size={18} />{challenge?.kind === 'ssh_certificate' ? 'SSH' : engine.toUpperCase()} · {certificate ? copy.challenge : copy.credentials}</span>} onCancel={() => answer(false)} mask={{ closable: false }} okText={certificate ? copy.once : copy.send} cancelText={copy.reject} onOk={() => answer(true)} destroyOnHidden>
       {certificate ? <div className={styles.certificate}><span>{copy.fingerprint}</span><code>{'fingerprint' in challenge ? challenge.fingerprint : ''}</code></div> : <div className={styles.credentials}>{challenge && 'fields' in challenge && challenge.fields.includes('username') ? <Input aria-label={copy.username} placeholder={copy.username} value={username} onChange={event => setUsername(event.target.value)} /> : null}<Input.Password aria-label={copy.password} placeholder={copy.password} value={password} onChange={event => setPassword(event.target.value)} autoComplete="off" /></div>}
     </Modal>
     <Modal getContainer={getContainer} open={owned && !!tool} title={tool === 'text' ? copy.keyboard : copy.clipboard} onCancel={() => setTool(undefined)} okText={copy.send} cancelText={copy.cancel} confirmLoading={working} okButtonProps={{ disabled: !owned }} onOk={sendText}>

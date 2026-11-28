@@ -1,0 +1,13 @@
+.root { max-width: calc(100vw - 24px); }
+
+.surface:global(.ant-popover-container) {
+  padding: 6px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 72%, transparent);
+  border-radius: 12px;
+  background: var(--termous-dropdown-bg);
+  box-shadow: var(--shadow-soft), var(--inner-highlight);
+  color: var(--text-primary);
+}
+
+.surface :global(.ant-popover-content) { padding: 0; }

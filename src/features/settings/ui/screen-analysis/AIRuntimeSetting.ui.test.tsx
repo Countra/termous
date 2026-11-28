@@ -101,7 +101,8 @@ describe('画面分析运行环境设置', () => {
       expect(screen.getByText('settings.aiRuntime.downloadRemainingMinutes: {"count":22}')).toBeInTheDocument()
       vi.mocked(gateway.status).mockRejectedValue(new Error('status unavailable'))
       await act(() => vi.advanceTimersByTimeAsync(1500))
-      expect(screen.getByText('settings.aiRuntime.downloadStatusUnavailable')).toBeInTheDocument()
+      expect(screen.getByText('settings.aiRuntime.taskStatusUnavailable')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'app.cancel' })).toBeDisabled()
       expect(screen.queryByText(/settings\.aiRuntime\.downloadSpeed:/)).not.toBeInTheDocument()
       expect(screen.queryByText(/settings\.aiRuntime\.downloadRemaining/)).not.toBeInTheDocument()
       vi.mocked(gateway.status).mockResolvedValue({ ...state, task: { ...task, phase: 'installing', bytes_per_second: 0, cancellable: false } })
@@ -109,6 +110,10 @@ describe('画面分析运行环境设置', () => {
       expect(screen.getByText('settings.aiRuntime.phases.installing')).toBeInTheDocument()
       expect(screen.queryByText(/settings\.aiRuntime\.downloadSpeed:/)).not.toBeInTheDocument()
       expect(screen.queryByText(/settings\.aiRuntime\.downloadRemaining/)).not.toBeInTheDocument()
+      vi.mocked(gateway.status).mockRejectedValue(new Error('status unavailable'))
+      await act(() => vi.advanceTimersByTimeAsync(1500))
+      expect(screen.getByText('settings.aiRuntime.taskStatusUnavailable')).toBeInTheDocument()
+      expect(screen.queryByText('settings.aiRuntime.phases.installing')).not.toBeInTheDocument()
     } finally { unmount(); vi.useRealTimers() }
   })
 
@@ -123,17 +128,18 @@ describe('画面分析运行环境设置', () => {
       await act(async () => fireEvent.click(screen.getByRole('button', { name: 'app.cancel' })))
       expect(gateway.cancel).toHaveBeenCalledWith(task.id)
       expect(screen.getByText('settings.aiRuntime.failed')).toBeInTheDocument()
-      expect(screen.queryByText('settings.aiRuntime.downloadStatusUnavailable')).not.toBeInTheDocument()
+      expect(screen.queryByText('settings.aiRuntime.taskStatusUnavailable')).not.toBeInTheDocument()
       expect(screen.getByText('settings.aiRuntime.downloadSpeed: 2.0 MB/s')).toBeInTheDocument()
       expect(screen.getByText('settings.aiRuntime.downloadRemainingMinutes: {"count":22}')).toBeInTheDocument()
       vi.mocked(gateway.status).mockRejectedValue(new Error('status unavailable'))
       await act(() => vi.advanceTimersByTimeAsync(1500))
       await act(async () => fireEvent.click(screen.getByRole('button', { name: 'app.cancel' })))
-      expect(screen.getByText('settings.aiRuntime.downloadStatusUnavailable')).toBeInTheDocument()
+      expect(gateway.cancel).toHaveBeenCalledTimes(1)
+      expect(screen.getByText('settings.aiRuntime.taskStatusUnavailable')).toBeInTheDocument()
       expect(screen.queryByText(/settings\.aiRuntime\.downloadSpeed:/)).not.toBeInTheDocument()
       vi.mocked(gateway.status).mockResolvedValue({ ...state, task })
       await act(() => vi.advanceTimersByTimeAsync(1500))
-      expect(screen.queryByText('settings.aiRuntime.downloadStatusUnavailable')).not.toBeInTheDocument()
+      expect(screen.queryByText('settings.aiRuntime.taskStatusUnavailable')).not.toBeInTheDocument()
       expect(screen.queryByText('settings.aiRuntime.failed')).not.toBeInTheDocument()
       expect(screen.getByText('settings.aiRuntime.downloadSpeed: 2.0 MB/s')).toBeInTheDocument()
     } finally { unmount(); vi.useRealTimers() }
@@ -263,7 +269,7 @@ describe('画面分析运行环境设置', () => {
       service: { state: 'ready', device: 'cpu' } }), download: vi.fn(), cancel: vi.fn(), check: vi.fn(), warmup: vi.fn(), serviceStatus: vi.fn() }
     render(<AIRuntimeGatewayContext value={gateway}><AIRuntimeSetting disabled={false} /></AIRuntimeGatewayContext>)
     await screen.findByText('settings.aiRuntime.cpu')
-    expect(screen.getByText('settings.aiRuntime.cpuDescription')).toBeInTheDocument()
+    expect(screen.getByText('settings.aiRuntime.serviceShortStates.ready')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'settings.aiRuntime.download' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'settings.aiRuntime.check' })).not.toBeInTheDocument()
     expect(screen.queryByText('settings.aiRuntime.requirements')).not.toBeInTheDocument()
@@ -282,10 +288,9 @@ describe('画面分析运行环境设置', () => {
       state: 'development', profile: '', service }), download: vi.fn(), cancel: vi.fn(), check: vi.fn(), warmup: vi.fn(), serviceStatus: vi.fn() }
     render(<AIRuntimeGatewayContext value={gateway}><AIRuntimeSetting disabled={false} /></AIRuntimeGatewayContext>)
     await waitFor(() => expect(screen.getByText(`settings.aiRuntime.${label}`)).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'settings.aiRuntime.download' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'settings.aiRuntime.download' })).not.toBeInTheDocument()
     if (label !== 'cpu') expect(screen.queryByText('settings.aiRuntime.cpu')).not.toBeInTheDocument()
-    expect(screen.queryByText('settings.aiRuntime.ready')).not.toBeInTheDocument()
-    expect(screen.queryByText('settings.aiRuntime.cpuDescription')).not.toBeInTheDocument()
+    expect(screen.getByText('settings.aiRuntime.development')).toBeInTheDocument()
     expect(gateway.warmup).not.toHaveBeenCalled()
   })
 
@@ -297,6 +302,41 @@ describe('画面分析运行环境设置', () => {
     await screen.findByText('settings.aiRuntime.cpu')
     expect(screen.queryByText('settings.aiRuntime.gpu')).not.toBeInTheDocument()
     expect(screen.queryByText(state.device.name)).not.toBeInTheDocument()
+    expect(screen.getByText('settings.aiRuntime.gpuInstalled')).toBeInTheDocument()
+    expect(screen.getByText('settings.aiRuntime.gpuUsingCpu')).toBeInTheDocument()
+    expect(screen.queryByText('settings.aiRuntime.description')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    { service: { state: 'ready', device: 'cuda' }, label: 'gpu' },
+    { service: { state: 'starting' }, label: 'unknown' },
+  ])('CUDA 组件已安装时只保留检查入口：$service.state', async ({ service, label }) => {
+    const gateway: AIRuntimeGateway = { status: vi.fn().mockResolvedValue({ ...state, profile: 'cuda', service }),
+      download: vi.fn(), cancel: vi.fn(), check: vi.fn(), warmup: vi.fn(), serviceStatus: vi.fn() }
+    render(<AIRuntimeGatewayContext value={gateway}><AIRuntimeSetting disabled={false} /></AIRuntimeGatewayContext>)
+    expect(await screen.findByText('settings.aiRuntime.gpuInstalled')).toBeInTheDocument()
+    expect(screen.getByText(`settings.aiRuntime.${label}`)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'settings.aiRuntime.check' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'settings.aiRuntime.download' })).not.toBeInTheDocument()
+    expect(screen.queryByText('settings.aiRuntime.description')).not.toBeInTheDocument()
+    expect(screen.queryByText('settings.aiRuntime.requirements')).not.toBeInTheDocument()
+  })
+
+  it('硬件条件不符时展示驱动要求，安装不完整时提供修复说明', async () => {
+    vi.useFakeTimers()
+    const gateway: AIRuntimeGateway = { status: vi.fn().mockResolvedValue({ ...state, device: { ...state.device, eligible: false } }),
+      download: vi.fn(), cancel: vi.fn(), check: vi.fn(), warmup: vi.fn(), serviceStatus: vi.fn() }
+    const { unmount } = render(<AIRuntimeGatewayContext value={gateway}><AIRuntimeSetting disabled={false} /></AIRuntimeGatewayContext>)
+    try {
+      await act(async () => {})
+      expect(screen.getByText('settings.aiRuntime.requirements')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'settings.aiRuntime.download' })).not.toBeInTheDocument()
+      vi.mocked(gateway.status).mockResolvedValue({ ...state, state: 'incomplete', profile: '' })
+      await act(() => vi.advanceTimersByTimeAsync(1500))
+      expect(screen.getByText('settings.aiRuntime.repair')).toBeInTheDocument()
+      expect(screen.queryByText('settings.aiRuntime.requirements')).not.toBeInTheDocument()
+      expect(screen.queryByText('settings.aiRuntime.description')).not.toBeInTheDocument()
+    } finally { unmount(); vi.useRealTimers() }
   })
 
   it.each([

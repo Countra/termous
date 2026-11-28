@@ -75,6 +75,11 @@ export function AccountSync({ api, status, busy, run, onOpenSecurity }: Props) {
   return <div className={styles.section}>
     <AccountSection title={t('cloud.syncTitle')} icon={<Cloud size={18} />} description={t('cloud.syncHint')} extra={<Tag>{t(`cloud.phases.${status.phase}`)}</Tag>}>
       {!available ? <FeedbackMessage type="info" title={t('cloud.approvalNeeded')} /> : null}
+      {available && (status.notes_preview_required || status.notes_error_code) && <div className={styles.row} role="status">
+        <div className={styles.identity}><strong>{t(status.notes_preview_required ? 'notes.syncPending' : 'notes.syncFailed')}</strong>
+          <small>{status.notes_preview_required ? t('notes.syncHint') : t(`cloud.errors.${status.notes_error_code}`, {defaultValue: t('cloud.operationFailed')})}</small>
+        </div>
+      </div>}
       {safeguardMissing ? <FeedbackMessage type="warning" title={t('cloud.safeguards.firstTitle')} description={t('cloud.safeguards.firstHint')} action={onOpenSecurity ? <Button onClick={onOpenSecurity}>{t('cloud.syncFlow.setupRecovery')}</Button> : undefined} /> : null}
       {safeguards.error ? <FeedbackMessage type="warning" title={t('cloud.safeguards.readFailed')} action={<Button onClick={() => void safeguards.reload()}>{t('cloud.retry')}</Button>} /> : null}
       <div className={styles.row}>
@@ -100,7 +105,7 @@ export function AccountSync({ api, status, busy, run, onOpenSecurity }: Props) {
           else if (status.conflicts > 0) setPreviewMode('sync')
           else syncNow()
         }}>{t(!status.confirmed ? 'cloud.syncFlow.enable' : status.conflicts > 0 ? 'cloud.syncFlow.resolve' : 'cloud.syncNow')}</Button>
-        <Button icon={<ListFilter size={15} />} disabled={!available || loading} onClick={() => setPreviewMode(status.confirmed ? 'sync' : 'enable')}>{t('cloud.preview')}</Button>
+        <Button icon={<ListFilter size={15} />} disabled={!available || loading} onClick={() => setPreviewMode(status.confirmed ? 'sync' : 'enable')}>{t(status.notes_preview_required || status.notes_error_code ? 'notes.syncPreview' : 'cloud.preview')}</Button>
       </div>
     </AccountSection>
     <AccountArchives key={generation} api={api} status={status} busy={busy} mfaEnabled={safeguards.value?.account.mfa_enabled} mfaRevision={safeguards.value?.account.mfa_revision} run={run} />

@@ -302,6 +302,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   min-width: 0;
   min-height: 48px;
   border-bottom: 1px solid var(--border);
@@ -325,6 +326,10 @@
   min-height: 100%;
 }
 
+.chrome-drag-region > button {
+  flex-shrink: 0;
+}
+
 .chrome-title {
   display: inline-flex;
   align-items: center;
@@ -337,7 +342,10 @@
 }
 
 .chrome-title span {
+  overflow: hidden;
   line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .chrome-title-icon {
@@ -539,6 +547,17 @@
   background: var(--topbar-divider-color);
 }
 
+.topbar-utilities {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.topbar-utilities:last-child {
+  margin-inline-end: 12px;
+}
+
 .topbar-notifications {
   display: inline-flex;
   flex-shrink: 0;
@@ -546,10 +565,6 @@
   justify-content: center;
   height: 36px;
   -webkit-app-region: no-drag;
-}
-
-.topbar-notifications:last-child {
-  margin-inline-end: 12px;
 }
 
 .icon-button:global(.ant-btn) {
@@ -707,9 +722,7 @@
   }
 
   .window-chrome {
-    flex-wrap: wrap;
-    height: auto;
-    min-height: var(--topbar-height);
-    padding: 10px;
+    gap: 8px;
+    padding-inline-start: 10px;
   }
 }

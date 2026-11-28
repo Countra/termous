@@ -682,11 +682,8 @@ export function useTermousData() {
       ...createCredentialCommands(gateways.credentials, load),
       ...createSessionCommands({
         sessionApi: gateways.sessions,
-        fileSessionApi: gateways.fileSessions,
-        forwardApi: gateways.forwards,
         sessions: data.sessions,
         fileSessions: data.fileSessions,
-        forwards: data.forwards,
         setData,
         setActiveSession,
         setFileSessionClosures,

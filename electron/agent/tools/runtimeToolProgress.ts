@@ -13,6 +13,7 @@ import { desktopControlUnconfirmed } from './runtimeDesktopObservation.ts'
 import { isRecord } from '../contracts/validation.ts'
 import { localFileEvidence, projectLocalToolResult } from './runtimeLocalToolResult.ts'
 import type { ToolDeclarationState } from '../contracts/toolCapabilities.ts'
+import { isInterruptedAgentToolResult } from '#common/contracts'
 
 interface Observation { fingerprint: string; count: number; name: string; resource: string; epoch: number }
 // 进展提示与可关闭预算独立；只有已完成资源的生命周期约束会阻止再次派发。
@@ -146,7 +147,9 @@ export class RuntimeToolProgress {
     const recovery = navigation ?? recoveryNavigation(name, code)
     const nextTools = recovery.names.filter(this.available).slice(0, 8)
     const unavailable = recovery.names.some((name) => !this.available(name)) ? '部分流程入口不在当前可用目录中；先说明缺失能力或门禁限制，不得反复发现或绕过。' : ''
-    const guidance = `${reason === 'repeated_failure' ? '同类操作反复失败' : repeatedKey ? '相同按键反复被协议接收，但尚无画面变化证据；这不证明应用已响应。先观察结果，已定位的可见控件使用鼠标点击，不继续猜测焦点或快捷键' : reason === 'cycle' ? '工具调用正在重复往返' : role === 'submit' ? '重复取得相同前置状态或提交回执' : '同一观察反复返回相同有效信息'}（${repetitions} 次，工具 ${name}${code ? `，错误 ${code}` : ''}）。${recovery.guidance} ${recovery.skill ? `流程说明：${recovery.skill}。` : ''}${unavailable}任务继续；让下一次实际工具及参数对应纠正后的动作，缺少准确声明时 discover_tools。口头改计划、更换请求标识或重复发现不等于进展；有新依据可重试。`
+    const scrollSuggestion = repeatedKey && this.available('termous.desktops.pointer.scroll') ? '查看隐藏内容通常适合 pointer.scroll，' : ''
+    const repeatedKeyGuidance = repeatedKey ? `相同按键反复被协议接收，但尚无画面变化证据；这不证明应用失败或已响应。可核对画面、目标区域与焦点：${scrollSuggestion}定位控件可点击，焦点和分页行为明确时仍可使用键盘；这些是建议，不要求切换工具` : ''
+    const guidance = `${reason === 'repeated_failure' ? '同类操作反复失败' : repeatedKey ? repeatedKeyGuidance : reason === 'cycle' ? '工具调用正在重复往返' : role === 'submit' ? '重复取得相同前置状态或提交回执' : '同一观察反复返回相同有效信息'}（${repetitions} 次，工具 ${name}${code ? `，错误 ${code}` : ''}）。${recovery.guidance} ${recovery.skill ? `流程说明：${recovery.skill}。` : ''}${unavailable}任务继续；让下一次实际工具及参数对应纠正后的动作，缺少准确声明时 discover_tools。口头改计划、更换请求标识或重复发现不等于进展；有新依据可重试。`
     const notice: ProgressNotice = { pattern_id: pattern, tool_name: name, reason, status: 'detected', count: repetitions, guidance, next_tools: nextTools }
     const old = this.notices.get(pattern)
     remember(this.notices, pattern, notice, 12)
@@ -243,11 +246,13 @@ export class RuntimeToolProgress {
     for (const message of messages) {
       if (message.role === 'assistant') for (const part of message.content) if (part.type === 'toolCall') args.set(part.id, part.arguments)
       if (message.role !== 'toolResult') continue
+      const parameters = args.get(message.toolCallId)
+      args.delete(message.toolCallId)
+      if (isInterruptedAgentToolResult(message.isError, message.content)) continue
       const name = decodeMCPToolName(message.toolName) ?? message.toolName
       const result = { content: message.content, details: undefined }
       const raw = progressData(result)
       const data = name.startsWith('termous.local.') ? projectLocalToolResult(raw) : raw
-      const parameters = args.get(message.toolCallId)
       const resource = progressResource(parameters, data, name)
       const code = progressFailure(data, name)?.code
       const failed = message.isError || code !== undefined
@@ -257,7 +262,6 @@ export class RuntimeToolProgress {
       if (navigation?.recovery) this.state.historicalRecovery({ tool: name, resource, guidance: navigation.guidance,
         next_tools: navigation.names.filter(this.available), empty: navigation.empty, observation_only: navigation.observationOnly, failure_code: code })
       if (!failed) this.confirmRecovery(name, resource, data, true, message.timestamp, grantChanged)
-      args.delete(message.toolCallId)
     }
     this.completed.clear(); this.cleanupSuspended.clear(); this.prerequisites.clear(); this.pending = []; this.previousFailure = undefined
   }

@@ -3,6 +3,7 @@ import type { ICEConfiguration, TransportPolicy } from '@termous/remote-protocol
 import type { DesktopConnectionDiagnostic } from '@termous/remote-protocol/desktop-diagnostics'
 import type { AppLanguage, AppTheme } from './application'
 import type { NotificationTarget } from './notification'
+import type { RemoteDisconnectPromptBridge } from './remote-disconnect'
 import type { SettingsSnapshot } from './settings-center'
 import type { HostDesktopTarget } from './desktop-target'
 
@@ -27,11 +28,13 @@ export interface RemoteConnection {
 }
 export interface RemoteDevice {
   id: string; name: string; trust: string; online: string
+  local_debug?: boolean
   advertisement: { protocol: string; host_enabled: boolean; platform: string; policy_revision: string }
 }
 export type RemoteAccessMode = 'full' | 'custom'
 
 export interface RemotePolicy {
+  forwarding_grants?: { host_id: string; ssh_profile_id: string }[]
   access_mode?: RemoteAccessMode
 	host_desktop?: { observe: boolean; control: boolean; secure_capture?: boolean; secure_control?: boolean }
   revision: number; enabled: boolean
@@ -81,24 +84,49 @@ export interface RemoteLauncher {
 }
 
 export type RemotePolicyChange =
+  | { kind: 'coding_scope'; coding_scope: RemoteCodingScopeSelection }
   | { kind: 'enabled' | 'agent'; enabled: boolean }
   | { kind: 'mode'; mode: RemoteAccessMode }
   | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
+  | { kind: 'host_connections'; connections: { add?: RemoteHostConnectionRef[]; remove?: RemoteHostConnectionRef[] } }
+  | { kind: 'forwarding'; add?: string[]; remove?: string[] }
   | { kind: 'host_desktop'; host_desktop: Required<NonNullable<RemotePolicy['host_desktop']>> }
   | { kind: 'directory_add'; selection: string; write: boolean }
   | { kind: 'directory_remove'; directory_id: string }
 
 export interface RemotePolicyResource {
-  id: string; name: string; host_id?: string; protocol?: string
+  id: string; name: string; host_id?: string; host_name?: string; protocol?: string
   status: 'available' | 'changed' | 'unavailable'
 }
+export interface RemoteForwardingSource {
+  id: string; name: string; host_id: string; host_name: string
+}
+export interface RemoteHostConnectionRef {
+  host_id: string; kind: 'ssh' | 'files'; id: string
+}
+export interface RemoteHostConnection extends RemoteForwardingSource, RemoteHostConnectionRef {
+  engine: string
+}
 export interface RemotePolicyEditor {
+  forwarding_sources?: RemoteForwardingSource[]
+  host_connections?: RemoteHostConnection[]
+  coding_projects?: { id: string; name: string }[] | null
+  coding_scope?: RemoteCodingScopeView
+  coding_devices?: { id: string; name: string; status?: 'online' | 'offline' | 'unknown' }[]
   policy: RemotePolicy; hosts: RemotePolicyResource[]; desktops: RemotePolicyResource[]
+}
+export interface RemoteCodingScopeSelection {
+  device_ids: string[]; project_ids: string[]; device_version?: string
+}
+export interface RemoteCodingScopeView extends RemoteCodingScopeSelection {
+  legacy: boolean
 }
 export interface RemotePolicyReceipt {
   policy: RemotePolicy; cleanup_pending: boolean; reconnect_desktop: boolean
+  coding_scope?: RemoteCodingScopeView
 }
 export interface RemoteWindowBridge {
+  disconnectPrompt?: RemoteDisconnectPromptBridge
   desktopReceiverPolicy?: 'native' | 'prefer_level_51'
   desktopQualityDefaults?(connectionId: string): Promise<RemoteResult<SettingsSnapshot>>
   debugMode?: boolean

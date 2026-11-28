@@ -2,9 +2,6 @@ import { Button, Input, Modal, Popconfirm, Select, Tag, Tooltip } from 'antd'
 import {
   ArrowLeft,
   Braces,
-  ChevronDown,
-  ChevronRight,
-  ChevronUp,
   Code2,
   FileCode2,
   Folder,
@@ -19,7 +16,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TextAreaRef } from 'antd/es/input/TextArea'
-import { ConnectionActionButton, CustomSelect, customSelectStyles, EditorModeContext, GroupManagerModal, uiStyles } from '#shared/ui'
+import { ConnectionActionButton, CustomSelect, customSelectStyles, DisclosureIcon, EditorModeContext, GroupManagerModal, uiStyles } from '#shared/ui'
 import type { GroupReorderItem } from '#shared/model'
 import {
   analyzeSnippetRisk,
@@ -420,7 +417,7 @@ function SnippetLibrary({
                   aria-expanded={!collapsed}
                   onClick={() => toggleGroup(section.id)}
                 >
-                  {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                  <DisclosureIcon expanded={!collapsed} />
                   <Folder size={15} />
                   <strong>{section.name}</strong>
                   <span>{section.snippets.length}</span>
@@ -735,7 +732,7 @@ function SnippetEditor({
               <Button
                 type="text"
                 className={`snippet-variable-toggle ${variableHelperOpen ? 'is-active' : ''}`}
-                icon={variableHelperOpen ? <ChevronUp size={13} /> : <Plus size={13} />}
+                icon={variableHelperOpen ? <DisclosureIcon expanded direction="down" /> : <Plus size={13} />}
                 aria-expanded={variableHelperOpen}
                 onClick={() => setVariableHelperOpen((open) => !open)}
               >

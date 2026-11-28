@@ -25,6 +25,6 @@ export function AgentSurfaceView({ model, windowAction, presentation, onRevealAp
       action={<button type="button" onClick={model.onRetry}>{t('app.retry')}</button>} />}
     {model.workspace && <div className={styles.workspace}><AgentWorkspace {...model.workspace} composerActive={interactive && model.workspace.composerActive}
       windowAction={windowAction} presentation={presentation} /></div>}
-    {model.archive && <AgentArchiveManager {...model.archive} />}
+    {model.archive && <AgentArchiveManager {...model.archive} presentation={presentation} />}
   </div>
 }

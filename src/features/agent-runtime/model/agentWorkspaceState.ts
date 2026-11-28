@@ -408,6 +408,8 @@ function appendRunEvent(current: AgentWorkspaceState, event: AgentRunEvent) {
     }
   }
   if (event.kind === 'tool_prepared') return { state: stateWithCursor, gap: false }
+  // 回复归属由导航按需读取；完成事件只推进水位，不在展示状态另存一份历史。
+  if (event.kind === 'assistant_response') return { state: stateWithCursor, gap: false }
   const previousEvents = current.run_events[event.run_id] ?? []
   // 同一调用只保留最新阶段，终态收回阶段事件，不随内部轮询累积。
   const callID = 'tool' in event.payload ? event.payload.tool.tool_call_id : undefined
@@ -703,6 +705,7 @@ function runEventMessageProjectionValid(
   run: AgentRun,
   event: AgentRunEvent,
 ) {
+  if (event.kind === 'assistant_response') return event.payload.assistant_response.assistant_message_id === run.assistant_message_id
   if (!current.messages[run.session_id]) return true
   if (event.kind === 'compaction') {
     return event.payload.compaction.assistant_message_id === run.assistant_message_id

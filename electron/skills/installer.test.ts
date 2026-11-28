@@ -59,6 +59,25 @@ test('同名默认跳过，显式替换整个 Skill 目录且保留无关目录'
   assert.equal(await readFile(path.join(base, 'unrelated-skill', 'keep.txt'), 'utf8'), 'keep')
 })
 
+test('相邻目录不可写时自定义安装沿用目标目录暂存', async t => {
+  const { root, base, installer } = await fixture(t)
+  const originalMkdtemp = fs.mkdtemp
+  const staged: string[] = []
+  t.mock.method(fs, 'mkdtemp', async (prefix: string) => {
+    const parent = path.dirname(prefix)
+    if (parent === root) throw Object.assign(new Error('read-only parent'), { code: 'EACCES' })
+    const stage = await originalMkdtemp(prefix)
+    staged.push(stage)
+    return stage
+  })
+
+  const plan = await installer.prepare(base, 'custom', 1)
+  const result = await installer.install(plan.id, 'skip', 1)
+  assert.equal(result.items[0].status, 'installed')
+  assert.equal(path.dirname(staged[0]!), base)
+  assert.deepEqual(await readdir(base), ['termous-test'])
+})
+
 test('预览后新增的同名目标不会被替换，计划绑定窗口且新预览使旧计划失效', async (t) => {
   const { base, installer } = await fixture(t)
   const first = await installer.prepare(base, 'custom', 1)

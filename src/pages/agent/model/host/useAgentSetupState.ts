@@ -1,5 +1,4 @@
 import {
-  isAgentModelRunnable,
   type AgentModel,
   type AgentModelProvider,
   type AgentReadiness,
@@ -11,7 +10,7 @@ import { notifyError } from './agentHostHelpers.ts'
 import { useIntegrationPreparation } from './useIntegrationPreparation.ts'
 
 interface Context {
-  setupGateway: Pick<import('#features/agent-setup').AgentSetupGateway, "readiness" | "modelProviders" | "models"> & Partial<Pick<import('#features/agent-setup').AgentSetupGateway, "setup">>
+  setupGateway: Pick<import('#features/agent-setup').AgentSetupGateway, "readiness" | "modelProviders" | "models"> & Partial<Pick<import('#features/agent-setup').AgentSetupGateway, "setup" | "subscribeChanges">>
   controller: import('#features/agent-runtime').AgentWorkspaceController
   remote: boolean
   notificationRef: React.RefObject<import('../surface/agentFeedback.ts').AgentFeedback['notification']>
@@ -33,6 +32,7 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
 
   const [setupLoading, setSetupLoading] = useState(true)
 
+  // 只保存新会话的显式选择；未选择时由界面投影跟随最新默认模型。
   const [draftModelId, setDraftModelId] = useState<string>()
 
   const [draftReasoningLevel, setDraftReasoningLevel] = useState<AgentReasoningLevel>()
@@ -49,22 +49,20 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
 
   const activeSetupAbortRef = useRef<AbortController | null>(null)
 
+  const setupReadAbortRef = useRef<AbortController | null>(null)
+
   const acceptSetupSnapshot = useCallback((
     nextReadiness: AgentReadiness,
     nextProviders: AgentModelProvider[],
     nextModels: AgentModel[],
   ) => {
-    const nextProvidersById = new Map(nextProviders.map((provider) => [provider.id, provider]))
     setReadiness(nextReadiness)
     setProviders(nextProviders)
     setModels(nextModels)
     setDraftModelId((current) => (
       current && nextModels.some((model) => model.id === current)
         ? current
-        : nextReadiness.settings.default_model_id
-        || nextModels.find((model) => (
-          isAgentModelRunnable(model, nextProvidersById.get(model.provider_id))
-        ))?.id
+        : undefined
     ))
   }, [])
 
@@ -81,7 +79,7 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
         loadAgentModelCatalog(setupGateway, signal),
       ])
       signal?.throwIfAborted()
-      if (!shouldAccept()) return false
+      if (setupLoadRequestRef.current !== request || !shouldAccept()) return false
       acceptSetupSnapshot(nextReadiness, catalog.providers, catalog.models)
       const selectedSessionId = controller.getSnapshot().selected_session_id
       if (selectedSessionId) {
@@ -95,9 +93,9 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
         }
       }
       signal?.throwIfAborted()
-      return shouldAccept()
+      return setupLoadRequestRef.current === request && shouldAccept()
     } catch {
-      if (!signal?.aborted && !remote) notifyError(notificationRef.current, tRef.current)
+      if (setupLoadRequestRef.current === request && shouldAccept() && !signal?.aborted && !remote) notifyError(notificationRef.current, tRef.current)
       return false
     } finally {
       if (setupLoadRequestRef.current === request) setSetupLoading(false)
@@ -111,10 +109,21 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
     setActiveSetupFailedEpoch(0)
   }, [])
 
+  const captureSetupValidity = useCallback(() => {
+    const epoch = activeSetupEpochRef.current
+    const request = setupLoadRequestRef.current
+    // 同一次激活期间也可能手动刷新；回执必须同时匹配生命周期和读取代次。
+    return () => epoch > 0
+      && activeSetupEpochRef.current === epoch
+      && activeSetupReadyEpochRef.current === epoch
+      && setupLoadRequestRef.current === request
+  }, [])
+
   const hydrateActiveSetup = useCallback((epoch: number) => {
     activeSetupAbortRef.current?.abort()
     const controller = new AbortController()
     activeSetupAbortRef.current = controller
+    setupReadAbortRef.current = controller
     activeSetupReadyEpochRef.current = 0
     setActiveSetupReadyEpoch(0)
     setActiveSetupFailedEpoch(0)
@@ -131,16 +140,38 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
 
   useLayoutEffect(() => {
     if (!enabled || !active) return
-    const epoch = activeSetupEpochRef.current + 1
+    let epoch = activeSetupEpochRef.current + 1
     activeSetupEpochRef.current = epoch
-    void hydrateActiveSetup(epoch)
+    let disposed = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      timer = undefined
+      if (disposed) return
+      void hydrateActiveSetup(epoch)
+    }
+    const unsubscribe = setupGateway.subscribeChanges?.(() => {
+      if (disposed) return
+      epoch = activeSetupEpochRef.current + 1
+      activeSetupEpochRef.current = epoch
+      // 合并连续失效通知，并先取消旧读取，避免旧目录在新配置保存后回写。
+      // 准备操作自行处理原始回执；这里只立即取消读取，避免失效通知吞掉写入错误。
+      setupReadAbortRef.current?.abort()
+      activeSetupReadyEpochRef.current = 0
+      setActiveSetupReadyEpoch(0)
+      if (timer === undefined) timer = setTimeout(refresh, 0)
+    })
+    refresh()
     return () => {
+      disposed = true
+      clearTimeout(timer)
+      unsubscribe?.()
       if (activeSetupEpochRef.current !== epoch) return
       activeSetupAbortRef.current?.abort()
       activeSetupAbortRef.current = null
+      setupReadAbortRef.current = null
       activeSetupReadyEpochRef.current = 0
     }
-  }, [active, enabled, hydrateActiveSetup])
+  }, [active, enabled, hydrateActiveSetup, setupGateway])
 
   const activeSetupReady = active
     && activeSetupEpochRef.current > 0
@@ -151,5 +182,5 @@ export function useAgentSetupState({ setupGateway, controller, remote, notificat
     && activeSetupFailedEpoch > 0
     && activeSetupFailedEpoch === activeSetupEpochRef.current
 
-  return { readiness, setReadiness, providers, models, setupLoading, draftModelId, setDraftModelId, draftReasoningLevel, setDraftReasoningLevel, activeSetupEpochRef, activeSetupReadyEpochRef, activeSetupAbortRef, acceptSetupSnapshot, markActiveSetupReady, hydrateActiveSetup, activeSetupReady, activeSetupFailed }
+  return { readiness, setReadiness, providers, models, setupLoading, draftModelId, setDraftModelId, draftReasoningLevel, setDraftReasoningLevel, activeSetupEpochRef, activeSetupAbortRef, acceptSetupSnapshot, markActiveSetupReady, captureSetupValidity, hydrateActiveSetup, activeSetupReady, activeSetupFailed }
 }

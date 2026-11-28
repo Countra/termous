@@ -168,13 +168,6 @@
   gap: 7px;
 }
 
-.alias-search-input:global(.ant-input-affix-wrapper) {
-  height: 31px;
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: none;
-}
-
 .alias-inline-error {
   display: flex;
   min-width: 0;

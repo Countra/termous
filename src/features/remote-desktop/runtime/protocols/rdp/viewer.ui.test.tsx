@@ -61,6 +61,45 @@ function controllingViewer() {
   return { config, viewer, socket, keyboard, inputs }
 }
 
+test.each([
+  { deltaX: 0, deltaY: 1, flags: 0x0388 },
+  { deltaX: 0, deltaY: -1, flags: 0x0278 },
+  { deltaX: 1, deltaY: 0, flags: 0x0478 },
+  { deltaX: -1, deltaY: 0, flags: 0x0588 },
+  { deltaX: 1, deltaY: -1, flags: 0x0278 },
+])('人工滚轮保持原有纵向优先和单格幅度，并正确转换轴和方向：%j', ({ deltaX, deltaY, flags }) => {
+  const f = controllingViewer()
+  const canvas = f.config.target.querySelector('canvas')!
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 800, height: 600 } as DOMRect)
+  const event = new WheelEvent('wheel', { deltaX, deltaY, clientX: 42, clientY: 55, cancelable: true })
+  canvas.dispatchEvent(event)
+  const inputs = f.inputs()
+  expect(event.defaultPrevented).toBe(true)
+  expect(inputs).toHaveLength(1)
+  expect(inputs[0]).toMatchObject({ sequence: 1n, controlGeneration: 1n, operation: { case: 'mouse', value: { x: 42, y: 55, flags } } })
+  expect(document.activeElement).toBe(f.keyboard)
+  f.viewer.dispose()
+})
+
+test('空滚轮和非有限滚轮不派发，失去控制权后滚轮也不消耗序号或抢焦点', () => {
+  const f = controllingViewer()
+  const canvas = f.config.target.querySelector('canvas')!
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 800, height: 600 } as DOMRect)
+  for (const deltaY of [0, Infinity, -Infinity, NaN]) {
+    const event = new WheelEvent('wheel')
+    vi.spyOn(event, 'deltaY', 'get').mockReturnValue(deltaY)
+    canvas.dispatchEvent(event)
+  }
+  expect(f.inputs()).toHaveLength(0)
+  canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 1, clientX: 42, clientY: 55 }))
+  expect(f.inputs()[0].sequence).toBe(1n)
+  receive(f.socket, { case: 'session', value: { sessionGeneration: 1n, state: 'ready', control: { subscriptionId: 'other', generation: 2n } } })
+  const before = f.inputs().length
+  canvas.dispatchEvent(new WheelEvent('wheel', { deltaX: 1 }))
+  expect(f.inputs()).toHaveLength(before)
+  f.viewer.dispose()
+})
+
 test('持续收帧与会话通知不推迟分辨率请求，往返固定尺寸保持同一播放器', async () => {
   const f = controllingViewer()
   vi.spyOn(f.config.target, 'getBoundingClientRect').mockReturnValue({ width: 1280, height: 720 } as DOMRect)

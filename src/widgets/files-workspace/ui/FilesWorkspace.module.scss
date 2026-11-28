@@ -456,6 +456,14 @@
   padding: 2px;
 }
 
+.files-panel-toggle:global(.ant-btn) {
+  --panel-toggle-height: 28px;
+
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 650;
+}
+
 .files-workspace-toggle:global(.ant-btn) {
   display: inline-flex;
   height: 28px;

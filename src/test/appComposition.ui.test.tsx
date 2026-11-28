@@ -132,6 +132,7 @@ const testState = vi.hoisted(() => {
 })
 
 vi.mock('antd', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => children,
   App: {
     useApp: () => ({
       notification: testState.notifications,
@@ -721,7 +722,8 @@ vi.mock('#features/hosts', () => ({
   },
   HostKeyCoordinator: () => null,
 }))
-vi.mock('#shared/ui', () => ({
+vi.mock('#shared/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#shared/ui')>(),
   termousNotificationClassName: 'termous-notification',
   confirmDialogStyles: {
     'modal-root': 'modal-root',

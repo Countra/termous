@@ -1,11 +1,10 @@
 import {
   CornerUpLeft,
-  PanelLeftOpen,
-  PanelRightOpen,
   Square,
 } from 'lucide-react'
 import { Button, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { PanelToggleButton } from '#shared/ui'
 import type {
   AgentWorkspaceProps,
   AgentWorkspaceRunStatus,
@@ -20,9 +19,7 @@ export function AgentWorkspaceHeader({
   activeRunElsewhere,
   queuedSessionElsewhere,
   stopDisabled,
-  sessionsOverlay,
   inspectorOpen,
-  onOpenSessions,
   onToggleInspector,
   onReturnToActiveRun,
   onReturnToQueuedSession,
@@ -34,9 +31,7 @@ export function AgentWorkspaceHeader({
   activeRunElsewhere?: AgentWorkspaceProps['active_run']
   queuedSessionElsewhere: boolean
   stopDisabled: boolean
-  sessionsOverlay: boolean
   inspectorOpen: boolean
-  onOpenSessions: () => void
   onToggleInspector: () => void
   onReturnToActiveRun: () => void
   onReturnToQueuedSession: () => void
@@ -48,17 +43,6 @@ export function AgentWorkspaceHeader({
   return (
     <header className={styles.header} data-tour="agent-header">
       <div className={styles['header-title']}>
-        {sessionsOverlay ? (
-          <Tooltip title={t('agent.sessions.title')}>
-            <Button
-              type="text"
-              className={styles['header-icon-button']}
-              aria-label={t('agent.sessions.title')}
-              icon={<PanelLeftOpen size={17} />}
-              onClick={onOpenSessions}
-            />
-          </Tooltip>
-        ) : null}
         <div className={styles['header-heading']}>
           <strong>{selectedSession?.title ?? t('agent.sessions.new')}</strong>
           {showStatus ? (
@@ -112,11 +96,10 @@ export function AgentWorkspaceHeader({
         ) : null}
         {!inspectorOpen ? (
           <Tooltip title={t('agent.inspector.title')}>
-            <Button
-              type="text"
-              className={styles['header-icon-button']}
+            <PanelToggleButton
+              side="right"
+              expanded={false}
               aria-label={t('agent.inspector.title')}
-              icon={<PanelRightOpen size={17} />}
               onClick={onToggleInspector}
             />
           </Tooltip>

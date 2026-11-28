@@ -32,11 +32,13 @@ const runtimeMock = vi.hoisted(() => ({
     createSession: vi.fn(async () => undefined),
     duplicateSession: vi.fn(async () => null),
     pendingSessionActionIds: new Set<string>(),
+    pendingRemoteViewerReclaims: new Map<string, { connectionGeneration: number; attachmentId: string }>(),
     closeSession: vi.fn(async () => undefined),
     selectSession: vi.fn(),
     setDisplayMode: vi.fn(),
     setFollowWindow: vi.fn(),
     setViewOnly: vi.fn(),
+    reclaimRemoteViewer: vi.fn<(session: RemoteDesktopSession) => Promise<void>>(async () => undefined),
     sendClipboard: vi.fn(),
     sendCtrlAltDel: vi.fn(),
     reconnectSession: vi.fn(async () => undefined),
@@ -81,6 +83,7 @@ afterEach(() => {
   runtimeMock.value.activeSessionId = null
   runtimeMock.value.viewerStates = {}
   runtimeMock.value.pendingSessionActionIds = new Set()
+  runtimeMock.value.pendingRemoteViewerReclaims = new Map()
   runtimeMock.value.closeViewer.mockReset()
   runtimeMock.value.duplicateSession.mockReset()
   runtimeMock.value.duplicateSession.mockResolvedValue(null)
@@ -94,6 +97,8 @@ afterEach(() => {
   runtimeMock.value.setDisplayMode.mockReset()
   runtimeMock.value.setFollowWindow.mockReset()
   runtimeMock.value.setViewOnly.mockReset()
+  runtimeMock.value.reclaimRemoteViewer.mockReset()
+  runtimeMock.value.reclaimRemoteViewer.mockResolvedValue(undefined)
   runtimeMock.value.sendClipboard.mockReset()
   runtimeMock.value.sendCtrlAltDel.mockReset()
   runtimeMock.value.reconnectSession.mockReset()
@@ -102,6 +107,53 @@ afterEach(() => {
   runtimeMock.value.approveServer.mockReset()
   runtimeMock.value.rejectServer.mockReset()
   runtimeMock.value.rejectServer.mockResolvedValue(undefined)
+})
+
+test('VNC 交接只显示当前场景，取消或收回时保留恢复反馈', async () => {
+  const session = { ...remoteDesktopSession('handoff'), status_message: '' }
+  const reservation = { attachment_id: 'remote-view', device_id: 'controller', generation: 2, phase: 'preparing' }
+  runtimeMock.value.activeSessionId = session.id
+  runtimeMock.value.sessions = [{ ...session, remote_viewer: reservation }]
+  const view = render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  expect(screen.getByText('remoteDesktop.preparingViewer')).toBeVisible()
+  expect(screen.queryByText('remoteDesktop.vncHandoff.switching.title')).not.toBeInTheDocument()
+
+  const update = (phase?: string) => {
+    runtimeMock.value.sessions = [{ ...session, remote_viewer: phase ? { ...reservation, phase } : undefined }]
+    view.rerender(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  }
+  update('switching')
+  expect(screen.getByRole('heading', { name: 'remoteDesktop.vncHandoff.switching.title' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'remoteDesktop.vncHandoff.cancel' })).toBeEnabled()
+  expect(screen.queryByText('remoteDesktop.preparingViewer')).not.toBeInTheDocument()
+  expect(screen.getByRole('switch', { name: 'remoteDesktop.disableInput' })).toBeDisabled()
+
+  update('viewing')
+  let fail!: (error: Error) => void
+  runtimeMock.value.reclaimRemoteViewer.mockImplementationOnce(() => {
+    runtimeMock.value.pendingRemoteViewerReclaims.set(session.id, {
+      connectionGeneration: session.connection_generation,
+      attachmentId: reservation.attachment_id,
+    })
+    return new Promise((_resolve, reject) => { fail = reject })
+  })
+  const reclaim = screen.getByRole('button', { name: 'remoteDesktop.vncHandoff.reclaim' })
+  fireEvent.click(reclaim)
+  update('viewing')
+  expect(screen.getByRole('heading', { name: 'remoteDesktop.vncHandoff.returning.title' })).toBeVisible()
+  expect(reclaim).toBeDisabled()
+  update()
+  expect(screen.getByRole('heading', { name: 'remoteDesktop.vncHandoff.returning.title' })).toBeVisible()
+  expect(screen.queryByText('remoteDesktop.preparingViewer')).not.toBeInTheDocument()
+  await act(async () => {
+    runtimeMock.value.pendingRemoteViewerReclaims.clear()
+    fail(new Error('cleanup failed'))
+  })
+  update()
+  expect(await screen.findByText('remoteDesktop.vncHandoff.failed')).toBeVisible()
+  expect(runtimeMock.value.reclaimRemoteViewer).toHaveBeenCalledExactlyOnceWith({ ...session, remote_viewer: { ...reservation, phase: 'viewing' } })
+  expect(screen.queryByText('remoteDesktop.vncHandoff.viewing.title')).not.toBeInTheDocument()
+  expect(screen.getByText('remoteDesktop.preparingViewer')).toBeVisible()
 })
 
 test('工具栏发送文本等待远端确认后才提示成功', async () => {

@@ -1,4 +1,5 @@
 import {
+  createShortcutChord,
   resolvePrimaryModifier,
   resolveShortcutChord,
   shortcutChordsEqual,
@@ -32,6 +33,14 @@ const codeEditorPlainCodes = new Set([
   'Enter',
   'NumpadEnter',
 ])
+
+// 笔记编辑器的加粗、删行、缩进与括号导航共用同一个保存作用域。
+const noteEditorChords = [
+  createShortcutChord('KeyB', 'b', ['primary']),
+  createShortcutChord('KeyK', 'K', ['primary', 'shift']),
+  createShortcutChord('Backslash', '\\', ['primary', 'alt']),
+  createShortcutChord('Backslash', '|', ['primary', 'shift']),
+]
 
 export function getShortcutReservation(
   actionId: ShortcutActionId,
@@ -92,9 +101,12 @@ export function getShortcutReservation(
   }
 
   if (
-    (action.scope === 'files.editor' || action.scope === 'app.global')
+    (action.scope === 'files.editor' || action.scope === 'notes.editor' || action.scope === 'app.global')
     && isCodeEditorBinding(resolved, platform)
   ) {
+    return reserve('code_editor')
+  }
+  if (action.scope === 'notes.editor' && isNoteEditorBinding(resolved, platform)) {
     return reserve('code_editor')
   }
   return null
@@ -119,6 +131,13 @@ function matches(
 function hasOnlyOptionalShift(chord: ShortcutChord) {
   return chord.modifiers.length === 0
     || (chord.modifiers.length === 1 && chord.modifiers[0] === 'shift')
+}
+
+function isNoteEditorBinding(chord: ShortcutChord, platform: ShortcutPlatform) {
+  if (hasOnlyOptionalShift(chord) && Array.from(chord.key).length === 1) return true
+  if (noteEditorChords.some(binding => shortcutChordsEqual(binding, chord, platform))) return true
+  // Markdown 编辑器保留退出 Tab 捕获模式的按键。
+  return platform === 'darwin' ? matches(chord, 'KeyM', ['alt', 'shift']) : matches(chord, 'KeyM', ['control'])
 }
 
 function isCodeEditorBinding(

@@ -1,0 +1,8 @@
+[
+  {"name":"Windows 换行与语言参数","body":"~~~SHELL linenos\r\n  printf \"甲 & 乙\" | cat  \r\n\r\n~~~","commands":["  printf \"甲 & 乙\" | cat  \n"]},
+  {"name":"引用和列表","body":"> ~~~pwsh\n> Get-Date\n> ~~~\n\n- 终端：\n\n  ```zsh\n  pwd\n  ```","commands":["Get-Date","pwd"]},
+  {"name":"示例与行内代码","body":"`echo example`\n\n```console\n$ pwd\n```\n\n    pwd\n\n```\necho example\n```\n\n```text\npwd\n```","commands":[]},
+  {"name":"有序重复与空格","body":"```sh\npwd\n```\n\n~~~bash\npwd\n~~~\n\n```fish\n  echo 'a'  \n```","commands":["pwd","pwd","  echo 'a'  "]},
+  {"name":"较长围栏和多行","body":"````shell\nprintf '%s' '```'\necho ok\n````","commands":["printf '%s' '```'\necho ok"]},
+  {"name":"其余命令语言","body":"~~~powershell\nwhoami\n~~~\n\n~~~cmd\nwhoami\n~~~\n\n~~~bat\nwhoami\n~~~\n\n~~~batch\nwhoami\n~~~","commands":["whoami","whoami","whoami","whoami"]}
+]

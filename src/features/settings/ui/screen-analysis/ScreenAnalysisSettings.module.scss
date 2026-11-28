@@ -4,31 +4,6 @@
   min-width: 0;
 }
 
-.notice {
-  margin: 0;
-  padding: 18px;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.6;
-}
-
-.runtime {
-  display: grid;
-  gap: 14px;
-  padding: 18px;
-}
-
-.runtime-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
-}
-
-.runtime-device {
-  min-width: 0;
-}
-
-.runtime-device > span,
 .usage-heading,
 .usage-metrics dt {
   color: var(--text-muted);
@@ -36,40 +11,6 @@
   line-height: 1.6;
 }
 
-.runtime-device > strong {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 6px;
-  color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.runtime-device + .runtime-device {
-  border-left: 1px solid var(--border);
-  padding-left: 20px;
-}
-
-.service-state::before {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-muted);
-  content: '';
-}
-
-.service-state[data-phase='ready']::before {
-  background: var(--success);
-}
-
-.service-state:is([data-phase='busy'], [data-phase='loading'], [data-phase='warming'])::before {
-  background: var(--accent);
-}
-
-.runtime-actions,
 .actions,
 .storage-actions,
 .usage-heading {
@@ -77,16 +18,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-}
-
-.runtime-actions {
-  flex-wrap: wrap;
-  border-top: 1px solid var(--border);
-  padding-top: 14px;
-}
-
-.runtime-actions > p {
-  flex: 1 1 280px;
 }
 
 .actions {
@@ -337,15 +268,7 @@
 }
 
 @container screen-analysis-settings (width <= 540px) {
-  .mode-grid,
-  .runtime-summary {
+  .mode-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .runtime-device + .runtime-device {
-    border-top: 1px solid var(--border);
-    border-left: 0;
-    padding-top: 14px;
-    padding-left: 0;
   }
 }

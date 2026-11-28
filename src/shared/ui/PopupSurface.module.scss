@@ -14,3 +14,17 @@
 .root:global(.ant-tooltip-unique-controlled) :global(.ant-tooltip-container) {
   box-shadow: none;
 }
+
+// Ant Design 会读取浮层外框来计算锚点，动画只保留关键帧中的透明度变化。
+@each $motion in zoom-big, zoom-big-fast, slide-up, slide-down, slide-left, slide-right {
+  .root:global(.ant-#{$motion}-appear),
+  .root:global(.ant-#{$motion}-enter),
+  .root:global(.ant-#{$motion}-leave) {
+    transform: none !important;
+
+    @media (prefers-reduced-motion: reduce) {
+      // 保留动画结束事件，确保浮层可以完成焦点交接和卸载。
+      animation-duration: 1ms !important;
+    }
+  }
+}

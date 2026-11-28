@@ -1,3 +1,5 @@
+import type { CodingAgentFileReferenceAction, CodingAgentFileReferenceResult } from '#common/coding-agent'
+import type { AppExitBridge } from './app-exit'
 import type {
   AgentRuntimeCommandResult,
   AgentQueuedTurnSteerRequest,
@@ -52,6 +54,10 @@ export interface OpenLocalDirectoryResult {
 }
 
 export interface TermousBridge {
+  codingAgentFiles?: {
+    openReference: (action: CodingAgentFileReferenceAction, path: string) => Promise<CodingAgentFileReferenceResult>
+    pathForFile: (file: File) => string
+  }
   workflowFiles?: import('./workflow-exchange').WorkflowFileBridge
   debugMode?: boolean
   systemClipboard?: import('./system-clipboard').SystemClipboardCapabilitiesBridge
@@ -67,7 +73,6 @@ export interface TermousBridge {
   platform: string
   core?: {
     status: () => Promise<CoreStatus>
-    shutdown: () => Promise<boolean>
     getFatal: () => Promise<CoreFatalEvent | null>
     onFatal: (callback: (event: CoreFatalEvent) => void) => () => void
     onStatusChanged: (callback: (snapshot: CoreStartupSnapshot) => void) => () => void
@@ -125,12 +130,11 @@ export interface TermousBridge {
     minimize: () => Promise<boolean>
     toggleMaximize: () => Promise<boolean>
     requestClose: () => Promise<boolean>
-    minimizeToTray: () => Promise<boolean>
     confirmClose: () => Promise<boolean>
     isMaximized: () => Promise<boolean>
     onMaximizeState: (callback: (maximized: boolean) => void) => () => void
-    onCloseRequest: (callback: () => void) => () => void
   }
+  appExit?: AppExitBridge
   tray?: {
     updateState: (state: TrayMenuState) => Promise<boolean>
     onCommand: (callback: (command: TrayCommand) => void) => () => void

@@ -10,7 +10,9 @@ import {
 import { WorkbenchTransferBar } from './WorkbenchTransferBar'
 
 vi.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string, options?: Record<string, unknown>) => (
+    key === 'files.transferSpeed' ? `${options?.value}/s` : key
+  ) }),
 }))
 
 function transferTask(type: TransferTask['type']): TransferTask {
@@ -81,6 +83,14 @@ function renderTransferBar(
 }
 
 describe('工作台传输条取消行为', () => {
+  it('传输停顿后显示当前零速度并保留取消入口', () => {
+    renderTransferBar('upload_file', { speed_bytes_per_sec: 0, average_speed_bytes_per_sec: 4 << 20 })
+
+    expect(screen.getByText('0 B/s')).toBeInTheDocument()
+    expect(screen.queryByText('4.0 MB/s')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'files.cancelTransfer' })).toBeEnabled()
+  })
+
   it('跨主机复制取消后保留任务并刷新最终状态', async () => {
     const user = userEvent.setup()
     const actions = renderTransferBar('remote_copy')

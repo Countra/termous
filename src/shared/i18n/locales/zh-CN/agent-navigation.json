@@ -1,0 +1,10 @@
+{
+  "label": "会话缩略导航",
+  "retry": "重试导航",
+  "failed": "导航读取失败，请重试",
+  "previewFailed": "预览读取失败，点击重试",
+  "attachment": "附件提问",
+  "notApplied": "尚未处理此提问",
+  "noAnswer": "没有最终文字回复",
+  "incomplete": "回复未完成"
+}

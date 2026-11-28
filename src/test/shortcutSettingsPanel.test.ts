@@ -31,11 +31,11 @@ test('快捷键设置行稳定按目录分组并区分默认未绑定与主动�
   assert.deepEqual(
     groupShortcutSettingsRows(defaultRows).map(({ group, rows }) => [group, rows.length]),
     [
-      ['global', 1],
+      ['global', 2],
       ['terminal', 5],
       ['completion', 5],
       ['files', 6],
-      ['editor', 1],
+      ['editor', 2],
     ],
   )
 
@@ -99,12 +99,23 @@ test('录制草稿统一阻止保留键与重叠上下文冲突', () => {
   assert.equal(conflict.conflicts[0]?.secondActionId, 'terminal.search.open')
 
   const isolated = validateShortcutDraft(
-    'files.editor.save',
-    [createShortcutChord('F5', 'F5')],
+    'notes.editor.save',
+    [createShortcutChord('KeyS', 's', ['primary'])],
     defaultSettings,
     'win32',
   )
   assert.equal(isolated.valid, true)
+  const noteEditorKeys = validateShortcutDraft('notes.editor.save', [
+    createShortcutChord('Space', ' '),
+    createShortcutChord('KeyB', 'b', ['primary']),
+  ], defaultSettings, 'win32')
+  assert.deepEqual(noteEditorKeys.issues.map(issue => issue.reservation?.id), ['code_editor', 'code_editor'])
+
+  const markdownEditorKeys = validateShortcutDraft('notes.editor.save', [
+    createShortcutChord('KeyK', 'K', ['primary', 'shift']),
+    createShortcutChord('KeyM', 'M', ['alt', 'shift']),
+  ], defaultSettings, 'darwin')
+  assert.deepEqual(markdownEditorKeys.issues.map(issue => issue.reservation?.id), ['code_editor', 'code_editor'])
 })
 
 test('动作与作用域翻译段不会把点号交给 i18next 分层解析', () => {

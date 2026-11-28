@@ -5,11 +5,12 @@ import { ProductTourController, type ProductTourControllerProps } from './Produc
 import { ProductTourTopicPicker } from './ProductTourTopicPicker.tsx'
 
 export interface ProductTourGuideProps extends Omit<ProductTourControllerProps, 'completionStore' | 'topic' | 'onFinished'> {
+  codingAgentAvailable: boolean
   progress?: ProductTourProgress
   onSessionChange?: (guided: boolean) => void
 }
 
-export function ProductTourGuide({ progress = browserProductTourProgress, ...props }: ProductTourGuideProps) {
+export function ProductTourGuide({ codingAgentAvailable, progress = browserProductTourProgress, ...props }: ProductTourGuideProps) {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [sessionOpen, setSessionOpen] = useState(false)
   const [completedTopic, setCompletedTopic] = useState<ProductTourTopicId | null>(null)
@@ -71,7 +72,7 @@ export function ProductTourGuide({ progress = browserProductTourProgress, ...pro
   }, [progress, props.ready, props.blocked, props.autoStartEligible, props.manualRequestKey, pickerOpen, session])
 
   return <>
-    <ProductTourTopicPicker open={pickerOpen} progress={progress} completedTopic={completedTopic}
+    <ProductTourTopicPicker open={pickerOpen} progress={progress} completedTopic={completedTopic} codingAgentAvailable={codingAgentAvailable}
       onClose={() => { selected.current = null; setPickerOpen(false) }}
       onSelect={(topic) => { selected.current = topic; setPickerOpen(false) }}
       afterClose={() => {

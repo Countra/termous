@@ -18,6 +18,8 @@ export const portabilityDatasets: DataPortabilityDatasetKey[] = [
   'terminal_fonts',
   'code_snippet_groups',
   'code_snippets',
+  'note_groups',
+  'notes',
   'file_bookmark_groups',
   'file_bookmarks',
   'local_path_mappings',

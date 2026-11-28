@@ -104,12 +104,14 @@ import {
 } from './WorkbenchSnippetPanel'
 import { WorkbenchSystemInfoPanel } from './WorkbenchSystemInfoPanel'
 import { WorkbenchTerminalPanel } from './WorkbenchTerminalPanel'
+import { RelatedNotes } from '#features/notes'
+import type { NoteGateway, NoteResource } from '#entities/note'
 import { termousNotificationClassName } from '#shared/ui'
 
 const workbenchDetailsPanelWidth = {
   default: 300,
   min: 260,
-  max: 420,
+  max: 500,
 }
 
 type TerminalSearchState = WorkbenchTerminalSearchState
@@ -135,6 +137,7 @@ interface SessionInventoryRequestView {
 }
 
 export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConnectionReferenceProps {
+  notes?: { api: NoteGateway; resources: NoteResource[]; syncEpoch: number }
   fileGateway: FileGateway
   observabilityGateway: ObservabilityGateway
   serviceGateway: ServiceGateway
@@ -179,6 +182,7 @@ export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConne
 }
 
 export function WorkbenchPage({
+  notes,
   fileGateway,
   observabilityGateway,
   serviceGateway,
@@ -224,7 +228,7 @@ export function WorkbenchPage({
 }: WorkbenchPageProps) {
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
-  const { searchActive, clearActiveSearch, focusSession, sendTextToSession } = useTerminalRuntime()
+  const { searchActive, clearActiveSearch, focusSession, sendTextToSession, captureSessionInputBinding } = useTerminalRuntime()
   const commandDispatchRuntime = useCommandDispatchRuntime()
   const [commandDockOpen, setCommandDockOpen] = usePersistentBooleanState(
     'termous.ui.workbench.commandDispatchDockOpen.v1',
@@ -404,6 +408,7 @@ export function WorkbenchPage({
     sessionView.terminalSettings,
   ])
   const canSendSnippet = Boolean(activeSession?.kind === 'ssh' && activeSession.status === 'connected')
+  const noteSession = activeSession?.kind === 'ssh' ? activeSession : undefined
   const snippetTags = useMemo(() => buildSnippetTags(snippetView.snippets), [snippetView.snippets])
   const filteredSnippets = useMemo(
     () => filterSnippets(snippetView.snippets, {
@@ -1391,6 +1396,14 @@ export function WorkbenchPage({
         onCollapsedChange={setDetailsCollapsed}
         onResizePointerDown={detailsPanelResize.beginResize}
         panels={{
+          notes: notes ? <RelatedNotes key={noteSession?.id} {...notes}
+            active={active && !detailsCollapsed && detailsActiveTab === 'notes'}
+            hostId={noteSession?.host_id} sshId={noteSession?.ssh_profile_id}
+            scopeTitle={noteSession?.ssh_profile_id ? sessionSSHProfile?.name : sessionHost?.name}
+            capture={noteSession && (() => captureSessionInputBinding(noteSession.id))}
+            insert={noteSession && canSendSnippet ? (text, binding) =>
+              captureSessionInputBinding(noteSession.id) === binding && sendTextToSession(noteSession.id, text, {execute: false}) === 'sent' : undefined} />
+            : null,
           overview: (
               <WorkbenchConnectionOverview
                 data={hostView}

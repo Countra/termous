@@ -76,6 +76,26 @@ describe('Agent 工作区页面投影', () => {
     expect(projectAgentMessages([{ ...message, parts: [call, result] }], undefined, [])[0]!.parts).toHaveLength(1)
   })
 
+  it('工具中断结果保留在时间线，分页从结果开始也显示中断状态', () => {
+    const run = activeRun({ status: 'cancelled' })
+    const result = { id: 'result', message_id: run.assistant_message_id, sequence: 2, revision: 1, created_at: '', updated_at: '',
+      kind: 'tool_result' as const, tool_result: { tool_call_id: 'call', tool_name: 'termous.sessions.close', is_error: true,
+        content: [{ type: 'text', text: 'Operation aborted' }] } }
+    const message: AgentMessage = { id: run.assistant_message_id, session_id: run.session_id, role: 'assistant', status: 'interrupted',
+      sequence: 2, revision: 1, created_at: '', updated_at: '', parts: [], attachments: [] }
+    const call = { ...result, id: 'call-part', sequence: 1, kind: 'tool_call' as const,
+      tool_call: { tool_call_id: 'call', tool_name: result.tool_result.tool_name, arguments: {} } }
+    for (const parts of [[result], [call, result]]) {
+      expect(projectAgentMessages([{ ...message, parts }], run, [])[0]!.parts).toMatchObject([{ status: 'interrupted' }])
+    }
+    const failure = { ...result, tool_result: { ...result.tool_result, content: [{ type: 'text', text: '请求失败' }] } }
+    expect(projectAgentMessages([{ ...message, parts: [call, failure] }], run, [])[0]!.parts).toMatchObject([{ status: 'failed' }])
+    const terminal: AgentRunEvent = { id: 'interrupted', run_id: run.id, generation: run.generation, sequence: 3, created_at: '',
+      kind: 'tool_failed', payload: { tool: { tool_call_id: 'call', tool_name: call.tool_call.tool_name, error_code: 'AGENT_TOOL_INTERRUPTED' } } }
+    expect(projectAgentMessages([{ ...message, parts: [call] }], { ...run, status: 'failed' }, [terminal])[0]!.parts)
+      .toMatchObject([{ status: 'interrupted' }])
+  })
+
   it('投影缓存跟随当前 Run 的状态与用量，后继任务不会借用上一轮元数据', () => {
     const project = createAgentMessageProjector()
     const message: AgentMessage = {

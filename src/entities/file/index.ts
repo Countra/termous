@@ -173,6 +173,7 @@ export {
   resolveTransferOrigin,
   transferDisplayName,
   transferProgress,
+  transferSpeed,
   transferStatusClass,
 } from './model/filePresentation.ts'
 export { fileOperationCapabilities } from './model/fileCapabilities.ts'

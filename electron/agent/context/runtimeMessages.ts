@@ -1,5 +1,5 @@
 import { isRecord } from '../contracts/validation.ts'
-import { isImageResourceReference } from '#common/contracts'
+import { agentToolInterruptedText, isImageResourceReference } from '#common/contracts'
 import { resourceImage, restoreResourceImages, isRuntimeImage } from '../contracts/runtimeResourceImages.ts'
 import type { AgentMessage } from '@earendil-works/pi-agent-core'
 import type { AssistantMessage, Message, ToolResultMessage } from '@earendil-works/pi-ai'
@@ -171,7 +171,7 @@ function appendInterruptedToolResults(
       toolName,
       content: [{
         type: 'text',
-        text: '该工具调用已被中断，Termous 未自动重放。',
+        text: agentToolInterruptedText,
       }],
       isError: true,
       timestamp,

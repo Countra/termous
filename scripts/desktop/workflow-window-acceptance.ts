@@ -34,7 +34,8 @@ async function main() {
   }
   const click = async (window: BrowserWindow, label: string) => {
     const value = JSON.stringify(label)
-    assert(await js(window, `(()=>{const node=[...document.querySelectorAll('button,[role="menuitem"]')].find(node=>node.getAttribute('aria-label')===${value}||node.textContent.trim()===${value});if(!node||node.disabled||node.getAttribute('aria-disabled')==='true')return false;node.click();return true})()`), `按钮不可用：${label}`)
+    // 菜单项包含标题和说明，按独立标题匹配，避免把说明文字当作按钮名称。
+    assert(await js(window, `(()=>{const node=[...document.querySelectorAll('button,[role="menuitem"]')].find(node=>node.getAttribute('aria-label')===${value}||node.textContent.trim()===${value}||(node.getAttribute('role')==='menuitem'&&[...node.querySelectorAll('span')].some(title=>title.textContent.trim()===${value})));if(!node||node.disabled||node.getAttribute('aria-disabled')==='true')return false;node.click();return true})()`), `按钮不可用：${label}`)
   }
   const name = (window: BrowserWindow) => js(window, `document.querySelector('input[aria-label="流程名称"]')?.value??document.querySelector('button[aria-label="编辑流程名称"]')?.textContent.trim()`)
   const rename = async (window: BrowserWindow, value: string) => {
@@ -52,6 +53,9 @@ async function main() {
   try {
     if (production) await host.loadFile(path.join(output, 'workflow-fixture/scripts/desktop/workflow-window-preview.html'))
     else await host.loadURL(new URL('scripts/desktop/workflow-window-preview.html', devURL).href)
+    // 原生输入和截图依赖真实可见窗口，不能只依赖构造参数 show:true。
+    host.show(); host.focus()
+    await until(() => host.isVisible() && host.isFocused(), '工作流验收窗口未显示并取得焦点')
     await until(() => js(host, `!![...document.querySelectorAll('button')].find(node=>node.textContent.includes('发布前环境检查'))`), '自动化流程库未加载')
     await js(host, `[...document.querySelectorAll('button')].find(node=>node.textContent.includes('发布前环境检查')).click()`)
     await until(async () => !!await name(host), '脚本未加载')
@@ -107,14 +111,14 @@ async function main() {
     await until(() => js(detached, `!!document.querySelector('img[alt="分析原图"]')?.naturalWidth&&document.querySelectorAll('[data-analysis-layout] [role=listitem]').length===2`), '结果图片、列表和几何未完成转发')
     await checkAnalysisLayout(detached, { js, click, until })
     await writeFile(path.join(output, 'workflow-analysis-detached.png'), (await detached.webContents.capturePage()).toPNG())
-    await click(detached, 'Close')
-    await until(() => js(detached, `!document.querySelector('[role=dialog]')&&!document.querySelector('img[alt="分析原图"]')`), '分析关闭未释放结果视图')
+    await click(detached, '关闭')
+    await until(() => js(detached, `!document.querySelector('[role=dialog]')&&!document.querySelector('img[alt="分析原图"]')&&document.getAnimations().every(animation=>animation.playState!=='running')`), '分析关闭未释放结果视图')
     const probe = await analysisResourceProbe(detached)
     const analysisCycles = [await probe.sample(0)]
     try { for (let cycle = 1; cycle <= 50; cycle++) {
       await click(detached, '画面分析')
       await until(() => js(detached, `!!document.querySelector('img[alt="分析原图"]')?.naturalWidth&&document.querySelectorAll('[data-analysis-layout] [role=listitem]').length===2`), `第 ${cycle} 次重新打开未恢复分析图片和结果`)
-      await click(detached, 'Close')
+      await click(detached, '关闭')
       await until(() => js(detached, `!document.querySelector('[role=dialog]')&&!document.querySelector('img[alt="分析原图"]')&&document.getAnimations().every(animation=>animation.playState!=='running')`), '反复关闭后仍残留分析视图')
       if (cycle % 10 === 0) {
         const sample = await probe.sample(cycle)
@@ -123,7 +127,8 @@ async function main() {
       }
     } } finally { await probe.close() }
     await writeFile(path.join(output, 'workflow-analysis-cycles.json'), JSON.stringify(analysisCycles, null, 2))
-    assert.equal(analysisCycles[analysisCycles.length - 1].nodes, analysisCycles[0].nodes, '反复开关后 DOM 持续累积')
+    // 提示层正常卸载会减少节点；每个关闭后的采样都不得超过基线，而非要求节点数严格相等。
+    assert(analysisCycles.every(sample => sample.nodes <= analysisCycles[0].nodes), '反复开关后 DOM 持续累积')
     await click(host, '返回远程桌面')
     assert(await js(host, `!![...document.querySelectorAll('p')].find(node=>node.textContent==='模拟主页面：有未保存的修改')`), '独立出去后无法切回主页面')
     assert(!detached.isDestroyed(), '切回主页面不应关闭自动化独立窗口')
@@ -193,12 +198,20 @@ async function main() {
     assert.equal(errors.filter(error => !error.includes('crashed')).length, 0, errors.join('\n'))
     console.log('通过：真实 Electron 单实例、受限截图与 OCR 观察、草稿交接、后台编辑、导航取消、原生关闭、运行配置、执行控制与崩溃恢复')
   } catch (error) {
-    console.error(error); console.error(errors.join('\n'))
-    if (child()) console.error('界面终态', await js(child()!, `({dialogs:document.querySelectorAll('[role=dialog]').length,images:document.querySelectorAll('img[alt="分析原图"]').length,animations:document.getAnimations().filter(a=>a.playState==='running').map(a=>({name:a.animationName,target:a.effect?.target?.className,timing:a.effect?.getComputedTiming()}))})`))
-    console.error('窗口状态', BrowserWindow.getAllWindows().map(window => ({ id: window.id, visible: window.isVisible(), url: window.webContents.getURL() })))
-    if (!host.isDestroyed()) await writeFile(path.join(output, 'workflow-failed-host.png'), (await host.webContents.capturePage()).toPNG())
-    if (child()) await writeFile(path.join(output, 'workflow-failed-child.png'), (await child()!.webContents.capturePage()).toPNG())
+    // 先固定失败状态，诊断读取或截图失败不能覆盖最初的验收错误。
     process.exitCode = 1
+    console.error(error); console.error(errors.join('\n'))
+    const detached = child()
+    if (detached) {
+      try { console.error('界面终态', await js(detached, `({dialogs:document.querySelectorAll('[role=dialog]').length,images:document.querySelectorAll('img[alt="分析原图"]').length,animations:document.getAnimations().filter(a=>a.playState==='running').map(a=>({name:a.animationName,target:a.effect?.target?.className,timing:a.effect?.getComputedTiming()}))})`)) }
+      catch (error) { console.error('界面终态读取失败', error) }
+    }
+    console.error('窗口状态', BrowserWindow.getAllWindows().map(window => ({ id: window.id, visible: window.isVisible(), url: window.webContents.getURL() })))
+    for (const [window, filename] of [[host, 'workflow-failed-host.png'], [detached, 'workflow-failed-child.png']] as const) {
+      if (!window || window.isDestroyed()) continue
+      try { await writeFile(path.join(output, filename), (await window.webContents.capturePage()).toPNG()) }
+      catch (error) { console.error(`验收失败截图保存失败：${filename}`, error) }
+    }
   } finally { manager.close(); host.destroy(); app.exit(Number(process.exitCode ?? 0)) }
 }
 void main().catch(error => { console.error(error); app.exit(1) })

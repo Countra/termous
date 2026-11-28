@@ -546,6 +546,11 @@
       "CLOUD_PERSONAL_SETUP_MISSING": "The local recovery key draft does not match this request. Check the operation status first.",
       "CLOUD_PERSONAL_LOCAL_PENDING": "The recovery key is enabled in the cloud, but local key verification or storage is unfinished. Check the operation status to continue without generating a new key.",
       "authorization_expired": "The authorization request expired. Submit a new request on the requesting device.",
+      "device_limit_reached": "The trusted device limit has been reached. Remove another trusted device first.",
+      "device_enrollment_limit_reached": "The pending device limit has been reached. Remove another pending device first.",
+      "approval_attempts_exhausted": "Verification attempts have been exhausted. Start a new request from the device being authorized.",
+      "last_trusted_device": "Authorize another trusted device with workspace access first.",
+      "request_body_too_large": "The approval data exceeds the allowed size.",
       "authorization_stale": "Your account, trusted members, or recovery settings changed. Check the status before starting again.",
       "membership_uninitialized": "Trusted membership is not initialized. Reconnect the first trusted device and try again.",
       "approval_material_expired": "Approval material expired. Refresh the request and verify your identity again.",
@@ -584,6 +589,7 @@
       "service_unavailable": "The cloud service is temporarily unavailable. Try again later.",
       "rate_limited": "Please wait a moment and try again.",
       "refresh_unconfirmed": "Sign in again to reconnect to the cloud.",
+      "refresh_recovering": "Reconnecting to the cloud. You are still signed in.",
       "unauthorized": "Sign-in failed. Check your email, password and email verification.",
       "configuration_invalid": "The cloud address configuration is invalid. Check the local configuration file.",
       "local_keys_unavailable": "Local keys are unavailable. Restore access to your keyring and try again.",
@@ -602,7 +608,13 @@
     },
     "deviceList": "Registered devices",
     "unknownPlatform": "Unknown system",
+    "revokedDevices": "Revoked devices",
+    "deleteDevice": "Delete device",
+    "deleteDeviceHint": "The device will lose cloud access immediately. The web account keeps the deletion record. Data already downloaded remains on the device.",
+    "devicePrevious": "Previous",
+    "deviceNext": "Next",
     "deviceColumns": {
+      "lastActive": "Last active",
       "name": "Device name",
       "authorization": "Authorization",
       "created": "Registered",
@@ -701,6 +713,8 @@
       "terminal_fonts": "Terminal fonts",
       "code_snippet_groups": "Snippet groups",
       "code_snippets": "Snippets",
+      "notes": "Notes",
+      "note_groups": "Note groups",
       "file_bookmark_groups": "Bookmark groups",
       "file_bookmarks": "File bookmarks",
       "file_rename_presets": "Rename presets",
@@ -978,6 +992,8 @@
     "expand": "Expand",
     "back": "Back",
     "reorder": "Drag to reorder",
+    "resizeSidebar": "Resize sidebar",
+    "resizeSidebarHint": "Drag or use the arrow keys to resize. Double-click to reset.",
     "moveUp": "Move up",
     "moveDown": "Move down",
     "windowControls": "Window controls",
@@ -986,7 +1002,21 @@
     "restore": "Restore",
     "close": "Close",
     "closeConfirmTitle": "Close Termous?",
-    "closeConfirmDescription": "This window will close, and all active or connecting terminal sessions, remote desktops, SFTP file sessions, transfer tasks, and port forwards will be disconnected or stopped.",
+    "closeConfirmDescription": "Connections will close. Transfers and port forwards may be interrupted.",
+    "updateExitTitle": "Continue installing the update?",
+    "continueUpdate": "Continue update",
+    "exitActiveTasks_one": "{{count}} running task",
+    "exitActiveTasks_other": "{{count}} running tasks",
+    "exitPendingRequests_one": "{{count}} request awaiting a response",
+    "exitPendingRequests_other": "{{count}} requests awaiting a response",
+    "exitActivitySeparator": " and ",
+    "exitActivity": "Coding Agent has {{activity}}.",
+    "exitActivityChanged": "Coding Agent activity changed. It now has {{activity}}.",
+    "exitCheckFailedTitle": "Could not check Coding Agent activity",
+    "exitCheckFailedDescription": "Termous is still running. Retry the check to continue.",
+    "exitShutdownFailedTitle": "Unable to exit safely",
+    "exitShutdownFailedDescription": "Some file changes may still be unsaved.",
+    "exitDiscardChanges": "Discard unsaved changes and exit",
     "minimizeToTray": "Minimize to tray",
     "exitAndDisconnect": "Exit and disconnect",
     "coreFatalTitle": "Core connection error",
@@ -1014,9 +1044,23 @@
     "remote": "Created by remote control"
   },
   "remoteControl": {
-    "controlled": "Remotely controlled",
-    "takeover": "Take back input",
-    "takeoverFailed": "Unable to take back input. Check your connection."
+    "controlled": "Remote control active",
+    "localInputPaused": "Local input paused",
+    "controlDeviceId": "Controller device ID · {{id}}",
+    "takeover": "Take back control",
+    "takeoverFailed": "Unable to take back control. Try again.",
+    "profileAccess": {
+      "selectedOnly": "Selected only",
+      "authorized": "{{authorized}} of {{total}} granted",
+      "noMatch": "No matches",
+      "noMatchHint": "Try a different search term.",
+      "noSelected": "No items selected",
+      "noSelectedHint": "Choose items from the full list to grant access.",
+      "showAll": "Show all",
+      "clearSearch": "Clear search",
+      "grantGroup": "Grant group",
+      "removeGroup": "Revoke group"
+    }
   },
   "nav": {
     "account": "Account",
@@ -1070,6 +1114,8 @@
     "sessions": {
       "remoteOrigin": "Created remotely",
       "title": "Sessions",
+      "collapseSidebar": "Collapse session sidebar",
+      "expandSidebar": "Expand session sidebar",
       "new": "New session",
       "untitled": "New session",
       "search": "Search sessions",
@@ -1139,19 +1185,23 @@
       "model": "Model",
       "selectModel": "Select model",
       "configureProvider": "Configure provider",
+      "manageModels": "Manage models",
       "modelUnavailable": "Current model unavailable",
       "modelUnavailableReason": {
         "removed": "Model removed",
         "provider_disabled": "Provider disabled",
         "catalog_stale": "Catalog sync required",
-        "missing": "Missing from remote catalog"
+        "missing": "Missing from remote catalog",
+        "configuration_missing": "Configuration missing",
+        "unknown": "Model unavailable"
       },
       "modelUnavailableHint": {
-        "removed": "This model was removed from the Termous model catalog. Select another available model for the session.",
-        "provider_disabled": "Enable this provider in AI assistant settings, or select another available model for the session.",
-        "catalog_stale": "Sync this provider's model catalog in AI assistant settings, or select another available model for the session.",
+        "removed": "This model was removed from this device's configuration. Select another model, or restore it in Model services.",
+        "provider_disabled": "Enable this provider in Model services, or select another available model.",
+        "catalog_stale": "Sync this provider's model catalog in Model services, or select another available model.",
         "missing": "The remote provider does not currently return this model. Sync the catalog or select another available model.",
-        "unknown": "Check the provider and model catalog in AI assistant settings, or select another available model."
+        "configuration_missing": "This model has no configuration in the current catalog. Its historical name is kept for reference. Select another model, or check Model services.",
+        "unknown": "Check the provider and model catalog in Model services, or select another available model."
       },
       "returnToActiveRun": "Return to running session",
       "returnToQueuedSession": "Return to queued session"
@@ -1188,6 +1238,12 @@
           "text": "Prepare a checklist before deploying a service. Start with the environment details we need to confirm."
         }
       }
+    },
+    "process": {
+      "load": "Load steps",
+      "completed": "Completed", "ended": "Ended", "incomplete": "Response incomplete",
+      "loading": "Loading process…", "failed": "Could not load content. Existing content is preserved.", "retry": "Retry",
+      "older": "Load earlier steps", "newer": "Load later steps"
     },
     "conversation": {
       "jumpToLatest": "Jump to latest message",
@@ -1362,6 +1418,9 @@
       "resetResponseOptions": "Reset to defaults",
       "modelSearch": "Search models",
       "noMatchingModels": "No matching models",
+      "noConfiguredModels": "No models to select. Configure or restore a model first.",
+      "noAvailableModels": "No models are currently available. Check the providers and catalog in Model services.",
+      "currentModelSelection": "Current selection",
       "modelDetails": "Model details",
       "modelAlias": "Display name",
       "contextBudget": "Context window",
@@ -2147,6 +2206,12 @@
     "disconnectFailed": "Could not disconnect the remote desktop",
     "disableInput": "Disable local input",
     "reclaimControl": "Reclaim control",
+    "vncHandoff": {
+      "switching": { "status": "Switching", "title": "Switching to the remote device", "description": "VNC is establishing the viewing connection for the remote device." },
+      "viewing": { "status": "Remote viewing", "title": "Desktop open on the remote device", "description": "The local view resumes when remote viewing ends." },
+      "returning": { "status": "Reclaiming", "title": "Reclaiming the desktop", "description": "The local view will resume after the remote connection closes." },
+      "cancel": "Cancel switch", "reclaim": "Reclaim desktop", "failed": "Could not confirm the desktop was reclaimed"
+    },
     "sendClipboard": "Send local clipboard to remote",
     "receiveClipboard": "Copy remote clipboard locally",
     "clipboardSent": "Clipboard sent",
@@ -5415,6 +5480,47 @@
     }
   },
   "forwards": {
+    "remoteWorkbench": {
+      "profiles": "Profiles",
+      "tasks": "Tasks",
+      "newTemporary": "New temporary forward",
+      "temporaryHint": "The forward keeps running on the controlled device after you disconnect.",
+      "source": "SSH profile",
+      "noSources": "No SSH profiles available",
+      "permission": "Access stays with the SSH profile and is removed when the profile is deleted.",
+      "access": {
+        "fullHint": "Full control grants access to every SSH profile.",
+        "search": "Search hosts or SSH profiles",
+        "empty": "No SSH profiles",
+        "emptyHint": "Add an SSH profile to manage its forwarding access here.",
+        "limit": "Select up to {{count}} SSH profiles."
+      },
+      "listen": "Listening address",
+      "requestedBind": "Requested bind",
+      "controlledListen": "Controlled device listener",
+      "listenPort": "Listening port",
+      "remoteListen": "SSH server listener",
+      "controlledTarget": "Controlled device target",
+      "remoteBindHint": "The SSH server opens the listener and determines its binding scope.",
+      "dynamicHint": "The SOCKS5 proxy runs on the controlled device. The client chooses the target for each request.",
+      "noTasks": "No forwarding tasks",
+      "refreshing": "Reading forwarding status",
+      "uncertain": "Waiting for confirmation. Checking the original receipt and tasks on the controlled device.",
+      "versionChanged": "The forwarding profile changed. Refresh it and try again.",
+      "stateChanged": "The forwarding task changed. Refresh it and try again.",
+      "alreadyRunning": "A forward is already running for this profile.",
+      "detail": "Forward details",
+      "taskUnavailable": "This forwarding task is no longer available on the controlled device.",
+      "noSavedProfile": "The original forwarding profile was deleted",
+      "target": "Target address",
+      "route": "Forwarding route",
+      "connectionStats": "Connections and traffic",
+      "activeConnections": "Active connections",
+      "totalConnections": "Total connections",
+      "actions": "Actions",
+      "moreActions": "More actions · {{name}}",
+      "page": "Page {{page}}"
+    },
     "autoStart": "Connect on startup",
     "autoStartHint": "Connect this forward automatically the next time Termous starts. If it fails, you can retry manually.",
     "autoStartBadge": "Auto-connect",
@@ -5513,6 +5619,7 @@
       "running": "Running",
       "reconnecting": "Reconnecting",
       "stopping": "Stopping",
+      "cleanup_pending": "Cleanup pending",
       "stopped": "Stopped",
       "failed": "Failed"
     },
@@ -5619,6 +5726,7 @@
       "discard": "Discard and leave"
     },
     "descriptions": {
+      "coding-agent": "Configure local engines, permissions, and conversation preferences.",
       "general": "Appearance, window behavior and system notifications.",
       "shortcuts": "Customize shortcuts for common actions.",
       "terminal": "Terminal appearance and command completion.",
@@ -5646,12 +5754,20 @@
       "serviceStates": { "starting": "Starting service and detecting environment…", "idle": "Models will load and warm up automatically before analysis", "loading": "Loading models…", "warming": "Warming up models…", "ready": "Models ready", "busy": "Analyzing screen…", "disconnected": "Service disconnected; reconnecting…", "maintenance": "Maintaining inference environment…", "stopping": "Service stopping", "failed": "Inference preparation failed", "unavailable": "Service status unavailable" },
       "preparationFailed": "Warmup request failed; click Analyze screen to retry",
       "serviceFailed": "Check AI service logs, models and runtime, then restart the service after resolving the issue. Other features remain available.",
-      "cpuDescription": "A CPU inference runtime is included.",
       "title": "Runtime", "cpu": "CPU", "gpu": "NVIDIA GPU", "unknown": "Device not confirmed",
-      "description": "A CPU runtime is included. GPU support requires a {{size}} GiB download and replaces the current components.",
-      "download": "Download GPU components", "check": "Check GPU", "development": "Component installation is unavailable in development mode.",
+      "gpuAcceleration": "Enable GPU acceleration",
+      "description": "Requires a GPU component download of about {{size}} GiB.",
+      "downloadHint": "Download and install the GPU components to check acceleration.",
+      "gpuIneligible": "GPU acceleration unavailable",
+      "gpuInstalled": "GPU components installed",
+      "gpuUsingCpu": "The service is using the CPU. Check GPU and driver status.",
+      "download": "Download GPU components", "check": "Check GPU",
+      "developmentTitle": "Development environment", "development": "The development configuration manages inference components.",
+      "maintenanceUnavailable": "Manage inference components in the deployment environment.",
+      "loadingStatus": "Reading runtime status…",
+      "statusReadFailed": "Runtime status is temporarily unavailable. Retrying automatically.",
       "downloadConnecting": "Connecting to download source",
-      "downloadStatusUnavailable": "Progress unavailable",
+      "taskStatusUnavailable": "Progress unavailable",
       "downloadedLabel": "Downloaded",
       "downloadSpeedLabel": "Download speed",
       "downloadRemainingLabel": "Estimated time remaining",
@@ -5673,11 +5789,11 @@
       "downloadSettings": "Valid network proxy settings could not be loaded. Review and save them in Settings, then retry.",
       "downloadRedirect": "The download stopped because the source returned an unexpected redirect. Try again later. The CPU runtime remains available.",
       "requirements": "GPU acceleration requires an NVIDIA GPU and a CUDA 12.8 compatible driver. Version 570.65 or newer is recommended.",
-      "writing": "Installing; cancellation is unavailable. Keep the application open.",
-      "failed": "Runtime maintenance failed", "repair": "Components are incomplete. Run the Termous installer again to repair the CPU runtime.",
+      "writing": "Keep the application open until this step completes.",
+      "failed": "Runtime maintenance failed", "repair": "Runtime components are incomplete. Run the Termous installer again to repair them.",
       "retry": "Check your network, disk space and permissions, then retry.",
-      "fallback": "GPU checks failed. Analysis uses CPU; GPU components remain installed. Check again after updating the driver.",
-      "ready": "GPU and model checks passed.",
+      "fallback": "The last GPU check failed. Check the driver and try again.",
+      "checkPassed": "The last GPU and model check passed.",
       "phases": { "preflight": "Checking environment…", "downloading": "Downloading GPU components", "waiting": "Waiting for the current analysis…", "preparing": "Validating components and requesting permission…", "installing": "Installing GPU components…", "checking": "Checking CPU, GPU and models…", "complete": "Complete", "failed": "Failed", "cancelled": "Cancelled" }
     },
     "rdpFileExchange": "File exchange",
@@ -5831,6 +5947,10 @@
         "editor": "Editor"
       },
       "actions": {
+        "app_search_open": {
+          "name": "Open global search",
+          "description": "Open global search in the main window to find app content and jump to a result."
+        },
         "app_host_launcher_open": {
           "name": "Open host launcher",
           "description": "Opens the host connection panel in the current app window."
@@ -5902,6 +6022,10 @@
         "files_editor_save": {
           "name": "Save remote file",
           "description": "Saves the current file in the remote text editor."
+        },
+        "notes_editor_save": {
+          "name": "Save note",
+          "description": "Saves the note being edited in the notes library or workbench."
         }
       },
       "scopes": {
@@ -5913,7 +6037,8 @@
         "terminal_disconnected": "Disconnected SSH session",
         "files_standalone": "Standalone file list",
         "files_list": "File list",
-        "files_editor": "Remote text editor"
+        "files_editor": "Remote text editor",
+        "notes_editor": "Note editor"
       },
       "status": {
         "default": "Default",
@@ -6429,22 +6554,69 @@
         "afterInstall": "Reload skills in your client; restart the client if they do not appear. Configure MCP connectivity and permissions separately.",
         "status": {
           "installed": "Installed",
+          "removed": "Removed",
           "skipped": "Skipped",
           "failed": "Failed"
         },
         "errors": {
-          "invalid_request": "Invalid installation request. Choose the directory again.",
-          "invalid_directory": "The directory is missing or inaccessible. Choose another directory.",
-          "unsafe_path": "The target contains a link or a non-directory entry, or overlaps the bundled skills source. Choose another directory.",
-          "bundle_unavailable": "Bundled skills are missing or failed verification. Repair or reinstall Termous.",
-          "permission_denied": "The directory is not writable or a file is in use. Check it and choose the directory again.",
+          "invalid_request": "This request is invalid. Start the operation again.",
+          "invalid_directory": "The installation directory is missing or inaccessible. Check it and try again.",
+          "unsafe_path": "The installation directory contains a link or a non-directory entry, or overlaps the bundled skills. Check the directory and try again.",
+          "bundle_unavailable": "Bundled skills are missing or failed verification. Repair the app installation.",
+          "permission_denied": "Could not write to the installation directory. Check permissions and whether any files are in use.",
           "disk_full": "The disk is full. Free up space and try again.",
-          "target_changed": "The target directory changed. Choose it again and review existing items.",
-          "plan_expired": "The directory selection expired. Choose it again.",
-          "busy": "Another installation operation is in progress. Try again shortly.",
-          "io_error": "The file operation could not be completed. Check the directory and disk, then choose the directory again.",
+          "target_changed": "The installation directory or its files changed. Recheck it and try again.",
+          "plan_expired": "The preview expired. Start the operation again.",
+          "busy": "Another skills operation is in progress. Try again shortly.",
+          "io_error": "The file operation could not be completed. Check the directory and disk, then try again.",
           "cleanup_failed": "Temporary files could not be removed. Check the retained path below.",
-          "recovery_failed": "The original skill could not be restored automatically. Check the backup at the retained path below before deciding whether to retry."
+          "recovery_failed": "The original skill could not be restored automatically. Check the backup at the retained path below before deciding whether to retry.",
+          "unsupported_engine": "This engine does not support project skill installation yet.",
+          "non_local_core": "Project skill installation requires a local Core connection."
+        },
+        "manage": {
+          "title": "Skill installations",
+          "check": "Recheck installations",
+          "checking": "Checking installation history…",
+          "empty": "No installations yet",
+          "emptyHint": "Choose a directory to install skills or register an existing copy.",
+          "historyFailed": "Could not check installations",
+          "historyUnavailable": "Installation history is unavailable",
+          "historyUnsupported": "You can still choose a directory and install skills manually.",
+          "update": "Update skills",
+          "reinstall": "Reinstall skills",
+          "fillMissing": "Install missing skills",
+          "fillAndUpdate": "Install missing and update",
+          "review": "Review file conflicts",
+          "relocate": "Choose a new directory",
+          "recover": "Check and recover",
+          "remember": "Register existing installation",
+          "remembered": "Installation registered",
+          "unknownVersion": "unknown",
+          "installedVersion": "Installed version {{version}}",
+          "availableVersion": "Bundled version {{version}}",
+          "skillCount": "Skills ({{count}})",
+          "recordedAt": "Recorded {{date}}",
+          "summaryPartial": "Some skills missing",
+          "summaryReview": "Files need review",
+          "summaryDirectory": "Directory unavailable",
+          "summaryRecovery": "Recovery needed",
+          "conflictHint": "Replacing these skill folders will overwrite their local changes.",
+          "keepConflicts": "Keep local copies and continue",
+          "replaceConflicts": "Replace listed folders",
+          "result": "Applied {{changed}}, skipped {{skipped}}, to review {{failed}}.",
+          "state": {
+            "missing": "Missing",
+            "current": "Installed",
+            "update": "Update available",
+            "modified": "Locally modified",
+            "conflict": "Folder with the same name",
+            "newer": "Local version is newer",
+            "retired": "No longer included in the new release",
+            "retired_modified": "Outside the bundled catalog, locally modified",
+            "retained": "Outside the bundled catalog",
+            "unavailable": "Unavailable"
+          }
         }
       },
       "title": "MCP access",
@@ -6662,24 +6834,61 @@
       "tokenValue": "Access token",
       "tokenCopied": "Client token copied",
       "clientConfig": "Client configuration",
-      "configFileTab": "Config file",
-      "codexTab": "Codex",
-      "codexMethodLabel": "Codex setup method",
-      "codexManualMethod": "Manual setup",
-      "codexWindowsMethod": "Windows quick import",
-      "codexCrossPlatform": "All platforms",
-      "codexWindowsOnly": "Windows only",
-      "codexManualHint": "Merge this snippet into your Codex configuration. Replace the existing [mcp_servers.termous] block if present. The default path is ~/.codex/config.toml; when CODEX_HOME is set, use config.toml in that directory.",
-      "codexWindowsHint": "Run the copied command directly in CMD or PowerShell. It replaces any existing termous MCP entry and stores the token in plain text in the Codex configuration file.",
+      "configFileTab": "Client JSON",
+      "codexTab": "Codex TOML",
+      "codexImportTab": "Import into Codex",
+      "codexManagement": {
+          "importTarget": "Import target",
+          "discoveringInstallations": "Looking for local Codex installations…",
+          "installationUnavailable": "Unavailable",
+          "currentConnection": "Connected",
+          "noInstallations": "No usable Codex installation was found. You can copy the Codex TOML to configure it manually.",
+          "discoveryFailed": "Couldn't list local Codex installations",
+          "configPath": "Config file",
+          "writePreview": "Write preview",
+          "registration": "Server name",
+          "client": "Authorized client",
+          "scopeCount": "{{count}} permissions selected",
+          "reading": "Reading Codex configuration…",
+          "previewFailed": "Couldn't read Codex configuration",
+          "unavailable": "Import is unavailable in this window. You can copy the Codex TOML to configure it manually.",
+          "unsupported": "This Codex version lacks in-app configuration. Use the Codex TOML to configure it manually.",
+          "conflict": "The configuration or authorization changed. Review the latest values before submitting again.",
+          "overrideHint": "Project and managed registrations are controlled by their source. Import writes to the user configuration shown here.",
+          "import": "Write to Codex",
+          "importing": "Writing to Codex…",
+          "importFailed": "The write couldn't be confirmed. Review the current configuration and token before trying again.",
+          "importReceipt": {
+            "success": "Import successful",
+            "written": "Saved to Codex configuration",
+            "unconfirmed": "Import result unconfirmed",
+            "applied": "{{name}} was saved and checked in the current session.",
+            "pending_verification": "{{name}} was saved. Open a Codex session using this configuration to check whether Termous MCP is available.",
+            "reconnect_required": "{{name}} was saved. Reconnect Codex after the current task finishes to sync tools.",
+            "overridden": "{{name}} was saved to the user config. The effective registration comes from an overriding layer.",
+            "uncertain": "Check the target configuration and the current token before trying again."
+          },
+          "installationKind": {
+            "selected": "Selected path",
+            "path": "System PATH",
+            "windows-app": "Windows app",
+            "standard": "Local installation",
+            "connected": "Connected"
+          },
+          "result": {
+            "applied": "Saved and checked in the current session.",
+            "pending_verification": "Saved. Check whether MCP is available in the session.",
+            "reconnect_required": "Saved. Disconnect and reconnect Codex after the current task finishes to sync tools.",
+            "overridden": "Saved to the user config. The session uses a higher-priority configuration.",
+            "uncertain": "The result is uncertain. Check the current configuration and client permissions before trying again."
+          }
+      },
+      "codexManualHint": "Add or replace mcp_servers.termous and its subtables. If CODEX_HOME is set, use config.toml in that directory.",
       "configCopied": "Client configuration copied",
       "codexConfigCopied": "Codex configuration snippet copied",
-      "codexCommandCopied": "Codex import command copied",
       "copyTokenLabel": "Copy client token",
       "copyConfigLabel": "Copy client configuration",
       "copyCodexConfigLabel": "Copy Codex configuration snippet",
-      "copyCodexCommandLabel": "Copy Codex import command",
-      "codexConfigCodeLabel": "Codex configuration file snippet",
-      "codexCommandCodeLabel": "Codex Windows import command",
       "unknownClient": "Unknown client",
       "destructive": "High-risk operation",
       "approval": {
@@ -6968,6 +7177,8 @@
         "host_key_trust_records": "Host fingerprints",
         "terminal_fonts": "Terminal fonts",
         "code_snippet_groups": "Snippet groups",
+        "notes": "Notes",
+        "note_groups": "Note groups",
         "code_snippets": "Code snippets",
         "file_bookmark_groups": "Bookmark groups",
         "file_bookmarks": "File bookmarks",
@@ -7107,7 +7318,7 @@
       },
       "workbenchTools": {
         "title": "Session tools",
-        "description": "The right toolbar provides files, monitoring, snippets and aliases. Reference selected terminal text and its SSH connection in the AI assistant."
+        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
       },
       "files": {
         "title": "Manage remote files",
@@ -7135,7 +7346,7 @@
       },
       "forwards": {
         "title": "Port forwarding",
-        "description": "Create local, remote or dynamic forwarding with saved profiles or temporary tunnels. Check status, traffic and connection errors in the list."
+        "description": "Choose an SSH connection and set up local, remote or dynamic forwarding. Save a profile with optional auto-start or open a temporary tunnel. Open a running instance to see details, stop it or restart it."
       },
       "snippets": {
         "title": "Reuse common commands",
@@ -7247,6 +7458,45 @@
         "description": "Open the assistant in a separate window while keeping the current conversation and tasks. Focus that window or return it to the main app.",
         "fallbackDescription": "The desktop app supports a separate assistant window. Complete setup first if needed; when detached, use the placeholder to focus it or bring it back."
       },
+      "globalSearch": {
+        "title": "Find and open a match",
+        "description": "Use Global search in the top bar to find note text, code and addresses. Select a match to open the note and highlight its location. Customize the shortcut in Settings → Shortcuts."
+      },
+      "notesLibrary": {
+        "title": "Organize and browse notes",
+        "description": "Create notes in the sidebar, browse by group, or filter by tag and linked resource. Close the current note to see recently opened notes on the home screen.",
+        "fallbackDescription": "Expand the notes sidebar to create notes, switch groups, or filter by tag and linked resource. The notes home screen also shows recently opened notes."
+      },
+      "noteEditing": {
+        "title": "Rich text and Markdown",
+        "description": "Use the editor toolbar to switch between Rich text and Markdown for the same note. Save keeps the editor open. Select Done to return to reading.",
+        "fallbackDescription": "Open a note and select Edit, or create a note from the sidebar. Use the editor toolbar to switch between Rich text and Markdown. You can keep editing after saving."
+      },
+      "noteForwarding": {
+        "title": "Start a temporary tunnel from a note",
+        "description": "Choose Temporary port forwarding from Insert and set the SSH profile and listening address. After saving the note, use the card in reading view to confirm, start or stop the tunnel.",
+        "fallbackDescription": "Edit a note and use Insert in the editor toolbar to add Temporary port forwarding. Save the note, then start or stop the tunnel from the card in reading view."
+      },
+      "codingAgent": {
+        "title": "Open the Coding Agent",
+        "description": "On this device’s workbench, choose and connect a coding engine to begin work on local code. Manage engine options in Settings → Coding Agent.",
+        "fallbackDescription": "In Device workbench, use Back to this device at the top left to see local engines and project sessions."
+      },
+      "codingAgentSessions": {
+        "title": "Organize sessions by project",
+        "description": "Browse project sessions in the left sidebar. Choose a working directory when creating a session. You can search and archive existing sessions.",
+        "fallbackDescription": "On this device’s workbench, connect a coding engine and expand the sidebar to browse projects and sessions. Choose the working directory when starting a session."
+      },
+      "codingAgentMessages": {
+        "title": "Send, queue and stop",
+        "description": "Press Enter to send or Ctrl+Enter to queue a message. While a turn is running, use Stop at the right of the composer.",
+        "fallbackDescription": "Open a session on this device’s workbench. Press Enter in the composer to send or Ctrl+Enter to queue a message. Use the composer to stop the current turn."
+      },
+      "codingAgentCrossDevice": {
+        "title": "Device workbench",
+        "description": "Open Device workbench at the top right to see Pending, Sessions and Deliveries for shared projects. With custom access, select devices and visible projects under Manage access → Coding Agent on the sharing device.",
+        "fallbackDescription": "Sign in and establish trust for this device to see Device workbench at the top right. Full control gives trusted devices access to every project. With custom access, the sharing device selects which devices and projects to include."
+      },
       "account": {
         "title": "Account & devices",
         "description": "Use Account at the bottom of the sidebar for cloud sync and devices. Sign in to access sync, device and security settings. Local terminal, file and desktop features also work offline."
@@ -7256,20 +7506,25 @@
         "description": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything.",
         "fallbackDescription": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything."
       },
+      "cloudDeviceName": {
+        "title": "Identify trusted devices",
+        "description": "After this device is trusted, Termous replaces an old default name with the system name when available. Use this device’s menu in the device list to change its display name.",
+        "fallbackDescription": "Sign in and establish trust in Devices to see the device name. Use this device’s menu to change its display name."
+      },
       "cloudSecurity": {
         "title": "Manage account security",
         "description": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it.",
         "fallbackDescription": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it."
       },
       "remoteDevices": {
-        "title": "Connect to a device",
-        "description": "Choose a trusted, online device under Devices to open remote control. The remote device must allow access; host SSH and RDP profiles are separate.",
-        "fallbackDescription": "After signing in, choose a trusted, online device under Devices. The remote device must allow remote control first."
+        "title": "Open the remote workbench",
+        "description": "In the desktop app, select Remote connect for a trusted online device with remote control enabled. Use the remote workbench to switch between authorized features such as terminals, files, notes and port forwarding.",
+        "fallbackDescription": "Sign in and establish trust in the desktop app. Under Devices, connect to a trusted online device with remote control enabled. Its access scope determines the available features."
       },
       "remotePermissions": {
         "title": "Remote access scope",
-        "description": "Choose full control or custom access. Local file access remains limited to authorized folders.",
-        "fallbackDescription": "After signing in, choose full control or custom access in this device’s access settings. File access still requires authorized folders."
+        "description": "On the controlled device, enable remote control and select full or custom access. Custom access lets you select host connections, desktops and port forwarding separately. Editing a connection profile preserves its existing grants.",
+        "fallbackDescription": "Sign in and establish trust on the controlled device. Open Devices → Manage access to enable remote control and choose full or custom access for its resources."
       },
       "notifications": {
         "title": "Find results & approvals",
@@ -7354,6 +7609,10 @@
         "title": "Files & mounts",
         "description": "File profiles, bookmarks, transfers and mounts"
       },
+      "notes": {
+        "title": "Notes & search",
+        "description": "Groups, rich text, temporary tunnels and full-text search"
+      },
       "desktop": {
         "title": "Remote desktop",
         "description": "Desktop connections, file exchange and display settings"
@@ -7365,6 +7624,10 @@
       "agent": {
         "title": "AI assistant",
         "description": "Models, session resources, workspaces and approvals"
+      },
+      "codingAgent": {
+        "title": "Coding Agent",
+        "description": "Project sessions, message queues and the device workbench"
       },
       "cloud": {
         "title": "Sync & backup",
@@ -7397,6 +7660,7 @@
     "unread": "Unread",
     "source": "Source",
     "sources": {
+      "coding_agent": "Coding Agent",
       "all": "All sources",
       "agent": "AI assistant",
       "file": "File transfers",

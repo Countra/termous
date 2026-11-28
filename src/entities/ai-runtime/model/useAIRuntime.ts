@@ -40,7 +40,7 @@ export function useAIRuntime(enabled = true) {
   }, [gateway, enabled])
   const act = useCallback(async (action: 'download' | 'cancel' | 'check') => {
     const controller = lifetime.current
-    if (!enabled || !gateway || !controller || controller.signal.aborted || acting.current) return
+    if (!enabled || !gateway || !controller || controller.signal.aborted || acting.current || statusUnavailable) return
     acting.current = true; setPending(true)
     try {
       if (action === 'cancel') { if (status?.task) await gateway.cancel(status.task.id) }
@@ -49,7 +49,7 @@ export function useAIRuntime(enabled = true) {
       await controller.refresh()
     } catch (reason) { if (!controller.signal.aborted) setError(reason) }
     finally { acting.current = false; setPending(false) }
-  }, [enabled, gateway, status?.task])
+  }, [enabled, gateway, status?.task, statusUnavailable])
   const active = !!status?.task && !['complete', 'failed', 'cancelled'].includes(status.task.phase)
   return { available: !!gateway, status, error, statusUnavailable, pending, active, act }
 }

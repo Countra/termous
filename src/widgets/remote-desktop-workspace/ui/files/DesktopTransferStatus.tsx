@@ -31,7 +31,7 @@ export function DesktopTransferStatus({ sessionId, open, onOpen }: {
     <small>{t('remoteDesktop.files.transferStatus.open')}</small>
   </div>
   return <Tooltip title={details} placement="topRight" arrow={false} mouseEnterDelay={0.35} classNames={{ root: `${uiStyles.tooltip} termous-tooltip` }}>
-    <button type="button" className={styles.trigger} data-active={active && live} aria-label={t('remoteDesktop.files.transferStatus.open')}
+    <button type="button" className={styles.trigger} data-tour="desktop-file-exchange" data-active={active && live} aria-label={t('remoteDesktop.files.transferStatus.open')}
       aria-haspopup="dialog" aria-expanded={!!open} onClick={onOpen}>
       <Files size={13} strokeWidth={1.8} aria-hidden="true" />
       <span className={styles.label}>{t('remoteDesktop.files.title')}</span>

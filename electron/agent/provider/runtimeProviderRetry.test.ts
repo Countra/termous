@@ -81,7 +81,19 @@ for (const detail of [
   })
 }
 
-for (const detail of ['upstream_error: Upstream request failed', 'Upstream request failed', '520 Cloudflare upstream error', 'We are currently experiencing high demand.', 'The upstream provider returned an error']) {
+for (const detail of [
+  'upstream_error: Upstream request failed',
+  'Upstream request failed',
+  '520 Cloudflare upstream error',
+  'We are currently experiencing high demand.',
+  'The upstream provider returned an error',
+  'Connection closed.',
+  'read ECONNRESET',
+  'write EPIPE',
+  'connect ETIMEDOUT',
+  'Connection error.: connect ECONNREFUSED 127.0.0.1:401',
+  'connect ETIMEDOUT 127.0.0.1:404',
+]) {
   test(`新版 pi 暂态错误保持有界退避：${detail}`, async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] })
     const completed = compactionTestAssistant('恢复完成', 20)

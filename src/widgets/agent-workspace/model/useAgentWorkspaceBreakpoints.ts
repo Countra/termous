@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState, type RefObject } from 'react'
+import { useElementWidth } from '#shared/hooks'
 
 const inspectorWidth = 1_040
 const sessionsWidth = 720
@@ -6,35 +7,19 @@ const inspectorViewportFallback = '(max-width: 1280px)'
 const sessionsViewportFallback = '(max-width: 960px)'
 
 export function useAgentWorkspaceBreakpoints(containerRef: RefObject<HTMLElement | null>) {
-  const [state, setState] = useState(readViewportBreakpoints)
+  const width = useElementWidth(containerRef)
+  const [viewport, setViewport] = useState(readViewportBreakpoints)
 
   useLayoutEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-    const update = (measuredWidth = container.getBoundingClientRect().width || container.clientWidth) => {
-      const next = measuredWidth > 0 ? breakpointsForWidth(measuredWidth) : readViewportBreakpoints()
-      setState((current) => (
-        current.inspectorOverlay === next.inspectorOverlay
-        && current.sessionsOverlay === next.sessionsOverlay
-          ? current
-          : next
-      ))
-    }
+    if (width) return
+    const update = () => setViewport(readViewportBreakpoints())
     update()
-    if (typeof ResizeObserver === 'function') {
-      const observer = new ResizeObserver((entries) => {
-        const entry = entries[0]
-        update(entry?.contentRect.width)
-      })
-      observer.observe(container)
-      return () => observer.disconnect()
-    }
-    const updateFromWindow = () => update()
-    window.addEventListener('resize', updateFromWindow)
-    return () => window.removeEventListener('resize', updateFromWindow)
-  }, [containerRef])
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [width])
 
-  return state
+  const breakpoints = width > 0 ? breakpointsForWidth(width) : viewport
+  return { ...breakpoints, width }
 }
 
 function readViewportBreakpoints() {

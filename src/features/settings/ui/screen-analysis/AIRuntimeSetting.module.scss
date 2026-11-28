@@ -1,0 +1,56 @@
+.runtime { display: grid; gap: 12px; min-width: 0; padding: 16px 18px 18px; }
+.overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; margin: 0; }
+
+.metric {
+  min-width: 0;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-subtle);
+}
+
+.metric dt { color: var(--text-muted); font-size: 12px; }
+.metric dd { display: grid; justify-items: start; gap: 5px; margin: 6px 0 0; }
+.device, .state { display: inline-flex; align-items: center; gap: 7px; color: var(--text-primary); font-size: 13px; line-height: 1.45; }
+.device svg { flex: none; color: var(--text-secondary); }
+.device[data-device='cuda'] svg { color: var(--accent); }
+
+.state {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--row-hover-bg);
+  color: var(--text-secondary);
+}
+
+.state::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--text-muted);
+  content: '';
+}
+
+.state[data-phase='ready']::before { background: var(--success); }
+.state:is([data-phase='busy'], [data-phase='loading'], [data-phase='warming'])::before { background: var(--accent); }
+.state:is([data-phase='failed'], [data-phase='maintenance'])::before { background: var(--warning); }
+.detail, .shared, .reading, .notice { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.shared { padding-inline: 1px; color: var(--text-muted); }
+.notice { padding: 16px 18px; }
+
+.maintenance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.maintenance-icon { flex: none; align-self: flex-start; margin-top: 1px; color: var(--text-muted); }
+.maintenance[data-warning] .maintenance-icon { color: var(--warning); }
+.copy { display: grid; flex: 1 1 165px; gap: 3px; min-width: 0; }
+.copy strong { color: var(--text-primary); font-size: 13px; font-weight: 600; line-height: 1.5; }
+.action { margin-inline-start: auto; }
+.task { display: grid; min-width: 0; }
+.task-actions { display: flex; justify-content: flex-end; margin-top: 8px; }

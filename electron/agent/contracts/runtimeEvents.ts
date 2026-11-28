@@ -1,4 +1,5 @@
 export type RuntimeEventKind =
+  | 'assistant_response'
   | 'status'
   | 'message_delta'
   | 'message_part'
@@ -15,6 +16,10 @@ export type RuntimeEventKind =
   | 'compaction'
   | 'context_usage'
   | 'steer_applied'
+
+export interface RuntimeEventSink {
+  push(kind: RuntimeEventKind, payload: Record<string, unknown>): unknown
+}
 
 export interface RuntimeRetryEvent {
   retry_id: string

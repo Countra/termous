@@ -1,8 +1,8 @@
 import { Button, Input, Tooltip } from 'antd'
-import { ChevronDown, ChevronRight, Code2, FolderOpen, Play, Send, Star } from 'lucide-react'
+import { Code2, FolderOpen, Play, Send, Star } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodeSnippet, CodeSnippetGroup } from '#entities/snippet'
-import { uiStyles } from '#shared/ui'
+import { DisclosureIcon, uiStyles } from '#shared/ui'
 import {
   SnippetFilterBar,
   SnippetList,
@@ -115,7 +115,7 @@ export function WorkbenchSnippetPanel({
                   aria-expanded={!collapsed}
                   onClick={() => onToggleGroup(group.id)}
                 >
-                  {collapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                  <DisclosureIcon expanded={!collapsed} />
                   <FolderOpen size={14} />
                   <strong>{group.name}</strong>
                   <span>{group.snippets.length}</span>

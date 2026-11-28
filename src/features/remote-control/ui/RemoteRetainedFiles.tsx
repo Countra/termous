@@ -50,7 +50,7 @@ export function RemoteRetainedFiles({ client, copy, localTasks, changed, getCont
     <Button className={styles.trigger} type="text" icon={<FolderOpen size={16} />} aria-expanded={open} onClick={() => setOpen(true)}>{copy.retainedFiles}</Button>
     <Drawer open={open} title={<div className={styles.heading}><span className={styles.mark}><FolderOpen size={17} /></span><strong>{copy.retainedFiles}</strong></div>}
       size="min(680px, 100vw)" destroyOnHidden getContainer={getContainer} rootClassName={styles.root}
-      classNames={{ section: styles.panel, header: styles.header, body: styles.body }}
+      classNames={{ wrapper: styles.wrapper, section: styles.panel, header: styles.header, body: styles.body }}
       closable={{ placement: 'end', 'aria-label': copy.close }}
       extra={!selected && <Tooltip title={copy.refresh}><Button type="text" aria-label={copy.refresh} loading={loading} icon={<RefreshCw size={15} />} onClick={refresh} /></Tooltip>}
       onClose={() => { setOpen(false); setSelected(undefined); setNext('') }}>

@@ -1,5 +1,4 @@
-import { AgentProgressActivity } from './AgentProgressActivity.tsx'
-import { ArrowDown, Bot, BrainCircuit, ChevronRight, FileCode2, Image, LoaderCircle, UserRound, Waypoints } from 'lucide-react'
+import { ArrowDown, Bot, FileCode2, Image, LoaderCircle, UserRound, Waypoints } from 'lucide-react'
 import { Button, Tooltip } from 'antd'
 import { memo, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -12,20 +11,21 @@ import {
 import type { AgentAttachment } from '#entities/agent'
 import { AgentAttachmentThumbnail } from './AgentAttachmentThumbnail.tsx'
 import { AgentTerminalReferenceCard } from './AgentTerminalReferenceCard.tsx'
-import { AgentMarkdown } from './AgentMarkdown.tsx'
+import { AgentAssistantContent, type AgentProcessActions } from './AgentAssistantContent.tsx'
 import { AgentTurnUsage } from './AgentTurnUsage.tsx'
-import { AgentToolTimeline } from './AgentToolTimeline.tsx'
-import { AgentCompactionActivity } from './AgentCompactionActivity.tsx'
-import { AgentRetryActivity } from './AgentRetryActivity.tsx'
-import { AgentMessageFailure, AgentResponseFailure } from './AgentMessageFailure.tsx'
+import { AgentMessageFailure } from './AgentMessageFailure.tsx'
 import { AgentMessageActions } from './AgentMessageActions.tsx'
 import { AgentMessageResources } from './AgentMessageResources.tsx'
-import { AgentVirtualPart, AgentVirtualViewport } from './AgentVirtualPart.tsx'
+import { AgentVirtualViewport } from './AgentVirtualPart.tsx'
 import { agentMessageImageCatalogs } from '../model/agentImageResources.ts'
 import { useAgentConversationScroll } from '../model/useAgentConversationScroll.ts'
+import { useAgentConversationNavigation, type AgentNavigationProps } from '../model/useAgentConversationNavigation.ts'
+import { AgentConversationNavigation } from './AgentConversationNavigation.tsx'
 import styles from './AgentConversation.module.scss'
 
-interface AgentConversationProps {
+interface AgentConversationProps extends AgentNavigationProps, AgentProcessActions {
+  conversationError?: string
+  onRetryConversation?: () => Promise<void>
   onLoadMessageText?: (id: string) => Promise<string>
   onLoadOlder?: () => Promise<void>
   onLoadNewer?: () => Promise<void>
@@ -51,6 +51,7 @@ export const AgentConversation = memo(function AgentConversation(props: AgentCon
 })
 
 function AgentConversationSession({
+  onLoadProcess, onReleaseProcess, onLoadFinalText, conversationError, onRetryConversation,
   onLoadMessageText,
   onLoadOlder,
   onLoadNewer,
@@ -67,9 +68,11 @@ function AgentConversationSession({
   onLoadAttachmentContent,
   onLoadFileReview,
   onLoadToolImage,
+  ...navigationProps
 }: AgentConversationProps) {
   const { t } = useTranslation()
-  const { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume, scrollEvents } = useAgentConversationScroll({ active, sessionKey, presentation, content: messages })
+  const { viewportRef, contentRef, showJumpToLatest, preserveAnchor, resume, scrollEvents, pause, navigateToMessage } = useAgentConversationScroll({ active, sessionKey, presentation, content: messages })
+  const navigation = useAgentConversationNavigation(navigationProps, messages, active, pause, navigateToMessage)
   const [historyLoading, setHistoryLoading] = useState(false)
   const loadHistory = async (load?: () => Promise<void>) => {
     if (!load || historyLoading) return
@@ -81,7 +84,7 @@ function AgentConversationSession({
   const empty = !loading && messages.length === 0
 
   return (
-    <div className={styles['conversation-shell']}>
+    <div ref={navigation.shellRef} className={`${styles['conversation-shell']} ${navigation.enabled ? styles['has-navigation'] : ''}`}>
       <div
         ref={viewportRef}
         className={styles.conversation}
@@ -90,8 +93,13 @@ function AgentConversationSession({
         aria-relevant="additions text"
         aria-busy={runStatus === 'queued' || runStatus === 'starting' || runStatus === 'running'}
         {...scrollEvents}
+        onWheel={event => { navigation.cancel(); scrollEvents.onWheel(event) }}
+        onPointerDown={event => { navigation.cancel(); scrollEvents.onPointerDown(event) }}
+        onKeyDown={event => { if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) navigation.cancel(); scrollEvents.onKeyDown(event) }}
+        onTouchStart={event => { navigation.cancel(); scrollEvents.onTouchStart(event) }}
       >
         <div ref={contentRef} className={empty ? styles['empty-content'] : undefined}>
+        {conversationError ? <div role="alert"><span>{t('agent.process.failed')}</span><Button type="text" onClick={() => void onRetryConversation?.()}>{t('agent.process.retry')}</Button></div> : null}
         {onLoadOlder && <Button type="text" loading={historyLoading} onClick={() => { void loadHistory(onLoadOlder) }}>{t('agent.conversation.loadOlder')}</Button>}
         {empty ? (
           <div className={styles['conversation-empty']}>
@@ -106,6 +114,8 @@ function AgentConversationSession({
           </div>
         ) : (
           <AgentVirtualViewport viewport={viewportRef}><AgentMessageStack
+            onLoadProcess={onLoadProcess} onReleaseProcess={onReleaseProcess} onLoadFinalText={onLoadFinalText}
+            presentation={presentation} sessionKey={sessionKey} onBeforeLayout={preserveAnchor}
             onLoadMessageText={onLoadMessageText}
             messages={messages}
             runStatus={runStatus}
@@ -118,6 +128,9 @@ function AgentConversationSession({
         {onLoadNewer && <Button type="text" loading={historyLoading} onClick={() => { void loadHistory(onLoadNewer) }}>{t('agent.conversation.loadNewer')}</Button>}
         </div>
       </div>
+      {navigation.enabled && <AgentConversationNavigation {...navigationProps} viewport={viewportRef}
+        messageWindowKey={`${messages[0]?.id ?? ''}:${messages[messages.length - 1]?.id ?? ''}`}
+        onNavigate={entry => { void navigation.navigate(entry) }} busy={navigation.pending} error={navigation.failed} onRetry={navigation.retry} />}
       {showJumpToLatest && !empty ? (
         <Tooltip title={t('agent.conversation.jumpToLatest')}>
           <Button
@@ -137,6 +150,7 @@ function AgentConversationSession({
 }
 
 const AgentMessageStack = memo(function AgentMessageStack({
+  onLoadProcess, onReleaseProcess, onLoadFinalText, presentation, sessionKey, onBeforeLayout,
   onLoadMessageText,
   messages,
   runStatus,
@@ -145,7 +159,10 @@ const AgentMessageStack = memo(function AgentMessageStack({
   onLoadAttachmentContent,
   onLoadFileReview,
   onLoadToolImage,
-}: {
+}: AgentProcessActions & {
+  presentation?: import('../model/types.ts').AgentWorkspacePresentation
+  sessionKey: string
+  onBeforeLayout: (automatic?: boolean) => void
   onLoadMessageText?: (id: string) => Promise<string>
   messages: AgentWorkspaceMessage[]
   runStatus: AgentWorkspaceRunStatus
@@ -163,7 +180,7 @@ const AgentMessageStack = memo(function AgentMessageStack({
   return (
     <div className={styles['message-stack']}>
       {messagesWithImages.map(({ message, images }) => (
-        <article key={message.id} data-agent-message={message.id} className={`${styles.message} ${styles[`is-${message.role}`]}`}>
+        <article key={message.id} data-agent-message={message.id} data-agent-sequence={message.sequence} data-agent-role={message.role} className={`${styles.message} ${styles[`is-${message.role}`]}`}>
           <header>
             <Tooltip title={t(message.role === 'user' ? 'agent.message.you' : 'agent.message.agent')}>
               <span className={styles['message-avatar']} role="img" aria-label={t(message.role === 'user' ? 'agent.message.you' : 'agent.message.agent')}>
@@ -198,29 +215,9 @@ const AgentMessageStack = memo(function AgentMessageStack({
                 ))}
               </div>
             ) : null}
-            {message.parts.map((part) => <AgentVirtualPart key={part.id} id={part.id}>{(() => {
-              if (part.kind === 'text') return <AgentMarkdown key={part.id} images={message.role === 'assistant' ? images : undefined} onLoadToolImage={onLoadToolImage}>{part.text}</AgentMarkdown>
-              if (part.kind === 'tool') return <AgentToolTimeline key={part.id} tool={part} onLoadToolImage={onLoadToolImage} onLoadFileReview={onLoadFileReview} />
-              if (part.kind === 'progress') return <AgentProgressActivity key={part.id} activity={part.activity} />
-              if (part.kind === 'compaction') return <AgentCompactionActivity key={part.id} activity={part.activity} />
-              if (part.kind === 'response_failure') return <AgentResponseFailure key={part.id} failure={part.failure} />
-              if (part.kind === 'retry') return <AgentRetryActivity key={part.id} activity={part.activity} hideError={
-                part.activity.purpose === 'response' && message.parts.some((candidate) => (
-                  candidate.kind === 'response_failure' && candidate.failure.error_message === part.activity.error_message
-                ))
-              } />
-              if (!part.text.trim()) return null
-              return (
-                <details key={part.id} className={styles.reasoning} open={part.streaming || undefined}>
-                  <summary>
-                    <ChevronRight className={styles['reasoning-chevron']} size={13} aria-hidden="true" />
-                    <BrainCircuit size={14} aria-hidden="true" />
-                    {t(part.streaming ? 'agent.reasoning.running' : 'agent.reasoning.completed')}
-                  </summary>
-                  <div>{part.text}</div>
-                </details>
-              )
-            })()}</AgentVirtualPart>)}
+            <AgentAssistantContent message={message} sessionKey={sessionKey} presentation={presentation} onBeforeLayout={onBeforeLayout}
+              onLoadProcess={onLoadProcess} onReleaseProcess={onReleaseProcess} images={message.role === 'assistant' ? images : undefined}
+              onLoadToolImage={onLoadToolImage} onLoadFileReview={onLoadFileReview} />
             {message.attachments.some((attachment) => attachment.kind !== 'image' || !onLoadAttachmentContent) ? (
               <div className={styles['message-attachments']}>
                 {message.attachments.filter((attachment) => attachment.kind !== 'image' || !onLoadAttachmentContent).map((attachment) => attachment.origin ? (
@@ -243,7 +240,7 @@ const AgentMessageStack = memo(function AgentMessageStack({
               <AgentMessageFailure message={message} />
             ) : null}
           </div>
-          <AgentMessageActions message={message} onLoadMessageText={onLoadMessageText} />
+          <AgentMessageActions message={message} onLoadMessageText={onLoadMessageText} onLoadFinalText={onLoadFinalText} />
           {showTurnTokenUsage
             && message.role === 'assistant'
             && message.status !== 'streaming'

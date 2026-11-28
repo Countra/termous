@@ -1,44 +1,61 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Space, Tag, Tooltip } from 'antd'
-import { Keyboard, LockKeyhole, RefreshCw } from 'lucide-react'
+import { Button, Tooltip } from 'antd'
+import { CircleAlert, Keyboard, LockKeyhole, RefreshCw, Undo2, WifiOff } from 'lucide-react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { RemoteClient, type ControlLease, type Session } from '#entities/remote-control'
 import type { AppTheme } from '#common/contracts'
+import { TerminalInputControlButton, TerminalInputStatus } from '#shared/ui'
 import { TerminalInput } from '../model/terminalInput'
 import { TerminalOutput } from '../model/terminalOutput'
 import { remoteErrorText, type RemoteCopy } from '../model/copy'
 import styles from './RemoteTerminal.module.scss'
 import { RemoteFeedback, RemoteFeedbackStack } from './RemoteFeedback'
+import { RemoteNotes } from './RemoteNotes'
 
-interface Props { onQuote?: (text: string) => void; client: RemoteClient; session: Session; copy: RemoteCopy; theme: AppTheme }
+interface Props {
+  onQuote?: (text: string) => void
+  client: RemoteClient; session: Session; copy: RemoteCopy; theme: AppTheme
+  notesAvailable?: boolean; notesPolicyRevision?: bigint
+}
 
-export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props) {
+export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAvailable = true, notesPolicyRevision }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const input = useRef<TerminalInput | null>(null)
   const terminal = useRef<Terminal | null>(null)
   const lease = useRef<ControlLease | undefined>(undefined)
+  const controlRead = useRef(0)
   const lifetime = useRef<object | undefined>(undefined)
   const [control, setControl] = useState<ControlLease>()
   const [uncertain, setUncertain] = useState(false)
   const [gap, setGap] = useState(false)
   const [error, setError] = useState<unknown>()
   const [busy, setBusy] = useState(false)
-  const [ended, setEnded] = useState(false)
+  const [phase, setPhase] = useState<'connecting' | 'ready' | 'ended'>('connecting')
+  const ready = phase === 'ready'
   const controlled = control?.ownerDeviceId === client.connection.scope.controller_id && !control?.blockedBy
 
   const applyControl = (value: ControlLease) => {
+    const previous = lease.current
+    if (previous && value.generation < previous.generation) return
     lease.current = value
     setControl(value)
     const enabled = value.ownerDeviceId === client.connection.scope.controller_id && !value.blockedBy
     input.current?.update(value.generation, value.acceptedSequence, enabled, value.uncertain)
-    if (terminal.current) terminal.current.options.disableStdin = !enabled || value.uncertain
+    const term = terminal.current
+    if (term && enabled && (previous?.generation !== value.generation || previous?.ownerDeviceId !== value.ownerDeviceId)) {
+      const current = lifetime.current
+      void client.request({ operation: { case: 'session', value: { sessionId: session.id, generation: session.generation, action: 'resize', controlGeneration: value.generation, columns: term.cols, rows: term.rows } } }).catch(reason => {
+        if (lifetime.current === current && lease.current?.generation === value.generation) setError(reason)
+      })
+    }
   }
 
   const act = async (action: string) => {
     const current = lifetime.current
     if (!current || busy) return
+    const read = ++controlRead.current
     setBusy(true); setError(undefined)
     try {
       const result = await client.request({ operation: { case: 'session', value: { sessionId: session.id, generation: session.generation, action, controlGeneration: action === 'control_acquire' ? 0n : lease.current?.generation ?? 0n } } })
@@ -49,10 +66,7 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
         }
         return
       }
-      if (result.result.case === 'control') applyControl(result.result.value)
-      if (action === 'control_acquire' && terminal.current && result.result.case === 'control') {
-        await client.request({ operation: { case: 'session', value: { sessionId: session.id, generation: session.generation, action: 'resize', controlGeneration: result.result.value.generation, columns: terminal.current.cols, rows: terminal.current.rows } } })
-      }
+      if (read === controlRead.current && result.result.case === 'control') applyControl(result.result.value)
     } catch (reason) {
       if (lifetime.current === current) setError(reason)
       else if (action === 'control_acquire') console.warn('[termous:remote] 视图退出后的输入权回收未确认，将由连接关闭或租约到期收回')
@@ -63,13 +77,19 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
     const element = container.current
     if (!element) return
     const current = {}
-    lifetime.current = current
+    lifetime.current = undefined
+    lease.current = undefined
+    setControl(undefined); setUncertain(false); setGap(false); setPhase('connecting'); setError(undefined); setBusy(false)
     let active = true
     let outputEnded = false
     let unstream: (() => void) | undefined
     let activeStream = ''
     let lastSequence = 0n
     const term = new Terminal({ cursorBlink: true, fontSize: 14, fontFamily: '"Cascadia Code", "SFMono-Regular", Consolas, monospace', scrollback: 5000, disableStdin: true, allowProposedApi: false, theme: { background: theme === 'dark' ? '#0f1116' : '#f4f5f7', foreground: theme === 'dark' ? '#e4e9f1' : '#202734' } })
+    term.attachCustomKeyEventHandler(event => {
+      // 只读或输入冻结时，Tab 可以返回终端工具栏。
+      return !(term.options.disableStdin && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey)
+    })
     const fit = new FitAddon()
     term.loadAddon(fit); term.open(element); fit.fit(); terminal.current = term
     // 远端输出不得触发剪贴板或外部导航；终端仅按文本展示超链接。
@@ -81,7 +101,7 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
     input.current = writer
     const finishOutput = () => {
       outputEnded = true; lifetime.current = undefined; lease.current = undefined
-      setControl(undefined); setBusy(false); setEnded(true); writer.dispose(); term.options.disableStdin = true
+      setControl(undefined); setBusy(false); setPhase('ended'); writer.dispose(); term.options.disableStdin = true
     }
     const output = new TerminalOutput((data, done) => term.write(data, done), bytes => client.send({ streamId: activeStream, kind: 'credit', credit: BigInt(bytes) }), reason => {
       if (!active) return
@@ -102,12 +122,31 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
       }, 120)
     })
     observer.observe(element)
+    const readControl = async () => {
+      const read = ++controlRead.current
+      try {
+        const state = await client.request({ operation: { case: 'session', value: { action: 'control_status', sessionId: session.id, generation: session.generation } } })
+        if (active && !outputEnded && read === controlRead.current && state.result.case === 'control') applyControl(state.result.value)
+      } catch (reason) { if (active && !outputEnded && read === controlRead.current) setError(reason) }
+    }
     const unlisten = client.onEvent(event => {
       if (!active || outputEnded) return
       if (event.value.case === 'attachment' && event.value.value.streamId === activeStream && event.value.value.gap) setGap(true)
-      if (event.value.case === 'session' && event.value.value.id === session.id) {
-        if (event.type === 'input_rejected') { writer.freeze(); setError({ code: event.value.value.errorCode }) }
-        if (event.value.value.control && event.value.value.control.ownerDeviceId !== client.connection.scope.controller_id) applyControl(event.value.value.control)
+      if (lifetime.current === current && event.value.case === 'session' && event.value.value.id === session.id) {
+        const snapshot = event.value.value.control
+        if (snapshot?.generation && snapshot.generation < (lease.current?.generation ?? 0n)) return
+        if (event.type === 'input_rejected') {
+          controlRead.current++; writer.freeze(); setError({ code: event.value.value.errorCode })
+          if (snapshot) applyControl(snapshot)
+        } else if (snapshot) {
+          const owner = snapshot.ownerDeviceId
+          if (owner === client.connection.scope.controller_id && owner === lease.current?.ownerDeviceId &&
+            snapshot.generation === lease.current.generation && !snapshot.blockedBy) return
+          // 输入锁广播只有所有者信息，解锁时可能携带零代次。先停写，再取完整状态核对序号及不确定标志。
+          applyControl({...snapshot, ownerDeviceId: owner === client.connection.scope.controller_id ? '' : owner,
+            generation: snapshot.generation || lease.current?.generation || 0n})
+          void readControl()
+        }
       }
     })
     void (async () => {
@@ -128,9 +167,16 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
         await output.consume(frame.data)
       })
       if (!await output.start() || !active || outputEnded) return
-      const state = await client.request({ operation: { case: 'session', value: { action: 'control_status', sessionId: session.id, generation: session.generation } } })
-      if (active && !outputEnded && state.result.case === 'control') applyControl(state.result.value)
-    })().catch(reason => { if (active) setError(reason) })
+      lifetime.current = current
+      setPhase('ready')
+      await readControl()
+    })().catch(reason => {
+      if (active && !outputEnded) {
+        finishOutput()
+        output.dispose()
+        setError(reason)
+      }
+    })
     return () => {
       if (lifetime.current === current) lifetime.current = undefined
       active = false; clearTimeout(resizeTimer); observer.disconnect(); typing.dispose(); clipboard.dispose(); links.dispose(); unstream?.(); unlisten(); output.dispose(); writer.dispose(); term.dispose(); terminal.current = null; input.current = null
@@ -142,13 +188,56 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote }: Props)
 
   useEffect(() => { if (terminal.current) terminal.current.options.theme = { background: theme === 'dark' ? '#0f1116' : '#f4f5f7', foreground: theme === 'dark' ? '#e4e9f1' : '#202734' } }, [theme])
 
+  const noteBinding = () => {
+    const current = lease.current
+    if (!notesAvailable || !lifetime.current || !current || current.ownerDeviceId !== client.connection.scope.controller_id || current.blockedBy ||
+      !terminal.current || terminal.current.options.disableStdin) return
+    return [client.connection.id, client.connection.scope.generation, session.id, session.generation, current.generation].join(':')
+  }
+  const notes = client.connection.capabilities?.includes('notes-v1') && <RemoteNotes
+    key={[client.connection.id, client.connection.scope.generation, session.id, session.generation, notesPolicyRevision].join(':')}
+    client={client} copy={copy} terminalName={session.name || copy.terminal} available={notesAvailable}
+    capture={noteBinding} onInserted={() => { if (noteBinding()) terminal.current?.focus() }}
+    onInsert={controlled && !uncertain && ready ? (text, binding) => {
+      if (noteBinding() !== binding || !input.current) return false
+      return input.current.tryPush(new TextEncoder().encode(text))
+    } : undefined} />
+
+  let inputStatus: Parameters<typeof TerminalInputStatus>[0]
+  if (phase === 'connecting') inputStatus = { icon: Keyboard, label: copy.connecting }
+  else if (phase === 'ended') inputStatus = { icon: WifiOff, label: copy.disconnected }
+  else if (uncertain) inputStatus = { icon: CircleAlert, label: copy.inputUnconfirmed, tone: 'attention' }
+  else if (controlled) inputStatus = { icon: Keyboard, label: copy.controlling, tone: 'active' }
+  else inputStatus = { icon: LockKeyhole, label: copy.readOnly, title: copy.inputHint }
+
   return <div className={styles.terminal}>
-    <div className={styles.toolbar}><Tooltip title={controlled && !ended ? copy.controlling : copy.inputHint}><Tag icon={controlled && !ended ? <Keyboard size={13} /> : <LockKeyhole size={13} />} color={controlled && !ended ? 'blue' : undefined}>{controlled && !ended ? copy.controlling : copy.readOnly}</Tag></Tooltip><Space wrap>{onQuote ? <Button size="small" onClick={() => { const text = terminal.current?.getSelection(); if (text?.trim()) onQuote(text) }}>{copy.quoteAgent}</Button> : null}<Button size="small" type={controlled ? 'default' : 'primary'} icon={controlled ? <LockKeyhole size={14} /> : <Keyboard size={14} />} loading={busy} disabled={ended} onClick={() => void act(controlled ? 'control_release' : 'control_acquire')}>{controlled ? copy.releaseControl : copy.takeControl}</Button><Tooltip title={copy.inputStatus}><Button type="text" size="small" disabled={ended} icon={<RefreshCw size={14} />} aria-label={copy.inputStatus} onClick={() => void act('control_status')} /></Tooltip></Space></div>
+    <div className={styles.toolbar}>
+      <TerminalInputStatus {...inputStatus} />
+      <div className={styles.actions}>
+        {notes}
+        {onQuote && <Button size="small" onClick={() => {
+          const text = terminal.current?.getSelection()
+          if (text?.trim()) onQuote(text)
+        }}>{copy.quoteAgent}</Button>}
+        <TerminalInputControlButton
+          emphasized={!controlled}
+          icon={controlled ? <Undo2 size={14} aria-hidden="true" /> : <Keyboard size={14} aria-hidden="true" />}
+          loading={busy}
+          disabled={!ready}
+          onClick={() => void act(controlled ? 'control_release' : 'control_acquire')}
+        >
+          {controlled ? copy.releaseControl : copy.takeControl}
+        </TerminalInputControlButton>
+        <Tooltip title={copy.inputStatus}>
+          <Button type="text" size="small" disabled={!ready} icon={<RefreshCw size={14} />} aria-label={copy.inputStatus} onClick={() => void act('control_status')} />
+        </Tooltip>
+      </div>
+    </div>
     <div ref={container} className={styles.viewport} />
     <RemoteFeedbackStack>
       {error ? <RemoteFeedback message={remoteErrorText(copy, error)} closeLabel={copy.close} onClose={() => setError(undefined)} /> : null}
       {gap ? <RemoteFeedback tone="info" message={copy.gap} closeLabel={copy.close} onClose={() => setGap(false)} /> : null}
-      {uncertain ? <RemoteFeedback message={copy.inputUncertain} action={<Button size="small" loading={busy} disabled={ended} onClick={() => void act('control_status')}>{copy.inputStatus}</Button>} /> : null}
+      {uncertain && ready ? <RemoteFeedback message={copy.inputUncertain} action={<Button size="small" loading={busy} onClick={() => void act('control_status')}>{copy.inputStatus}</Button>} /> : null}
     </RemoteFeedbackStack>
   </div>
 }

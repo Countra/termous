@@ -10,13 +10,16 @@ import { calculateAgentSkillBundleFingerprint, createAgentSkillBundleSnapshot } 
 import { parseAgentSkillProductionManifest } from '../../electron/agent/skills/skillBundleManifest.ts'
 import { SkillInstaller } from '../../electron/skills/installer.ts'
 
-test('生产构建复制允许资源并生成稳定 manifest', async () => {
+test('发行元数据随生产资源发布，重复构建生成相同 manifest', async () => {
   const root = await createCanonicalTempDirectory('termous-agent-skills-build-')
   const sourceDirectory = path.join(root, 'termous-skills', 'skills')
   const backendDirectory = path.join(root, 'backend')
   const outputDirectory = path.join(root, 'web', 'build', 'agent', 'skills')
+  const releasePath = path.join(path.dirname(sourceDirectory), 'release.json')
+  const release = { version: '1.1.1', previous: { version: '1.1.0', skills: { 'termous-test': 'a'.repeat(64) } } }
   try {
     await writeSkill(sourceDirectory)
+    await writeFile(releasePath, JSON.stringify(release))
     await mkdir(backendDirectory, { recursive: true })
     const first = await prepareAgentSkillsBundle({
       sourceDirectory,
@@ -35,7 +38,15 @@ test('生产构建复制允许资源并生成稳定 manifest', async () => {
 
     assert.equal(first.fingerprint, second.fingerprint)
     assert.equal(firstManifest, secondManifest)
-    assert.equal((await validateAgentSkillsBundleDirectory(outputDirectory)).resources.length, 3)
+    const manifest = await validateAgentSkillsBundleDirectory(outputDirectory)
+    assert.equal(manifest.resources.length, 3)
+    assert.deepEqual(manifest.release, release)
+    assert.deepEqual((await new AgentSkillBundleSource({ mode: 'production', rootDirectory: outputDirectory }).snapshot()).release, release)
+    assert.deepEqual((await new AgentSkillBundleSource({ mode: 'development', rootDirectory: sourceDirectory }).snapshot()).release, release)
+
+    await writeFile(releasePath, JSON.stringify({ version: '1.1.1\n' }))
+    await assert.rejects(prepareAgentSkillsBundle({ sourceDirectory, backendDirectory, outputDirectory, validate: false }), /AGENT_SKILLS_RELEASE_INVALID/)
+    assert.equal(await readFile(path.join(outputDirectory, 'manifest.json'), 'utf8'), firstManifest)
   } finally {
     await rm(root, { recursive: true, force: true })
   }

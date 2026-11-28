@@ -46,6 +46,57 @@ function fixture() {
 }
 
 describe('助手独立窗口业务命令', () => {
+  it('展示重试失败留在局部错误区域，不报告为工作区操作失败', async () => {
+    const f = fixture()
+    f.host.model.workspace!.onRetryConversation = vi.fn(async () => { throw new Error('read_failed') })
+    try {
+      await expect(f.connect().workspace!.onRetryConversation!()).rejects.toThrow('detached_operation_failed')
+      expect(f.report).not.toHaveBeenCalled()
+    } finally { f.dispose() }
+  })
+
+  it('过程和最终正文读取按归属转发，迟到归档命令不能触及新会话且正文回执不长期保留', async () => {
+    const f = fixture()
+    const archive = f.host.model.archive!
+    archive.selectedSession = { id: 'archive-one' } as NonNullable<typeof archive.selectedSession>
+    archive.onLoadFinalText = vi.fn(async () => '完整最终正文')
+    archive.onLoadProcess = vi.fn(async () => undefined)
+    archive.onReleaseProcess = vi.fn()
+    try {
+      const detached = f.connect().archive!
+      await expect(detached.onLoadFinalText!('message')).resolves.toBe('完整最终正文')
+      await detached.onLoadProcess!('message', 'before')
+      expect(archive.onLoadProcess).toHaveBeenCalledExactlyOnceWith('message', 'before')
+      archive.selectedSession = { ...archive.selectedSession, id: 'archive-two' }
+      await expect(detached.onReleaseProcess!('message')).rejects.toThrow('detached_operation_failed')
+      expect(archive.onReleaseProcess).not.toHaveBeenCalled()
+      expect(f.report).not.toHaveBeenCalled()
+      for (const name of ['archive.onLoadProcess', 'archive.onLoadFinalText', 'workspace.onLoadProcess', 'workspace.onLoadFinalText']) {
+        expect(f.host.retainResponse({ operation: 'command', payload: { name, args: ['message'] } } as unknown as DetachedPacket)).toBe(false)
+      }
+      expect(isAgentDetachedCommand({ name: 'workspace.onLoadProcess', owner: 'one:draft', args: ['message', 'invalid'] })).toBe(false)
+    } finally { f.dispose() }
+  })
+
+  it('导航传回有界结果，过期归档命令局部失败且不影响当前会话', async () => {
+    const f = fixture()
+    const archive = f.host.model.archive!
+    archive.selectedSession = { id: 'archive-one' } as NonNullable<typeof archive.selectedSession>
+    const load = vi.fn(async () => ({ items: [], has_older: false, has_newer: false }))
+    archive.onLoadNavigation = load
+    try {
+      const detached = f.connect().archive!
+      await expect(detached.onLoadNavigation!({ limit: 100 })).resolves.toEqual({ items: [], has_older: false, has_newer: false })
+      expect(load).toHaveBeenCalledExactlyOnceWith({ limit: 100 })
+      archive.selectedSession = { ...archive.selectedSession, id: 'archive-two' }
+      await expect(detached.onLoadNavigationPreview!('message')).rejects.toThrow('detached_operation_failed')
+      expect(archive.onLoadNavigationPreview).not.toHaveBeenCalled()
+      expect(f.report).not.toHaveBeenCalled()
+      expect(f.host.model.workspace!.selected_session_id).toBe('one')
+      expect(f.host.retainResponse({ operation: 'command', payload: { name: 'archive.onLoadNavigation', args: [] } } as unknown as DetachedPacket)).toBe(false)
+    } finally { f.dispose() }
+  })
+
   it('重复回显和确认不改写宿主快照，撤回的能力不会留在复用模型里', async () => {
     const f = fixture()
     const source = restoreAgentSurface(projectAgentSurface(f.host.model))

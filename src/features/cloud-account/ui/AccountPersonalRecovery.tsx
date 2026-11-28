@@ -1,5 +1,5 @@
 import { cloudDeadlineRemaining } from '#entities/cloud'
-import { FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
+import { DisclosureSummary, FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
 import { useEffect, useRef, useState } from 'react'
 import { Button, Form, Modal, Steps, Tag } from 'antd'
 import { ClipboardCopy, Download, KeyRound, RefreshCw } from 'lucide-react'
@@ -163,7 +163,7 @@ export function AccountPersonalRecovery({ api, status, busy, run }: Props) {
             <div><strong>{t('cloud.safeguards.keyFile')}</strong><p>{t('cloud.safeguards.keyFileHint')}</p></div>
             <Button icon={<Download size={14} />} disabled={disabled} onClick={() => void exportKey(true)}>{t('cloud.safeguards.downloadKey')}</Button>
           </div>
-          <details className={styles['key-text']}><summary>{t('cloud.safeguards.showKey')}</summary><code>{setup.recovery_key}</code><Button icon={<ClipboardCopy size={14} />} disabled={disabled} onClick={() => void exportKey(false)}>{t('cloud.copy')}</Button></details>
+          <details className={styles['key-text']}><DisclosureSummary>{t('cloud.safeguards.showKey')}</DisclosureSummary><code>{setup.recovery_key}</code><Button icon={<ClipboardCopy size={14} />} disabled={disabled} onClick={() => void exportKey(false)}>{t('cloud.copy')}</Button></details>
           <div className={styles.actions}><Button type="primary" loading={disabled} onClick={() => perform(() => complete(setup.id, true))}>{t('cloud.safeguards.savedActivate')}</Button><Button disabled={disabled} onClick={() => perform(queryResult)}>{t('cloud.safeguards.queryResult')}</Button></div>
         </> : null}
       </div>

@@ -565,6 +565,7 @@ function gatewayFixture(options: {
   const providers = options.providers ?? []
   const models = options.models ?? []
   return {
+    subscribeChanges: () => () => undefined,
     settings: vi.fn(async () => readiness.settings),
     updateSettings: vi.fn(async () => readiness.settings),
     readiness: vi.fn(async () => readiness),

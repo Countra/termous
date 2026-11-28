@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { app, BrowserWindow, clipboard, ipcMain } from 'electron'
+import { sandboxPreloadEntries } from '../build/preload-entries.mjs'
+import { registerTextClipboardIPC } from '../../electron/system-clipboard/text-ipc.ts'
+import { registerStartupIPC } from '../../electron/startupIPC.ts'
+
+// Electron 启动选项会改变 argv 的位置，验收目录以入口文件的位置为准。
+const output = path.dirname(fileURLToPath(import.meta.url))
+const preloads = process.env.TERMOUS_PRELOAD_ACCEPTANCE_DIR
+// 验收按顺序销毁窗口，全部探测结束后再显式退出宿主。
+app.on('window-all-closed', () => {})
+const windows = []
+const failures = []
+
+async function create(entry, sandbox = true) {
+  const window = new BrowserWindow({ show: false, webPreferences: {
+    preload: path.join(preloads, `${entry}.cjs`), sandbox, contextIsolation: true, nodeIntegration: false,
+  } })
+  windows.push(window)
+  window.webContents.on('preload-error', (_event, file, error) => {
+    failures.push(`${entry}: ${error.message}`)
+    console.error(`验收 preload 加载失败 ${file}`, error)
+  })
+  window.webContents.on('render-process-gone', (_event, details) => {
+    failures.push(`${entry}: renderer ${details.reason} (${details.exitCode})`)
+    console.error(entry, details)
+  })
+  try {
+    await window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<title>Termous preload acceptance</title>')}`)
+  } catch (error) { throw new Error(`${entry} 验收页面加载失败`, { cause: error }) }
+  assert.equal(window.webContents.getLastWebPreferences().sandbox, sandbox)
+  return window
+}
+
+async function main() {
+  if (!preloads || !path.isAbsolute(preloads)) throw new Error('preload 验收需要正式产物目录的绝对路径')
+  const profile = path.join(output, 'profile')
+  mkdirSync(profile, { recursive: true })
+  app.setPath('userData', profile)
+  app.setPath('sessionData', profile)
+  await app.whenReady()
+  for (const { entry, bridge, probe, channel } of sandboxPreloadEntries) {
+    ipcMain.handle(channel, () => ({ fixture: entry }))
+    try {
+      const window = await create(entry)
+      const result = await window.webContents.executeJavaScript(`window[${JSON.stringify(bridge)}][${JSON.stringify(probe)}]()`)
+      assert.deepEqual(result, { fixture: entry })
+      window.destroy()
+    } catch (error) {
+      throw new Error(`${entry} 沙箱桥接验收失败`, { cause: error })
+    } finally { ipcMain.removeHandler(channel) }
+  }
+  const window = await create('preload', false)
+  const trusted = event => !window.isDestroyed() && event.sender === window.webContents && event.senderFrame === event.sender.mainFrame
+  let release
+  let writeStarted
+  let rejectWrite = false
+  const started = new Promise(resolve => { writeStarted = resolve })
+  const pending = new Promise(resolve => { release = resolve })
+  let delay = true
+  const textClipboard = {
+    readText: () => clipboard.readText(),
+    writeText: async text => {
+      if (rejectWrite) throw new Error('native_clipboard_fixture_failed')
+      if (delay) { writeStarted(); await pending; delay = false }
+      await clipboard.writeText(text)
+    },
+  }
+  const disposeText = registerTextClipboardIPC({ ipcMain, clipboard: textClipboard, trusted })
+  let disposeStartup = () => {}
+  try {
+    const text = 'Termous 升级验收\n🙂'.repeat(1024)
+    await window.webContents.executeJavaScript(`window.finished = false; window.writing = window.termous.clipboard.writeText(${JSON.stringify(text)}).then(value => { window.finished = true; return value }); true`)
+    await started
+    assert.equal(await window.webContents.executeJavaScript('window.finished'), false)
+    release()
+    assert.equal(await window.webContents.executeJavaScript('window.writing'), true)
+    assert.equal(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), text)
+    await window.webContents.executeJavaScript("window.termous.clipboard.writeText('')")
+    assert.equal(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), '')
+    await assert.rejects(window.webContents.executeJavaScript('window.termous.clipboard.writeText(7)'), /TEXT_INVALID/)
+    rejectWrite = true
+    await assert.rejects(window.webContents.executeJavaScript("window.termous.clipboard.writeText('fixture')"), /native_clipboard_fixture_failed/)
+    rejectWrite = false
+    const untrusted = await create('preload', false)
+    await assert.rejects(untrusted.webContents.executeJavaScript("window.termous.clipboard.writeText('fixture')"), /SENDER_INVALID/)
+    untrusted.destroy()
+    const splash = await create('startup-preload')
+    disposeStartup = registerStartupIPC({
+      ipcMain, clipboard: textClipboard, isTrustedMain: trusted,
+      isTrustedSplash: event => !splash.isDestroyed() && event.sender === splash.webContents && event.senderFrame === event.sender.mainFrame,
+      getState: () => ({ fixture: true }), presented() {}, diagnostics: () => 'Termous startup acceptance',
+      openLogs: async () => {}, exit: async () => {},
+    })
+    await splash.webContents.executeJavaScript('window.termousStartupBridge.copyDiagnostics()')
+    assert.equal(await clipboard.readText(), 'Termous startup acceptance')
+    rejectWrite = true
+    await assert.rejects(splash.webContents.executeJavaScript('window.termousStartupBridge.copyDiagnostics()'), /native_clipboard_fixture_failed/)
+    assert.equal(await window.webContents.executeJavaScript('window.termous.diagnostics.copyStartupDiagnostics()'), false)
+    assert.deepEqual(failures, [])
+    console.log(JSON.stringify({ passed: true, electron: process.versions.electron, node: process.versions.node,
+      sandbox_preloads: sandboxPreloadEntries.length, os_sandbox: !app.commandLine.hasSwitch('no-sandbox'),
+      native_text_clipboard: true, startup_diagnostics: true, owned_ipc: true }))
+  } finally { disposeStartup(); disposeText() }
+}
+
+void main().then(() => {
+  for (const window of windows) if (!window.isDestroyed()) window.destroy()
+  app.exit(0)
+}, error => { console.error(error); app.exit(1) })

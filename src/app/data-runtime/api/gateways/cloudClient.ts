@@ -7,7 +7,7 @@ import { CloudState, decodeCloudStatus, decodeCloudList, decodeCloudDevice, deco
 import { decodeCloudLogin, decodeCloudMFAStatus, decodeCloudMFASetup, decodeCloudMFACodes, decodeCloudReauthentication } from '#entities/cloud'
 import { TermousApiTransport } from '#shared/api'
 import type { CloudAuthorizationKind, CloudAuthorizationAction, CloudAuthorizationInput } from '#common/contracts'
-import { decodeCloudAuthorization, decodeCloudSecurity, decodeCloudRecoveryStatus } from '#entities/cloud'
+import { decodeCloudAuthorization, decodeCloudSecurity, decodeCloudRecoveryStatus, decodeCloudDeviceManagement } from '#entities/cloud'
 import { decodePersonalStatus, decodePersonalSetup, decodePersonalOperation, decodeWorkspaceRestart, decodeArchive, decodeArchivePreview } from '#entities/cloud'
 
 export class CloudClient extends TermousApiTransport implements CloudGateway {
@@ -135,8 +135,13 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
     return this.request('/api/v1/cloud/auth/mfa/backup-codes/regenerate', { method: 'POST', body: { generation, expected_revision: revision, ...proof }, timeoutMs: 125_000 }).then(decodeCloudMFACodes)
   }
   devices() { return this.request('/api/v1/cloud/devices', { timeoutMs: 125_000 }).then((value) => decodeCloudList(value, decodeCloudDevice)) }
+  managedDevices(generation: string, view: 'current' | 'revoked', after: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({ generation, view, after })
+    return this.request(`/api/v1/cloud/devices/management?${query}`, { signal, timeoutMs: 125_000 }).then(decodeCloudDeviceManagement)
+  }
   sessions() { return this.request('/api/v1/cloud/sessions', { timeoutMs: 125_000 }).then((value) => decodeCloudList(value, decodeCloudSession)) }
   async revokeDevice(generation: string, id: string) { await this.request(`/api/v1/cloud/devices/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: { generation }, timeoutMs: 125_000 }) }
+  async deleteDevice(generation: string, id: string) { await this.request(`/api/v1/cloud/devices/${encodeURIComponent(id)}/delete`, { method: 'POST', body: { generation }, timeoutMs: 125_000 }) }
   async revokeSession(generation: string, id: string) { await this.request(`/api/v1/cloud/sessions/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: { generation }, timeoutMs: 125_000 }) }
   preview(generation: string) { return this.request('/api/v1/cloud/sync/preview', { method: 'POST', body: { generation }, timeoutMs: 125_000 }).then(decodeCloudPreview) }
   confirm(generation: string, previewId: string) { return this.readStatus(this.request('/api/v1/cloud/sync/confirm', { method: 'POST', body: { generation, preview_id: previewId }, timeoutMs: 125_000 })) }

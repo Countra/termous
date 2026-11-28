@@ -1,5 +1,4 @@
 import { Button, Tabs, Tooltip } from 'antd'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type {
   ComponentPropsWithoutRef,
   ReactNode,
@@ -7,6 +6,7 @@ import type {
 } from 'react'
 import styles from './FeatureSidePanel.module.scss'
 import sidePanelStyles from './SidePanelControls.module.scss'
+import { PanelToggleButton } from './PanelToggleButton'
 
 export interface FeatureSidePanelTab<Key extends string> {
   key: Key
@@ -72,18 +72,20 @@ export function FeatureSidePanel<Key extends string>({
       {onResizePointerDown ? (
         <div
           className={`${sidePanelStyles['resize-edge']} ${sidePanelStyles['resize-edge-left']}`}
+          data-panel-resize-edge
           aria-hidden="true"
           onPointerDown={onResizePointerDown}
         />
       ) : null}
-      <div className={`${sidePanelStyles['panel-toggle-zone']} ${sidePanelStyles['panel-toggle-zone-right']}`}>
+      <div className={sidePanelStyles['panel-toggle-zone']}>
         <Tooltip title={collapsed ? expandLabel : collapseLabel}>
-          <Button
-            type="text"
-            className={`${sidePanelStyles['panel-side-toggle']} ${sidePanelStyles['panel-side-toggle-right']}`}
+          <PanelToggleButton
+            side="right"
+            expanded={!collapsed}
+            disabled={resizing}
+            className={sidePanelStyles['panel-side-toggle']}
             onClick={() => onCollapsedChange(!collapsed)}
             aria-label={collapsed ? expandLabel : collapseLabel}
-            icon={collapsed ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
           />
         </Tooltip>
       </div>

@@ -6,7 +6,7 @@ inputs:
     description: windows、linux 或 macos
   source-lock:
     required: true
-    description: 固定的七组件源码提交
+    description: 构建配置涉及的全部组件源码提交
   token:
     required: true
     description: 只用于 Git/LFS 检出的读取令牌

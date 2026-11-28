@@ -467,7 +467,7 @@ function FilterTagInput({
       maxTagCount={2}
       tokenSeparators={[',']}
       open={false}
-      suffixIcon={null}
+      suffix={null}
       removeIcon={<X size={10} strokeWidth={2} aria-hidden="true" />}
       className={`${customSelectStyles.select} ${styles['tag-input']}`}
       aria-label={label}

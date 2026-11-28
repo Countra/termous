@@ -1,0 +1,164 @@
+import { useState } from 'react'
+import { ConfigProvider } from 'antd'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
+import type { CodingAgentModel } from '#common/coding-agent'
+import { CodingAgentModelPicker } from './CodingAgentModelPicker'
+
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key }) }))
+
+const models: CodingAgentModel[] = [
+  { id: 'native', name: 'Native', efforts: ['low', 'high', 'max'], default_effort: 'high', default: true },
+  { id: 'second', name: 'Second', efforts: ['low', 'medium'], default_effort: 'medium', default: false },
+]
+function fixture(apply = vi.fn().mockResolvedValue(undefined), value = { model: 'native', effort: 'max' }, catalog = models) {
+  const wheel = vi.fn()
+  function View() {
+    const [open, setOpen] = useState(false)
+    return <ConfigProvider theme={{ token: { motion: false } }}><div onWheel={wheel}><CodingAgentModelPicker models={catalog} value={value} disabled={false} open={open} onOpenChange={setOpen} apply={apply} /></div></ConfigProvider>
+  }
+  render(<View />)
+  return { apply, wheel }
+}
+
+test('先展示思考强度，在同一弹层切换模型并隔离滚轮', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).getByRole('slider')).toHaveAttribute('aria-valuetext', 'max')
+  expect(screen.queryByRole('button', { name: 'Second' })).not.toBeInTheDocument()
+  await user.click(within(dialog).getByText('max', { selector: 'strong' }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(within(dialog).queryByRole('slider')).not.toBeInTheDocument()
+  const list = within(dialog).getByRole('group')
+  fireEvent.wheel(list, { deltaY: 100 })
+  expect(f.wheel).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'codingAgent.backToEffort' }))
+  await waitFor(() => expect(within(dialog).getByRole('slider')).toBeVisible())
+  within(dialog).getByRole('button', { name: 'codingAgent.selectModel' }).focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(within(dialog).getByRole('group')).toBeVisible())
+  expect(f.apply).not.toHaveBeenCalled()
+})
+
+test('模型选择提交原生默认强度并返回强度页，重选当前项不提交', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  await user.click(screen.getByRole('button', { name: 'Native' }))
+  expect(f.apply).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  await user.click(screen.getByRole('button', { name: 'Second' }))
+  await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ model: 'second', effort: 'medium' }))
+  await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
+})
+
+test('强度提交期间防止重复操作，失败后保留原生确认值和面板', async () => {
+  let reject!: (reason: Error) => void
+  const apply = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail })), user = userEvent.setup()
+  fixture(apply)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  const slider = screen.getByRole('slider')
+  fireEvent.change(slider, { target: { value: '0' } })
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ effort: 'low' })
+  expect(slider).toBeDisabled()
+  expect(slider).toHaveValue('0')
+  reject(new Error('native error'))
+  await waitFor(() => expect(slider).toBeEnabled())
+  expect(slider).toHaveValue('2')
+  await waitFor(() => expect(screen.getByRole('dialog')).toBeVisible())
+})
+
+test('快速设置不闪现加载，慢请求仅在模型入口延迟显示', async () => {
+  let finish!: () => void
+  const apply = vi.fn(() => new Promise<void>(resolve => { finish = resolve })), user = userEvent.setup()
+  fixture(apply)
+  const trigger = screen.getByRole('button', { name: 'codingAgent.model' })
+  await user.click(trigger)
+  const slider = screen.getByRole('slider')
+  vi.useFakeTimers()
+  try {
+    fireEvent.change(slider, { target: { value: '0' } })
+    expect(slider).toBeDisabled()
+    act(() => vi.advanceTimersByTime(199))
+    expect(trigger).not.toHaveClass('ant-btn-loading')
+    act(() => vi.advanceTimersByTime(1))
+    expect(trigger).toHaveClass('ant-btn-loading')
+    await act(async () => finish())
+    expect(trigger).not.toHaveClass('ant-btn-loading')
+    fireEvent.change(slider, { target: { value: '1' } })
+    await act(async () => finish())
+    act(() => vi.advanceTimersByTime(200))
+    expect(trigger).not.toHaveClass('ant-btn-loading')
+    expect(apply).toHaveBeenCalledTimes(2)
+  } finally { vi.useRealTimers() }
+})
+
+test('Escape 返回触发按钮，重新打开仍先展示强度', async () => {
+  const user = userEvent.setup()
+  fixture()
+  const trigger = screen.getByRole('button', { name: 'codingAgent.model' })
+  await user.click(trigger)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  await user.click(screen.getByRole('button', { name: 'Second' }))
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(trigger).toHaveFocus())
+  await user.click(trigger)
+  await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
+})
+
+test('拖动强度只预览，释放提交一次，取消拖动不提交', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  const slider = screen.getByRole('slider')
+  fireEvent.pointerDown(slider, { pointerId: 1 })
+  fireEvent.change(slider, { target: { value: '0' } })
+  expect(slider).toHaveAttribute('aria-valuetext', 'low')
+  fireEvent.change(slider, { target: { value: '1' } })
+  expect(f.apply).not.toHaveBeenCalled()
+  fireEvent.pointerUp(slider, { pointerId: 1 })
+  expect(f.apply).toHaveBeenCalledExactlyOnceWith({ effort: 'high' })
+  await waitFor(() => expect(slider).toBeEnabled())
+  fireEvent.pointerDown(slider, { pointerId: 2 })
+  fireEvent.change(slider, { target: { value: '0' } })
+  fireEvent.pointerCancel(slider, { pointerId: 2 })
+  expect(slider).toHaveValue('2')
+  expect(f.apply).toHaveBeenCalledTimes(1)
+})
+
+test('目录外原生模型不猜测强度能力，仍可进入模型列表', async () => {
+  const user = userEvent.setup(), f = fixture(undefined, { model: 'unknown', effort: 'custom' }, [])
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'codingAgent.resetEffort' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'codingAgent.backToEffort' })).toBeVisible())
+  expect(f.apply).not.toHaveBeenCalled()
+})
+
+test('键盘在模型列表移动，Enter 选择原生模型', async () => {
+  const user = userEvent.setup(), f = fixture()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  expect(screen.getByRole('button', { name: 'Native' })).toHaveFocus()
+  await user.keyboard('{ArrowDown}')
+  expect(screen.getByRole('button', { name: 'Second' })).toHaveFocus()
+  expect(f.apply).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ model: 'second', effort: 'medium' }))
+})
+
+test('键盘切换只调整模型列表的内部滚动', async () => {
+  const user = userEvent.setup()
+  fixture()
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  const list = screen.getByRole('group'), second = screen.getByRole('button', { name: 'Second' })
+  Object.defineProperty(list, 'clientHeight', { value: 40 })
+  Object.defineProperties(second, { offsetTop: { value: 100 }, offsetHeight: { value: 34 } })
+  await user.keyboard('{End}')
+  expect(second).toHaveFocus()
+  expect(list.scrollTop).toBe(97)
+  expect(document.documentElement.scrollTop).toBe(0)
+})

@@ -1,9 +1,9 @@
-import { Button, Dropdown, Tooltip, type MenuProps } from 'antd'
-import { Archive, ArrowDown, ArrowUp, FolderInput, GripVertical, Monitor, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
+import type { MenuProps } from 'antd'
+import { Archive, ArrowDown, ArrowUp, FolderInput, GripVertical, LoaderCircle, MessageSquare, Monitor, MoreHorizontal, Pencil, Pin, PinOff, Trash2 } from 'lucide-react'
 import { useRef, type HTMLAttributes } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentSessionGroup } from '#entities/agent'
-import { ContextActionMenu, contextActionMenuPopupClassName } from '#shared/ui'
+import { ActionDropdown, ContextActionMenu } from '#shared/ui'
 import type { SessionSidebarExecute, SessionSidebarPlacement } from '../model/sessionSidebar.ts'
 import type { AgentWorkspaceSession } from '../model/types.ts'
 import { AgentSessionNameEditor } from './AgentSessionNameEditor.tsx'
@@ -47,7 +47,12 @@ export function AgentSessionRow({ session, groups, selected, disabled, busy, edi
   const rowRef = useRef<HTMLDivElement>(null)
   const unavailable = disabled || busy
   const active = ['queued', 'starting', 'running', 'waiting_approval', 'stopping'].includes(session.run_status)
-  const group = groups.find(({ id }) => id === session.group_id)
+  const canDrag = !unavailable && Boolean(dragProps?.draggable)
+  const groupName = showGroup ? groups.find(({ id }) => id === session.group_id)?.name ?? t('agent.sessions.ungrouped') : undefined
+  const remote = session.origin === 'remote'
+  const SessionIcon = remote ? Monitor : MessageSquare
+  const statusLabel = active ? t(`agent.status.${session.run_status}`) : undefined
+  const description = [remote ? t('agent.sessions.remoteOrigin') : undefined, statusLabel].filter(Boolean).join(' · ')
   const moveSession = onMoveSession ?? (session.pinned ? onMovePin : undefined)
   const orderKey = onMoveSession ? 'session-order' : 'pin-order'
   const finishEdit = () => {
@@ -83,16 +88,16 @@ export function AgentSessionRow({ session, groups, selected, disabled, busy, edi
     if (key === 'archive' && !active && !queued) onArchive(session.id)
     if (key === 'delete' && !active) onDelete(session.id)
   }
-  const modelName = session.model_alias ?? session.model_name
   return (
     <ContextActionMenu items={items} onClick={onAction} disabled={editing || unavailable}>
       <div
         ref={rowRef}
         onDragOver={dragProps?.onDragOver}
         onDrop={dragProps?.onDrop}
-        className={`${styles['session-row']} ${selected ? styles['is-selected'] : ''}`}
+        className={styles['session-row']}
         role="listitem"
         data-agent-session-id={session.id}
+        data-selected={selected}
         data-drop-placement={dropPlacement}
         data-dragging={dragging || undefined}
         aria-busy={busy}
@@ -113,26 +118,25 @@ export function AgentSessionRow({ session, groups, selected, disabled, busy, edi
         ) : (
           <>
             <button type="button" className={styles['session-grip']} aria-label={t('agent.sessions.dragSession', { title: session.title })}
-              title={t('agent.sessions.dragHint')} disabled={unavailable || !dragProps?.draggable}
-              draggable={!unavailable && Boolean(dragProps?.draggable)} onDragStart={dragProps?.onDragStart} onDragEnd={dragProps?.onDragEnd}
-              {...pointerProps}><GripVertical size={14} aria-hidden="true" /></button>
-            <button ref={buttonRef} className={styles['session-select']} type="button" aria-current={selected ? 'page' : undefined} onClick={() => onSelect(session.id)}>
-              <strong>{session.origin === 'remote' ? <span className={styles['session-origin']} title={t('agent.sessions.remoteOrigin')}><Monitor size={12} strokeWidth={2} aria-label={t('agent.sessions.remoteOrigin')} /></span> : null}{session.pinned ? <Pin size={11} aria-hidden="true" /> : null}<span>{session.title}</span></strong>
-              <span className={styles['session-meta']}>
-                <span className={styles['session-model']} title={modelName}>
-                  <i data-status={session.run_status.replace('_', '-')} aria-hidden="true" />
-                  {showGroup ? <span className={styles['group-badge']} title={group?.name ?? t('agent.sessions.ungrouped')}>{group?.name ?? t('agent.sessions.ungrouped')}</span> : null}
-                  <span>{modelName}</span>
-                </span>
-              </span>
+              title={canDrag ? t('agent.sessions.dragHint') : remote ? t('agent.sessions.remoteOrigin') : undefined}
+              disabled={!canDrag} draggable={canDrag} onDragStart={dragProps?.onDragStart} onDragEnd={dragProps?.onDragEnd} {...pointerProps}>
+              <SessionIcon className={styles['session-kind-icon']} size={16} strokeWidth={1.75} aria-hidden="true" />
+              <GripVertical className={styles['session-grip-icon']} size={15} aria-hidden="true" />
             </button>
-            <div className={styles['session-actions']}>
-              <Dropdown trigger={['click']} disabled={unavailable} classNames={{ root: contextActionMenuPopupClassName }} menu={{ items, onClick: onAction, rootClassName: contextActionMenuPopupClassName }}>
-                <Tooltip title={t('agent.sessions.more')}>
-                  <Button type="text" size="small" disabled={unavailable} loading={busy} aria-label={t('agent.sessions.more')} icon={<MoreHorizontal size={15} />} />
-                </Tooltip>
-              </Dropdown>
-            </div>
+            <button ref={buttonRef} className={styles['session-select']} type="button" aria-current={selected ? 'page' : undefined}
+              aria-description={description || undefined} onClick={() => onSelect(session.id)}>
+              {session.pinned && <Pin className={styles['session-pin']} size={11} aria-hidden="true" />}
+              <strong className={styles['session-name']} title={session.title}>{session.title}</strong>
+              {groupName && <span className={styles['session-group']} title={groupName}>{groupName}</span>}
+              {statusLabel && <span className={styles['session-status']} data-status={session.run_status} title={statusLabel} aria-hidden="true" />}
+            </button>
+            <ActionDropdown disabled={unavailable} placement="bottomRight" openClassName={styles['row-menu-open']} menu={{ items, onClick: onAction }}>
+              <button type="button" className={styles['session-actions']} disabled={unavailable}
+                title={t('agent.sessions.more')} aria-haspopup="menu" aria-label={t('agent.sessions.more')}>
+                {busy ? <LoaderCircle size={15} className={styles['session-action-loading']} aria-hidden="true" />
+                  : <MoreHorizontal size={16} aria-hidden="true" />}
+              </button>
+            </ActionDropdown>
           </>
         )}
       </div>

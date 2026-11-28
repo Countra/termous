@@ -59,29 +59,6 @@
   line-height: 1.6;
 }
 
-.selection {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--text-secondary);
-  font-size: 12px;
-
-  strong {
-    color: var(--text-primary);
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-  }
-
-  :global(.ant-checkbox-wrapper) { font-size: 12px; }
-}
-
-.host-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-
 .resource-row {
   display: flex;
   align-items: center;
@@ -93,19 +70,6 @@
     min-width: 180px;
   }
   > :global(.ant-spin), > :global(.ant-tag) { margin-inline: 4px; }
-}
-
-.resource-action {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-  width: 100%;
-
-  :global(.ant-tag) {
-    margin: 0;
-    font-size: 11px;
-  }
 }
 
 .choice:global(.ant-checkbox-wrapper) {
@@ -123,6 +87,17 @@
     flex: 1;
     min-width: 0;
     padding-inline: 10px 0;
+  }
+
+  &.single-line-choice {
+    min-height: 48px;
+    padding-block: 7px;
+
+    .resource-copy > strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   }
 
   &:hover {
@@ -347,8 +322,6 @@
 .access-actions :global(.ant-tag) { margin: 0; }
 
 @media (width <= 600px) {
-  .host-list { grid-template-columns: minmax(0, 1fr); }
-
   .directory {
     flex-wrap: wrap;
     gap: 8px;

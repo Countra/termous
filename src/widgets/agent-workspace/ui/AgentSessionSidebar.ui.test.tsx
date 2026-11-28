@@ -39,8 +39,8 @@ async function openRowMenu(id: string) {
 function transfer() { return { setData: vi.fn(), getData: vi.fn().mockReturnValue('alpha'), setDragImage: vi.fn(), effectAllowed: '', dropEffect: '' } }
 
 describe('AgentSessionSidebar', () => {
-  it('置顶只显示一次并保留归属，普通会话固定手动顺序且省去提供方和时间', () => {
-    renderSidebar(props({ sessions: [
+  it('置顶保留分组，普通会话按手动顺序展示标题并提供选中语义', () => {
+    renderSidebar(props({ selectedSessionId: 'old', sessions: [
       session('pinned', { group_id: 'g1', pinned: true }),
       session('old', { group_id: 'g1', sort_order: 20, model_alias: 'Fast', provider_name: 'Provider', updated_at: '2026-05-01T00:00:00Z', last_activity_at: '2026-01-01T00:00:00Z' }),
       session('recent', { group_id: 'g1', sort_order: 10, last_activity_at: '2026-03-01T00:00:00Z' }),
@@ -48,7 +48,9 @@ describe('AgentSessionSidebar', () => {
     expect(screen.getAllByText('pinned')).toHaveLength(1)
     expect(within(group('$pinned')).getByText('Ops')).toBeInTheDocument()
     expect(within(group('g1')).getAllByRole('listitem').map((item) => item.dataset.agentSessionId)).toEqual(['old', 'recent'])
-    expect(within(row('old')).getByText('Fast')).toBeInTheDocument()
+    expect(within(row('old')).getByRole('button', { name: 'old' })).toHaveAttribute('aria-current', 'page')
+    expect(row('old')).toHaveAttribute('data-selected', 'true')
+    expect(within(row('old')).queryByText('Fast')).not.toBeInTheDocument()
     expect(within(row('old')).queryByText('Provider')).not.toBeInTheDocument()
     expect(row('old').querySelector('time')).toBeNull()
   })
@@ -213,7 +215,7 @@ describe('AgentSessionSidebar', () => {
     const value = props({ sessions: [session('alpha', { sort_order: 20 }), session('beta', { sort_order: 10 })] })
     renderSidebar(value)
     expect(row('alpha')).not.toHaveAttribute('draggable')
-    await userEvent.click(within(row('alpha')).getByRole('button', { name: /alpha\s*Model/ }))
+    await userEvent.click(within(row('alpha')).getByRole('button', { name: 'alpha' }))
     expect(value.onSelect).toHaveBeenCalledWith('alpha')
     await openRowMenu('beta')
     await userEvent.click(screen.getByRole('menuitem', { name: 'agent.sessions.moveUp' }))

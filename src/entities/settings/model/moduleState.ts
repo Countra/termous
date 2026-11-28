@@ -36,7 +36,7 @@ function schemaVersion(id: SettingsModuleId, value: unknown): number {
     if (value === 2) return value
     throw new Error('SETTINGS_UNSUPPORTED_VERSION')
   }
-  if (value === 1 || (id === 'agent' || id === 'connection') && value === 2) return value
+  if (value === 1 || (id === 'agent' || id === 'connection' || id === 'coding_agent') && value === 2) return value
   throw new Error('SETTINGS_UNSUPPORTED_VERSION')
 }
 export function decodeSettingsSnapshot(input: unknown, expected?: SettingsModuleId): SettingsSnapshot {

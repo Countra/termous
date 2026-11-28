@@ -92,7 +92,6 @@ function createBridge(options: {
         statusListener = listener
         return () => { statusListener = null }
       },
-      shutdown: async () => true,
       getFatal: () => options.fatal ?? Promise.resolve(null),
       onFatal,
     },

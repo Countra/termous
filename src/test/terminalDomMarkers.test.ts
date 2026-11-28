@@ -7,18 +7,25 @@ const viewportSource = readSource('../features/terminal/ui/TerminalPaneViewport.
 const splitWorkspaceSource = readSource('../features/terminal/ui/TerminalSplitWorkspace.tsx')
 const searchPanelSource = readSource('../features/terminal/ui/TerminalSearchPanel.tsx')
 const contextMenuSource = readSource('../features/terminal/ui/TerminalContextMenu.tsx')
+const inputLockNoticeSource = readSource('../features/terminal/ui/TerminalInputLockNotice.tsx')
 
 test('终端内部交互使用稳定 DOM marker 而不是业务样式类名', () => {
   assert.match(searchPanelSource, /data-terminal-search-panel=""/)
   assert.match(contextMenuSource, /'data-terminal-context-menu': ''/)
+  assert.match(inputLockNoticeSource, /data-terminal-input-notice=""/)
   assert.match(viewportSource, /data-terminal-pane-frame=""/)
-  const closestSelectors = readClosestSelectors(viewportSource)
+  const paneControls = viewportSource.match(/const paneControlSelector\s*=\s*`([^`]+)`/)?.[1]
+  assert.ok(paneControls, '缺少终端控件的共用选择器')
+  assert.match(viewportSource, /\.closest\(paneControlSelector\)/)
+  const paneControlSelectors = paneControls.split(',').map((part) => part.trim())
+  const closestSelectors = [...readClosestSelectors(viewportSource), paneControlSelectors]
   for (const selector of [
     '[data-terminal-search-panel]',
     '[data-terminal-ai-completion]',
+    '[data-terminal-input-notice]',
     '${terminalContextMenuSelector}',
   ]) {
-    assert.ok(closestSelectors.some((selectors) => selectors.includes(selector)), `缺少终端交互选择器: ${selector}`)
+    assert.ok(paneControlSelectors.includes(selector), `缺少终端交互选择器: ${selector}`)
   }
   const menuSelector = contextMenuSource.match(/terminalContextMenuSelector\s*=\s*`([^`]+)`/)?.[1]
   assert.ok(menuSelector, '缺少终端菜单选择器定义')

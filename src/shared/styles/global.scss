@@ -1,5 +1,11 @@
 /* stylelint-disable alpha-value-notation, color-function-alias-notation, color-function-notation, color-hex-length, custom-property-empty-line-before, value-keyword-case -- 迁移阶段保留原有全局样式声明，避免改变计算样式。 */
 
+@property --workspace-sidebar-progress {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+
 :root {
   font-family:
     "Segoe UI Variable",
@@ -256,6 +262,7 @@ body[data-panel-resizing='true'] * {
 /* 向导期间仍允许高层弹窗和表单 Portal 接管交互。 */
 :where(body[data-termous-product-tour='true'].driver-active) :is(
   .ant-modal-root,
+  .ant-drawer.ant-drawer-open,
   .ant-dropdown,
   .ant-select-dropdown,
   .ant-picker-dropdown,
@@ -263,6 +270,7 @@ body[data-panel-resizing='true'] * {
 ),
 :where(body[data-termous-product-tour='true'].driver-active) :is(
   .ant-modal-root,
+  .ant-drawer.ant-drawer-open,
   .ant-dropdown,
   .ant-select-dropdown,
   .ant-picker-dropdown,

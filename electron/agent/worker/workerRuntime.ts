@@ -11,9 +11,10 @@ import type {
   AgentWorkerInboundMessage,
   AgentWorkerOutboundMessage,
   AgentWorkerStartMessage,
+  AgentWorkerBootstrapErrorCode,
 } from '../contracts/protocol.ts'
 import { isRecord, validClientRequestID, validGeneration, validRunID } from '../contracts/validation.ts'
-import { validAgentWorkerStartMessage } from '../contracts/protocol.ts'
+import { isAgentWorkerBootstrapErrorCode, validAgentWorkerStartMessage } from '../contracts/protocol.ts'
 import { RuntimeEventWriter } from '../runtime/runtimeEventWriter.ts'
 import { RuntimeAuditWriter } from '../runtime/runtimeAuditWriter.ts'
 import { runtimeBootstrapConfiguration } from '../contracts/runtimeBootstrap.ts'
@@ -21,7 +22,7 @@ import { projectWorkerMCPFailure } from './workerMCPFailure.ts'
 import { WorkerCoreClient } from './workerCoreClient.ts'
 import { materializeRuntimeTextResources } from './runtimeTextResources.ts'
 import { type RuntimeBootstrap } from '../contracts/runtimeBootstrap.ts'
-import { type WorkerCoreClientPort } from '../contracts/workerCore.ts'
+import { WorkerCoreError, type WorkerCoreClientPort } from '../contracts/workerCore.ts'
 import { ImageMaterializationLease } from './imageMaterializationLease.ts'
 import { WorkerIntegrationProxy } from './integrationProxy.ts'
 import { attachIntegrationTools } from './integrationTools.ts'
@@ -141,6 +142,7 @@ export class AgentWorkerRuntime {
     let lazySkills: CreatePiAgentOptions['lazySkills']
     let settled: 'completed' | 'cancelled' | 'failed' | null = null
     let fatal: 'bootstrap_failed' | 'runtime_failed' | null = null
+    let bootstrapErrorCode: AgentWorkerBootstrapErrorCode | undefined
     try {
       // start 已签发一次性 Ticket 后必须尝试消费；取消由 bootstrap 后的终态事件收口。
       let bootstrap = await this.core.bootstrap(start)
@@ -252,6 +254,8 @@ export class AgentWorkerRuntime {
     } catch (error) {
       if (this.bootstrap === null) {
         fatal = 'bootstrap_failed'
+        const code = error instanceof WorkerCoreError ? error.code : undefined
+        bootstrapErrorCode = isAgentWorkerBootstrapErrorCode(code) ? code : 'AGENT_RUNTIME_BOOTSTRAP_FAILED'
         return
       }
       if (this.runtimeFailure !== null) {
@@ -279,7 +283,8 @@ export class AgentWorkerRuntime {
       }
     } finally {
       if (fatal) {
-        this.safeSend(workerMessage(start, { type: 'fatal', category: fatal }))
+        this.safeSend(workerMessage(start, { type: 'fatal', category: fatal,
+          ...(bootstrapErrorCode ? { error_code: bootstrapErrorCode } : {}) }))
       } else if (settled) {
         this.safeSend(workerMessage(start, { type: 'settled', outcome: settled }))
       } else {
@@ -477,7 +482,7 @@ function workerMessage<T extends
   | { type: 'image_budget'; request_id: string; bytes: number; action: 'acquire' | 'release' }
   | { type: 'started' }
   | { type: 'settled'; outcome: 'completed' | 'cancelled' | 'failed' }
-  | { type: 'fatal'; category: 'bootstrap_failed' | 'runtime_failed' }
+  | { type: 'fatal'; category: 'bootstrap_failed' | 'runtime_failed'; error_code?: AgentWorkerBootstrapErrorCode }
   | { type: 'steer_ack'; client_request_id: string; accepted: boolean; error_code?: string }>(
   start: AgentWorkerStartMessage,
   value: T,

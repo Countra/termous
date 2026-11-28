@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import fs, { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import type {
   UpdateCheckInterval,
   UpdatePreferences,
@@ -10,6 +11,7 @@ import type {
 const updatePreferencesSchemaVersion = 1
 const dailyIntervalMs = 24 * 60 * 60 * 1000
 const weeklyIntervalMs = 7 * dailyIntervalMs
+const windowsRenameRetryDelaysMs = [25, 50, 100, 200]
 const allowedIntervals = new Set<UpdateCheckInterval>(['startup', 'daily', 'weekly'])
 
 interface PersistedUpdatePreferences extends UpdatePreferences {
@@ -277,10 +279,31 @@ export class UpdatePreferencesStore {
         flag: 'wx',
         mode: 0o600,
       })
-      await rename(temporaryPath, this.filePath)
+      await replacePreferencesFile(temporaryPath, this.filePath)
     } catch (error) {
-      await unlink(temporaryPath).catch(() => undefined)
+      await unlink(temporaryPath).catch((cleanupError: unknown) => {
+        if (!isFileNotFoundError(cleanupError)) {
+          throw Object.assign(new Error('写入更新偏好和清理临时文件均失败'), { cause: error, cleanupError })
+        }
+      })
       throw error
+    }
+  }
+}
+
+async function replacePreferencesFile(source: string, destination: string) {
+  // Windows 文件共享冲突可能短暂阻止重命名。重试期间保留原文件，成功后再更新内存快照。
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await fs.rename(source, destination)
+      return
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? error.code : undefined
+      const retryDelayMs = windowsRenameRetryDelaysMs[attempt]
+      if (process.platform !== 'win32' || retryDelayMs === undefined || (code !== 'EPERM' && code !== 'EBUSY')) {
+        throw error
+      }
+      await delay(retryDelayMs)
     }
   }
 }

@@ -74,7 +74,8 @@ vi.mock('#shared/hooks', () => ({
   useRafResizablePanelWidth: () => ({ width: 300, resizing: false, beginResize: vi.fn() }),
 }))
 vi.mock('#shared/path', () => ({ normalizeRemotePosixPath: (path: string) => path }))
-vi.mock('#shared/ui', () => ({
+vi.mock('#shared/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#shared/ui')>(),
   termousNotificationClassName: 'termous-notification',
   ConnectionActionButton: ({
     children,

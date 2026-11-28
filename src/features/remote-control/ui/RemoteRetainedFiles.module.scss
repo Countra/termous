@@ -19,8 +19,12 @@
   -webkit-app-region: no-drag;
 }
 
+.wrapper:global(.ant-drawer-content-wrapper) {
+  border-left: 1px solid var(--border);
+  box-shadow: none;
+}
+
 .panel:global(.ant-drawer-section) {
-  border-inline-start: 1px solid var(--border);
   background: var(--app-bg);
   color: var(--text-primary);
 }

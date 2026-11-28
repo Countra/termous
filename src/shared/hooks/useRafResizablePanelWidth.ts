@@ -12,6 +12,7 @@ interface UseRafResizablePanelWidthOptions {
   targetRef: RefObject<HTMLElement | null>
   cssVariableName: string
   onExpand?: () => void
+  enabled?: boolean
 }
 
 export function useRafResizablePanelWidth({
@@ -23,12 +24,10 @@ export function useRafResizablePanelWidth({
   targetRef,
   cssVariableName,
   onExpand,
+  enabled = true,
 }: UseRafResizablePanelWidthOptions) {
-  const [width, setWidth] = usePersistentJsonState<number>(
-    storageKey,
-    clamp(defaultWidth, minWidth, maxWidth),
-    (value) => parsePanelWidth(value, defaultWidth, minWidth, maxWidth),
-  )
+  const [preferredWidth, setPreferredWidth] = usePersistentJsonState<number | null>(storageKey, null, parsePanelWidth)
+  const width = clamp(preferredWidth ?? defaultWidth, minWidth, maxWidth)
   const [resizing, setResizing] = useState(false)
   const widthRef = useRef(width)
   const cleanupRef = useRef<(() => void) | null>(null)
@@ -36,7 +35,7 @@ export function useRafResizablePanelWidth({
 
   useLayoutEffect(() => {
     if (!resizing) {
-      widthRef.current = clamp(width, minWidth, maxWidth)
+      widthRef.current = width
     }
     targetRef.current?.style.setProperty(cssVariableName, `${widthRef.current}px`)
   })
@@ -44,23 +43,32 @@ export function useRafResizablePanelWidth({
   useEffect(() => {
     return () => {
       cleanupRef.current?.()
-      delete document.body.dataset.panelResizing
     }
   }, [])
 
+  const cancelResize = useCallback(() => {
+    if (!cleanupRef.current) return
+    cleanupRef.current()
+    cleanupRef.current = null
+    setResizing(false)
+  }, [])
+
+  useLayoutEffect(() => {
+    cancelResize()
+  }, [cancelResize, enabled, minWidth, maxWidth])
+
   const beginResize = useCallback(
     (event: PointerEvent<HTMLElement>) => {
-      if (event.button !== 0) {
+      if (!enabled || event.button !== 0 || cleanupRef.current) {
         return
       }
 
       event.preventDefault()
       event.stopPropagation()
-      cleanupRef.current?.()
       onExpand?.()
       window.getSelection()?.removeAllRanges()
 
-      const pointerStartX = event.clientX
+      const { clientX: pointerStartX, pointerId } = event
       const originWidth = widthRef.current
       let latestX = pointerStartX
       let committedWidth = originWidth
@@ -81,6 +89,7 @@ export function useRafResizablePanelWidth({
       }
 
       const handlePointerMove = (moveEvent: globalThis.PointerEvent) => {
+        if (moveEvent.pointerId !== pointerId) return
         latestX = moveEvent.clientX
         moveEvent.preventDefault()
         requestApply()
@@ -88,13 +97,13 @@ export function useRafResizablePanelWidth({
 
       const stopListening = () => {
         window.removeEventListener('pointermove', handlePointerMove)
-        window.removeEventListener('pointerup', finishAndCommit)
-        window.removeEventListener('pointercancel', finishAndCommit)
+        window.removeEventListener('pointerup', handlePointerEnd)
+        window.removeEventListener('pointercancel', handlePointerEnd)
+        window.removeEventListener('blur', finishAndCommit)
 
         if (frameRef.current !== null) {
           window.cancelAnimationFrame(frameRef.current)
           frameRef.current = null
-          applyWidth()
         }
 
         delete document.body.dataset.panelResizing
@@ -102,30 +111,41 @@ export function useRafResizablePanelWidth({
 
       const finishAndCommit = () => {
         stopListening()
+        applyWidth()
         cleanupRef.current = null
-        setWidth(committedWidth)
+        if (committedWidth !== originWidth) setPreferredWidth(committedWidth)
         setResizing(false)
+      }
+
+      const handlePointerEnd = (endEvent: globalThis.PointerEvent) => {
+        if (endEvent.pointerId === pointerId) finishAndCommit()
       }
 
       cleanupRef.current = stopListening
       setResizing(true)
       document.body.dataset.panelResizing = 'true'
       window.addEventListener('pointermove', handlePointerMove, { passive: false })
-      window.addEventListener('pointerup', finishAndCommit)
-      window.addEventListener('pointercancel', finishAndCommit)
+      window.addEventListener('pointerup', handlePointerEnd)
+      window.addEventListener('pointercancel', handlePointerEnd)
+      window.addEventListener('blur', finishAndCommit)
     },
-    [cssVariableName, maxWidth, minWidth, onExpand, setWidth, side, targetRef],
+    [cssVariableName, enabled, maxWidth, minWidth, onExpand, setPreferredWidth, side, targetRef],
   )
 
   return {
-    width: clamp(width, minWidth, maxWidth),
+    width,
+    minWidth,
+    maxWidth,
     resizing,
     beginResize,
+    cancelResize,
+    setWidth: (value: number) => setPreferredWidth(clamp(value, minWidth, maxWidth)),
+    resetWidth: () => setPreferredWidth(null),
   }
 }
 
-function parsePanelWidth(value: unknown, defaultWidth: number, minWidth: number, maxWidth: number) {
-  return clamp(typeof value === 'number' && Number.isFinite(value) ? value : defaultWidth, minWidth, maxWidth)
+function parsePanelWidth(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
 }
 
 function clamp(value: number, min: number, max: number) {

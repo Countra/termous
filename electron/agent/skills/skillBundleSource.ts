@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
-import type { AgentSkillsBundleStatus } from '#common/contracts'
+import { decodeSkillRelease, skillReleaseFile, type AgentSkillsBundleStatus } from '#common/contracts'
 import { parse as parseYaml } from 'yaml'
 import {
   createAgentSkillBundleSnapshot,
@@ -104,7 +104,14 @@ export class AgentSkillBundleSource implements AgentSkillBundleSourcePort {
       })
       resources.push(...skillResources)
     }
-    return createAgentSkillBundleSnapshot(catalog, resources)
+    const repository = path.dirname(this.rootDirectory)
+    const metadataPath = path.join(repository, skillReleaseFile)
+    const hasRelease = await lstat(metadataPath).then(() => true, (error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT') return false
+      throw error
+    })
+    const release = hasRelease ? decodeSkillRelease(JSON.parse(await readOrdinaryUTF8File(repository, metadataPath, 'manifest_invalid'))) : undefined
+    return createAgentSkillBundleSnapshot(catalog, resources, release)
   }
 
   private async readProductionSnapshot() {
@@ -140,7 +147,7 @@ export class AgentSkillBundleSource implements AgentSkillBundleSourcePort {
         content,
       } satisfies AgentSkillResource
     }))
-    const snapshot = createAgentSkillBundleSnapshot(manifest.catalog, resources)
+    const snapshot = createAgentSkillBundleSnapshot(manifest.catalog, resources, manifest.release)
     if (snapshot.fingerprint !== manifest.fingerprint) {
       throw new AgentSkillBundleError('manifest_fingerprint_mismatch')
     }

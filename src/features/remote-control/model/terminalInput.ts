@@ -13,15 +13,23 @@ export class TerminalInput {
   constructor(write: (data: Uint8Array, generation: bigint, sequence: bigint) => Promise<void>, changed: (uncertain: boolean) => void) { this.write = write; this.changed = changed }
 
   update(generation: bigint, accepted: bigint, enabled: boolean, uncertain = false) {
+    if (generation < this.generation) return
     if (this.generation !== generation || !enabled) {
       this.clear()
       this.generation = generation
       this.accepted = accepted
       this.frozen = uncertain
+    } else if (accepted < this.accepted) {
+      return
+    } else if (uncertain) {
+      this.frozen = true
+      this.queue = new Uint8Array(0)
     } else if (this.pending !== undefined && accepted >= this.pending) {
-      this.clear()
+      clearTimeout(this.timer)
+      this.pending = undefined
       this.accepted = accepted
-      this.frozen = uncertain
+      this.frozen = false
+      this.flush()
     } else if (this.pending === undefined) {
       this.accepted = accepted
       this.frozen = uncertain
@@ -31,10 +39,16 @@ export class TerminalInput {
   }
   push(data: Uint8Array) {
     if (!this.enabled || this.frozen || !data.length) return
-    if (this.queue.length + data.length > 16384) { this.freeze(); return }
+    if (this.tryPush(data) === 'queue_full') this.freeze()
+  }
+  // 显式填入可以报告队列已满；普通键盘输入继续沿用丢失输入时冻结的规则。
+  tryPush(data: Uint8Array) {
+    if (!this.enabled || this.frozen || !data.length) return false
+    if (this.queue.length + data.length > 16384) return 'queue_full' as const
     const next = new Uint8Array(this.queue.length + data.length)
     next.set(this.queue); next.set(data, this.queue.length); this.queue = next
     this.flush()
+    return true
   }
   acknowledge(generation: bigint, sequence: bigint) {
     if (generation !== this.generation || this.pending !== sequence) return

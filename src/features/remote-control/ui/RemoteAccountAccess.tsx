@@ -14,16 +14,25 @@ import styles from './RemoteAccountAccess.module.scss'
 
 interface Props {
   generation: string; currentDevice: string; trusted: boolean
+  accessCatalogVersion?: string
   children(render: (device: { id: string; name: string }) => ReactNode): ReactNode
 }
 
-export function RemoteAccountAccess({ generation, currentDevice, trusted, children }: Props) {
+export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, children }: Props) {
   const { i18n } = useTranslation()
   const copy = remoteCopy(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US')
   const api = getTermousBridge()?.remoteControl
   const editor = useMemo(() => new PolicyEditor(trusted ? api : undefined, generation), [api, generation, trusted])
   const state = useSyncExternalStore(editor.subscribe, editor.snapshot)
   useEffect(() => () => editor.dispose(), [editor])
+  const lastCatalogVersion = useRef(accessCatalogVersion)
+  const editing = state.loading || state.picking || state.pending.size > 0
+  useEffect(() => {
+    // 配置同步到达时，等当前授权写入或目录选择完成再补读。
+    if (lastCatalogVersion.current === accessCatalogVersion || editing) return
+    lastCatalogVersion.current = accessCatalogVersion
+    if (state.open) void editor.refresh()
+  }, [accessCatalogVersion, editing, editor, state.open])
   const [devices, setDevices] = useState<RemoteDevice[]>([])
   const [connectionError, setConnectionError] = useState<unknown>()
   const lifetime = useRef(0)
@@ -61,7 +70,11 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, childr
     {api && trusted ? <section className={styles.settings} data-tour="remote-permissions"><div><h2><Monitor size={18} />{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div><Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button></section> : null}
     {children(device => {
       const deviceState = devices.find(item => item.id === device.id)
-      if (device.id === currentDevice) return null
+      if (device.id === currentDevice) {
+        if (!api || !trusted || !deviceState?.local_debug) return null
+        return <Button size="small" icon={<Monitor size={13} />} disabled={!deviceState.advertisement.host_enabled}
+          onClick={() => void connect(device)}>{copy.connectLocal}</Button>
+      }
       const online = deviceState?.online === 'online'
       const available = online && deviceState.advertisement.host_enabled && deviceState.advertisement.protocol === 'termous-remote-v1'
       return <Space size="small"><Tag className={styles.status} color={online ? 'green' : undefined}>{online ? copy.online : deviceState?.online === 'offline' ? copy.offline : copy.unknown}</Tag>{api ? <Button size="small" icon={<Monitor size={13} />} disabled={!trusted || !available} onClick={() => void connect(device)}>{copy.connect}</Button> : null}</Space>
