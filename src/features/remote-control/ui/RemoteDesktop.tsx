@@ -18,6 +18,9 @@ import { type CursorState, updateCursor } from '../model/desktopCursor'
 import { RemoteDesktopFiles } from './RemoteDesktopFiles'
 import { RemoteDesktopToolbar } from './desktop/RemoteDesktopToolbar'
 import { DesktopMediaStatusBar } from './desktop/DesktopMediaStatusBar'
+import { DesktopAudioButton } from './desktop/DesktopAudioButton'
+import { desktopAudioPreference } from '../model/desktopAudioPreference'
+import type { DesktopAudioView } from '@termous/remote-protocol/desktop'
 
 type Challenge = Parameters<DesktopSessionEvents['challenge']>[0]
 type Reply = Awaited<ReturnType<DesktopSessionEvents['challenge']>>
@@ -45,6 +48,11 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const preferences = hostTarget ? client.hostPresentations : client.presentations
   const entry = useMemo(() => preferences.capture(preferenceID, preferenceGeneration), [preferences, preferenceID, preferenceGeneration])
   const preference = entry.preference
+  const audioPreference = useMemo(() => desktopAudioPreference(client.accountScope, client.connection?.scope?.host_id, JSON.stringify([engine, preferenceID, String(preferenceGeneration)])), [client, engine, preferenceID, preferenceGeneration])
+  const [audio, setAudio] = useState<DesktopAudioView>()
+  const [visible, setVisible] = useState(!document.hidden)
+  const [systemAudioAvailable, setSystemAudioAvailable] = useState(!client.bridge.onDesktopAudioAvailable)
+  const restoredAudio = useRef(false)
   const [presentation, setPresentation] = useState<PresentationState>()
   const [presentationEpoch, setPresentationEpoch] = useState(0)
   const [resolutionStatus, setResolutionStatus] = useState('idle')
@@ -79,6 +87,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   }, [mediaKey, client, title, session?.name, hostTarget?.sourceId, id, engine, phase, presentation, receiver, sample, running, active])
   useEffect(() => {
     setTool(undefined); setText(''); setRemoteClipboard('')
+    setAudio(undefined); restoredAudio.current = false
     // 接替只用于确认时的会话。已经隐藏或换代时丢弃这次操作。
     const replace = replaceNext.current?.client === client && replaceNext.current.entry === entry
     replaceNext.current = undefined
@@ -89,12 +98,13 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     }
     let alive = true
     const view = new RemoteDesktopSession({ receiverPolicy: nativeNext.current ? 'native' : client.bridge?.desktopReceiverPolicy, capabilities: client.connection?.capabilities, onICE: listener => client.onEvent(event => { if (event.value.case === 'desktopIce') listener(event.value.value) }), protocol: engine === 'rdp' || engine === 'vnc' ? engine : undefined, onStreamState: listener => client.onEvent(event => { if (event.value.case === 'desktopStreamState') listener(event.value.value) }), request: value => client.desktop(value), ice: () => client.desktopICE(), diagnostic: client.bridge.desktopDiagnostic ? value => client.bridge.desktopDiagnostic!(client.connection.id, value) : undefined, diagnosticDebug: client.bridge.debugMode }, id, generation, {
-      inputReset: () => { if (alive) { setCursor(undefined); setTool(undefined); setText('') } },
+      inputReset: () => { if (alive) { restoredAudio.current = false; setCursor(undefined); setTool(undefined); setText('') } },
       resolution: value => { if (alive) setResolutionStatus(value.status) },
       presentation: value => { if (alive) setPresentation(value) },
       state: value => { if (alive) setState({ ...value }) },
       status: (phase, reason) => {
         if (!alive) return
+        if (phase !== 'viewing') restoredAudio.current = false
         setPhase(phase)
         setError(reason ?? '')
         // 首帧确认后才跨标签保留观看，未完成的 VNC 交接随标签离开取消。
@@ -106,6 +116,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         }
         if (!hostTarget && reason === 'desktop_display_changed') setAttempt(value => value + 1)
       },
+      audio: value => { if (alive) setAudio(value) },
       clipboard: value => { if (alive) setRemoteClipboard(value) },
       media: value => { if (alive) setSample(value) },
       receiver: value => { if (alive) setReceiver(value) },
@@ -128,6 +139,30 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     // 新播放器就绪后恢复本会话的缩放；连接代次变化由偏好作用域重置。
     if (phase === 'viewing') runtime.current?.display(fit)
   }, [fit, phase, attempt])
+  useEffect(() => {
+    const changed = () => {
+      if (document.hidden) { restoredAudio.current = false; runtime.current?.suspendAudio() }
+      setVisible(!document.hidden)
+    }
+    document.addEventListener('visibilitychange', changed)
+    changed()
+    return () => document.removeEventListener('visibilitychange', changed)
+  }, [])
+  useEffect(() => {
+    setSystemAudioAvailable(!client.bridge.onDesktopAudioAvailable)
+    if (!client.bridge.onDesktopAudioAvailable) return
+    return client.bridge.onDesktopAudioAvailable(available => {
+      if (!available) { restoredAudio.current = false; runtime.current?.suspendAudio() }
+      setSystemAudioAvailable(available)
+    })
+  }, [client])
+  const audioReady = phase === 'viewing' && visible && active && systemAudioAvailable && runtime.current?.audioReady === true
+  useEffect(() => {
+    if (!audioReady) { restoredAudio.current = false; return }
+    if (!audio || audio.status !== 'off' || restoredAudio.current) return
+    restoredAudio.current = true
+    if (audioPreference.enabled()) void runtime.current?.setAudio(true)
+  }, [audioReady, audio, audioPreference])
   const act = async (action: () => Promise<unknown>) => {
     if (pending.current) return
     const view = runtime.current
@@ -183,6 +218,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       fit={fit} fullscreen={fullscreen} onControl={() => void act(() => holdsControl ? runtime.current!.release() : runtime.current!.acquire(true))}
       onScale={fit => { setFit(fit); runtime.current?.display(fit) }} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
       onFullscreen={() => void act(async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen() })}
+      audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={enabled => { audioPreference.save(enabled); restoredAudio.current = true; void runtime.current?.setAudio(enabled) }} />}
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
       presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />

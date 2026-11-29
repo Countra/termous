@@ -28,6 +28,12 @@ export async function captureBuildEnvironment({ workspace, env, run, platform, a
     digest.update('\0')
   }
   // 从 Go 读取最终生效参数，保留开发者的环境及 GOENV 优化／调试配置。
-  const flags = await run('go', ['env', 'CGO_CXXFLAGS'], { env, captureOutput: true })
-  return { ...env, CGO_CXXFLAGS: `${flags.trim()} -DTERMOUS_CAPTURE_SOURCE_${digest.digest('hex')}=1` }
+  const opusManifest = await readFile(path.join(workspace, 'termous-media', 'sdk', target, 'opus', 'manifest.json'))
+  const opusHash = createHash('sha256').update(opusManifest).digest('hex')
+  const flags = JSON.parse(await run('go', ['env', '-json', 'CGO_CFLAGS', 'CGO_CXXFLAGS'], { env, captureOutput: true }))
+  return {
+    ...env,
+    CGO_CFLAGS: `${flags.CGO_CFLAGS} -DTERMOUS_OPUS_SDK_${opusHash}=1`,
+    CGO_CXXFLAGS: `${flags.CGO_CXXFLAGS} -DTERMOUS_CAPTURE_SOURCE_${digest.digest('hex')}=1`,
+  }
 }

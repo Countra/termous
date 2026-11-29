@@ -134,7 +134,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     void (async () => {
       const value = unwrap(await (attempt ? bridge.reconnect() : bridge.connection()))
       if (!active) return
-      current = new RemoteClient(bridge, value)
+      current = new RemoteClient(bridge, value, undefined, bootstrap.accountScope)
       liveClient.current = current
       current.start(() => { if (active) setClosed(true) })
       current.onEvent(event => {
@@ -150,7 +150,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       if (active) { reconnecting.current = false; setConnecting(false) }
     })
     return () => { active = false; clearTimeout(timer); current?.dispose(); if (liveClient.current === current) { refreshAbort.current?.abort(); liveClient.current = undefined } }
-  }, [bridge, refresh, attempt])
+  }, [bridge, refresh, attempt, bootstrap.accountScope])
 
   const reconnect = () => {
     if (connecting || reconnecting.current) return

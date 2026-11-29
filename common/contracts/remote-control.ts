@@ -45,6 +45,7 @@ export interface RemotePolicy {
 }
 export interface RemoteAgentQuote { key: number; text: string; sessionId: string; capturedAt: string }
 export interface RemoteBootstrap {
+  accountScope?: string
   platform?: string
   agentTarget?: { id: string; sessionId: string; approvalId?: string }
   generation: string; deviceId: string; deviceName: string
@@ -132,6 +133,7 @@ export interface RemoteWindowBridge {
   debugMode?: boolean
   desktopICE?(connectionId: string): Promise<RemoteResult<ICEConfiguration>>
   desktopDiagnostic?(connectionId: string, value: DesktopConnectionDiagnostic): void
+  onDesktopAudioAvailable?(callback: (available: boolean) => void): () => void
   windowControls?: {
     minimize(): Promise<RemoteResult<boolean>>
     toggleMaximize(): Promise<RemoteResult<boolean>>

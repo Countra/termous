@@ -13,6 +13,8 @@ import { RemoteDesktop } from './RemoteDesktop'
 function WithoutMotion({ children }: PropsWithChildren) { return <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider> }
 function desktopClient(request = vi.fn()) { return { request, bridge: {}, connection: { id: 'parent' }, presentations: new DesktopPresentationPreferences() } as unknown as RemoteClient }
 
+const audioFixture = vi.hoisted(() => ({ ready: true, set: vi.fn(), suspend: vi.fn() }))
+beforeEach(() => { audioFixture.ready = true; audioFixture.set.mockReset(); audioFixture.suspend.mockReset() })
 const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], firstFrame: true, controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
 beforeEach(() => { fixture.gateways = []; fixture.firstFrame = true; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }))
@@ -33,12 +35,44 @@ vi.mock('@termous/remote-protocol/desktop', () => ({
       return Promise.resolve()
     }
     close() { return fixture.close() }
+    get audioReady() { return audioFixture.ready }
+    setAudio = audioFixture.set
+    suspendAudio = audioFixture.suspend
     input = fixture.input
     display = fixture.display
     openFileExchange = fixture.openFileExchange
     readClipboard = fixture.readClipboard
   },
 }))
+
+test('声音在快速解锁后按选择恢复，内容恢复期间等到媒体就绪才重新开启', async () => {
+  const client = desktopClient()
+  Object.assign(client, { accountScope: 'test-audio-account' })
+  Object.assign(client.connection, { scope: { host_id: 'test-host' } })
+  let power!: (available: boolean) => void
+  client.bridge.onDesktopAudioAvailable = listener => { power = listener; listener(true); return () => {} }
+  const publish = (enabled: boolean) => fixture.events?.audio?.({ source: 'rdp', status: enabled ? 'on' : 'off' })
+  audioFixture.set.mockImplementation(publish)
+  audioFixture.suspend.mockImplementation(() => publish(false))
+  const session = create(SessionSchema, { id: 'audio', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
+  render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  act(() => publish(false))
+  fireEvent.click(screen.getByRole('button', { name: '开启会话声音' }))
+  expect(audioFixture.set).toHaveBeenCalledExactlyOnceWith(true)
+  act(() => { power(false); power(true) })
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(2))
+  expect(audioFixture.suspend).toHaveBeenCalledOnce()
+
+  act(() => { audioFixture.ready = false; fixture.events?.inputReset?.(); publish(false) })
+  expect(screen.getByRole('button', { name: '开启会话声音' })).toBeDisabled()
+  expect(audioFixture.set).toHaveBeenCalledTimes(2)
+  act(() => { audioFixture.ready = true; fixture.events?.status('viewing'); fixture.events?.state(create(DesktopStateSchema)) })
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(3))
+  fireEvent.click(screen.getByRole('button', { name: '关闭会话声音' }))
+  act(() => { power(false); power(true) })
+  expect(audioFixture.set.mock.calls).toEqual([[true], [true], [true], [false]])
+})
 
 test('内容恢复只更新输入可用性，保留画面且不显示切换加载层', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })

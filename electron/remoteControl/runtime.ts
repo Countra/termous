@@ -1,6 +1,6 @@
 import type { ICEConfiguration } from '@termous/remote-protocol/connection-policy'
 import { randomUUID } from 'node:crypto'
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, dialog, ipcMain, powerMonitor, type IpcMainInvokeEvent } from 'electron'
 import { fromJson, toJson, type JsonValue } from '@bufbuild/protobuf'
 import { RequestSchema } from '@termous/remote-protocol'
 import type { AppLanguage, AppTheme, RemoteBootstrap, RemoteConnection, RemoteDevice, RemotePolicy, RemoteLocalTask, RemoteLocalSelection, RemoteDisconnectPromptData, SettingsSnapshot } from '#common/contracts'
@@ -12,6 +12,7 @@ import { RemoteAgentContent } from './agentContent'
 import { RemotePolicyEditorSession } from './policyEditor'
 import { RemoteDisconnectPrompt } from './disconnectPrompt'
 import { DesktopDiagnosticLog } from './desktopDiagnostics'
+import { DesktopAudioLifecycle } from './desktopAudioLifecycle'
 import { desktopDiagnosticLevel } from '@termous/remote-protocol/desktop-diagnostics'
 
 interface Options {
@@ -39,8 +40,14 @@ export class RemoteControlRuntime {
   private entries = new Map<string, Entry>()
   private timer: ReturnType<typeof setInterval>
   private checking = false
+  private readonly audioLifecycle: DesktopAudioLifecycle
   constructor(private options: Options) {
     this.agentContent = new RemoteAgentContent(options.core)
+    this.audioLifecycle = new DesktopAudioLifecycle(powerMonitor, available => {
+      for (const { window } of this.entries.values()) {
+        if (!window.isDestroyed()) window.webContents.send('remote:desktop-audio-available', available)
+      }
+    })
     this.register()
     this.timer = setInterval(() => { void this.checkAccount() }, 3000)
     this.timer.unref()
@@ -48,6 +55,7 @@ export class RemoteControlRuntime {
 
   private async checkAccount() {
     if (this.checking || !this.entries.size) return
+    if (process.platform === 'linux') this.audioLifecycle.check()
     this.checking = true
     try {
       const status = await this.options.core.request<{ generation: string; authenticated: boolean }>('/cloud/status')
@@ -87,6 +95,10 @@ export class RemoteControlRuntime {
   }
 
   private register() {
+    ipcMain.handle('remote:desktop-audio-available', event => {
+      this.own(event)
+      return this.audioLifecycle.check()
+    })
     ipcMain.on('remote:desktop-diagnostic', (event, id: unknown, input: unknown) => {
       let entry: Entry
       try { entry = this.own(event) } catch { return }
@@ -260,6 +272,9 @@ export class RemoteControlRuntime {
       }
       const request = fromJson(RequestSchema, input)
       if (!request.operation.case || request.operation.case === 'hello') throw new RemoteCoreError('remote_invalid_request')
+      if (request.operation.case === 'desktop' && request.operation.value.audio?.enabled && !this.audioLifecycle.check()) {
+        throw new RemoteCoreError('desktop_audio_unavailable')
+      }
       if (request.operation.case === 'transfer') {
         const transfer = request.operation.value
         if (!['create', 'read', 'cancel'].includes(transfer.action) || transfer.sources.some(value => value.kind === 'controller_local') || transfer.target?.kind === 'controller_local') throw new RemoteCoreError('remote_invalid_request')
@@ -308,7 +323,7 @@ export class RemoteControlRuntime {
   }
 
   private async open(generation: string, deviceId: string, name: string, agentTarget?: RemoteBootstrap['agentTarget']) {
-    const status = await this.options.core.request<{ generation: string; available: boolean }>('/remote-control/status')
+    const status = await this.options.core.request<{ generation: string; available: boolean; scope_id?: string }>('/remote-control/status')
     if (!status.available || status.generation !== generation) throw new RemoteCoreError('remote_account_unavailable')
     const key = `${generation}:${deviceId}`
     const existing = this.entries.get(key)
@@ -321,7 +336,7 @@ export class RemoteControlRuntime {
     const window = new BrowserWindow({ width: 1220, height: 800, minWidth: 860, minHeight: 560, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : 'default', show: false, title: `Termous · ${name}`, icon: this.options.icon, autoHideMenuBar: true, backgroundColor: appearance.theme === 'dark' ? '#0f1116' : '#f4f5f7', webPreferences: { preload: this.options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, additionalArguments: this.options.debugMode ? [appDebugModeArgument] : [] } })
     const opening = this.options.core.request<RemoteConnection>('/remote-control/connections', { generation, device_id: deviceId, operation_id: randomUUID() })
     const entry: Entry = {
-      window, bootstrap: { generation, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening,
+      window, bootstrap: { generation, accountScope: status.scope_id, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening,
       files: new RemoteLocalTransfers(this.options.core, this.options.warn),
       disconnectPrompt: new RemoteDisconnectPrompt(window),
     }
@@ -433,6 +448,7 @@ export class RemoteControlRuntime {
   }
   close() {
     clearInterval(this.timer)
+    this.audioLifecycle.close()
     for (const entry of this.entries.values()) {
       entry.allowClose = true
       entry.window.close()

@@ -25,7 +25,7 @@ export class RemoteClient {
   private streams = new Map<string, (frame: StreamFrame) => Promise<void> | void>()
   private events = new Set<(event: Event) => void>()
   private stop?: () => void
-  constructor(readonly bridge: RemoteWindowBridge, readonly connection: RemoteConnection, readDefaults?: () => Promise<PresentationDefaultsSnapshot>) {
+  constructor(readonly bridge: RemoteWindowBridge, readonly connection: RemoteConnection, readDefaults?: () => Promise<PresentationDefaultsSnapshot>, readonly accountScope?: string) {
     this.presentations = new DesktopPresentationPreferences(readDefaults ?? (() => readDesktopDefaults(bridge, connection.id)))
     this.hostPresentations = new DesktopPresentationPreferences(readDefaults ?? (() => readDesktopDefaults(bridge, connection.id)))
   }

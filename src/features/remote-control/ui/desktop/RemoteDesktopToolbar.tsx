@@ -5,7 +5,7 @@ import { SelectControl } from '#shared/ui'
 import type { DesktopCopy } from '../../model/desktopCopy'
 import styles from './RemoteDesktopToolbar.module.scss'
 
-export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, presentation }: {
+export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, audio, presentation }: {
   copy: DesktopCopy
   label: string
   status: string
@@ -21,6 +21,7 @@ export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsContro
   onScale(fit: boolean): void
   onTool(tool: 'text' | 'clipboard'): void
   onFullscreen(): void
+  audio?: ReactNode
   files?: ReactNode
   presentation: ReactNode
 }) {
@@ -40,6 +41,7 @@ export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsContro
       </div>
       <div className={styles.group} role="group" aria-label={copy.displayTools}>
         <SelectControl className={styles.scale} size="small" value={fit ? 'fit' : 'actual'} aria-label={copy.displayMode} options={[{ value: 'fit', label: copy.fit }, { value: 'actual', label: copy.actual }]} onChange={mode => onScale(mode === 'fit')} />
+        {audio}
         {presentation}
         <Tooltip title={fullscreenLabel}><Button size="small" type="text" icon={fullscreen ? <Minimize size={16} /> : <Maximize size={16} />} aria-label={fullscreenLabel} onClick={onFullscreen} /></Tooltip>
       </div>

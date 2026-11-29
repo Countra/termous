@@ -16,6 +16,18 @@ const bridge: RemoteWindowBridge = {
   desktopQualityDefaults: id => ipcRenderer.invoke('remote:desktop-quality-defaults', id),
   desktopICE: id => ipcRenderer.invoke('remote:desktop-ice', id),
   desktopDiagnostic: (id, value) => ipcRenderer.send('remote:desktop-diagnostic', id, value),
+  onDesktopAudioAvailable: callback => {
+    let active = true, observed = false
+    const listener = (_event: IpcRendererEvent, available: boolean) => {
+      observed = true
+      if (active) callback(available)
+    }
+    ipcRenderer.on('remote:desktop-audio-available', listener)
+    void ipcRenderer.invoke('remote:desktop-audio-available').then(available => {
+      if (active && !observed) callback(available === true)
+    }).catch(() => { if (active && !observed) callback(false) })
+    return () => { active = false; ipcRenderer.removeListener('remote:desktop-audio-available', listener) }
+  },
   windowControls: {
     minimize: () => ipcRenderer.invoke('remote:window-minimize'),
     toggleMaximize: () => ipcRenderer.invoke('remote:window-toggle-maximize'),
