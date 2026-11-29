@@ -49,7 +49,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const entry = useMemo(() => preferences.capture(preferenceID, preferenceGeneration), [preferences, preferenceID, preferenceGeneration])
   const preference = entry.preference
   const audioPreference = useMemo(() => desktopAudioPreference(client.accountScope, client.connection?.scope?.host_id, JSON.stringify([engine, preferenceID, String(preferenceGeneration)])), [client, engine, preferenceID, preferenceGeneration])
-  const [audio, setAudio] = useState<DesktopAudioView>()
+  const [audioState, setAudio] = useState<{ session: RemoteDesktopSession; value: DesktopAudioView }>()
   const [visible, setVisible] = useState(!document.hidden)
   const [systemAudioAvailable, setSystemAudioAvailable] = useState(!client.bridge.onDesktopAudioAvailable)
   const restoredAudio = useRef(false)
@@ -116,7 +116,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         }
         if (!hostTarget && reason === 'desktop_display_changed') setAttempt(value => value + 1)
       },
-      audio: value => { if (alive) setAudio(value) },
+      audio: value => { if (alive) setAudio({ session: view, value }) },
       clipboard: value => { if (alive) setRemoteClipboard(value) },
       media: value => { if (alive) setSample(value) },
       receiver: value => { if (alive) setReceiver(value) },
@@ -156,13 +156,22 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       setSystemAudioAvailable(available)
     })
   }, [client])
-  const audioReady = phase === 'viewing' && visible && active && systemAudioAvailable && runtime.current?.audioReady === true
+  const audio = audioState?.session === runtime.current ? audioState?.value : undefined
+  const audioReady = running && phase === 'viewing' && visible && active && systemAudioAvailable && runtime.current?.audioReady === true
   useEffect(() => {
     if (!audioReady) { restoredAudio.current = false; return }
-    if (!audio || audio.status !== 'off' || restoredAudio.current) return
+    const view = runtime.current
+    if (!view || audioState?.session !== view || audioState.value.status !== 'off' || restoredAudio.current) return
     restoredAudio.current = true
-    if (audioPreference.enabled()) void runtime.current?.setAudio(true)
-  }, [audioReady, audio, audioPreference])
+    if (audioPreference.enabled()) void view.setAudio(true)
+  }, [audioReady, audioState, audioPreference])
+  const toggleAudio = (enabled: boolean) => {
+    const view = runtime.current
+    if (!view || audioState?.session !== view) return
+    audioPreference.save(enabled)
+    restoredAudio.current = true
+    void view.setAudio(enabled)
+  }
   const act = async (action: () => Promise<unknown>) => {
     if (pending.current) return
     const view = runtime.current
@@ -218,7 +227,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       fit={fit} fullscreen={fullscreen} onControl={() => void act(() => holdsControl ? runtime.current!.release() : runtime.current!.acquire(true))}
       onScale={fit => { setFit(fit); runtime.current?.display(fit) }} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
       onFullscreen={() => void act(async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen() })}
-      audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={enabled => { audioPreference.save(enabled); restoredAudio.current = true; void runtime.current?.setAudio(enabled) }} />}
+      audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={toggleAudio} />}
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
       presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />

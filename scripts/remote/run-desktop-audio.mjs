@@ -25,7 +25,7 @@ async function verifyInElectron() {
     const code = await readFile(path.join(output, 'receiver.js'))
     const url = 'data:text/javascript;base64,' + code.toString('base64')
     const result = await win.webContents.executeJavaScript(
-      `import(${JSON.stringify(url)}).then(module => module.verifyAudio())`, true,
+      `import(${JSON.stringify(url)}).then(module => module.verifyAudio())`,
     )
     console.log('Electron Opus 播放与画面、控制回归通过', result)
   } finally {

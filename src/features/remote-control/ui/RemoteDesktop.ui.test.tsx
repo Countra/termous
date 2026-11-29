@@ -8,6 +8,7 @@ import { DesktopPresentationPreferences } from '@termous/remote-protocol/present
 import { DesktopExchangeSchema, DesktopStateSchema } from '@termous/remote-protocol/desktop-protocol'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
+import { desktopAudioPreference } from '../model/desktopAudioPreference'
 import { RemoteDesktop } from './RemoteDesktop'
 
 function WithoutMotion({ children }: PropsWithChildren) { return <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider> }
@@ -45,21 +46,28 @@ vi.mock('@termous/remote-protocol/desktop', () => ({
   },
 }))
 
-test('声音在快速解锁后按选择恢复，内容恢复期间等到媒体就绪才重新开启', async () => {
+test('声音在首次就绪时自动播放，恢复时沿用同一音源的静音选择', async () => {
   const client = desktopClient()
   Object.assign(client, { accountScope: 'test-audio-account' })
   Object.assign(client.connection, { scope: { host_id: 'test-host' } })
+  const scope = JSON.stringify(['test-audio-account', 'test-host'])
+  const legacyKey = 'termous.desktop.audio.v1.' + scope
+  const currentKey = 'termous.desktop.audio.v2.' + scope
+  const source = JSON.stringify(['rdp', 'audio', '1'])
+  localStorage.setItem(legacyKey, JSON.stringify([source]))
+  localStorage.removeItem(currentKey)
   let power!: (available: boolean) => void
-  client.bridge.onDesktopAudioAvailable = listener => { power = listener; listener(true); return () => {} }
+  client.bridge.onDesktopAudioAvailable = listener => { power = listener; return () => {} }
   const publish = (enabled: boolean) => fixture.events?.audio?.({ source: 'rdp', status: enabled ? 'on' : 'off' })
   audioFixture.set.mockImplementation(publish)
   audioFixture.suspend.mockImplementation(() => publish(false))
   const session = create(SessionSchema, { id: 'audio', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
-  render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  const view = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
   await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
   act(() => publish(false))
-  fireEvent.click(screen.getByRole('button', { name: '开启会话声音' }))
-  expect(audioFixture.set).toHaveBeenCalledExactlyOnceWith(true)
+  expect(audioFixture.set).not.toHaveBeenCalled()
+  act(() => power(true))
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledExactlyOnceWith(true))
   act(() => { power(false); power(true) })
   await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(2))
   expect(audioFixture.suspend).toHaveBeenCalledOnce()
@@ -72,6 +80,36 @@ test('声音在快速解锁后按选择恢复，内容恢复期间等到媒体�
   fireEvent.click(screen.getByRole('button', { name: '关闭会话声音' }))
   act(() => { power(false); power(true) })
   expect(audioFixture.set.mock.calls).toEqual([[true], [true], [true], [false]])
+  expect(localStorage.getItem(currentKey)).toBe(JSON.stringify([source]))
+  expect(localStorage.getItem(legacyKey)).toBe(JSON.stringify([source]))
+
+  view.unmount()
+  const next = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+  act(() => { power(true); publish(false) })
+  expect(audioFixture.set).toHaveBeenCalledTimes(4)
+  expect(screen.getByRole('button', { name: '开启会话声音' })).toBeEnabled()
+
+  next.rerender(<RemoteDesktop client={client} session={{ ...session, generation: 2n }} active />)
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(3))
+  act(() => publish(false))
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(5))
+  expect(audioFixture.set).toHaveBeenLastCalledWith(true)
+})
+
+test('新增静音来源后仍保留先前的静音选择', () => {
+  const account = 'mute-history-account', host = 'mute-history-host'
+  const key = 'termous.desktop.audio.v2.' + JSON.stringify([account, host])
+  localStorage.removeItem(key)
+  try {
+    for (let index = 0; index < 33; index++) {
+      desktopAudioPreference(account, host, `source-${index}`).save(false)
+    }
+    expect(desktopAudioPreference(account, host, 'source-0').enabled()).toBe(false)
+    expect(desktopAudioPreference(account, host, 'source-33').enabled()).toBe(true)
+  } finally {
+    localStorage.removeItem(key)
+  }
 })
 
 test('内容恢复只更新输入可用性，保留画面且不显示切换加载层', async () => {
