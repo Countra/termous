@@ -9,7 +9,7 @@ import { buildDevelopmentCore } from './core-build.mjs'
 import { captureBuildEnvironment } from './native-build.mjs'
 
 async function prepareNativeSources(workspace) {
-  const root = path.join(workspace, 'termous-libwebrtc')
+  const root = path.join(workspace, 'termous-capture')
   for (const target of ['windows/amd64', 'linux/amd64', 'darwin/arm64']) {
     const sdk = path.join(root, 'sdk', target)
     await mkdir(sdk, { recursive: true })

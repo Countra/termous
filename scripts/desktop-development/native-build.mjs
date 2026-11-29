@@ -18,7 +18,7 @@ async function nativeHeaders(directory, prefix = '') {
 export async function captureBuildEnvironment({ workspace, env, run, platform, arch }) {
   const target = targets[`${platform}-${arch}`]
   if (!target || env.CGO_ENABLED === '0' || env.TERMOUS_DESKTOP_CAPTURE_NATIVE === '0') return env
-  const root = path.join(workspace, 'termous-libwebrtc')
+  const root = path.join(workspace, 'termous-capture')
   const native = path.join(root, 'internal', 'native')
   const digest = createHash('sha256')
   digest.update(await readFile(path.join(root, 'sdk', target, 'manifest.json')))
