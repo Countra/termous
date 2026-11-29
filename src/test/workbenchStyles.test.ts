@@ -10,6 +10,7 @@ function readSource(relativePath: string) {
 const pageStyles = readSource('../widgets/workbench/ui/WorkbenchPage.module.scss')
 const sessionStyles = readSource('../features/session-tabs/ui/SessionTabs.module.scss')
 const detailsStyles = readSource('../widgets/workbench/ui/WorkbenchDetails.module.scss')
+const featureSidePanelStyles = readSource('../shared/ui/FeatureSidePanel.module.scss')
 const sessionTabButtonSource = readSource('../shared/ui/SessionTabButton.tsx')
 const sessionTabStripSource = readSource('../shared/ui/SessionTabStrip.tsx')
 const workbenchSessionTabsSource = readSource('../widgets/workbench/ui/WorkbenchSessionTabs.tsx')
@@ -45,6 +46,12 @@ test('工作台模块保留终端布局与响应式合同', () => {
     pageStyles,
     /@media \(width <= 1180px\)\s*\{[\s\S]*?\.terminal-workspace\s*\{[^}]*min-height:\s*680px;/,
   )
+})
+
+test('工作站折叠按钮的预留空间不计入标签栏宽度', () => {
+  const navStyles = featureSidePanelStyles.match(/\.details-tabs\s+:global\(\.ant-tabs-nav\)\s*\{([^}]*)\}/u)?.[1] ?? ''
+  assert.match(navStyles, /margin-inline-end:\s*calc\(var\(--side-panel-toggle-size\)/u)
+  assert.doesNotMatch(navStyles, /padding-inline-end:/u)
 })
 
 test('工作台模块保留 Portal 边界与详情树层级', () => {
