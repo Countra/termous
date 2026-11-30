@@ -67,3 +67,15 @@ test('自动化输入保持展示与运行配置的类型形状，允许尚未�
   for (const value of [{ foldedSteps: [1] }, { queries: { scripts: 2, runs: '' } }, { propertiesVisible: 'yes' }]) assert(!input('presentation', value))
   for (const reportExpansion of [{ runID: '', allExpanded: true, exceptions: [] }, { runID: 'run', allExpanded: 'yes', exceptions: [] }, { runID: 'run', allExpanded: true, exceptions: [1] }]) assert(!input('presentation', { reportExpansion }))
 })
+
+test('独立窗口接受包含控件步骤的 v3 草稿', () => {
+  const definition = {
+    schema_version: 3, parameters: [], steps: [{
+      id: 'set-value', name: '', kind: 'element.set_value', action: {},
+      element: { selector: { role: 'textfield', name: '' }, value: '' },
+    }],
+  }
+  const command = { name: 'change', args: [{ definition }], inputSequence: 1 }
+  assert(isWorkflowDetachedCommand(command))
+  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...definition, schema_version: 4 } }] }))
+})

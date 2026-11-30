@@ -1,6 +1,7 @@
 import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop-workflow'
 import { isTargetAvailable, type WorkflowTarget } from '../target'
 import { wasRequestRejected } from '../messages'
+import { elementRunRequirements } from '../elements/steps'
 import { workflowFailure, type WorkflowEnvironment, type WorkflowExecutionState, type WorkflowLaunch } from './types'
 
 export class WorkflowExecution {
@@ -21,6 +22,7 @@ export class WorkflowExecution {
 
   open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean) {
     this.launchSerial++
+    if (elementRunRequirements(definition.steps).window) target = { mode: 'host' }
     this.update({ launch: { script, definition, target, debug, takeover: false, keep: true, busy: false,
       parameters: Object.fromEntries(definition.parameters.map(parameter => [parameter.id, parameter.sensitive ? '' : parameter.default ?? (parameter.type === 'boolean' ? false : parameter.type === 'number' ? 0 : '')])) } })
   }
@@ -33,7 +35,12 @@ export class WorkflowExecution {
   start = async () => {
     let launch = this.state.launch
     if (!launch || launch.busy) return
-    if (!launch.request && !isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
+    if (!launch.request) {
+      const requirements = elementRunRequirements(launch.definition.steps)
+      if (requirements.window) {
+        if (requirements.conflictingStep || launch.target.host?.host.kind !== 'window' || launch.takeover) return
+      } else if (!isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
+    }
     const serial = this.launchSerial
     const { target, script } = launch
     launch = { ...launch, busy: true, error: undefined, request: launch.request ?? {

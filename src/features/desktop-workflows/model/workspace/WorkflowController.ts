@@ -45,6 +45,7 @@ export class WorkflowController {
     this.state.exchange = this.exchange.getSnapshot()
     // 原生类字段先于参数属性赋值；在构造函数内绑定，避免捕获未初始化的 gateway。
     this.media = {
+      elements: gateway.elements,
       importAsset: (...args) => this.exchange.asset(...args),
       runtimeStatus: async () => this.runtimeStatus?.() ?? {},
       warmupRuntime: async () => { await this.warmupRuntime?.() },

@@ -1,0 +1,44 @@
+import type { ElementSelector, ElementWrite, HostDesktopSource, HostDesktopTarget } from '#common/contracts'
+import type { Preview, Region, Snapshot } from './snapshot'
+
+export interface ElementStep {
+  selector: ElementSelector
+  value?: string
+  expected_value?: string
+}
+
+export type ElementDelivery = 'not_dispatched' | 'confirmed' | 'uncertain'
+
+export interface ElementOperation {
+  client_request_id: string
+  pending?: boolean
+  delivery?: ElementDelivery
+  reason?: string
+}
+
+export interface ElementStepResult {
+  has_value?: boolean
+  matched?: boolean
+  delivery?: ElementDelivery
+}
+
+export interface ElementNode { parent: number; role: string; name: string; states?: string[] }
+export interface ElementInspection {
+  nodes: ElementNode[]
+  truncated: boolean
+  highlights?: Record<string, Region>
+}
+
+export interface ElementSnapshot extends Snapshot { screenshotID: string }
+
+export interface WorkflowElementGateway {
+  sources(signal?: AbortSignal): Promise<HostDesktopSource[]>
+  open(target: HostDesktopTarget): Promise<Preview>
+  close(id: string): Promise<void>
+  inspect(id: string, screenshotID?: string, signal?: AbortSignal): Promise<ElementInspection>
+  resolve(id: string, selector: ElementSelector, signal?: AbortSignal): Promise<void>
+  read(id: string, selector: ElementSelector, signal?: AbortSignal): Promise<{ value: string | null }>
+  write(id: string, input: ElementWrite): Promise<ElementOperation>
+  receipt(id: string, requestID: string, signal?: AbortSignal): Promise<ElementOperation>
+  capture(id: string, signal?: AbortSignal): Promise<ElementSnapshot>
+}

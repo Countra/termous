@@ -273,6 +273,25 @@ test('输入响应丢失只查询原操作，跨执行代次不会恢复旧授�
   assert.equal(h.calls.length, before)
 })
 
+test('控件设值响应丢失时查询原请求标识', async () => {
+  const setValue = definition('termous.desktops.elements.set_value', { attachment_id: string, client_request_id: string, value: string },
+    ['attachment_id', 'client_request_id', 'value'], false)
+  const receipt = definition('termous.desktops.elements.operations.get', { attachment_id: string, client_request_id: string },
+    ['attachment_id', 'client_request_id'])
+  const h = harness([setValue, receipt], (name, args) => {
+    if (name === setValue.name) throw new Error('响应丢失')
+    return { element_operation: { client_request_id: args.client_request_id, delivery: 'confirmed' } }
+  })
+  const lost = output(await h.run(setValue.name, 'set', { attachment_id: 'window', client_request_id: 'provided', value: '' }))
+  const { code, execution } = lost.error as { code: string; execution: { request_id: string; recovery: { tool: string; arguments: Record<string, unknown> } } }
+  assert.equal(code, 'desktop_input_uncertain')
+  assert.equal(execution.recovery.tool, receipt.name)
+  assert.deepEqual(execution.recovery.arguments, { attachment_id: 'window', client_request_id: execution.request_id })
+  await h.run(receipt.name, 'query', execution.recovery.arguments)
+  assert.deepEqual(h.calls[h.calls.length - 1]!.args, execution.recovery.arguments)
+  assert.equal(h.calls.filter(call => call.name === setValue.name).length, 1)
+})
+
 test('SSH 精确绑定自动补充会话，命令与新请求身份保持显式且独立', async () => {
   const read = definition('termous.sessions.get', { session_id: string }, ['session_id'])
   const dispatch = definition('termous.commands.dispatch', { session_ids: { type: 'array', items: string }, command: string, client_request_id: string }, ['session_ids', 'command', 'client_request_id'], false)

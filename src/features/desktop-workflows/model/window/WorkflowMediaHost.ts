@@ -4,6 +4,7 @@ import { isWorkflowDetachedMedia, workflowMediaLimit, type WorkflowDetachedMedia
 import type { ImageTarget } from '#entities/desktop-workflow'
 import type { WorkflowController } from '../workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../workspace/types'
+import { WorkflowElementMedia } from './WorkflowElementMedia'
 
 export class WorkflowMediaHost {
   private previews = new Set<string>()
@@ -12,7 +13,10 @@ export class WorkflowMediaHost {
   private opening = 0
   private observations = new Map<string, { preview: string; controller: AbortController }>()
   private analysisReads = new Map<string, AbortController>()
-  constructor(private readonly gateway: WorkflowMediaGateway, private readonly controller: WorkflowController) {}
+  private readonly elements?: WorkflowElementMedia
+  constructor(private readonly gateway: WorkflowMediaGateway, private readonly controller: WorkflowController) {
+    if (gateway.elements) this.elements = new WorkflowElementMedia(gateway.elements)
+  }
   private assetAllowed(id: string) {
     if (this.uploaded.has(id)) return true
     const model = this.controller.getSnapshot()
@@ -27,6 +31,10 @@ export class WorkflowMediaHost {
   }
   async handle(payload: WorkflowDetachedMedia) {
     if (!isWorkflowDetachedMedia(payload)) throw new Error('workflow_media_invalid')
+    if (payload.kind === 'elements') {
+      if (!this.elements) throw new Error('desktop_unsupported')
+      return this.elements.handle(payload.request)
+    }
     const epoch = this.epoch
     if (payload.kind === 'import-asset') {
       if (!this.gateway.importAsset) throw new Error('workflow_asset_unavailable')
@@ -123,7 +131,7 @@ export class WorkflowMediaHost {
     for (const value of this.observations.values()) value.controller.abort()
     this.epoch++; this.uploaded.clear()
     const previews = [...this.previews]; this.previews.clear()
-    const results = await Promise.allSettled(previews.map(id => this.gateway.closePreview(id)))
+    const results = await Promise.allSettled([...previews.map(id => this.gateway.closePreview(id)), this.elements?.reset()])
     if (results.some(result => result.status === 'rejected')) throw new Error('workflow_preview_cleanup_failed')
   }
 }

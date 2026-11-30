@@ -83,7 +83,10 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           if (target === 'termous.desktops.execute') args.wait_ms = 5000
           const properties = toolProperties(next)
           const mutating = mcp.readOnly?.(target) !== true
-          if ('client_request_id' in properties && !['termous.desktops.operations.get', 'termous.desktops.executions.get', 'termous.desktops.executions.cancel'].includes(target)) args.client_request_id = requestIdentity(options.runID, options.generation, callID, step)
+          if ('client_request_id' in properties && ![
+            'termous.desktops.operations.get', 'termous.desktops.elements.operations.get',
+            'termous.desktops.executions.get', 'termous.desktops.executions.cancel',
+          ].includes(target)) args.client_request_id = requestIdentity(options.runID, options.generation, callID, step)
           if (mutating) {
             const previous = await lookup(callID, step)
             if (previous) {

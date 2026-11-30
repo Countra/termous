@@ -8,6 +8,11 @@ import styles from './ApprovalDetails.module.scss'
 
 export function DesktopApprovalRenderer({ operation }: { operation: McpApprovalOperation }) {
   const { t } = useTranslation()
+  if (operation.action === 'elements.set_value') return <section className={styles.operation}>
+    <div className={styles['operation-title']}><Monitor size={16} aria-hidden="true" /><strong>{t('desktopWorkflow.elements.approvalWrite')}</strong></div>
+    <DesktopApprovalTarget operation={operation} />
+    <ApprovalValue label={t('desktopWorkflow.elements.name')} value={operation.target_resource_name || '—'} />
+  </section>
   const takeover = operation.mode === 'takeover'
   const host = operation.resource_kind === 'host_desktop'
   const description = [

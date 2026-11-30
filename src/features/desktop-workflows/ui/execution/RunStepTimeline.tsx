@@ -48,6 +48,11 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
       {failed && step.error_code && <p className={styles.error}>{workflowError({ code: step.error_code }, t)}</p>}
       {expanded && <div className={styles.details}>
         {active && step.ocr && <OCRReportDetails step={step} gateway={gateway} />}
+        {step.element && <span>
+          {step.element.delivery ? t(`desktopWorkflow.elements.delivery.${step.element.delivery}`) :
+            step.element.matched !== undefined ? t(step.element.matched ? 'desktopWorkflow.elements.matched' : 'desktopWorkflow.elements.mismatch') :
+              step.element.has_value !== undefined ? t(step.element.has_value ? 'desktopWorkflow.elements.valueRead' : 'desktopWorkflow.elements.noValue') : undefined}
+        </span>}
         {configured ? <StepActionDetails step={configured} parameters={parameters} gateway={gateway} onImage={onImage} /> : <p className={styles.hint}>{t('desktopWorkflow.actionDetailsUnavailable')}</p>}
         <dl className={styles.timing}><div><dt>{t('desktopWorkflow.stepOccurrence')}</dt><dd>{step.occurrence || '—'}</dd></div><div><dt>{t('desktopWorkflow.startedAt')}</dt><dd>{runTime(step.started_at)}</dd></div><div><dt>{t('desktopWorkflow.finishedAt')}</dt><dd>{runTime(step.finished_at)}</dd></div></dl>
         {step.asset_id && <div className={styles.evidence}><ExecutionImageCard assetID={step.asset_id} title={t('desktopWorkflow.evidence')} actionLabel={t('desktopWorkflow.viewEvidence')} gateway={gateway} onImage={onImage} /></div>}

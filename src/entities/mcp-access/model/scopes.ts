@@ -3,6 +3,7 @@ export const mcpScopes = [
   'host-desktop:capture',
   'host-desktop:secure-capture',
   'host-desktop:control',
+  'host-desktop:elements',
   'host-desktop:secure-control',
   'screen_analyses:read',
   'screen_analyses:create',

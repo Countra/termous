@@ -215,6 +215,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     </div>
     {url && snapshot ? <ScreenshotCanvas key={canvasKey} url={url} size={snapshot.metadata} mode={selectionMode} editing={!ocrQuery || ocrEditing} disabled={!selectable || busy} busy={busy}
       initialRegion={validRegion} point={point} matches={sameFrame ? matched.result.candidates : undefined} onPoint={selectPoint} onApply={applySelection}
+      keepStageHeight={!!currentOCR}
       overlay={currentOCR ? <OCROverlay spans={ocrSpans} selected={selectedOCR} disabled={busy} onSelect={selectOCR} width={currentOCR.observation.width} height={currentOCR.observation.height} /> : undefined}
       emptyHint={ocrEditing ? t('desktopWorkflow.ocr.drawScopeHint') : selectionMode === 'template' && target?.asset_id && !target.template_source ? t('desktopWorkflow.selection.templateSourceMissing') : undefined} />
       : <div className={styles['canvas-scroll']}>{busy && <Spin size="small" />}<div className={styles['screen-empty']}><span><Monitor size={30} strokeWidth={1.2} /></span><strong>{t('desktopWorkflow.screenPreview')}</strong><p>{t('desktopWorkflow.previewHint')}</p></div></div>}

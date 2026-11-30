@@ -3,6 +3,7 @@ import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import { TermousApiError } from '#shared/api'
 import { ScreenAnalysisClient } from '#entities/screen-analysis'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage } from '#entities/desktop-workflow'
+import type { WorkflowElementGateway } from '#entities/desktop-workflow'
 import type { HostDesktopSource, HostDesktopTarget, SettingsSnapshot } from '#common/contracts'
 import { isWorkflowOCRQuery } from '#common/contracts'
 import { decodeOCRPreview } from './ocrResponse'
@@ -10,10 +11,36 @@ import { decodeOCRPreview } from './ocrResponse'
 const scripts = '/api/v1/desktop-workflows'
 const runs = '/api/v1/desktop-workflow-runs'
 const previews = '/api/v1/desktop-workflow-previews'
+const elementPreviews = '/api/v1/desktop-workflow-element-previews'
 const assets = '/api/v1/desktop-workflow-assets'
 const key = encodeURIComponent
 
 export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGateway {
+  readonly elements: WorkflowElementGateway = {
+    sources: signal => this.request('/api/v1/desktops/sources?kind=window', { signal }),
+    open: target => this.request(elementPreviews, { method: 'POST', body: { target }, timeoutMs: 15_000 }),
+    close: id => this.request(`${elementPreviews}/${key(id)}`, { method: 'DELETE' }),
+    inspect: (id, screenshotID, signal) => this.request(
+      `${elementPreviews}/${key(id)}/tree${screenshotID ? `?screenshot_id=${key(screenshotID)}` : ''}`, { signal }),
+    resolve: (id, selector, signal) => this.request(`${elementPreviews}/${key(id)}/resolve`, { method: 'POST', body: selector, signal }),
+    read: (id, selector, signal) => this.request(`${elementPreviews}/${key(id)}/read`, { method: 'POST', body: selector, signal }),
+    write: (id, input) => this.request(`${elementPreviews}/${key(id)}/set-value`, { method: 'POST', body: input, timeoutMs: 20_000 }),
+    receipt: (id, requestID, signal) => this.request(`${elementPreviews}/${key(id)}/operations/${key(requestID)}`, { signal }),
+    capture: async (id, signal) => {
+      let metadata: DesktopSnapshotMetadata | undefined
+      let screenshotID: string | null = null
+      const blob = await this.requestBlob(`${elementPreviews}/${key(id)}/capture`, { method: 'POST', signal, onHeaders: headers => {
+        const raw = headers.get('X-Termous-Desktop-Snapshot')
+        if (raw) metadata = JSON.parse(raw) as DesktopSnapshotMetadata
+        screenshotID = headers.get('X-Termous-Screenshot-ID')
+      } })
+      if (!metadata?.width || !metadata.height || !screenshotID || blob.type !== 'image/png') {
+        throw new TermousApiError('截图响应无效', 'desktop_invalid_response', 0)
+      }
+      return { metadata, blob, screenshotID }
+    },
+  }
+
   async ocrDefaults(signal?: AbortSignal): Promise<OCRParameters> {
     const saved = await this.request<SettingsSnapshot<OCRParameters>>('/api/v1/settings/screen_analysis', { signal })
     const value = { text_confidence: saved.value.text_confidence, ocr_max_side: saved.value.ocr_max_side }

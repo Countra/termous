@@ -35,6 +35,18 @@ test('本机桌面审批不会阻断同一快照里的其他待审批请求', ()
   assert.deepEqual(result.items.map(item => item.id), ['command-approval', 'desktop-approval'])
 })
 
+test('窗口语义动作使用单窗口审批，保留原键鼠控制审批合同', () => {
+  const direct = approvalFixture('desktop', {
+    action: 'elements.set_value', mode: 'window_write', target_resource_name: '文本编辑器', timeout_seconds: undefined,
+  })
+  assert.equal(decodeMcpApprovalDecisionResult({ approval: direct }).approval.operation?.target_resource_name, '文本编辑器')
+  for (const mode of ['window_read', 'window_write']) {
+    const workflow = approvalFixture('desktop_workflow', { action: 'run', mode, script_id: 'script', script_version: 3,
+      run_id: 'run', lifecycle: 'binding_only', timeout_seconds: undefined })
+    assert.equal(decodeMcpApprovalSnapshot({ instance_id: 'core', revision: 1, items: [workflow] }).items[0]?.operation?.mode, mode)
+  }
+})
+
 test('本机桌面仍拒绝未知类型、缺失目标和超出合同的控制范围', () => {
   for (const operation of [
     { resource_kind: 'unknown' }, { resource_kind: 'images' }, { resource_kind: '' },

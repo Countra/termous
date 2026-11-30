@@ -78,6 +78,22 @@ export class WorkflowRemoteAdapter {
     return this.model
   }
   readonly media: WorkflowMediaGateway = {
+    elements: {
+      sources: signal => this.elementRequest({ operation: 'sources' }, signal),
+      open: target => this.elementRequest({ operation: 'open', target }),
+      close: id => this.elementRequest({ operation: 'close', id }),
+      inspect: (id, screenshot_id, signal) => this.elementRequest({ operation: 'inspect', id, screenshot_id }, signal),
+      resolve: (id, selector, signal) => this.elementRequest({ operation: 'resolve', id, selector }, signal),
+      read: (id, selector, signal) => this.elementRequest({ operation: 'read', id, selector }, signal),
+      write: (id, input) => this.elementRequest({ operation: 'write', id, input }),
+      receipt: (id, client_request_id, signal) => this.elementRequest({ operation: 'receipt', id, client_request_id }, signal),
+      capture: async (id, signal) => {
+        const { metadata, screenshotID, ...binary } = await this.elementRequest<Binary & {
+          metadata: Snapshot['metadata']; screenshotID: string
+        }>({ operation: 'capture', id }, signal)
+        return { metadata, screenshotID, blob: blob(binary) }
+      },
+    },
     importAsset: async (id, hash, signal) => {
       signal?.throwIfAborted()
       const result = await this.mediaRequest({ kind: 'import-asset', id, hash }) as Binary
@@ -125,6 +141,12 @@ export class WorkflowRemoteAdapter {
       const result = await this.mediaRequest({ kind: 'match', id, target: target as unknown as Record<string, unknown> }) as Binary & Pick<Located, 'capture' | 'result'>
       signal?.throwIfAborted(); return { capture: result.capture, result: result.result, image: blob(result) }
     },
+  }
+  private async elementRequest<T>(request: Extract<WorkflowDetachedMedia, { kind: 'elements' }>['request'], signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const result = await this.mediaRequest({ kind: 'elements', request })
+    signal?.throwIfAborted()
+    return result as T
   }
   private mediaRequest(payload: WorkflowDetachedMedia) {
     if (!isWorkflowDetachedMedia(payload)) return Promise.reject(new Error('workflow_media_invalid'))

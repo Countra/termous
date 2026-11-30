@@ -1,0 +1,177 @@
+import { Button, Spin, Tooltip } from 'antd'
+import { Crosshair, Eye, EyeOff, Maximize, Minus, Plus, RotateCw, ScanLine } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { ElementInspection, ElementSnapshot, Region } from '#entities/desktop-workflow'
+import { useImageViewport } from '#shared/ui'
+import styles from './ElementPreviewCanvas.module.scss'
+
+interface ImageProps {
+  snapshot: ElementSnapshot
+  inspection: ElementInspection
+  selected?: number
+  disabled: boolean
+  showBounds: boolean
+  onShowBounds: (show: boolean) => void
+  onSelect: (index?: number) => void
+}
+
+type Gesture = { id: number; x: number; y: number; moved: boolean }
+
+function boundsStyle(bounds: Region, size: { width: number; height: number }) {
+  return {
+    left: `${bounds.x * 100 / size.width}%`, top: `${bounds.y * 100 / size.height}%`,
+    width: `${bounds.width * 100 / size.width}%`, height: `${bounds.height * 100 / size.height}%`,
+  }
+}
+
+function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBounds, onShowBounds, onSelect }: ImageProps) {
+  const { t } = useTranslation()
+  const [url, setURL] = useState<string>()
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [hovered, setHovered] = useState<number>()
+  const image = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture>(undefined)
+  const size = snapshot.metadata
+  const ready = status === 'ready'
+  const view = useImageViewport(size, ready)
+  const regions = useMemo(() => inspection.nodes.flatMap((node, index) => {
+    const bounds = inspection.highlights?.[index]
+    // 窗口根节点通常覆盖整张截图，仍可从树中选中它以查看完整边界。
+    return bounds && (node.parent >= 0 || node.role !== 'window') ? [{ index, bounds }] : []
+  }).sort((a, b) => a.bounds.width * a.bounds.height - b.bounds.width * b.bounds.height || b.index - a.index), [inspection])
+  const selectedBounds = selected === undefined ? undefined : inspection.highlights?.[selected]
+  const canMark = ready && !!(regions.length || selectedBounds)
+  const canPick = ready && showBounds && regions.length > 0 && !disabled
+  const activeHover = canPick && hovered !== selected && !view.dragging ? hovered : undefined
+  const hoveredBounds = activeHover === undefined ? undefined : inspection.highlights?.[activeHover]
+  const hoveredNode = activeHover === undefined ? undefined : inspection.nodes[activeHover]
+
+  useEffect(() => {
+    const value = URL.createObjectURL(snapshot.blob)
+    setURL(value)
+    return () => URL.revokeObjectURL(value)
+  }, [snapshot.blob])
+
+  useEffect(() => {
+    gesture.current = undefined
+    setHovered(undefined)
+  }, [canPick, view.zoom])
+
+  const hit = (event: PointerEvent) => {
+    const rect = image.current?.getBoundingClientRect()
+    if (!rect || !rect.width || !rect.height) return undefined
+    const x = (event.clientX - rect.left) * size.width / rect.width
+    const y = (event.clientY - rect.top) * size.height / rect.height
+    return regions.find(({ bounds }) => x >= bounds.x && x < bounds.x + bounds.width && y >= bounds.y && y < bounds.y + bounds.height)?.index
+  }
+  const down = (event: PointerEvent<HTMLDivElement>) => {
+    setHovered(undefined)
+    if (canPick && event.isPrimary && event.button === 0 && !event.ctrlKey) {
+      gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false }
+    }
+    view.handlers.onPointerDown(event)
+  }
+  const move = (event: PointerEvent<HTMLDivElement>) => {
+    const current = gesture.current
+    if (current?.id === event.pointerId) {
+      current.moved ||= Math.hypot(event.clientX - current.x, event.clientY - current.y) > 4
+    } else if (canPick && !view.dragging && event.buttons === 0 && event.pointerType !== 'touch') {
+      setHovered(hit(event))
+    }
+    view.handlers.onPointerMove(event)
+  }
+  const up = (event: PointerEvent<HTMLDivElement>) => {
+    const current = gesture.current
+    if (current?.id === event.pointerId) {
+      gesture.current = undefined
+      if (canPick && !event.ctrlKey && !current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) <= 4) {
+        onSelect(hit(event))
+      }
+    }
+    view.handlers.onPointerUp(event)
+  }
+  const cancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (gesture.current?.id === event.pointerId) gesture.current = undefined
+    view.handlers.onPointerCancel(event)
+  }
+  const locate = () => {
+    if (!selectedBounds) return
+    onShowBounds(true)
+    view.reveal([selectedBounds.x, selectedBounds.y, selectedBounds.x + selectedBounds.width, selectedBounds.y + selectedBounds.height])
+  }
+
+  return <>
+    <div className={styles.stage}>
+      <div ref={view.viewport} className={styles.viewport} tabIndex={ready ? 0 : -1}
+        role="group" aria-label={t('desktopWorkflow.previewTools.viewport')}
+        data-picking={canPick && hovered !== undefined} data-panning={view.dragging} data-pannable={view.canPan}
+        onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
+        onPointerLeave={() => { setHovered(undefined); if (!view.dragging) gesture.current = undefined }}
+        onKeyDown={view.handlers.onKeyDown} onBlur={() => { gesture.current = undefined; view.stopPanning() }}>
+        {url && status !== 'failed' && <div ref={image} className={styles.image} data-ready={ready} style={{
+          width: size.width * view.scale, height: size.height * view.scale,
+          transform: `translate(-50%, -50%) translate(${view.offset.x}px, ${view.offset.y}px)`,
+        }}>
+          <img src={url} alt={t('desktopWorkflow.readonlyScreen')} draggable={false}
+            onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
+          {ready && showBounds && <div className={styles.marks} aria-hidden>
+            {regions.map(({ index, bounds }) => <span key={index} className={styles.mark} style={boundsStyle(bounds, size)} />)}
+            {hoveredBounds && <span className={styles.hovered} style={boundsStyle(hoveredBounds, size)} />}
+            {selectedBounds && <span className={styles.selected} data-control-region={selected} style={boundsStyle(selectedBounds, size)} />}
+          </div>}
+        </div>}
+        {status === 'loading' && <div className={styles['image-status']} role="status"><Spin size="small" /><span>{t('desktopWorkflow.elements.loadingImage')}</span></div>}
+        {status === 'failed' && <div className={styles['image-status']} role="status"><ScanLine size={24} /><span>{t('desktopWorkflow.elements.noFrame')}</span></div>}
+      </div>
+      {hoveredNode && <div className={styles['hover-label']}>
+        <strong>{hoveredNode.name || t('desktopWorkflow.elements.unnamed')}</strong><small>{hoveredNode.role}</small>
+      </div>}
+    </div>
+    <div className={styles.tools} role="toolbar" aria-label={t('desktopWorkflow.previewTools.title')}>
+      <Tooltip title={t('desktopWorkflow.fit')}><Button size="small" type="text" icon={<Maximize size={15} />} disabled={!ready}
+        onClick={() => view.changeZoom('fit')} aria-label={t('desktopWorkflow.fit')} /></Tooltip>
+      <Button size="small" type="text" icon={<Minus size={15} />} disabled={!ready || !view.canZoomOut}
+        onClick={() => view.adjustZoom(-1)} aria-label={t('imagePreview.zoomOut')} />
+      <span className={styles.zoom}>{ready ? `${Math.round(view.scale * 100)}%` : '—'}</span>
+      <Button size="small" type="text" icon={<Plus size={15} />} disabled={!ready || !view.canZoomIn}
+        onClick={() => view.adjustZoom(1)} aria-label={t('imagePreview.zoomIn')} />
+      <Tooltip title={t('desktopWorkflow.elements.locate')}><Button size="small" type="text" icon={<Crosshair size={15} />}
+        disabled={!ready || !selectedBounds || disabled} onClick={locate} aria-label={t('desktopWorkflow.elements.locate')} /></Tooltip>
+      <Button size="small" type="text" className={styles['bounds-toggle']} icon={showBounds ? <Eye size={15} /> : <EyeOff size={15} />}
+        disabled={!canMark} aria-pressed={showBounds} onClick={() => onShowBounds(!showBounds)}>
+        {t('desktopWorkflow.elements.showBounds')}
+      </Button>
+      {ready && showBounds && <small className={styles['tool-hint']}>
+        {t(regions.length ? 'desktopWorkflow.elements.pickOnImage' : 'desktopWorkflow.elements.noMappedControls')}
+      </small>}
+    </div>
+  </>
+}
+
+export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect }: {
+  snapshot?: ElementSnapshot; inspection?: ElementInspection; selected?: number
+  busy: boolean; analyzing: boolean; onReload: () => void; onSelect: (index?: number) => void
+}) {
+  const { t } = useTranslation()
+  const [showBounds, setShowBounds] = useState(true)
+  return <section className={styles.surface} aria-label={t('desktopWorkflow.elements.preview')} aria-busy={analyzing}>
+    <header className={styles.heading}>
+      <div className={styles.title}>
+        <ScanLine size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.preview')}</strong>
+        {snapshot && <small>{snapshot.metadata.width} × {snapshot.metadata.height}</small>}
+      </div>
+      <Button size="small" icon={<RotateCw size={14} />} loading={analyzing} disabled={busy} onClick={onReload}>
+        {t('desktopWorkflow.elements.reanalyze')}
+      </Button>
+    </header>
+    {snapshot && inspection ? <ElementSnapshotView key={snapshot.screenshotID} snapshot={snapshot} inspection={inspection}
+      selected={selected} disabled={busy || analyzing} onSelect={onSelect} showBounds={showBounds} onShowBounds={setShowBounds} />
+      : <div className={styles.stage}>
+        <div className={styles['image-status']} role="status">
+          {analyzing ? <Spin size="small" /> : <ScanLine size={28} strokeWidth={1.5} />}
+          <span>{t(analyzing ? 'desktopWorkflow.elements.analyzing' : inspection ? 'desktopWorkflow.elements.noFrame' : 'desktopWorkflow.elements.previewUnavailable')}</span>
+        </div>
+      </div>}
+  </section>
+}

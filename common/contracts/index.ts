@@ -1,5 +1,6 @@
 export { defaultExecutionBudget, isExecutionBudget, maxAgentMessageRequestUsage, type ExecutionBudget, type ExecutionLimits } from './agent-execution.ts'
 export { isHostDesktopTarget, hostDesktopTargetKey, type HostDesktopTarget, type HostDesktopSource } from './desktop-target.ts'
+export { type ElementSelector, type ElementWrite, type WorkflowElementRequest } from './workflow-elements.ts'
 export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity } from './agent-progress.ts'
 export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge } from './notification.ts'
 export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'

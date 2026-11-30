@@ -14,6 +14,7 @@ export interface AgentConfigurationDraft {
   hostRead: boolean
   hostCapture: boolean
   hostControl: boolean
+  hostElements: boolean
   hostSecureCapture: boolean
   hostSecureControl: boolean
   budgetEnabled: boolean
@@ -43,6 +44,7 @@ export function createAgentConfigurationDraft(settings: AgentSettings, policy?: 
     hostRead: policy?.host_desktop?.read ?? false,
     hostCapture: policy?.host_desktop?.capture ?? false,
     hostControl: policy?.host_desktop?.control ?? false,
+    hostElements: policy?.host_desktop?.elements ?? false,
     hostSecureCapture: policy?.host_desktop?.secure_capture ?? false,
     hostSecureControl: policy?.host_desktop?.secure_control ?? false,
     budgetEnabled: budget.enabled,

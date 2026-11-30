@@ -208,9 +208,14 @@ function decodeMcpApprovalOperation(
   }
   if (kind === 'desktop') {
     requireString(operation.resource_id, 'MCP 桌面审批目标缺失')
-    if (!resourceKind || action !== 'control.acquire' || !['observe_to_control', 'takeover'].includes(String(operation.mode)) || operation.timeout_seconds !== 1800) {
+    const elementWrite = action === 'elements.set_value' && resourceKind === 'host_desktop' &&
+      operation.mode === 'window_write' && operation.timeout_seconds === undefined
+    const inputControl = action === 'control.acquire' && !!resourceKind &&
+      ['observe_to_control', 'takeover'].includes(String(operation.mode)) && operation.timeout_seconds === 1800
+    if (!elementWrite && !inputControl) {
       throw new McpAccessProtocolError('MCP 桌面审批范围无效')
     }
+    if (elementWrite) requireString(operation.target_resource_name, 'MCP 控件审批目标缺失')
   }
   const internal = optionalBoolean(operation.internal, 'MCP Docker 内部网络标识无效')
   if (kind === 'screen_analysis') {
@@ -230,7 +235,11 @@ function decodeMcpApprovalOperation(
       requireString(operation.resource_id, 'MCP 脚本审批连接缺失')
       // 本机只管理观察绑定，不借用 RDP/VNC 的连接关闭策略。
       const lifecycles = resourceKind === 'host_desktop' ? ['binding_only'] : ['keep_connection', 'close_owned', 'existing_connection']
-      if (!resourceKind || operation.timeout_seconds !== 1800 || !['observe_to_control', 'takeover'].includes(String(operation.mode)) || !lifecycles.includes(String(operation.lifecycle))) {
+      const windowRun = resourceKind === 'host_desktop' && operation.timeout_seconds === undefined &&
+        ['window_read', 'window_write'].includes(String(operation.mode))
+      const inputControl = !!resourceKind && operation.timeout_seconds === 1800 &&
+        ['observe_to_control', 'takeover'].includes(String(operation.mode))
+      if ((!windowRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle))) {
         throw new McpAccessProtocolError('MCP 脚本运行授权范围无效')
       }
     }

@@ -12,6 +12,7 @@ export function WorkflowApprovalRenderer({ operation }: { operation: McpApproval
   if (['import', 'export', 'export_template'].includes(operation.action)) return <WorkflowExchangeApprovalRenderer operation={operation} />
   const running = operation.action === 'run'
   const host = operation.resource_kind === 'host_desktop'
+  const windowMode = operation.mode === 'window_read' || operation.mode === 'window_write'
   const items = [
     { key: 'script', label: t('desktopWorkflow.scriptName'), children: running ? operation.target_resource_name : operation.resource_name },
     { key: 'version', label: t('desktopWorkflow.approval.version'), children: `v${operation.script_version}` },
@@ -24,11 +25,12 @@ export function WorkflowApprovalRenderer({ operation }: { operation: McpApproval
       {(running ? [
         { key: 'steps', label: t('desktopWorkflow.steps'), children: String(operation.item_count ?? 0) },
         { key: 'lifecycle', label: t(host ? 'desktopWorkflow.approval.bindingEnd' : 'desktopWorkflow.approval.connectionEnd'), children: t(`desktopWorkflow.approval.${operation.lifecycle}`) },
-        { key: 'duration', label: t('remoteDesktop.automation.duration'), children: t('remoteDesktop.automation.limits') },
+        ...(!windowMode ? [{ key: 'duration', label: t('remoteDesktop.automation.duration'), children: t('remoteDesktop.automation.limits') }] : []),
       ] : []).map((item) => <ApprovalValue key={item.key} label={item.label} value={item.children || '—'} />)}
     </section>
     <ApprovalNotice warning={!running || operation.mode === 'takeover'}
       title={t(running ? operation.mode === 'takeover' ? 'desktopWorkflow.approval.takeover' : 'desktopWorkflow.approval.run' : 'desktopWorkflow.deleteScript')}
-      description={t(running ? host ? 'desktopWorkflow.approval.hostRunHint' : 'desktopWorkflow.approval.runHint' : 'desktopWorkflow.deleteHint')} />
+      description={t(running ? windowMode ? operation.mode === 'window_write' ? 'desktopWorkflow.elements.runWrite' : 'desktopWorkflow.elements.runRead'
+        : host ? 'desktopWorkflow.approval.hostRunHint' : 'desktopWorkflow.approval.runHint' : 'desktopWorkflow.deleteHint')} />
   </>
 }

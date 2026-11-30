@@ -13,6 +13,7 @@ import { WorkflowExecution } from '../model/workspace/WorkflowExecution'
 import type { WorkflowProfile, WorkflowSession } from '../model/workspace/types'
 import { ParameterDialog } from './editor/ParameterDialog'
 import { ScreenshotEditor } from './editor/ScreenshotEditor'
+import { StepProperties } from './editor/StepProperties'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 class SocketFixture {
@@ -54,6 +55,19 @@ function RunReport({ gateway, id, revision, active = true, onView }: { gateway: 
 }
 
 describe('桌面脚本手动管理', () => {
+  it('控件设值只接受字符串参数绑定', async () => {
+    const onChange = vi.fn()
+    render(<StepProperties step={{ id: 'set-value', name: '', kind: 'element.set_value', action: {},
+      element: { selector: { role: 'textfield', name: '编辑器' }, value: '默认值' } }}
+      parameters={[{ id: 'text', name: '字符串参数', type: 'string' }, { id: 'count', name: '数字参数', type: 'number' }]}
+      onChange={onChange} />, { wrapper })
+    fireEvent.click(screen.getByRole('button', { name: /desktopWorkflow.bindings/ }))
+    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.click(await screen.findByText('字符串参数'))
+    expect(screen.queryByText('数字参数')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ bindings: { element_value: 'text' } }))
+  })
+
   it('从工作区进入分析记录，无桌面连接也能通过控制器加载列表和详情', async () => {
     vi.stubGlobal('WebSocket', SocketFixture)
     const api = gateway()

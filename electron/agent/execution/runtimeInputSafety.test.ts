@@ -40,6 +40,8 @@ test('已派发输入及无法判明阶段的工作流不确定仍停止，任�
   for (const [name, data] of [
     ['termous.desktops.pointer.click', { error: { code: 'desktop_input_uncertain' } }],
     ['termous.desktops.operations.get', { operation: { state: 'uncertain' } }],
+    ['termous.desktops.elements.set_value', { element_operation: { delivery: 'uncertain' } }],
+    ['termous.desktops.elements.operations.get', { element_operation: { delivery: 'uncertain' } }],
     ['termous.desktop_workflows.runs.get', { report: { run: { state: 'uncertain' } } }],
   ] as const) {
     const safety = new RuntimeInputSafety()
@@ -48,6 +50,7 @@ test('已派发输入及无法判明阶段的工作流不确定仍停止，任�
   }
   const unrelated = new RuntimeInputSafety()
   unrelated.observe('termous.files.read', result({ operation: { state: 'uncertain' } }), true)
+  unrelated.observe('termous.desktops.elements.set_value', result({ element_operation: { delivery: 'not_dispatched' } }), false)
   assert.equal(unrelated.failure(), undefined)
 })
 

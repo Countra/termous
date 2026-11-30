@@ -38,7 +38,7 @@ export interface McpScopeCatalogEntry {
 }
 
 export const mcpScopeGroups: readonly McpScopeGroup[] = [
-  { key: 'host_desktop', scopes: ['host-desktop:read', 'host-desktop:capture', 'host-desktop:control', 'host-desktop:secure-capture', 'host-desktop:secure-control'] },
+  { key: 'host_desktop', scopes: ['host-desktop:read', 'host-desktop:capture', 'host-desktop:control', 'host-desktop:elements', 'host-desktop:secure-capture', 'host-desktop:secure-control'] },
   { key: 'screen_analyses', scopes: ['screen_analyses:read', 'screen_analyses:create', 'screen_analyses:delete'] },
   { key: 'hosts', scopes: ['hosts:read', 'hosts:probe'] },
   { key: 'sessions', scopes: ['sessions:read', 'sessions:connect', 'sessions:close'] },
@@ -122,10 +122,12 @@ export function toggleMcpScopes(scopes: Iterable<McpScope>, changes: readonly Mc
       next.add('host-desktop:secure-capture')
       next.add('host-desktop:control')
     }
-    if (next.has('host-desktop:control') || next.has('host-desktop:secure-capture')) next.add('host-desktop:capture')
+    if (next.has('host-desktop:control') || next.has('host-desktop:elements') || next.has('host-desktop:secure-capture')) next.add('host-desktop:capture')
+    if (next.has('host-desktop:elements')) next.add('host-desktop:read')
   } else {
     if (!next.has('host-desktop:capture')) {
       next.delete('host-desktop:control')
+      next.delete('host-desktop:elements')
       next.delete('host-desktop:secure-capture')
     }
     if (!next.has('host-desktop:control') || !next.has('host-desktop:secure-capture')) next.delete('host-desktop:secure-control')

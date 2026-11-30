@@ -21,7 +21,8 @@ import { workflowAuthor } from '../model/author'
 import styles from './WorkflowWorkspace.module.scss'
 import overlays from './shared/WorkflowOverlays.module.scss'
 import { useWorkflowFeedback } from './shared/useWorkflowFeedback'
-import { WorkflowAnalysis, type AnalysisTransfer } from './analysis/WorkflowAnalysis'
+import { WorkflowAnalysis, type AnalysisTransfer, type ElementPicker } from './analysis/WorkflowAnalysis'
+import { workflowDefinitionForEdit } from '../model/elements/steps'
 import type { ImageSlot } from '../model/images'
 import { useOCRDefaults } from './editor/useOCRDefaults'
 import { newOCRQuery } from '../model/ocr'
@@ -56,6 +57,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const [exportVersion, setExportVersion] = useState<{ number: number; editingID: string; name: string; definition: Definition }>()
   const [analysisSlot, setAnalysisSlot] = useState<ImageSlot>('target')
   const [analysisTransfer, setAnalysisTransfer] = useState<AnalysisTransfer>()
+  const [elementPicker, setElementPicker] = useState<ElementPicker>()
   const catalogCollapsed = presentation.catalogCollapsed ?? width < 1100
   const setCatalogPreference = (catalogCollapsed: boolean) => actions.presentation({ catalogCollapsed })
   const compact = width < 700
@@ -71,7 +73,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
     if (!dirty) { next(); return }
     confirm({ title: t('desktopWorkflow.unsavedTitle'), content: t('desktopWorkflow.unsavedDescription'), okText: t('desktopWorkflow.discard'), onOk: next })
   }
-  const change: typeof actions.change = patch => actions.change({...patch,...(patch.definition ? {definition:{...patch.definition,schema_version:2}} : {})})
+  const change: typeof actions.change = patch => actions.change({ ...patch, ...(patch.definition ? { definition: workflowDefinitionForEdit(patch.definition) } : {}) })
   const changeStep = (value: Step) => {
     if (draft) change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, value.id, () => value) } })
   }
@@ -94,7 +96,10 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   }
   const remove = () => confirm({ title: t('desktopWorkflow.deleteScript'), content: t('desktopWorkflow.deleteHint'), okButtonProps: { danger: true }, onOk: actions.remove })
   const showRun = actions.showRun
-  const properties = step && <StepProperties step={step} ocrDefaults={ocrDefaults.value} parameters={draft?.definition.parameters ?? []} onChange={changeStep} />
+  const properties = step && <StepProperties step={step} ocrDefaults={ocrDefaults.value} parameters={draft?.definition.parameters ?? []} onChange={changeStep}
+    onPickElement={!guided && gateway.elements && draft ? () => setElementPicker({
+      id: crypto.randomUUID(), editingID: draft.editingID, stepID: step.id, kind: step.kind,
+    }) : undefined} />
   const latest = model.scripts.find((item) => item.id === draft?.script?.id)
   const externallyUpdated = !!draft?.script && !!latest && latest.revision > draft.script.revision
   const activeCount = model.runs.filter((run) => isRunActive(run.state)).length
@@ -114,7 +119,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
           ]} />
       </div>
       <div className={styles['workspace-actions']} data-tour="automation-actions">
-        <WorkflowAnalysis model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} />
+        <WorkflowAnalysis model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} picker={elementPicker} />
         {activeCount > 0 && <button type="button" className={styles['active-runs']} onClick={() => { const first = model.runs.find((run) => isRunActive(run.state)); if (first) showRun(first.id) }}>{t('desktopWorkflow.activeRuns', { count: activeCount })}</button>}
         {windowAction}{headerActions && <div className={styles['header-extension']}>{headerActions}</div>}
       </div>
@@ -137,11 +142,11 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
               onToggle={(id, disabled) => change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, id, (value) => ({ ...value, disabled })) } })} />} >
             <ScreenshotEditor slot={analysisSlot} onSlotChange={setAnalysisSlot} analysisTransfer={analysisTransfer?.editingID === draft.editingID ? analysisTransfer : undefined} onTransferApplied={() => setAnalysisTransfer(undefined)} key={draft.editingID} enabled={!guided} gateway={gateway} hostSources={model.environment.hostSources} sessions={sessions} target={target} onTargetChange={actions.target} step={step} onMediaTask={onMediaTask} onChange={(id, edit) => {
               const latest = current.current.state.draft
-              if (latest?.editingID === draft.editingID) current.current.actions.change({ definition: { ...latest.definition, schema_version:2, steps: editStep(latest.definition.steps, id, edit) } })
+              if (latest?.editingID === draft.editingID) current.current.actions.change({ definition: workflowDefinitionForEdit({ ...latest.definition, steps: editStep(latest.definition.steps, id, edit) }) })
             }} />
           </WorkflowEditorLayout>
           {parametersOpen && <ParameterDialog value={draft.definition.parameters} onSave={(parameters) => change({ definition: { ...draft.definition, parameters } })} onClose={() => setParametersOpen(false)} />}
-          {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
+          {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
         </> : <div className={styles['overview-scroll']}><WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} busy={busy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} /></div> : null}
         {/* 保留未确认控制请求的标识；隐藏报告只暂停读取，不取消远端执行。 */}
         <RunReportView gateway={gateway} id={selectedRun} report={model.execution.report} active={view === 'runs'} onControl={actions.control} onRefresh={actions.refreshReport} onView={actions.viewDesktop}

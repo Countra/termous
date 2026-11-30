@@ -36,11 +36,14 @@ export function runtimeDesktopSafetyOutcome(name: string, result: AgentToolResul
     (outcome.code === 'desktop_cleanup_uncertain' || cleanupTools.has(name) && outcome.code === 'desktop_input_uncertain')) || hasCleanupError || isWorkflow && run?.error_code === 'desktop_cleanup_uncertain'
   const inputUncertain = (desktopInput.test(name) || name === 'termous.desktops.operations.get') &&
     (outcome.error && outcome.code === 'desktop_input_uncertain' || operation?.state === 'uncertain')
+  const elementReceipt = isRecord(outcome.data.element_operation) ? outcome.data.element_operation : undefined
+  const elementUncertain = (name === 'termous.desktops.elements.set_value' || name === 'termous.desktops.elements.operations.get') &&
+    (elementReceipt?.delivery === 'uncertain' || outcome.error && outcome.code === 'desktop_input_uncertain')
   const uncertainStep = Array.isArray(report?.steps) && report.steps.some((step) => isRecord(step) && step.state === 'uncertain')
   const cleanupOnly = hasCleanupError && !run?.error_code && !uncertainStep
   const workflowUncertain = isWorkflow && (run?.error_code === 'desktop_input_uncertain' || uncertainStep ||
     run?.state === 'uncertain' && !cleanupOnly)
-  return { inputUncertain: Boolean(inputUncertain || workflowUncertain || batch?.state === 'uncertain' || batch?.steps.some(step => step.state === 'uncertain')), cleanupUncertain: Boolean(cleanupUncertain || batch?.cleanup_error) }
+  return { inputUncertain: Boolean(inputUncertain || elementUncertain || workflowUncertain || batch?.state === 'uncertain' || batch?.steps.some(step => step.state === 'uncertain')), cleanupUncertain: Boolean(cleanupUncertain || batch?.cleanup_error) }
 }
 
 // 输入不确定属于执行保护，与可选预算开关独立；清理未确认只阻止新副作用，允许只读核查与回复。
@@ -59,7 +62,7 @@ export class RuntimeInputSafety {
 
   blockedTool(name: string, args: unknown): string | undefined {
     if (!this.cleanupPending) return undefined
-    const desktopMutation = name.startsWith('termous.desktops.') && !/^termous\.desktops\.(?:list|get|capture|operations\.get|executions\.(?:get|cancel)|profiles\.(?:list|get))$/u.test(name)
+    const desktopMutation = name.startsWith('termous.desktops.') && !/^termous\.desktops\.(?:list|get|capture|operations\.get|elements\.(?:inspect|read|operations\.get)|executions\.(?:get|cancel)|profiles\.(?:list|get))$/u.test(name)
     const workflowMutation = name === 'termous.desktop_workflows.runs.start' || name === 'termous.desktop_workflows.runs.control' && (!isRecord(args) || args.action !== 'cancel')
     return desktopMutation || workflowMutation ? desktopCleanupGuidance : undefined
   }

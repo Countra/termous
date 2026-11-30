@@ -12,7 +12,7 @@ function fixture() {
   let response: Record<string, unknown> = {}
   let wait: Promise<void> | undefined
   const calls: string[] = []
-  const names = ['sources', 'attach', 'get', 'detach', 'capture', 'pointer.click', 'close'].map(name => `termous.desktops.${name}`)
+  const names = ['sources', 'attach', 'get', 'detach', 'capture', 'pointer.click', 'close', 'elements.attach'].map(name => `termous.desktops.${name}`)
   const mapped = mapMCPTools(names.map(name => ({ name, inputSchema: { type: 'object', properties: {} } })), async tool => {
     calls.push(tool.name)
     const output = response
@@ -66,4 +66,14 @@ test('释放后迟到查询不能恢复本机附着，来源代次变化不自�
   f.respond({ sources: [{ target: { ...target, host: { ...target.host, generation: 4 } } }] })
   await f.tool('sources').execute('s2', { kind: 'screen' })
   await assert.rejects(f.tool('attach').execute('a2', { target }), /MISMATCH/)
+})
+
+test('已绑定整屏的 Agent 不能经窗口控件入口切换到别的目标', async () => {
+  const f = fixture()
+  f.respond({ sources: [{ target }] })
+  await f.tool('sources').execute('discover', { kind: 'screen' })
+  await assert.rejects(f.tool('elements.attach').execute('attach-window', {
+    target: { ...target, host: { ...target.host, id: 'window', kind: 'window' } },
+  }), /AGENT_RESOURCE_BINDING_MISMATCH/)
+  assert.deepEqual(f.calls, ['termous.desktops.sources'])
 })

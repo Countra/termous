@@ -99,6 +99,7 @@ export function bindRuntimeDesktopTools(mcp: AgentMCPConnection, bindings: Runti
         reject({ script_id: workflow.workflow_id, version: workflow.workflow_version })
       }
       if (!desktop) return
+      if (name === 'termous.desktops.elements.attach') reject(expectedTarget)
       if (name === 'termous.desktops.connect') {
         if (desktop.kind !== 'desktop_profile' || args.profile_id !== desktop.desktop_profile_id || args.host_id !== undefined) reject(expectedTarget)
       }

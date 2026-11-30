@@ -3,6 +3,7 @@ import { isAnalysisMediaRequest, type AnalysisMediaRequest } from './analysis-me
 import { isWorkflowOCRQuery, type WorkflowOCRQuery } from './workflow-ocr.ts'
 import { isWorkflowEditorPanels } from './workflow-layout.ts'
 import { analysisPanelLimits } from './screen-analysis-records.ts'
+import { isWorkflowElementRequest, type WorkflowElementRequest } from './workflow-elements.ts'
 
 export const workflowDetachedActions = [
   'exchange',
@@ -26,6 +27,7 @@ export interface WorkflowDetachedCommand {
 export const workflowDetachedInputs = ['change', 'selectStep', 'target', 'view', 'changeRun', 'presentation'] as const
 export const workflowMediaLimit = 32 * 1024 * 1024
 export type WorkflowDetachedMedia =
+  | { kind: 'elements'; request: WorkflowElementRequest }
   | { kind: 'import-asset'; id: string; hash: string }
   | { kind: 'ocr-defaults' }
   | { kind: 'ocr-preview'; id: string; request: string; query: WorkflowOCRQuery }
@@ -48,7 +50,8 @@ const strings = (value: unknown) => Array.isArray(value) && value.every(item => 
 const fields = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key))
 
 function definition(value: unknown): boolean {
-  return record(value) && (value.schema_version === 1 || value.schema_version === 2) && Array.isArray(value.parameters) && Array.isArray(value.steps)
+  return record(value) && (value.schema_version === 1 || value.schema_version === 2 || value.schema_version === 3)
+    && Array.isArray(value.parameters) && Array.isArray(value.steps)
     && value.parameters.every(item => record(item) && typeof item.id === 'string' && typeof item.name === 'string' && ['string', 'number', 'boolean'].includes(String(item.type)))
     && value.steps.every(step)
 }
@@ -134,6 +137,7 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
   if (value.kind === 'ocr-preview') return fields(value, ['kind','id','request','query']) && id(value.id) && id(value.request) && isWorkflowOCRQuery(value.query)
   if (value.kind === 'ocr-cancel') return fields(value, ['kind','id','request']) && id(value.id) && id(value.request)
   if (value.kind === 'ocr-report') return fields(value, ['kind','id','index','offset','limit']) && id(value.id) && Number.isSafeInteger(value.index) && Number(value.index) > 0 && Number.isSafeInteger(value.offset) && Number(value.offset) >= 0 && Number.isSafeInteger(value.limit) && Number(value.limit) >= 1 && Number(value.limit) <= 100
+  if (value.kind === 'elements') return fields(value, ['kind', 'request']) && isWorkflowElementRequest(value.request)
   if (value.kind === 'runtime-status' || value.kind === 'runtime-settings' || value.kind === 'runtime-warmup') return fields(value, ['kind'])
   if (value.kind === 'analysis-read-cancel') return fields(value, ['kind', 'id']) && id(value.id)
   if (value.kind === 'analysis') return fields(value, ['kind', 'request', 'read_id']) && isAnalysisMediaRequest(value.request) && (value.read_id === undefined || id(value.read_id))

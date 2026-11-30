@@ -1,9 +1,10 @@
 import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway } from '#common/contracts'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage, OCRStepSummary, OCRTarget } from './ocr'
+import type { ElementStep, ElementStepResult, WorkflowElementGateway } from './elements'
+import type { Point, Preview, Region, Snapshot } from './snapshot'
 
-export interface Point { x: number; y: number }
-export interface Region extends Point { width: number; height: number }
+export type { Point, Preview, Region, Snapshot } from './snapshot'
 // 模板来源仅用于编辑器回显，不限制运行时的图像查找区域。
 export interface TemplateSource { region: Region; reference_width: number; reference_height: number }
 export interface ImageTarget {
@@ -29,12 +30,13 @@ export interface Action {
   points?: Point[]; duration_ms?: number; code?: string; codes?: string[]
   text?: string; width?: number; height?: number
 }
-export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint'] as const
+export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value'] as const
 export type StepKind = typeof stepKinds[number]
 export interface Step {
   id: string; name: string; kind: StepKind; disabled?: boolean; action: Action
   target?: Target; end_target?: Target; image?: ImageTarget; absent?: boolean
   ocr?: OCRQuery; poll_interval_ms?: number; stable_samples?: number
+  element?: ElementStep
   timeout_ms?: number; delay_ms?: number; iterations?: number
   bindings?: Record<string, string>; steps?: Step[]; else?: Step[]
 }
@@ -42,7 +44,7 @@ export interface Parameter {
   id: string; name: string; type: 'string' | 'number' | 'boolean'
   sensitive?: boolean; default?: string | number | boolean
 }
-export interface Definition { schema_version: 1 | 2; parameters: Parameter[]; steps: Step[] }
+export interface Definition { schema_version: 1 | 2 | 3; parameters: Parameter[]; steps: Step[] }
 export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
 export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }
@@ -53,12 +55,14 @@ export interface Run {
   target?: HostDesktopTarget
 	 origin?: 'app' | 'mcp'; initiator?: Author
   id: string; script_id: string; version: number; name: string; state: string; phase: string
+  mode?: 'window_read' | 'window_write'
   session_id?: string; target_name?: string; protocol?: string; step_id?: string
   executed: number; assertions: number; revision: number; error_code?: string; cleanup_error?: string
   started_at: string; finished_at?: string
 }
 export interface StepResult {
   ocr?: OCRStepSummary
+  element?: ElementStepResult
   run_id: string; index: number; step_id: string; occurrence: string; kind: StepKind; state: string
   error_code?: string; asset_id?: string; evidence_cleared?: boolean; started_at: string; finished_at?: string
 }
@@ -68,12 +72,11 @@ export interface StartInput {
   profile_id?: string; keep_connection?: boolean; takeover: boolean; debug: boolean
   parameters: Record<string, string | number | boolean>
 }
-export interface Preview { id: string; state: string; reason?: string }
 export interface Candidate extends Region { score: number; scale: number }
 export interface Located { capture: { metadata: DesktopSnapshotMetadata }; result: { state: string; candidates: Candidate[] }; image: Blob }
-export interface Snapshot { metadata: DesktopSnapshotMetadata; blob: Blob }
 
 export interface WorkflowGateway extends AnalysisGateway {
+  elements?: WorkflowElementGateway
   list(signal?: AbortSignal): Promise<Script[]>
   get(id: string): Promise<{ script: Script; version: Version }>
   save(id: string | undefined, input: SaveInput): Promise<Script>

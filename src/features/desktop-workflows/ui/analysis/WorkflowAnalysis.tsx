@@ -1,5 +1,5 @@
-import { hostDesktopTargetKey } from '#common/contracts'
-import { App, Button, Dropdown, Modal, Select, Tag, Tooltip } from 'antd'
+import { hostDesktopTargetKey, type ElementSelector } from '#common/contracts'
+import { App, Button, Dropdown, Modal, Segmented, Select, Tag, Tooltip } from 'antd'
 import { Download, Info, MoreHorizontal, RotateCw, ScanSearch, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,14 +19,18 @@ import { prepareAnalysisApplication, type AnalysisApplication } from '../../mode
 import { AnalysisRuntimeStatusView } from '../shared/AnalysisRuntimeStatus'
 import { stepLabel } from '../shared/stepPresentation'
 import styles from './WorkflowAnalysis.module.scss'
+import { WorkflowElementPanel } from './elements/WorkflowElementPanel'
+import { isElementStep, workflowDefinitionForEdit } from '../../model/elements/steps'
 
 const initial: AnalysisPresentation = { open: false, layer: 'elements', filter: {}, history: false }
 type Context = { editingID: string; step: Step; slot: ImageSlot; target: string }
 export interface AnalysisTransfer { editingID: string; stepID: string; slot: ImageSlot; snapshot: Snapshot }
+export interface ElementPicker { id: string; editingID: string; stepID: string; kind: Step['kind'] }
 
-export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMediaTask, onApplied }: {
+export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMediaTask, onApplied, picker }: {
   model: WorkflowSurfaceModel; gateway: WorkflowMediaGateway; slot: ImageSlot; active: boolean; guided: boolean
   onMediaTask: (task: Promise<unknown>) => void; onApplied: (value: AnalysisTransfer) => void
+  picker?: ElementPicker
 }) {
   const { t } = useTranslation(); const { modal, message } = App.useApp()
   const feedbackKey = useId()
@@ -40,6 +44,9 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
   const state = useMemo(() => ({ ...presentation, filter: analysisMinimumFilter(presentation.filter) }), [presentation])
   const session = useRef<AnalysisSession | undefined>(undefined)
   const [busy, setBusy] = useState(false)
+  const [tab, setTab] = useState<'analysis' | 'elements'>('analysis')
+  const consumedPicker = useRef<string>(undefined)
+  const [elementContext, setElementContext] = useState<ElementPicker>()
   const [applying, setApplying] = useState(false)
   const cancelPending = useRef(false)
   const [expired, setExpired] = useState(false)
@@ -102,11 +109,36 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
   }, [record?.id, record?.action_expires_at])
   const open = () => {
     closing.current = false
+    setTab('analysis'); setElementContext(undefined)
     const draft = model.state.draft; const step = findStep(draft?.definition.steps ?? [], model.state.selected)
     context.current = draft && step && model.state.view === 'scripts' ? { editingID: draft.editingID, step: structuredClone(step), slot, target: targetKey } : undefined
     setPanel(undefined); setCrop(undefined); change({ open: true })
   }
   const close = () => { if (!applying) { closing.current = true; setPanel(undefined); setCrop(undefined); change({ open: false }) } }
+  useEffect(() => {
+    if (!picker || picker.id === consumedPicker.current || !active || guided || !gateway.elements) return
+    consumedPicker.current = picker.id
+    closing.current = false
+    setElementContext(picker)
+    setTab('elements')
+    change({ open: true })
+  }, [picker, active, guided, gateway.elements, change])
+  const applyElement = async (selector: ElementSelector) => {
+    const current = latest.current
+    const draft = current.model.state.draft
+    const step = findStep(draft?.definition.steps ?? [], elementContext?.stepID)
+    if (closing.current || !current.state.open || !current.active || !elementContext || !draft ||
+        draft.editingID !== elementContext.editingID || current.model.state.selected !== elementContext.stepID ||
+        !step || step.kind !== elementContext.kind || !isElementStep(step.kind)) {
+      throw new Error('workflow_editor_changed')
+    }
+    await current.model.actions.change({ definition: workflowDefinitionForEdit({
+      ...draft.definition, steps: editStep(draft.definition.steps, step.id, value => ({
+        ...value, element: { ...value.element, selector },
+      })),
+    }) })
+    close()
+  }
   const perform = (work: (owner: AnalysisSession) => Promise<void>, application = false) => {
     const owner = session.current
     if (working.current || !owner) return Promise.resolve()
@@ -167,7 +199,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     const element = await gateway.analysisElement(record.id, state.selected)
     const value = await prepareAnalysisApplication(gateway, record, preview, element, bound.step, bound.slot, kind, validate)
     const current = latest.current.model; const draft = current.state.draft!
-    await current.actions.change({ definition: { ...draft.definition, schema_version: 2, steps: editStep(draft.definition.steps, bound.step.id, () => value.step) } })
+    await current.actions.change({ definition: workflowDefinitionForEdit({ ...draft.definition, steps: editStep(draft.definition.steps, bound.step.id, () => value.step) }) })
     if (!mounted.current || session.current !== owner) return
     latest.current.onApplied({ editingID: bound.editingID, stepID: bound.step.id, slot: bound.slot, snapshot: value.snapshot })
     closing.current = true; change({ open: false }); context.current = undefined
@@ -187,14 +219,21 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     <span data-tour="automation-analysis"><Button size="small" type="text" icon={<ScanSearch size={15} />} onClick={open} disabled={guided}>{t('desktopWorkflow.analysisWorkspace.title')}</Button></span>
     <Modal open={state.open && active} width="min(1600px, calc(100vw - 48px))" centered footer={null} title={<div className={styles.title}>
       <span>{t('desktopWorkflow.analysisWorkspace.title')}</span>
-      {validContext && <Tooltip title={applicationHint()}><div className={styles.apply}>
+      {tab === 'analysis' && validContext && <Tooltip title={applicationHint()}><div className={styles.apply}>
         <Button size="small" disabled={busy || !eligible || !validContext.step.kind.startsWith('pointer.')} onClick={() => void apply('point')}>{t('desktopWorkflow.analysis.usePoint')}</Button>
         <Button size="small" disabled={busy || !eligible} onClick={() => void apply('template')}>{t('desktopWorkflow.analysis.useTemplate')}</Button>
         <Button size="small" disabled={busy || !eligible} onClick={() => void apply('region')}>{t('desktopWorkflow.analysis.useRegion')}</Button>
       </div></Tooltip>}
     </div>}
       classNames={{ container: styles.dialog, body: styles.body, header: styles.header }} onCancel={close} mask={{ closable: false }} destroyOnHidden closable={!applying} keyboard={!applying}>
-      {state.open && active && <>
+      {state.open && active && gateway.elements && <div className={styles.tabs}>
+        <Segmented<'analysis' | 'elements'> aria-label={t('desktopWorkflow.analysisWorkspace.title')}
+          value={tab} disabled={applying} onChange={value => { setTab(value); if (value === 'analysis') setElementContext(undefined) }}
+          options={[{ value: 'analysis', label: t('desktopWorkflow.analysisWorkspace.title') }, { value: 'elements', label: t('desktopWorkflow.elements.title') }]} />
+      </div>}
+      {state.open && active && tab === 'elements' && gateway.elements && <WorkflowElementPanel gateway={gateway.elements}
+        textOnly={elementContext?.kind === 'element.set_value'} onApply={elementContext ? applyElement : undefined} />}
+      {state.open && active && tab === 'analysis' && <>
         <div className={styles.toolbar}>
           <Select className={styles.sessions} aria-label={t('desktopWorkflow.selectSession')} placeholder={t('desktopWorkflow.selectSession')} value={model.target.host ? hostDesktopTargetKey(model.target.host) : model.target.mode === 'session' ? model.target.id : undefined} disabled={busy}
             options={[...(model.environment.hostSources ?? []).map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...model.environment.sessions.filter(s => s.connection_generation > 0 && !['failed', 'stopping'].includes(s.status)).map(s => ({ value: s.id, label: [s.host_name, s.profile_name].filter(Boolean).join(' · ') || s.id }))]}
