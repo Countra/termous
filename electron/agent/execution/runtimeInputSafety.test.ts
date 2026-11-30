@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { RuntimeInputSafety } from './runtimeInputSafety.ts'
+import { RuntimeInputSafety, runtimeResultEvidence } from './runtimeInputSafety.ts'
 
 const result = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }], details: {} })
 
@@ -40,6 +40,7 @@ test('已派发输入及无法判明阶段的工作流不确定仍停止，任�
   for (const [name, data] of [
     ['termous.desktops.pointer.click', { error: { code: 'desktop_input_uncertain' } }],
     ['termous.desktops.operations.get', { operation: { state: 'uncertain' } }],
+    ['termous.desktops.elements.action', { element_operation: { delivery: 'uncertain' } }],
     ['termous.desktops.elements.set_value', { element_operation: { delivery: 'uncertain' } }],
     ['termous.desktops.elements.operations.get', { element_operation: { delivery: 'uncertain' } }],
     ['termous.desktop_workflows.runs.get', { report: { run: { state: 'uncertain' } } }],
@@ -51,7 +52,18 @@ test('已派发输入及无法判明阶段的工作流不确定仍停止，任�
   const unrelated = new RuntimeInputSafety()
   unrelated.observe('termous.files.read', result({ operation: { state: 'uncertain' } }), true)
   unrelated.observe('termous.desktops.elements.set_value', result({ element_operation: { delivery: 'not_dispatched' } }), false)
+  unrelated.observe('termous.desktops.elements.action', result({ element_operation: { delivery: 'delivered' } }), false)
   assert.equal(unrelated.failure(), undefined)
+})
+
+test('明确未派发的控件动作计入失败预算，保留具体原因', () => {
+  const name = 'termous.desktops.elements.action'
+  const denied = result({ element_operation: { delivery: 'not_dispatched', reason: 'approval_rejected' } })
+  assert.equal(runtimeResultEvidence(name, denied, false).error, true)
+  assert.equal(runtimeResultEvidence(name, denied, false).reason, 'approval_rejected')
+  const safety = new RuntimeInputSafety()
+  safety.observe(name, denied, false)
+  assert.equal(safety.failure(), undefined)
 })
 
 test('审批后清理冲突沿用既有保护，普通占用及未执行审批不会误触发', () => {

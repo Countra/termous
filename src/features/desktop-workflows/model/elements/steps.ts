@@ -1,13 +1,60 @@
+import type { ElementAction, ElementActionKind } from '#common/contracts'
 import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
 
-export const isElementStep = (kind: StepKind) => kind === 'element.read' || kind === 'element.set_value'
+export const isElementStep = (kind: StepKind) => kind === 'element.read' || kind === 'element.set_value' || kind === 'element.action'
 
-function containsElement(steps: Step[]): boolean {
-  return steps.some(step => isElementStep(step.kind) || containsElement(step.steps ?? []) || containsElement(step.else ?? []))
+function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 {
+  let version: 2 | 3 = 2
+  for (const step of steps) {
+    if (step.kind === 'element.action') return 4
+    const children = minimumSchemaVersion(step.steps ?? [])
+    const otherwise = minimumSchemaVersion(step.else ?? [])
+    if (children === 4 || otherwise === 4) return 4
+    if (isElementStep(step.kind) || children === 3 || otherwise === 3) version = 3
+  }
+  return version
 }
 
 export function workflowDefinitionForEdit(definition: Definition): Definition {
-  return { ...definition, schema_version: containsElement(definition.steps) ? 3 : 2 }
+  return { ...definition, schema_version: minimumSchemaVersion(definition.steps) }
+}
+
+function requiresTextRole(kind?: ElementActionKind): boolean {
+  return kind === 'set_value' || kind === 'clear'
+}
+
+export function elementStepRequiresText(step: Step): boolean {
+  return step.kind === 'element.set_value' || step.kind === 'element.action' && requiresTextRole(step.element?.action?.kind)
+}
+
+export function changeElementActionKind(step: Step, kind: ElementActionKind): Step {
+  if (step.element?.action?.kind === kind) return step
+  let selector = step.element?.selector ?? { role: '', name: '' }
+  if (requiresTextRole(kind)) {
+    selector = selector.role && selector.role !== 'textfield'
+      ? { role: 'textfield', name: '' }
+      : { ...selector, role: 'textfield' }
+  }
+  const action: ElementAction = kind === 'scroll' ? { kind, direction: 'down' } : { kind }
+  const bindings = { ...step.bindings }
+  delete bindings.element_value
+  delete bindings.element_option
+  return { ...step, bindings, element: { selector, action } }
+}
+
+export function elementActionBindingField(step: Step): 'element_value' | 'element_option' | undefined {
+  if (step.kind !== 'element.action') return undefined
+  switch (step.element?.action?.kind) {
+    case 'set_value': return 'element_value'
+    case 'select': return 'element_option'
+  }
+}
+
+export function bindElementActionArgument(step: Step, field: string): Step {
+  const element = step.element
+  if (!element?.action || field !== elementActionBindingField(step)) return step
+  const argument = field === 'element_value' ? 'value' : 'option'
+  return { ...step, element: { ...element, action: { ...element.action, [argument]: undefined } } }
 }
 
 export function elementRunRequirements(steps: Step[]) {
@@ -18,7 +65,7 @@ export function elementRunRequirements(steps: Step[]) {
     for (const step of branch) {
       if (step.disabled) continue
       if (step.kind === 'element.read') reads = true
-      if (step.kind === 'element.set_value') writes = true
+      if (step.kind === 'element.set_value' || step.kind === 'element.action') writes = true
       if (!conflictingStep && (step.kind.startsWith('pointer.') || step.kind.startsWith('keyboard.') ||
         step.kind === 'resize' || step.kind === 'clipboard.set_text')) conflictingStep = step
       if (step.steps) visit(step.steps)

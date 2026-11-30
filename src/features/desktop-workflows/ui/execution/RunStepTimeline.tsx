@@ -1,5 +1,5 @@
 import { Button } from 'antd'
-import { Check, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, X } from 'lucide-react'
+import { Check, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, Send, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Definition, Parameter, Step, StepResult } from '#entities/desktop-workflow'
@@ -27,9 +27,11 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
   const failed = !!step.error_code || ['failed', 'uncertain', 'timed_out', 'interrupted'].includes(step.state)
   const complete = ['completed', 'accepted', 'assertion_passed'].includes(step.state)
   const executing = ['running', 'dispatching'].includes(step.state)
-  const StateIcon = failed ? X : complete ? Check : executing ? LoaderCircle : CircleDashed
+  const actionDelivery = step.kind === 'element.action' ? step.element?.delivery : undefined
+  const delivered = actionDelivery === 'delivered' && !failed
+  const StateIcon = failed ? X : delivered ? Send : complete ? Check : executing ? LoaderCircle : CircleDashed
   const Icon = stepIcons[step.kind] ?? CircleDashed
-  return <li className={styles.result} data-tone={runTone(step.state)}>
+  return <li className={styles.result} data-tone={delivered ? 'neutral' : runTone(step.state)}>
     <span className={styles.marker}><StateIcon size={14} /></span>
     <div className={styles.card}>
       <button type="button" className={styles.summary} aria-expanded={expanded} onClick={onToggle}>
@@ -38,7 +40,8 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
           <strong>{configured?.name || stepLabel(step.kind, t)}</strong>
           <span className={styles.meta}>
             <span><Icon size={12} />{stepLabel(step.kind, t)}</span>
-            <span className={styles.state}>{t(`desktopWorkflow.states.${step.state}`, { defaultValue: step.state })}</span>
+            <span className={styles.state}>{actionDelivery ? t(`desktopWorkflow.elements.delivery.${actionDelivery}`) :
+              t(`desktopWorkflow.states.${step.state}`, { defaultValue: step.state })}</span>
             <span>{runDuration(step.started_at, step.finished_at)}</span>
             {step.asset_id && <Image size={12} aria-label={t('desktopWorkflow.evidence')} />}
           </span>
@@ -48,7 +51,7 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
       {failed && step.error_code && <p className={styles.error}>{workflowError({ code: step.error_code }, t)}</p>}
       {expanded && <div className={styles.details}>
         {active && step.ocr && <OCRReportDetails step={step} gateway={gateway} />}
-        {step.element && <span>
+        {step.element && !actionDelivery && <span>
           {step.element.delivery ? t(`desktopWorkflow.elements.delivery.${step.element.delivery}`) :
             step.element.matched !== undefined ? t(step.element.matched ? 'desktopWorkflow.elements.matched' : 'desktopWorkflow.elements.mismatch') :
               step.element.has_value !== undefined ? t(step.element.has_value ? 'desktopWorkflow.elements.valueRead' : 'desktopWorkflow.elements.noValue') : undefined}

@@ -6,6 +6,21 @@ export interface ElementSelector {
   native_id?: string
 }
 
+export const elementActionKinds = [
+  'click', 'set_value', 'clear', 'select', 'check', 'uncheck', 'toggle', 'expand', 'collapse', 'scroll', 'scroll_to',
+] as const
+export type ElementActionKind = typeof elementActionKinds[number]
+
+export const elementScrollDirections = ['up', 'down', 'left', 'right'] as const
+
+export interface ElementAction {
+  kind: ElementActionKind
+  value?: string
+  option?: string
+  direction?: typeof elementScrollDirections[number]
+  amount?: number
+}
+
 export interface ElementWrite {
   selector: ElementSelector
   value: string

@@ -68,7 +68,7 @@ test('自动化输入保持展示与运行配置的类型形状，允许尚未�
   for (const reportExpansion of [{ runID: '', allExpanded: true, exceptions: [] }, { runID: 'run', allExpanded: 'yes', exceptions: [] }, { runID: 'run', allExpanded: true, exceptions: [1] }]) assert(!input('presentation', { reportExpansion }))
 })
 
-test('独立窗口接受包含控件步骤的 v3 草稿', () => {
+test('独立窗口接受读取与设值的 v3 草稿及未配置完整的 v4 控件动作', () => {
   const definition = {
     schema_version: 3, parameters: [], steps: [{
       id: 'set-value', name: '', kind: 'element.set_value', action: {},
@@ -77,7 +77,10 @@ test('独立窗口接受包含控件步骤的 v3 草稿', () => {
   }
   const command = { name: 'change', args: [{ definition }], inputSequence: 1 }
   assert(isWorkflowDetachedCommand(command))
-  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...definition, schema_version: 4 } }] }))
+  const actionDraft = { ...definition, schema_version: 4, steps: [{ id: 'action', name: '', kind: 'element.action', action: {},
+    element: { selector: { role: '', name: '' }, action: { kind: 'select' } } }] }
+  assert(isWorkflowDetachedCommand({ ...command, args: [{ definition: actionDraft }] }))
+  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 5 } }] }))
 })
 
 test('独立窗口可通过原生 ID 读取未命名控件', () => {

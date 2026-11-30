@@ -7,6 +7,7 @@ import type {
   McpApprovalSnapshot,
   McpApprovalState,
 } from '#entities/mcp-access'
+import { elementActionKinds } from '#common/contracts'
 import { decodeWorkflowExchangeApproval } from './workflowExchangeApproval.ts'
 import { decodeLocalApproval } from './localApproval.ts'
 import {
@@ -208,7 +209,7 @@ function decodeMcpApprovalOperation(
   }
   if (kind === 'desktop') {
     requireString(operation.resource_id, 'MCP 桌面审批目标缺失')
-    const elementWrite = action === 'elements.set_value' && resourceKind === 'host_desktop' &&
+    const elementWrite = elementActionKinds.some(kind => action === `elements.${kind}`) && resourceKind === 'host_desktop' &&
       operation.mode === 'window_write' && operation.timeout_seconds === undefined
     const inputControl = action === 'control.acquire' && !!resourceKind &&
       ['observe_to_control', 'takeover'].includes(String(operation.mode)) && operation.timeout_seconds === 1800

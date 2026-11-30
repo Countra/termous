@@ -30,7 +30,7 @@ export interface Action {
   points?: Point[]; duration_ms?: number; code?: string; codes?: string[]
   text?: string; width?: number; height?: number
 }
-export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value'] as const
+export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value', 'element.action'] as const
 export type StepKind = typeof stepKinds[number]
 export interface Step {
   id: string; name: string; kind: StepKind; disabled?: boolean; action: Action
@@ -44,7 +44,7 @@ export interface Parameter {
   id: string; name: string; type: 'string' | 'number' | 'boolean'
   sensitive?: boolean; default?: string | number | boolean
 }
-export interface Definition { schema_version: 1 | 2 | 3; parameters: Parameter[]; steps: Step[] }
+export interface Definition { schema_version: 1 | 2 | 3 | 4; parameters: Parameter[]; steps: Step[] }
 export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
 export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }

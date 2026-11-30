@@ -292,6 +292,28 @@
     "role": "Control role",
     "name": "Exact name",
     "nativeID": "Native control ID (optional)",
+    "action": "Control action",
+    "actions": {
+      "click": "Click",
+      "set_value": "Set text",
+      "clear": "Clear text",
+      "select": "Select option",
+      "check": "Check",
+      "uncheck": "Uncheck",
+      "toggle": "Toggle",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "scroll": "Scroll",
+      "scroll_to": "Scroll to control"
+    },
+    "option": "Exact option name",
+    "scrollAmount": "Scroll steps",
+    "directions": {
+      "up": "Up",
+      "down": "Down",
+      "left": "Left",
+      "right": "Right"
+    },
     "value": "Value to write",
     "compare": "Compare the returned value",
     "expected": "Expected value",
@@ -300,13 +322,15 @@
     "valueRead": "Control value read",
     "conflict": "Step “{{step}}” uses system input and cannot run with window controls.",
     "runRead": "Read controls, capture screenshots, and run OCR in the selected window.",
-    "runWrite": "Set values in the selected window in the background and verify them by reading them back.",
-    "approvalWrite": "Set a text control in the background",
+    "runWrite": "Run control actions in the selected window in the background.",
+    "approvalTitle": "Window control action",
+    "approvalControl": "Control",
     "delivery": {
       "pending": "Waiting for the write result",
-      "not_dispatched": "Write was not dispatched",
-      "confirmed": "Write confirmed",
-      "uncertain": "Write uncertain. Read the control value to verify."
+      "not_dispatched": "Action not dispatched",
+      "delivered": "Dispatched. Outcome unverified.",
+      "confirmed": "Outcome verified",
+      "uncertain": "Outcome uncertain. Check the target window."
     }
   },
   "stepGroups": {
@@ -498,6 +522,7 @@
   "kinds": {
     "element_read": "Read control value",
     "element_set_value": "Set control value",
+    "element_action": "Run control action",
     "ocr_read": "Read text", "ocr_wait": "Wait for text", "ocr_assert": "Assert text",
     "pointer_move": "Move pointer",
     "pointer_click": "Click",
@@ -533,6 +558,9 @@
   "errors": {
     "desktop_element_not_found": "Control missing. Refresh the control tree.",
     "desktop_element_ambiguous": "Multiple controls matched. Check the exact name and control ID.",
+    "desktop_element_action_failed": "Control action failed. Check the control state and supported actions.",
+    "desktop_element_option_not_found": "Option missing. Check its exact name.",
+    "desktop_element_option_ambiguous": "Multiple options share this name. Check the target window.",
     "desktop_element_sdk_unavailable": "The window controls SDK is unavailable.",
     "desktop_workflow_window_required": "Select a local window.",
     "workflow_editor_changed": "The current step changed. Select a control again.",
@@ -632,9 +660,12 @@
     "element_selector_required": "Enter the control role and either its exact name or its ID",
     "element_selector_invalid": "Invalid control selector",
     "element_value_conflict": "Value settings do not match this action",
-    "element_write_unsupported": "Only text controls support writing values",
+    "element_write_unsupported": "Choose a text control to set or clear text",
     "element_value_required": "Enter or bind a value to write",
     "element_value_invalid": "Invalid or oversized control value",
+    "element_action_required": "Choose a control action",
+    "element_action_unexpected": "This step does not support control action options",
+    "element_action_invalid": "Check the required control role and action options",
     "parameter_limit": "At most 64 parameters are allowed",
     "name_limit": "Name is too long",
     "parameter_id_invalid": "Invalid or duplicate parameter ID",
@@ -681,6 +712,7 @@
   },
   "fields": {
     "element_value": "Value to set",
+    "element_option": "Option name",
     "ocr_text": "Query text", "target_ocr_text": "Start target text", "end_target_ocr_text": "End target text",
     "text": "Text",
     "code": "Key",

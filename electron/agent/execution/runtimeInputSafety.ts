@@ -3,6 +3,7 @@ import { isMCPToolDetails } from '../contracts/mcpTools.ts'
 import { isRecord } from '../contracts/validation.ts'
 import { runtimeApprovalFailure, runtimeToolResultData } from '../contracts/runtimeToolResult.ts'
 import { desktopBatchTools, readDesktopBatch } from '#common/desktop-batch'
+import { desktopElementFailureCode, isDesktopElementReceiptTool, readDesktopElementReceipt } from '../contracts/desktopElementTools.ts'
 
 export interface RuntimeStopReason { code: string; message: string }
 
@@ -17,7 +18,7 @@ export function runtimeResultEvidence(name: string, result: AgentToolResult<unkn
   const error = isRecord(data.error) ? data.error : data
   const diagnostic = isRecord(error.diagnostic) ? error.diagnostic : undefined
   // 保护、预算和导航共用可信错误分类，包括审批后执行冲突；本地参数错误仍保留原始 code。
-  const failure = runtimeApprovalFailure(name, data)
+  const failure = runtimeApprovalFailure(name, data) ?? desktopElementFailureCode(readDesktopElementReceipt(name, data))
   const code = typeof error.code === 'string' ? error.code : failure ?? ''
   return { data, code, error: isError || details?.isError === true || failure !== undefined,
     reason: typeof diagnostic?.reason === 'string' ? diagnostic.reason : code || 'tool_failed' }
@@ -36,9 +37,9 @@ export function runtimeDesktopSafetyOutcome(name: string, result: AgentToolResul
     (outcome.code === 'desktop_cleanup_uncertain' || cleanupTools.has(name) && outcome.code === 'desktop_input_uncertain')) || hasCleanupError || isWorkflow && run?.error_code === 'desktop_cleanup_uncertain'
   const inputUncertain = (desktopInput.test(name) || name === 'termous.desktops.operations.get') &&
     (outcome.error && outcome.code === 'desktop_input_uncertain' || operation?.state === 'uncertain')
-  const elementReceipt = isRecord(outcome.data.element_operation) ? outcome.data.element_operation : undefined
-  const elementUncertain = (name === 'termous.desktops.elements.set_value' || name === 'termous.desktops.elements.operations.get') &&
-    (elementReceipt?.delivery === 'uncertain' || outcome.error && outcome.code === 'desktop_input_uncertain')
+  const elementReceipt = readDesktopElementReceipt(name, outcome.data)
+  const elementUncertain = elementReceipt?.delivery === 'uncertain' ||
+    isDesktopElementReceiptTool(name) && outcome.error && outcome.code === 'desktop_input_uncertain'
   const uncertainStep = Array.isArray(report?.steps) && report.steps.some((step) => isRecord(step) && step.state === 'uncertain')
   const cleanupOnly = hasCleanupError && !run?.error_code && !uncertainStep
   const workflowUncertain = isWorkflow && (run?.error_code === 'desktop_input_uncertain' || uncertainStep ||

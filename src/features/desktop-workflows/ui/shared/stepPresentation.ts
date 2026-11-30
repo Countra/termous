@@ -9,7 +9,7 @@ export const stepIcons = {
   'clipboard.set_text': Clipboard, resize: Maximize, capture: Camera, delay: Clock3,
   'image.wait': ScanSearch, 'image.assert': ScanLine, if: GitBranch, repeat: Repeat2, breakpoint: Pause,
   'ocr.read': ScrollText, 'ocr.wait': ScanSearch, 'ocr.assert': ScanLine,
-  'element.read': ScanLine, 'element.set_value': TextCursorInput,
+  'element.read': ScanLine, 'element.set_value': TextCursorInput, 'element.action': MousePointerClick,
 } satisfies Record<StepKind, typeof MousePointer2>
 
 export const stepGroups: { key: string; kinds: StepKind[] }[] = [
@@ -17,7 +17,7 @@ export const stepGroups: { key: string; kinds: StepKind[] }[] = [
   { key: 'keyboard', kinds: ['keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text'] },
   { key: 'image', kinds: ['image.wait', 'image.assert', 'capture', 'resize'] },
   { key: 'ocr', kinds: ['ocr.read', 'ocr.wait', 'ocr.assert'] },
-  { key: 'elements', kinds: ['element.read', 'element.set_value'] },
+  { key: 'elements', kinds: ['element.read', 'element.action', 'element.set_value'] },
   { key: 'flow', kinds: ['delay', 'if', 'repeat', 'breakpoint'] },
 ]
 
@@ -25,6 +25,7 @@ export const stepLabel = (kind: StepKind, t: TFunction) => t(`desktopWorkflow.ki
 
 export function stepSummary(step: Step, t: TFunction): string {
   if (step.disabled) return t('desktopWorkflow.disabledStep')
+  if (step.kind === 'element.action' && step.element?.action) return t(`desktopWorkflow.elements.actions.${step.element.action.kind}`)
   if (Object.keys(step.bindings ?? {}).length) return t('desktopWorkflow.parameterizedStep')
   if (step.kind === 'delay') return `${step.delay_ms ?? 0} ms`
   if (step.kind === 'repeat') return t('desktopWorkflow.repeatCount', { count: step.iterations ?? 2 })

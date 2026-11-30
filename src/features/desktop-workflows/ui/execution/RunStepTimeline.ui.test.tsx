@@ -65,6 +65,21 @@ it('步骤详情展示固定版本按键和多行文本，绑定字段不泄露�
   expect(screen.queryByText(/不应显示的/)).not.toBeInTheDocument()
 })
 
+it('后台动作摘要区分派发和核验，详情不显示配置值', () => {
+  const definition: Definition = { schema_version: 4, parameters: [], steps: [{ id: base.step_id, name: '写入内容', kind: 'element.action', action: {},
+    element: { selector: { role: 'textfield', name: '输入框' }, action: { kind: 'set_value', value: '不出现在报告的内容' } },
+  }] }
+  const step: StepResult = { ...base, kind: 'element.action', state: 'accepted', element: { delivery: 'delivered' } }
+  const props = { definition, gateway: {} as WorkflowGateway, onImage: vi.fn() }
+  const view = render(<RunStepTimeline {...props} steps={[step]} />)
+  expect(screen.getByText('desktopWorkflow.elements.delivery.delivered').closest('li')).toHaveAttribute('data-tone', 'neutral')
+  fireEvent.click(screen.getByRole('button', { expanded: false }))
+  expect(screen.getByText('desktopWorkflow.elements.actions.set_value')).toBeVisible()
+  expect(screen.queryByText('不出现在报告的内容')).not.toBeInTheDocument()
+  view.rerender(<RunStepTimeline {...props} steps={[{ ...step, element: { delivery: 'confirmed' } }]} />)
+  expect(screen.getByText('desktopWorkflow.elements.delivery.confirmed').closest('li')).toHaveAttribute('data-tone', 'success')
+})
+
 it('受控展开状态可交接到重新挂载的视图', () => {
   const changed = vi.fn()
   const props = { steps: [base, { ...base, index: 2, occurrence: '1.3' }], gateway: {} as WorkflowGateway, onImage: vi.fn(), onExpansionChange: changed }

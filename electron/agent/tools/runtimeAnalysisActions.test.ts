@@ -6,6 +6,7 @@ import { runtimeToolNavigation } from './runtimeToolNavigation.ts'
 import { skillEntryTools } from './runtimeCapabilityCatalog.ts'
 
 const pointer = 'termous.desktops.pointer.click'
+const elementAction = 'termous.desktops.elements.action'
 const queries = ['elements.list', 'elements.get', 'ocr_spans.list', 'ocr_spans.get'].map(name => `termous.screen_analyses.${name}`)
 const candidates = [...queries, 'termous.screen_analyses.get', 'termous.screen_analyses.images.get', 'termous.desktops.get', 'termous.desktops.capture', pointer]
 const result = (name: string, data: Record<string, unknown>, isError = false) => ({ content: [], details: {
@@ -67,10 +68,27 @@ test('读取操作指南和结果导航都只加载实际获准工具', () => {
 })
 
 test('点击分析坐标的中英文意图可以发现鼠标工具，不只返回分析或键盘工具', async () => {
-  for (const query of ['点击画面分析的 OCR 坐标', 'click analysis coordinates', 'click center_xy', '点击候选区域']) {
-    const fixture = discoveryFixture()
-    await fixture.discovery.tool.execute('discover', { query, group: 'desktop_input' })
-    assert.ok(fixture.active().includes(pointer), query)
+  for (const query of ['点击画面分析的 OCR 坐标', 'click analysis coordinates', 'click center_xy', '点击候选区域', '点击截图坐标上的控件']) {
+    for (const names of [candidates, [...candidates, elementAction]]) {
+      const fixture = discoveryFixture(names)
+      await fixture.discovery.tool.execute('discover', { query, group: 'desktop_input' })
+      const active = fixture.active()
+      assert.ok(active.includes(pointer), query)
+      assert.ok(!active.includes(elementAction), query)
+      assert.deepEqual(fixture.calls, [])
+    }
+  }
+})
+
+test('后台窗口控件使用语义点击和滚动工具', async () => {
+  const pointerScroll = 'termous.desktops.pointer.scroll'
+  for (const [query, operation] of [['后台点击窗口控件', 'click'], ['headless scroll window control', 'scroll']]) {
+    const fixture = discoveryFixture([...candidates, elementAction, pointerScroll])
+    await fixture.discovery.tool.execute('discover', { query, operation })
+    const active = fixture.active()
+    assert.ok(active.includes(elementAction), query)
+    assert.ok(!active.includes(pointer), query)
+    assert.ok(!active.includes(pointerScroll), query)
     assert.deepEqual(fixture.calls, [])
   }
 })

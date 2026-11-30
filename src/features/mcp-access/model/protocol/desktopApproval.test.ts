@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { elementActionKinds } from '#common/contracts'
 import { decodeMcpApprovalDecisionResult, decodeMcpApprovalEvent, decodeMcpApprovalSnapshot } from './approval.ts'
 import { McpAccessProtocolError } from './base.ts'
 
@@ -36,10 +37,14 @@ test('本机桌面审批不会阻断同一快照里的其他待审批请求', ()
 })
 
 test('窗口语义动作使用单窗口审批，保留原键鼠控制审批合同', () => {
-  const direct = approvalFixture('desktop', {
-    action: 'elements.set_value', mode: 'window_write', target_resource_name: '文本编辑器', timeout_seconds: undefined,
-  })
-  assert.equal(decodeMcpApprovalDecisionResult({ approval: direct }).approval.operation?.target_resource_name, '文本编辑器')
+  for (const action of elementActionKinds) {
+    const direct = approvalFixture('desktop', {
+      action: `elements.${action}`, mode: 'window_write', target_resource_name: 'AutomationID', timeout_seconds: undefined,
+    })
+    const operation = decodeMcpApprovalDecisionResult({ approval: direct }).approval.operation
+    assert.equal(operation?.action, `elements.${action}`)
+    assert.equal(operation?.target_resource_name, 'AutomationID')
+  }
   for (const mode of ['window_read', 'window_write']) {
     const workflow = approvalFixture('desktop_workflow', { action: 'run', mode, script_id: 'script', script_version: 3,
       run_id: 'run', lifecycle: 'binding_only', timeout_seconds: undefined })
@@ -52,6 +57,8 @@ test('本机桌面仍拒绝未知类型、缺失目标和超出合同的控制�
     { resource_kind: 'unknown' }, { resource_kind: 'images' }, { resource_kind: '' },
     { resource_id: '' }, { action: 'input' }, { mode: 'unknown' },
     { timeout_seconds: 3600 }, { timeout_seconds: '1800' },
+    { action: 'elements.unknown', mode: 'window_write', timeout_seconds: undefined, target_resource_name: 'x' },
+    { action: 'elements.click', mode: 'window_write', timeout_seconds: undefined },
   ]) {
     assert.throws(() => decodeMcpApprovalSnapshot({ instance_id: 'core-1', revision: 1,
       items: [approvalFixture('desktop', operation)] }), McpAccessProtocolError)

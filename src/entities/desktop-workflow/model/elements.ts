@@ -1,13 +1,14 @@
-import type { ElementSelector, ElementWrite, HostDesktopSource, HostDesktopTarget } from '#common/contracts'
+import type { ElementAction, ElementSelector, ElementWrite, HostDesktopSource, HostDesktopTarget } from '#common/contracts'
 import type { Preview, Region, Snapshot } from './snapshot'
 
 export interface ElementStep {
   selector: ElementSelector
   value?: string
   expected_value?: string
+  action?: ElementAction
 }
 
-export type ElementDelivery = 'not_dispatched' | 'confirmed' | 'uncertain'
+export type ElementDelivery = 'not_dispatched' | 'delivered' | 'confirmed' | 'uncertain'
 
 export interface ElementOperation {
   client_request_id: string

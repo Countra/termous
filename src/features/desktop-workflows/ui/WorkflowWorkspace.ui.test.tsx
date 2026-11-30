@@ -68,6 +68,22 @@ describe('桌面脚本手动管理', () => {
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ bindings: { element_value: 'text' } }))
   })
 
+  it('后台选择选项可绑定字符串，绑定后清除旧字面量', async () => {
+    const onChange = vi.fn()
+    render(<StepProperties step={{ id: 'choose', name: '', kind: 'element.action', action: {}, element: {
+      selector: { role: 'combobox', name: '语言' }, action: { kind: 'select', option: '默认语言' },
+    } }} parameters={[{ id: 'chosen', name: '语言参数', type: 'string' }, { id: 'number', name: '数字参数', type: 'number' }]}
+      onChange={onChange} />, { wrapper })
+    expect(screen.getByRole('textbox', { name: 'desktopWorkflow.elements.option' })).toHaveValue('默认语言')
+    fireEvent.click(screen.getByRole('button', { name: /desktopWorkflow.bindings/ }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'desktopWorkflow.fields.element_option' }))
+    fireEvent.click(await screen.findByText('语言参数'))
+    expect(screen.queryByText('数字参数')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ bindings: { element_option: 'chosen' }, element: {
+      selector: { role: 'combobox', name: '语言' }, action: { kind: 'select', option: undefined },
+    } }))
+  })
+
   it('从工作区进入分析记录，无桌面连接也能通过控制器加载列表和详情', async () => {
     vi.stubGlobal('WebSocket', SocketFixture)
     const api = gateway()

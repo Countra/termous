@@ -290,6 +290,28 @@
     "role": "控件角色",
     "name": "精确名称",
     "nativeID": "原生控件 ID（可选）",
+    "action": "控件动作",
+    "actions": {
+      "click": "点击",
+      "set_value": "设置文本",
+      "clear": "清空文本",
+      "select": "选择选项",
+      "check": "勾选",
+      "uncheck": "取消勾选",
+      "toggle": "切换状态",
+      "expand": "展开",
+      "collapse": "折叠",
+      "scroll": "滚动",
+      "scroll_to": "滚动至控件"
+    },
+    "option": "选项的精确名称",
+    "scrollAmount": "滚动步数",
+    "directions": {
+      "up": "向上",
+      "down": "向下",
+      "left": "向左",
+      "right": "向右"
+    },
     "value": "写入值",
     "compare": "核对读值结果",
     "expected": "预期值",
@@ -298,13 +320,15 @@
     "valueRead": "已读取控件值",
     "conflict": "步骤「{{step}}」使用系统输入，无法与窗口控件混排。",
     "runRead": "在选定窗口读取控件，可同时执行截图和文字识别。",
-    "runWrite": "在选定窗口后台设值，并读回核对。",
-    "approvalWrite": "后台修改文本控件",
+    "runWrite": "在选定窗口后台执行控件动作。",
+    "approvalTitle": "窗口控件操作",
+    "approvalControl": "控件",
     "delivery": {
       "pending": "等待设值回执",
       "not_dispatched": "未派发",
-      "confirmed": "设值已确认",
-      "uncertain": "设值待确认，请重新读取控件值"
+      "delivered": "已派发，结果未核验",
+      "confirmed": "结果已核验",
+      "uncertain": "结果待确认，请核对目标窗口状态"
     }
   },
   "stepGroups": {
@@ -496,6 +520,7 @@
   "kinds": {
     "element_read": "读取控件值",
     "element_set_value": "设置控件值",
+    "element_action": "执行控件动作",
     "ocr_read": "读取文字", "ocr_wait": "等待文字", "ocr_assert": "文字断言",
     "pointer_move": "移动鼠标",
     "pointer_click": "点击",
@@ -531,6 +556,9 @@
   "errors": {
     "desktop_element_not_found": "未找到控件，请刷新控件树。",
     "desktop_element_ambiguous": "匹配到多个控件，请核对精确名称和控件 ID。",
+    "desktop_element_action_failed": "控件操作失败，请检查控件状态及支持的动作。",
+    "desktop_element_option_not_found": "未找到选项，请核对选项的精确名称。",
+    "desktop_element_option_ambiguous": "多个选项同名，请在目标窗口中核对。",
     "desktop_element_sdk_unavailable": "窗口控件 SDK 暂不可用。",
     "desktop_workflow_window_required": "请选择本机窗口。",
     "workflow_editor_changed": "当前步骤已变化，请重新选取控件。",
@@ -630,9 +658,12 @@
     "element_selector_required": "请填写控件角色，并提供精确名称或控件 ID",
     "element_selector_invalid": "控件定位条件无效",
     "element_value_conflict": "值配置与控件操作不匹配",
-    "element_write_unsupported": "仅文本控件支持设值",
+    "element_write_unsupported": "设置或清空文本时请选择文本控件",
     "element_value_required": "请填写或绑定写入值",
     "element_value_invalid": "控件值无效或超出长度限制",
+    "element_action_required": "请选择控件动作",
+    "element_action_unexpected": "该步骤不支持控件动作参数",
+    "element_action_invalid": "请检查动作所需的控件角色和参数",
     "parameter_limit": "参数最多 64 个",
     "name_limit": "名称过长",
     "parameter_id_invalid": "参数标识无效或重复",
@@ -680,6 +711,7 @@
   "fields": {
     "ocr_text": "查询文字", "target_ocr_text": "起点目标文字", "end_target_ocr_text": "终点目标文字",
     "element_value": "写入值",
+    "element_option": "选项名称",
     "text": "文本",
     "code": "按键",
     "count": "点击次数",

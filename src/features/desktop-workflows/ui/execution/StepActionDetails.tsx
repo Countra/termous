@@ -29,6 +29,7 @@ export function StepActionDetails({ step, parameters, gateway, onImage }: {
       : t(point.kind === 'ocr' ? 'desktopWorkflow.ocr.target' : 'desktopWorkflow.imageTarget')}{point.reference_width && point.reference_height ? <small>{t('desktopWorkflow.referenceSize', { width: point.reference_width, height: point.reference_height })}</small> : null}</dd>
   </div>
   const action = step.action
+  const elementAction = step.kind === 'element.action' ? step.element?.action : undefined
   const template = (image: ImageTarget, targetName?: 'target' | 'endTarget') => {
     const title = targetName ? `${t('desktopWorkflow.template')} · ${t(`desktopWorkflow.${targetName}`)}` : t('desktopWorkflow.template')
     return <div className={styles.template}>
@@ -44,6 +45,9 @@ export function StepActionDetails({ step, parameters, gateway, onImage }: {
   return <section className={styles.details} aria-label={t('desktopWorkflow.configuredAction')}>
     <h5>{t('desktopWorkflow.configuredAction')}</h5>
     <dl>
+      {elementAction && field('elementAction', t(`desktopWorkflow.elements.actions.${elementAction.kind}`), 'elements.action')}
+      {elementAction?.kind === 'set_value' && bindings.element_value && field('element_value', undefined, 'fields.element_value')}
+      {elementAction?.kind === 'select' && bindings.element_option && field('element_option', undefined, 'fields.element_option')}
       {step.kind.startsWith('pointer.') && target('target', step.target)}
       {step.ocr && field('ocr_text',step.ocr.text,'ocr.text','text')}
       {step.target?.ocr && field('target_ocr_text',step.target.ocr.text,'fields.target_ocr_text','text')}

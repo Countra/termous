@@ -20,7 +20,7 @@ import { AnalysisRuntimeStatusView } from '../shared/AnalysisRuntimeStatus'
 import { stepLabel } from '../shared/stepPresentation'
 import styles from './WorkflowAnalysis.module.scss'
 import { WorkflowElementPanel } from './elements/WorkflowElementPanel'
-import { isElementStep, workflowDefinitionForEdit } from '../../model/elements/steps'
+import { elementStepRequiresText, isElementStep, workflowDefinitionForEdit } from '../../model/elements/steps'
 
 const initial: AnalysisPresentation = { open: false, layer: 'elements', filter: {}, history: false }
 type Context = { editingID: string; step: Step; slot: ImageSlot; target: string }
@@ -47,6 +47,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
   const [tab, setTab] = useState<'analysis' | 'elements'>('analysis')
   const consumedPicker = useRef<string>(undefined)
   const [elementContext, setElementContext] = useState<ElementPicker>()
+  const elementStep = elementContext && findStep(model.state.draft?.definition.steps ?? [], elementContext.stepID)
   const [applying, setApplying] = useState(false)
   const cancelPending = useRef(false)
   const [expired, setExpired] = useState(false)
@@ -61,7 +62,8 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
   const closing = useRef(false)
   // 提示绑定本次可见窗口，旧操作的回执不能进入重新打开的窗口。
   const feedbackScope = useMemo(() => ({ gateway, active, open: state.open }), [gateway, active, state.open])
-  const latest = useRef({ model, state, slot, onApplied, active, feedbackScope }); latest.current = { model, state, slot, onApplied, active, feedbackScope }
+  const latest = useRef({ model, state, slot, onApplied, active, feedbackScope, elementContext })
+  latest.current = { model, state, slot, onApplied, active, feedbackScope, elementContext }
   const targetKey = JSON.stringify(model.target)
   const captureKey = model.target.host ? hostDesktopTargetKey(model.target.host) : `${model.target.id}:${model.target.connectionGeneration}`
   const liveTarget = session.current?.live?.key
@@ -127,17 +129,20 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     const current = latest.current
     const draft = current.model.state.draft
     const step = findStep(draft?.definition.steps ?? [], elementContext?.stepID)
-    if (closing.current || !current.state.open || !current.active || !elementContext || !draft ||
+    if (closing.current || !current.state.open || !current.active || !elementContext || current.elementContext !== elementContext || !draft ||
         draft.editingID !== elementContext.editingID || current.model.state.selected !== elementContext.stepID ||
         !step || step.kind !== elementContext.kind || !isElementStep(step.kind)) {
-      throw new Error('workflow_editor_changed')
+      throw Object.assign(new Error('当前步骤已变化'), { code: 'workflow_editor_changed' })
+    }
+    if (elementStepRequiresText(step) && selector.role !== 'textfield') {
+      throw Object.assign(new Error('请选择文本控件'), { code: 'element_write_unsupported' })
     }
     await current.model.actions.change({ definition: workflowDefinitionForEdit({
       ...draft.definition, steps: editStep(draft.definition.steps, step.id, value => ({
         ...value, element: { ...value.element, selector },
       })),
     }) })
-    close()
+    if (mounted.current && !closing.current && latest.current.feedbackScope === current.feedbackScope && latest.current.elementContext === elementContext) close()
   }
   const perform = (work: (owner: AnalysisSession) => Promise<void>, application = false) => {
     const owner = session.current
@@ -232,7 +237,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
           options={[{ value: 'analysis', label: t('desktopWorkflow.analysisWorkspace.title') }, { value: 'elements', label: t('desktopWorkflow.elements.title') }]} />
       </div>}
       {state.open && active && tab === 'elements' && gateway.elements && <WorkflowElementPanel gateway={gateway.elements}
-        textOnly={elementContext?.kind === 'element.set_value'} onApply={elementContext ? applyElement : undefined} />}
+        textOnly={!!elementStep && elementStepRequiresText(elementStep)} onApply={elementContext ? applyElement : undefined} />}
       {state.open && active && tab === 'analysis' && <>
         <div className={styles.toolbar}>
           <Select className={styles.sessions} aria-label={t('desktopWorkflow.selectSession')} placeholder={t('desktopWorkflow.selectSession')} value={model.target.host ? hostDesktopTargetKey(model.target.host) : model.target.mode === 'session' ? model.target.id : undefined} disabled={busy}

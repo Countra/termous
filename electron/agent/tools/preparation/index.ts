@@ -14,7 +14,7 @@ import { prepareSSH } from './ssh.ts'
 import { prepareFiles } from './files.ts'
 import { observeWorkflow, prepareWorkflow } from './workflow.ts'
 import { observeRevisions, prepareRevisions } from './revisions.ts'
-import { unconfirmedDispatch } from './dispatch.ts'
+import { reconcileDesktopElementAction, unconfirmedDispatch } from './dispatch.ts'
 import { builtinDescription } from './description.ts'
 import { validateArguments } from './validation.ts'
 import { builtinTool } from '../../contracts/toolSources.ts'
@@ -25,6 +25,7 @@ import { prepareDesktopExecution } from './desktopBatch/query.ts'
 import { observeDesktopBatch } from './desktopBatch/receipt.ts'
 import { reconcileDesktopBatch } from './desktopBatch/reconcile.ts'
 import { toolDescription, withToolDescription } from '../../contracts/toolDescriptions.ts'
+import { desktopElementActionTools, desktopElementReceiptTool } from '../../contracts/desktopElementTools.ts'
 
 export interface ManagedToolOptions {
   runID: string
@@ -84,7 +85,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           const properties = toolProperties(next)
           const mutating = mcp.readOnly?.(target) !== true
           if ('client_request_id' in properties && ![
-            'termous.desktops.operations.get', 'termous.desktops.elements.operations.get',
+            'termous.desktops.operations.get', desktopElementReceiptTool,
             'termous.desktops.executions.get', 'termous.desktops.executions.cancel',
           ].includes(target)) args.client_request_id = requestIdentity(options.runID, options.generation, callID, step)
           if (mutating) {
@@ -114,6 +115,9 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             if (!mutating) throw error
             if (target === 'termous.desktops.execute') {
               const receipt = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, String(args.client_request_id), signal, update)
+              if (receipt) return receipt
+            } else if (desktopElementActionTools.has(target)) {
+              const receipt = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update)
               if (receipt) return receipt
             }
             return unconfirmedDispatch(target, callID, args)
@@ -158,9 +162,14 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             prepareRevisions(context, args)
           }
           progress('executing')
-          const result = previous && name === 'termous.desktops.execute'
-            ? await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, previous.request_id, signal, update) ?? unconfirmedDispatch(name, callID, args)
-            : await invoke(name, args, 'dispatch', digest)
+          let result: AgentToolResult<unknown>
+          if (previous && name === 'termous.desktops.execute') {
+            result = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, previous.request_id, signal, update) ?? unconfirmedDispatch(name, callID, args)
+          } else if (previous && desktopElementActionTools.has(name)) {
+            result = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update) ?? unconfirmedDispatch(name, callID, args)
+          } else {
+            result = await invoke(name, args, 'dispatch', digest)
+          }
           signal?.throwIfAborted()
           if (isMCPToolDetails(result.details) && isRecord(result.details.result.structuredContent)
             && (name === 'termous.desktops.execute' || adapter.adapter === 'desktop_execution')) observeDesktopBatch(context, result.details.result.structuredContent)

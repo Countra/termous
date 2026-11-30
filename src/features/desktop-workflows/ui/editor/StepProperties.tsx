@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { Action, OCRParameters, Parameter, Step } from '#entities/desktop-workflow'
 import { OCRFields } from './OCRFields'
 import { ElementStepFields } from './ElementStepFields'
-import { isElementStep } from '../../model/elements/steps'
+import { bindElementActionArgument, elementActionBindingField, isElementStep } from '../../model/elements/steps'
 import { bindOCRText, newOCRQuery } from '../../model/ocr'
 import styles from '../shared/WorkflowForms.module.scss'
 
@@ -18,7 +18,9 @@ export function StepProperties({ step, parameters, onChange, ocrDefaults, onPick
   const bindingFields = step.kind === 'keyboard.text' || step.kind === 'clipboard.set_text' ? ['text'] : step.kind === 'keyboard.key' ? ['code'] : step.kind === 'resize' ? ['width', 'height'] : step.kind === 'delay' ? ['delay_ms'] : step.kind === 'repeat' ? ['iterations'] : step.kind.startsWith('pointer.') ? [...(step.target?.kind === 'point' ? ['x', 'y'] : []), ...(step.kind === 'pointer.click' ? ['count'] : step.kind === 'pointer.scroll' ? ['delta', 'horizontal'] : step.kind === 'pointer.drag' ? ['duration_ms'] : [])] : []
   const numeric = (field: 'count' | 'delta' | 'duration_ms' | 'width' | 'height', min: number, max: number) => <label>{t(`desktopWorkflow.${field}`)}<InputNumber min={min} max={max} value={step.action[field] ?? (field === 'delta' ? 120 : field === 'count' ? 1 : 0)} onChange={(value) => changeAction({ [field]: value ?? 0 })} /></label>
   const Icon = stepIcons[step.kind]
+  const elementActionBinding = elementActionBindingField(step)
   if (step.kind === 'element.set_value' && step.element) bindingFields.push('element_value')
+  if (elementActionBinding) bindingFields.push(elementActionBinding)
   if (step.ocr) bindingFields.push('ocr_text')
   if (step.target?.kind === 'ocr') bindingFields.push('target_ocr_text')
   if (step.end_target?.kind === 'ocr') bindingFields.push('end_target_ocr_text')
@@ -45,15 +47,17 @@ export function StepProperties({ step, parameters, onChange, ocrDefaults, onPick
     {(step.kind === 'image.wait' || step.kind.startsWith('pointer.') || step.ocr) && <label>{t('desktopWorkflow.timeout')}<InputNumber min={500} max={120000} step={500} value={step.timeout_ms || (step.ocr || step.target?.kind === 'ocr' || step.end_target?.kind === 'ocr' ? 30000 : 10000)} onChange={timeout_ms => onChange({...step,timeout_ms:timeout_ms ?? undefined})} /></label>}
     {parameters.length > 0 && bindingFields.length > 0 && <Collapse size="small" items={[{ key: 'bindings', label: t('desktopWorkflow.bindings'), children: <div className={styles.properties}>
       {bindingFields.map(field => {
-        const textField = ['text', 'code', 'element_value'].includes(field) || field.endsWith('ocr_text')
+        const textField = ['text', 'code', 'element_value', 'element_option'].includes(field) || field.endsWith('ocr_text')
         const type = textField ? 'string' : field === 'horizontal' ? 'boolean' : 'number'
-        return <label key={field}>{t(`desktopWorkflow.fields.${field}`)}<Select allowClear value={step.bindings?.[field]}
+        const label = t(`desktopWorkflow.fields.${field}`)
+        return <label key={field}>{label}<Select allowClear aria-label={label} value={step.bindings?.[field]}
           options={parameters.filter(parameter => parameter.type === type).map(parameter => ({ value: parameter.id, label: parameter.name || parameter.id }))}
           onChange={(id: string | undefined) => {
             const bindings = { ...step.bindings }
             if (id) bindings[field] = id
             else delete bindings[field]
-            onChange({ ...(id ? bindOCRText(step, field) : step), bindings,
+            const bound = id ? bindElementActionArgument(bindOCRText(step, field), field) : step
+            onChange({ ...bound, bindings,
               action: field === 'text' && id ? { ...step.action, text: undefined } : step.action })
           }} /></label>
       })}
