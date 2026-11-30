@@ -79,3 +79,10 @@ test('独立窗口接受包含控件步骤的 v3 草稿', () => {
   assert(isWorkflowDetachedCommand(command))
   assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...definition, schema_version: 4 } }] }))
 })
+
+test('独立窗口可通过原生 ID 读取未命名控件', () => {
+  const selector = { role: 'textfield', name: '', native_id: 'address' }
+  const request = { operation: 'read', id: 'preview', selector }
+  assert(isWorkflowDetachedMedia({ kind: 'elements', request }))
+  assert(!isWorkflowDetachedMedia({ kind: 'elements', request: { ...request, selector: { ...selector, native_id: ' ' } } }))
+})

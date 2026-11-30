@@ -13,7 +13,8 @@ export function controlAncestors(nodes: ElementNode[], index: number) {
 
 export function buildControlTree(nodes: ElementNode[], filter: string, unnamed: string) {
   const visible = nodes.map(node => !filter ||
-    (node.name || unnamed).toLocaleLowerCase().includes(filter) || node.role.toLocaleLowerCase().includes(filter))
+    (node.name || unnamed).toLocaleLowerCase().includes(filter) || node.role.toLocaleLowerCase().includes(filter) ||
+    Boolean(node.native_id?.toLocaleLowerCase().includes(filter)))
   const matches = visible.reduce((count, match) => count + Number(match), 0)
   const firstMatch = visible.indexOf(true)
   // 协议中的父节点先于子节点，逆序补齐匹配项的祖先。

@@ -1,4 +1,4 @@
-import { Button, Spin, Tooltip } from 'antd'
+import { Button, Spin, theme, Tooltip } from 'antd'
 import { Crosshair, Eye, EyeOff, Maximize, Minus, Plus, RotateCw, ScanLine } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +17,31 @@ interface ImageProps {
 }
 
 type Gesture = { id: number; x: number; y: number; moved: boolean }
+type ControlRegion = { index: number; bounds: Region }
+
+function ElementRegionMarks({ regions, width, height, scale }: {
+  regions: ControlRegion[]; width: number; height: number; scale: number
+}) {
+  const layer = useRef<HTMLCanvasElement>(null)
+  const { token: { colorPrimary } } = theme.useToken()
+
+  useEffect(() => {
+    const canvas = layer.current
+    if (!canvas || !scale || typeof CanvasRenderingContext2D === 'undefined') return
+    const context = canvas.getContext('2d')
+    if (!context) return
+    // 普通边框共享一个绘制层，命中检测仍使用每个控件的原始矩形。
+    context.clearRect(0, 0, width, height)
+    context.strokeStyle = colorPrimary
+    context.globalAlpha = 0.85
+    context.lineWidth = 1 / scale
+    context.beginPath()
+    for (const { bounds } of regions) context.rect(bounds.x, bounds.y, bounds.width, bounds.height)
+    context.stroke()
+  }, [colorPrimary, height, regions, scale, width])
+
+  return <canvas ref={layer} className={styles['region-layer']} width={width} height={height} />
+}
 
 function boundsStyle(bounds: Region, size: { width: number; height: number }) {
   return {
@@ -116,7 +141,7 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
           <img src={url} alt={t('desktopWorkflow.readonlyScreen')} draggable={false}
             onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
           {ready && showBounds && <div className={styles.marks} aria-hidden>
-            {regions.map(({ index, bounds }) => <span key={index} className={styles.mark} style={boundsStyle(bounds, size)} />)}
+            {regions.length > 0 && <ElementRegionMarks regions={regions} width={size.width} height={size.height} scale={view.scale} />}
             {hoveredBounds && <span className={styles.hovered} style={boundsStyle(hoveredBounds, size)} />}
             {selectedBounds && <span className={styles.selected} data-control-region={selected} style={boundsStyle(selectedBounds, size)} />}
           </div>}

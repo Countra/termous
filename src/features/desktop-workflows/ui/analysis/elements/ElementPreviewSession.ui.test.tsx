@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
@@ -53,6 +53,37 @@ describe('窗口控件预览', () => {
     expect(gateway.close).toHaveBeenCalledWith('preview')
   })
 
+  it('同名及未命名控件使用所选节点的原生 ID', async () => {
+    const gateway = gatewayFixture()
+    vi.mocked(gateway.inspect).mockResolvedValue({
+      nodes: [
+        { parent: -1, name: '同名输入框', role: 'textfield', native_id: 'first-field' },
+        { parent: -1, name: '同名输入框', role: 'textfield', native_id: 'second-field' },
+        { parent: -1, name: '', role: 'textfield', native_id: 'unnamed-field' },
+      ],
+      truncated: false,
+    })
+    const apply = vi.fn(async () => {})
+    render(<ElementPreviewSession gateway={gateway} target={target} onApply={apply} />)
+    const nodes = await screen.findAllByRole('treeitem', { name: /同名输入框/ })
+    fireEvent.click(within(nodes[1]!).getByText('同名输入框'))
+    expect(screen.getByText('second-field')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: label('readValue') }))
+    const selector = { role: 'textfield', name: '同名输入框', native_id: 'second-field' }
+    await waitFor(() => expect(gateway.read).toHaveBeenCalledWith('preview', selector, expect.any(AbortSignal)))
+    await screen.findByText(label('emptyValue'))
+
+    fireEvent.click(screen.getByRole('button', { name: label('testWrite') }))
+    fireEvent.change(screen.getByRole('textbox', { name: label('testInput') }), { target: { value: '新值' } })
+    fireEvent.click(screen.getByRole('button', { name: label('submitValue') }))
+    await screen.findByText(label('delivery.confirmed'))
+    expect(gateway.write).toHaveBeenCalledWith('preview', expect.objectContaining({ selector, value: '新值' }))
+
+    fireEvent.click(screen.getByText(label('unnamed')))
+    fireEvent.click(screen.getByRole('button', { name: label('apply') }))
+    await waitFor(() => expect(apply).toHaveBeenCalledWith({ role: 'textfield', name: '', native_id: 'unnamed-field' }))
+  })
+
   it('关闭后才返回的附着被回收', async () => {
     const gateway = gatewayFixture()
     let opened!: (preview: { id: string; state: string }) => void
@@ -64,6 +95,27 @@ describe('窗口控件预览', () => {
     await waitFor(() => expect(gateway.close).toHaveBeenCalledWith('late'))
     expect(gateway.capture).not.toHaveBeenCalled()
     expect(gateway.inspect).not.toHaveBeenCalled()
+  })
+
+  it('超时后的系统控件树可按原生 ID 搜索并查看，且不提供操作入口', async () => {
+    const gateway = gatewayFixture()
+    vi.mocked(gateway.inspect).mockResolvedValue({
+      nodes: [
+        { parent: -1, name: '窗口', role: 'window' },
+        { parent: 0, name: '', role: 'textfield', native_id: 'address-field' },
+      ],
+      truncated: true,
+      preview_only: true,
+    })
+    render(<ElementPreviewSession gateway={gateway} target={target} onApply={vi.fn()} />)
+    const search = await screen.findByRole('textbox', { name: label('searchControls') })
+    fireEvent.change(search, { target: { value: 'address-field' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(await screen.findByText(label('previewOnly'))).toBeVisible()
+    expect(screen.getByText('address-field')).toBeVisible()
+    for (const action of ['readValue', 'testWrite', 'apply']) {
+      expect(screen.queryByRole('button', { name: label(action) })).not.toBeInTheDocument()
+    }
   })
 
   it('自动分析同一张截图并选取重叠区域中更小的控件', async () => {
@@ -146,6 +198,40 @@ describe('窗口控件预览', () => {
     expect(await screen.findByRole('treeitem', { name: /确认/ })).toHaveAttribute('aria-selected', 'true')
     fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseAll' }))
     expect(screen.getByRole('treeitem', { name: /测试窗口/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('在大控件树中只挂载视区内的行，画面点选能定位第 512 项之后的控件', async () => {
+    const gateway = gatewayFixture()
+    vi.mocked(gateway.capture).mockResolvedValue(screenshot('大型窗口截图'))
+    vi.mocked(gateway.inspect).mockResolvedValue({
+      truncated: false,
+      nodes: [
+        { parent: -1, name: '大型窗口', role: 'window' },
+        ...Array.from({ length: 1200 }, (_, index) => ({ parent: 0, name: `单元格 ${index + 1}`, role: 'cell' })),
+      ],
+      highlights: { '1200': { x: 80, y: 80, width: 160, height: 40 } },
+    })
+    const page = render(<ElementPreviewSession gateway={gateway} target={target} />)
+    const image = await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+    fireEvent.load(image)
+    const viewport = screen.getByRole('group', { name: 'desktopWorkflow.previewTools.viewport' })
+    vi.spyOn(image.parentElement!, 'getBoundingClientRect').mockReturnValue({ left: 20, top: 40, width: 400, height: 200 } as DOMRect)
+
+    expect(screen.getAllByRole('treeitem').length).toBeLessThan(30)
+    expect(screen.queryByRole('treeitem', { name: /单元格 1200/ })).not.toBeInTheDocument()
+    // jsdom 不计算尺寸，为虚拟列表提供与预览初始高度一致的滚动视区。
+    const holder = page.container.querySelector('.ant-tree-list-holder')!
+    Object.defineProperty(holder, 'clientHeight', { value: 272 })
+    fireEvent.pointerDown(viewport, mouse(85, 85))
+    fireEvent.pointerUp(viewport, mouse(85, 85))
+    expect(await screen.findByRole('treeitem', { name: /单元格 1200/ })).toHaveAttribute('aria-selected', 'true')
+    expect(page.container.querySelector('[data-control-region="1200"]')).toBeInTheDocument()
+
+    const search = screen.getByRole('textbox', { name: label('searchControls') })
+    fireEvent.change(search, { target: { value: '单元格 703' } })
+    fireEvent.keyDown(search, { key: 'Enter' })
+    expect(await screen.findByRole('treeitem', { name: /单元格 703/ })).toHaveAttribute('aria-selected', 'true')
+    expect(gateway.inspect).toHaveBeenCalledTimes(1)
   })
 
   it('换窗时取消旧截图并回收旧预览，迟到截图无法进入控件树', async () => {

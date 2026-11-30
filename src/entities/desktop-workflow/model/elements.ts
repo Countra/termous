@@ -22,10 +22,11 @@ export interface ElementStepResult {
   delivery?: ElementDelivery
 }
 
-export interface ElementNode { parent: number; role: string; name: string; states?: string[] }
+export interface ElementNode { parent: number; role: string; name: string; native_id?: string; states?: string[] }
 export interface ElementInspection {
   nodes: ElementNode[]
   truncated: boolean
+  preview_only?: boolean
   highlights?: Record<string, Region>
 }
 

@@ -27,8 +27,8 @@ const boundedText = (value: unknown): value is string =>
   typeof value === 'string' && value.length <= 1024 * 1024 && !value.includes('\0') && new TextEncoder().encode(value).length <= 1024 * 1024
 const fields = (value: Record<string, unknown>, keys: string[]) => Object.keys(value).every(key => keys.includes(key))
 const selector = (value: unknown): value is ElementSelector => record(value) && fields(value, ['role', 'name', 'native_id']) &&
-  boundedText(value.role) && value.role.length > 0 && boundedText(value.name) && value.name.length > 0 &&
-  (value.native_id === undefined || boundedText(value.native_id))
+  boundedText(value.role) && value.role.length > 0 && boundedText(value.name) &&
+  (value.native_id === undefined || boundedText(value.native_id)) && (value.name.length > 0 || Boolean(value.native_id?.trim()))
 
 export function isWorkflowElementRequest(value: unknown): value is WorkflowElementRequest {
   if (!record(value)) return false

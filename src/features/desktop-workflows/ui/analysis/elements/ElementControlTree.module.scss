@@ -12,9 +12,8 @@
 .list {
   min-height: 0;
   flex: 1;
-  overflow: auto;
-  padding: 0 6px 6px;
-  scrollbar-gutter: stable;
+  overflow: hidden;
+  padding-inline: 6px;
 }
 
 .tree { --control-tree-guide: color-mix(in srgb, var(--text-secondary) 30%, transparent); }
@@ -150,7 +149,7 @@
 
 @media (width < 820px) {
   .list {
-    max-height: clamp(106px, 20dvh, 172px);
+    height: clamp(106px, 20dvh, 172px);
     flex: 0 0 auto;
   }
 }

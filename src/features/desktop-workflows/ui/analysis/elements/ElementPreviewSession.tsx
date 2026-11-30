@@ -12,7 +12,7 @@ import { ElementControlTree } from './ElementControlTree'
 import { ElementPreviewCanvas } from './ElementPreviewCanvas'
 import styles from './WorkflowElements.module.scss'
 
-type Selection = { revision: number; index: number; fromImage: boolean }
+type Selection = { revision: number; index: number; source?: 'image' | 'search' }
 
 export function ElementPreviewSession({ gateway, target, textOnly, onApply }: {
   gateway: WorkflowElementGateway; target: HostDesktopTarget; textOnly?: boolean
@@ -27,9 +27,9 @@ export function ElementPreviewSession({ gateway, target, textOnly, onApply }: {
     ? { ...write.operation, pending: false, delivery: 'uncertain' as const }
     : write?.operation
   const busy = analyzing || operating
-  const select = (index: number | undefined, fromImage = false) => {
+  const select = (index: number | undefined, source?: Selection['source']) => {
     if (!result || busy) return
-    setSelection(index === undefined ? undefined : { revision: result.revision, index, fromImage })
+    setSelection(index === undefined ? undefined : { revision: result.revision, index, source })
     clearOperationError()
   }
   const checkReceipt = () => perform(async (id, signal) => {
@@ -55,16 +55,16 @@ export function ElementPreviewSession({ gateway, target, textOnly, onApply }: {
     <div className={styles.workspace}>
       <aside className={styles.inspector}>
         {result ? <ElementControlTree key={result.revision} inspection={result.inspection} busy={busy}
-          selected={active?.index} onSelect={select} reveal={active?.fromImage ? active : undefined} />
+          selected={active?.index} onSelect={select} reveal={active?.source ? active : undefined} />
           : <header className={styles.heading}><ListTree size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.tree')}</strong></header>}
       </aside>
       <div className={styles.preview}>
         <ElementPreviewCanvas snapshot={result?.snapshot} inspection={result?.inspection} selected={active?.index}
-          busy={busy} analyzing={analyzing} onReload={reload} onSelect={index => select(index, true)} />
+          busy={busy} analyzing={analyzing} onReload={reload} onSelect={index => select(index, 'image')} />
       </div>
       {(result || operation) && <div className={styles['inspector-details']}>
         {result && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && result.inspection.nodes[active.index]}
-          gateway={gateway} busy={busy} textOnly={textOnly} pending={operation?.pending} onApply={onApply}
+          gateway={gateway} busy={busy} textOnly={textOnly} previewOnly={result.inspection.preview_only} pending={operation?.pending} onApply={onApply}
           onOperation={receipt => setWrite({ previewID: result.previewID, operation: receipt })} perform={perform} />}
         {operation && <div className={styles.receipt} role="status">
           <span>{t(`desktopWorkflow.elements.delivery.${operation.pending ? 'pending' : operation.delivery ?? 'uncertain'}`)}</span>
