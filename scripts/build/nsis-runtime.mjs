@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync } from 'node:fs'
 import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -98,6 +98,10 @@ SectionEnd
     // 夹具只解压到隔离临时目录，不包含安装宏、注册表、服务、ACL 或 UAC 操作。
     await run(executable, ['/S'], { ...options, env: { ...process.env, TEMP: directory, TMP: directory } })
     const count = await compareRuntimeFiles(path.join(unpacked, 'runtime/python'), path.join(output, 'runtime/python'))
+    const sdk = 'bin/agent-desktop'
+    if (existsSync(path.join(unpacked, sdk))) {
+      await compareRuntimeFiles(path.join(unpacked, sdk), path.join(output, sdk))
+    }
     console.log(`NSIS 运行组件解压校验通过：${count} 个文件`)
     await rm(directory, { recursive: true, force: true })
   } catch (error) {

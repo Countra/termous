@@ -84,6 +84,10 @@ test('构建器压缩参数与真实 NSIS 插件完整往返 ARM64 模板、中�
     await mkdir(runtime, { recursive: true })
     await writeFile(path.join(runtime, 'arm64-template.exe'), arm64Template())
     await writeFile(path.join(runtime, '.runtime-use.lock'), '')
+    const sdk = path.join(unpacked, 'bin/agent-desktop')
+    await mkdir(sdk, { recursive: true })
+    const dll = path.join(sdk, 'agent_desktop_ffi.dll')
+    await writeFile(dll, 'fixture')
     const require = createRequire(import.meta.resolve('electron-builder'))
     const { compute7zCompressArgs } = require('app-builder-lib/out/targets/archive.js')
     const archive = path.join(directory, 'app.7z')
@@ -93,11 +97,15 @@ test('构建器压缩参数与真实 NSIS 插件完整往返 ARM64 模板、中�
       })
     })
     await verifyNsisRuntime({ archive, unpacked, work: directory, tools: { compiler: { path: compiler }, plugins } })
+    await writeFile(dll, 'changed')
+    await assert.rejects(verifyNsisRuntime({ archive, unpacked, work: directory,
+      tools: { compiler: { path: compiler }, plugins } }), /内容不一致.*agent_desktop_ffi\.dll[\s\S]*验收目录/)
+    await writeFile(dll, 'fixture')
     // 解压进程成功退出也不能掩盖漏文件，失败目录保留供构建日志排查。
     await writeFile(path.join(runtime, 'missing-template.exe'), 'fixture')
     await assert.rejects(verifyNsisRuntime({ archive, unpacked, work: directory,
       tools: { compiler: { path: compiler }, plugins } }), /遗漏.*missing-template\.exe[\s\S]*验收目录/)
-    assert.equal((await readdir(directory)).filter(name => name.startsWith('nsis-runtime-')).length, 1)
+    assert.equal((await readdir(directory)).filter(name => name.startsWith('nsis-runtime-')).length, 2)
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
