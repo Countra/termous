@@ -195,7 +195,8 @@ export class DesktopIndicatorWindows {
       const now = performance.now()
       const topmostChanged = window.isAlwaysOnTop() !== view.topmost
       const targetChanged = this.stackedWindow !== view.media_source_id
-      if (visible && !moved && !topmostChanged && !targetChanged && now < this.nextWindowStackingRefresh) return
+      // 平移只更新边框，层级按自己的节拍复核，避免拖动时每帧调整 Z 顺序。
+      if (visible && !topmostChanged && !targetChanged && now < this.nextWindowStackingRefresh) return
       this.nextWindowStackingRefresh = now + windowStackingIntervalMs
       if (topmostChanged) window.setAlwaysOnTop(view.topmost)
       if (!visible) window.showInactive()
