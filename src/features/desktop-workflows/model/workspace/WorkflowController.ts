@@ -54,6 +54,7 @@ export class WorkflowController {
       ...bindAnalysisGateway(gateway),
       ocrDefaults: (...args) => this.gateway.ocrDefaults(...args), previewOCR: (...args) => this.gateway.previewOCR(...args), ocrReport: (...args) => this.gateway.ocrReport(...args),
       openPreview: (...args) => this.gateway.openPreview(...args), closePreview: id => this.gateway.closePreview(id),
+      restorePreviewWindow: gateway.restorePreviewWindow?.bind(gateway),
       capture: (...args) => this.gateway.capture(...args), match: (...args) => this.gateway.match(...args), asset: (...args) => this.gateway.asset(...args),
       upload: blob => {
         const task = this.gateway.upload(blob); this.trackMediaTask(task)

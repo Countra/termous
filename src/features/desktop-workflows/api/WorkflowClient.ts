@@ -71,6 +71,9 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   hostSources(signal?: AbortSignal) { return this.request<HostDesktopSource[]>('/api/v1/desktops/sources?kind=screen', { signal }) }
   openPreview(session: string, generation: number, target?: HostDesktopTarget) { return this.request<Preview>(previews, { method: 'POST', body: target ? { target } : { session_id: session, connection_generation: generation }, timeoutMs: 15_000 }) }
   closePreview(id: string) { return this.request<void>(`${previews}/${key(id)}`, { method: 'DELETE' }) }
+  restorePreviewWindow(id: string, signal?: AbortSignal) {
+    return this.request<void>(`${previews}/${key(id)}/restore-window`, { method: 'POST', signal, timeoutMs: 18_000 })
+  }
   async capture(id: string, signal?: AbortSignal): Promise<Snapshot> {
     let metadata: DesktopSnapshotMetadata | undefined
     const blob = await this.requestBlob(`${previews}/${key(id)}/capture`, { method: 'POST', signal, onHeaders(headers) {

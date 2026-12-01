@@ -31,6 +31,40 @@ function gatewayFixture(): WorkflowElementGateway {
 }
 
 describe('窗口控件预览', () => {
+  it('左右分栏保留控件结果，窄窗自动堆叠并恢复已调整的宽度', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
+    const storageKey = 'termous.ui.desktopWorkflow.elementSidebarWidth.v1'
+    const gateway = gatewayFixture()
+    const view = render(<ElementPreviewSession gateway={gateway} target={target} />)
+    try {
+      await screen.findByText(label('noFrame'))
+      const handle = screen.getByRole('separator', { name: 'app.resizeSidebar' })
+      const initial = Number(handle.getAttribute('aria-valuenow'))
+      fireEvent.keyDown(handle, { key: 'ArrowRight' })
+      expect(handle).toHaveAttribute('aria-valuenow', String(initial + 24))
+
+      width.mockReturnValue(650)
+      fireEvent(window, new Event('resize'))
+      expect(screen.queryByRole('separator')).not.toBeInTheDocument()
+      expect(screen.getByText('测试输入框')).toBeVisible()
+
+      width.mockReturnValue(1200)
+      fireEvent(window, new Event('resize'))
+      expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', String(initial + 24))
+      expect(gateway.inspect).toHaveBeenCalledOnce()
+
+      view.rerender(<ElementPreviewSession key="new" gateway={gateway} target={{ ...target, host: { ...target.host, id: 'another' } }} />)
+      const restored = screen.getByRole('separator')
+      expect(restored).toHaveAttribute('aria-valuenow', String(initial + 24))
+      fireEvent.doubleClick(restored)
+      expect(restored).toHaveAttribute('aria-valuenow', String(initial))
+    } finally {
+      view.unmount()
+      width.mockRestore()
+      localStorage.removeItem(storageKey)
+    }
+  })
+
   it('在绑定窗口内读值、设值并显示确认回执', async () => {
     const gateway = gatewayFixture()
     const page = render(<ElementPreviewSession gateway={gateway} target={target} />)

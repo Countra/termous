@@ -1,11 +1,12 @@
 import { hostDesktopTargetKey, type HostDesktopSource } from '#common/contracts'
-import { Alert, Button, Select, Spin, Tooltip } from 'antd'
-import { ImagePlus, Monitor, RefreshCw, ScanSearch } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Alert, Button, ConfigProvider, Select, Spin, Tooltip } from 'antd'
+import { ImagePlus, Monitor, RefreshCw, Scaling, ScanSearch } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Located, OCRObservation, OCRSpan, Point, Region, Snapshot, Step } from '#entities/desktop-workflow'
+import type { Located, OCRObservation, OCRSpan, Point, Preview, Region, Snapshot, Step } from '#entities/desktop-workflow'
 import type { WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
 import { blankImage, setStepImage, stepImage, type ImageSlot } from '../../model/images'
+import { workflowFailure } from '../../model/failure'
 import { workflowError } from '../../model/messages'
 import { isTargetAvailable, sessionTarget, type WorkflowTarget } from '../../model/target'
 import styles from './ScreenshotEditor.module.scss'
@@ -19,12 +20,15 @@ import { OCRPreviewPanel } from './OCRPreviewPanel'
 import { OCROverlay } from './OCROverlay'
 import { OCRScopeControl } from './OCRScopeControl'
 
-interface Props { hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void; analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void; enabled?: boolean; fixedWindow?: boolean; target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void; gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step; onChange: (id: string, edit: (step: Step) => Step) => void; onMediaTask?: (task: Promise<unknown>) => void }
+interface Props { hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void; analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void; enabled?: boolean; fixedWindow?: boolean; target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void; gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step; onChange: (id: string, edit: (step: Step) => Step) => void; onMediaTask?: (task: Promise<unknown>) => void; headerActions?: ReactNode }
 
-export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget, onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow }: Props) {
+const windowMinimizedCode = 'desktop_capture_window_minimized'
+
+export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget, onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, headerActions }: Props) {
   const { t } = useTranslation()
   const session = desktopTarget.mode === 'session' ? desktopTarget.id : undefined
-  const [preview, setPreview] = useState<string>()
+  const [attachment, setPreview] = useState<Preview>()
+  const preview = attachment?.id
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [url, setURL] = useState<string>()
   const [mode, setMode] = useState<{ context: string; value: PreviewMode }>()
@@ -34,9 +38,23 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const setSlot = (value: ImageSlot) => { setLocalSlot(value); onSlotChange?.(value) }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
+  const [minimized, setMinimized] = useState(false)
   const [matched, setMatched] = useState<Located>()
   const [ocrSelection, setOCRSelection] = useState<{ observation: OCRObservation; id: number }>()
   const [previewRevision, setPreviewRevision] = useState(0)
+  const reportError = useCallback((error: unknown) => {
+    if (workflowFailure(error).code === windowMinimizedCode) {
+      setMinimized(true)
+      setSnapshot(undefined)
+      setMatched(undefined)
+    }
+    setError(error)
+  }, [])
+  const acceptSnapshot = useCallback((shot: Snapshot) => {
+    setSnapshot(shot)
+    setMinimized(false)
+    setError(undefined)
+  }, [])
   const request = useRef<AbortController | undefined>(undefined)
   const working = useRef(false)
   const epoch = useRef(0)
@@ -53,6 +71,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const ocrBound = !!step?.bindings?.[activeSlot === 'image' ? 'ocr_text' : activeSlot === 'target' ? 'target_ocr_text' : 'end_target_ocr_text']
   const pointTarget = step?.[activeSlot === 'end_target' ? 'end_target' : 'target']
   const selectable = !!step && (step.kind.startsWith('pointer.') || step.kind.startsWith('image.') || step.kind.startsWith('ocr.') || step.kind === 'if')
+  const showEditingTools = !fixedWindow || selectable
   // 手动切换仅针对当前步骤和目标，优先还原模板来源，再还原查找区域。
   const modeContext = JSON.stringify([step?.id, step?.kind, activeSlot, pointTarget?.kind])
   const defaultMode: PreviewMode = ocrQuery ? 'region' : target?.template_source ? 'template' : target?.region ? 'region' : step?.kind.startsWith('pointer.') && pointTarget?.kind !== 'image' ? 'point' : 'template'
@@ -66,9 +85,9 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   useEffect(() => {
     if (!analysisTransfer || analysisTransfer.stepID !== step?.id || analysisTransfer.slot !== activeSlot) return
     request.current?.abort()
-    setSnapshot(analysisTransfer.snapshot); setMatched(undefined); setBusy(false)
+    acceptSnapshot(analysisTransfer.snapshot); setMatched(undefined); setBusy(false)
     onTransferApplied?.()
-  }, [analysisTransfer, activeSlot, step?.id, onTransferApplied])
+  }, [analysisTransfer, activeSlot, step?.id, onTransferApplied, acceptSnapshot])
 
   useEffect(() => {
     // 来源目录刷新可以更新标题，截图观察只随窗口身份或手动刷新重建。
@@ -82,21 +101,21 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     const controller = new AbortController(); const version = ++epoch.current
     request.current?.abort(); request.current = controller
     working.current = false
-    setPreview(undefined); setSnapshot(undefined); setMatched(undefined); setError(undefined)
+    setPreview(undefined); setSnapshot(undefined); setMatched(undefined); setError(undefined); setMinimized(false)
     if (!enabled || (!host && (!session || !generation))) { setBusy(false); return () => { closed = true; epoch.current = version + 1; request.current?.abort(); controller.abort() } }
     setBusy(true)
     void (host ? gateway.openPreview('', 0, host) : gateway.openPreview(session!, generation!)).then(async (value) => {
       id = value.id
       if (closed) return
-      setPreview(id)
+      setPreview(value)
       const shot = await gateway.capture(id, controller.signal)
-      if (!closed && !controller.signal.aborted) setSnapshot(shot)
-    }).catch((reason) => { if (!closed && !controller.signal.aborted) setError(reason) }).finally(() => {
+      if (!closed && !controller.signal.aborted) acceptSnapshot(shot)
+    }).catch((reason) => { if (!closed && !controller.signal.aborted) reportError(reason) }).finally(() => {
       if (!closed) setBusy(false)
       else close()
     })
     return () => { closed = true; epoch.current = version + 1; request.current?.abort(); controller.abort(); close() }
-  }, [enabled, gateway, session, generation, hostKey, previewRevision])
+  }, [enabled, gateway, session, generation, hostKey, previewRevision, reportError, acceptSnapshot])
 
   useEffect(() => {
     if (!snapshot) { setURL(undefined); return }
@@ -111,12 +130,30 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     request.current?.abort(); request.current = controller; setBusy(true); setError(undefined)
     const task = (async () => {
       try { await work(controller.signal); return !controller.signal.aborted && version === epoch.current }
-      catch (reason) { if (!controller.signal.aborted && version === epoch.current) setError(reason); return false }
+      catch (reason) {
+        if (!controller.signal.aborted && version === epoch.current) reportError(reason)
+        return false
+      }
       finally { if (version === epoch.current) { working.current = false; setBusy(false) } }
     })()
     // 窗口交接需等待裁剪编码、上传和草稿写入全部完成，不能只等待网络上传。
     onMediaTask?.(task)
     return task
+  }
+  const refreshScreenshot = (restore?: NonNullable<WorkflowMediaGateway['restorePreviewWindow']>) => {
+    if (!preview) return
+    void perform(async signal => {
+      if (restore) {
+        await restore(preview, signal)
+        signal.throwIfAborted()
+        setMinimized(false)
+      }
+      const shot = await gateway.capture(preview, signal)
+      if (!signal.aborted) {
+        acceptSnapshot(shot)
+        setMatched(undefined)
+      }
+    })
   }
   const upload = (blob: Blob) => {
     if (!step || !selectable) return
@@ -132,7 +169,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     const meta = snapshot.metadata
     onChange(step.id, (existing) => ({ ...existing, [field]: { kind: 'point', ...point, reference_width: meta.desktop_width, reference_height: meta.desktop_height } }))
   }
-  const ocr = useOCRPreview(gateway,preview,`${step?.id}:${activeSlot}`,ocrQuery,value => {setSnapshot(value);setMatched(undefined)})
+  const ocr = useOCRPreview(gateway,preview,`${step?.id}:${activeSlot}`,ocrQuery,value => {acceptSnapshot(value);setMatched(undefined)})
   const currentOCR = !ocrEditing && ocr.value?.image === snapshot?.blob ? ocr.value : undefined
   // 列表和覆盖层使用同一组服务端匹配结果，保留原始编号与完整观察统计。
   const ocrSpans = currentOCR?.observation.spans.filter(span => span.matched) ?? []
@@ -192,18 +229,30 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const validRegion = region && snapshot && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= snapshot.metadata.width && region.y + region.height <= snapshot.metadata.height ? region : undefined
   const point = pointTarget?.kind === 'point' && referenceMatches(pointTarget) && pointTarget.x != null && pointTarget.y != null ? { x: pointTarget.x, y: pointTarget.y } : undefined
   const staleOCRScope = !!(snapshot && ocrQuery?.region && !validRegion)
+  const errorCode = error != null ? workflowFailure(error).code : undefined
+  const restoreWindow = minimized && attachment?.can_restore_window && errorCode !== 'desktop_workflow_not_found'
+    ? gateway.restorePreviewWindow : undefined
+  const restoreLabel = t('desktopWorkflow.kinds.window_restore')
   const canvasKey = [url, step?.id, activeSlot, selectionMode, ocrEditing].join(':')
   return <section data-tour="automation-preview" data-analysis={!!currentOCR} className={styles['screen-panel']} aria-label={t('desktopWorkflow.screen')}>
     <header className={styles['screen-toolbar']}>
       <Monitor size={16} className={styles['screen-icon']} />
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
         : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
-      <Tooltip title={t('desktopWorkflow.refresh')}><Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!preview || busy} onClick={() => { void perform(async (signal) => { const shot = await gateway.capture(preview!, signal); if (!signal.aborted) { setSnapshot(shot); setMatched(undefined) } }) }} /></Tooltip>
+      <Tooltip title={t('desktopWorkflow.refresh')}><Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!preview || busy} onClick={() => refreshScreenshot()} /></Tooltip>
       {ocrQuery && <Button size="small" disabled={!preview || busy || ocrBound || ocrEditing || staleOCRScope} onClick={() => {void perform(ocr.test)}}>{t('desktopWorkflow.ocr.test')}</Button>}
+      {headerActions && <ConfigProvider componentDisabled={busy}>{headerActions}</ConfigProvider>}
     </header>
     {session && !generation && <Alert type="warning" title={t('desktopWorkflow.targetUnavailable')} />}
-    {error != null && <Alert type="error" title={workflowError(error, t)} closable onClose={() => setError(undefined)} action={<Button size="small" disabled={busy || !session && !host} onClick={() => setPreviewRevision((v) => v + 1)}>{t('desktopWorkflow.refresh')}</Button>} />}
-    <div className={styles['screen-tools']}>
+    {(minimized || error != null) && <Alert type={minimized ? 'info' : 'error'}
+      title={minimized ? t('desktopWorkflow.errors.desktop_capture_window_minimized') : workflowError(error, t)}
+      description={minimized && error != null && errorCode !== windowMinimizedCode ? workflowError(error, t) : undefined}
+      closable={!minimized} onClose={() => setError(undefined)}
+      action={restoreWindow ? <Button size="small" type="primary" icon={<Scaling size={14} />} aria-label={restoreLabel}
+        disabled={busy} loading={busy} onClick={() => refreshScreenshot(restoreWindow)}>
+        {restoreLabel}
+      </Button> : <Button size="small" disabled={busy || !session && !host} onClick={() => setPreviewRevision(v => v + 1)}>{t('desktopWorkflow.refresh')}</Button>} />}
+    {showEditingTools && <div className={styles['screen-tools']}>
       {step?.kind === 'pointer.drag' && <Select aria-label={t('desktopWorkflow.target')} value={slot} options={['target', 'end_target'].map((value) => ({ value, label: t(`desktopWorkflow.${value === 'target' ? 'target' : 'endTarget'}`) }))} onChange={setSlot} />}
       {ocrQuery ? <OCRScopeControl region={ocrQuery.region} editing={ocrEditing} stale={staleOCRScope} disabled={busy} canEdit={!!snapshot}
         onEdit={() => setEditingOCR(scopeContext)} onCancel={() => setEditingOCR(undefined)}
@@ -213,18 +262,26 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       {target?.asset_id && <ScreenshotTemplatePreview key={target.asset_id} assetID={target.asset_id} gateway={gateway} />}
       <Tooltip title={t('desktopWorkflow.importTemplate')}><Button type="text" size="small" aria-label={t('desktopWorkflow.importTemplate')} icon={<ImagePlus size={15} />} disabled={!selectable || busy} onClick={() => fileInput.current?.click()} /></Tooltip>
       <input ref={fileInput} type="file" accept="image/png,image/jpeg" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) upload(file); event.target.value = '' }} />
-      <Tooltip title={t('desktopWorkflow.testMatch')}><Button type="text" size="small" aria-label={t('desktopWorkflow.testMatch')} icon={<ScanSearch size={15} />} disabled={!preview || !target?.asset_id || busy} onClick={() => { void perform(async (signal) => { const value = await gateway.match(preview!, target!, signal); if (!signal.aborted) { setMatched(value); setSnapshot({ metadata: value.capture.metadata, blob: value.image }) } }) }} /></Tooltip>
+      <Tooltip title={t('desktopWorkflow.testMatch')}><Button type="text" size="small" aria-label={t('desktopWorkflow.testMatch')} icon={<ScanSearch size={15} />} disabled={!preview || !target?.asset_id || busy} onClick={() => { void perform(async (signal) => { const value = await gateway.match(preview!, target!, signal); if (!signal.aborted) { setMatched(value); acceptSnapshot({ metadata: value.capture.metadata, blob: value.image }) } }) }} /></Tooltip>
       {matched && <Tooltip title={<>{matched.result.candidates.map((c, i) => <div key={i}>{c.x}, {c.y} ({c.score.toFixed(3)})</div>)}{!sameFrame && <div>{t('desktopWorkflow.frameChanged')}</div>}</>}>
         <span className={styles['match-status']} role="status">{t(`desktopWorkflow.match.${matched.result.state}`)}</span>
       </Tooltip>}
       </div>}
-    </div>
-    {url && snapshot ? <ScreenshotCanvas key={canvasKey} url={url} size={snapshot.metadata} mode={selectionMode} editing={!ocrQuery || ocrEditing} disabled={!selectable || busy} busy={busy}
+    </div>}
+    {url && snapshot ? <ScreenshotCanvas key={canvasKey} url={url} size={snapshot.metadata} mode={selectionMode} editing={showEditingTools && (!ocrQuery || ocrEditing)} disabled={!selectable || busy} busy={busy}
       initialRegion={validRegion} point={point} matches={sameFrame ? matched.result.candidates : undefined} onPoint={selectPoint} onApply={applySelection}
       keepStageHeight={!!currentOCR}
       overlay={currentOCR ? <OCROverlay spans={ocrSpans} selected={selectedOCR} disabled={busy} onSelect={selectOCR} width={currentOCR.observation.width} height={currentOCR.observation.height} /> : undefined}
       emptyHint={ocrEditing ? t('desktopWorkflow.ocr.drawScopeHint') : selectionMode === 'template' && target?.asset_id && !target.template_source ? t('desktopWorkflow.selection.templateSourceMissing') : undefined} />
-      : <div className={styles['canvas-scroll']}>{busy && <Spin size="small" />}<div className={styles['screen-empty']}><span><Monitor size={30} strokeWidth={1.2} /></span><strong>{t('desktopWorkflow.screenPreview')}</strong><p>{t('desktopWorkflow.previewHint')}</p></div></div>}
+      : <div className={styles['canvas-scroll']}>
+        <div className={styles['screen-empty']} role="status">
+          <span>{busy ? <Spin size="small" /> : <Monitor size={30} strokeWidth={1.2} />}</span>
+          <strong>{t(fixedWindow ? 'desktopWorkflow.elements.preview' : 'desktopWorkflow.screenPreview')}</strong>
+          {!minimized && <p>{t(fixedWindow
+            ? busy ? 'desktopWorkflow.windows.capturingPreview' : 'desktopWorkflow.windows.screenshotUnavailable'
+            : 'desktopWorkflow.previewHint')}</p>}
+        </div>
+      </div>}
     {currentOCR && <OCRPreviewPanel observation={currentOCR.observation} spans={ocrSpans} selected={selectedOCR} disabled={busy} bound={ocrBound} onSelect={selectOCR} />}
   </section>
 }

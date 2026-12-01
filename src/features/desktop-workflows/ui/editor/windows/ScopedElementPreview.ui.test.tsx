@@ -1,4 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { ConfigProvider } from 'antd'
+import { StrictMode } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementInspection, Step, WorkflowElementGateway } from '#entities/desktop-workflow'
@@ -8,6 +10,7 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => k
 
 const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'host', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
 const step: Step = { id: 'read', name: '', kind: 'element.read', action: {}, element: { selector: { name: '', role: '' } } }
+const delay: Step = { id: 'delay', name: '', kind: 'delay', action: {}, delay_ms: 200 }
 const tree: ElementInspection = { nodes: [{ parent: -1, name: '测试文本', role: 'textfield', native_id: 'input' }], truncated: false }
 
 function fixture(): WorkflowElementGateway {
@@ -18,6 +21,63 @@ function fixture(): WorkflowElementGateway {
     sources: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
   }
 }
+
+it('窗口分组和普通步骤按按钮分析，同一窗口内切换步骤可复用结果', async () => {
+  const gateway = fixture()
+  const group: Step = { id: 'scope', name: '', kind: 'window.scope', action: {}, steps: [delay, step] }
+  const page = render(<ScopedElementPreview target={target} step={group} gateway={gateway} />)
+  page.rerender(<ScopedElementPreview target={target} step={delay} gateway={gateway} />)
+  await act(async () => {})
+  expect(gateway.open).not.toHaveBeenCalled()
+  expect(gateway.capture).not.toHaveBeenCalled()
+  expect(gateway.inspect).not.toHaveBeenCalled()
+
+  fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.windows.analyzeControls' }))
+  await screen.findByText('desktopWorkflow.elements.noFrame')
+  page.rerender(<ScopedElementPreview target={target} step={step} gateway={gateway} />)
+  page.rerender(<ScopedElementPreview target={target} step={delay} gateway={gateway} />)
+  await act(async () => {})
+  expect(gateway.open).toHaveBeenCalledTimes(1)
+  expect(gateway.inspect).toHaveBeenCalledTimes(1)
+  expect(screen.getByRole('button', { name: 'desktopWorkflow.windows.details' })).toBeEnabled()
+})
+
+it('从普通步骤选中新增控件步骤时只启动一次分析', async () => {
+  const gateway = fixture()
+  const view = (selected: Step, refresh?: number) => <StrictMode>
+    <ScopedElementPreview target={target} step={selected} gateway={gateway} refresh={refresh} />
+  </StrictMode>
+  const page = render(view(delay))
+  page.rerender(view(step, 1))
+  await screen.findByText('desktopWorkflow.elements.noFrame')
+  expect(gateway.open).toHaveBeenCalledTimes(1)
+  expect(gateway.capture).toHaveBeenCalledTimes(1)
+  expect(gateway.inspect).toHaveBeenCalledTimes(1)
+})
+
+it('截图工具按需打开控件详情，重复打开复用此前的分析', async () => {
+  const gateway = fixture()
+  const capture: Step = { id: 'capture', name: '', kind: 'capture', action: {} }
+  const page = render(<ScopedElementPreview target={target} step={capture} gateway={gateway}
+    renderScreenshot={actions => <section aria-label="截图工具">{actions}</section>} />, {
+    wrapper: ({ children }) => <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider>,
+  })
+  const tools = screen.getByRole('region', { name: '截图工具' })
+  await act(async () => {})
+  expect(gateway.open).not.toHaveBeenCalled()
+  fireEvent.click(within(tools).getByRole('button', { name: 'desktopWorkflow.windows.analyzeControls' }))
+  const dialog = await screen.findByRole('dialog')
+  expect(await within(dialog).findByText('测试文本')).toBeInTheDocument()
+  fireEvent.click(within(dialog).getByRole('button', { name: 'desktopWorkflow.exchange.close' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  const details = within(tools).getByRole('button', { name: 'desktopWorkflow.windows.viewControls' })
+  await waitFor(() => expect(details).toHaveFocus())
+  fireEvent.click(details)
+  expect(await within(await screen.findByRole('dialog')).findByText('测试文本')).toBeInTheDocument()
+  expect(gateway.inspect).toHaveBeenCalledTimes(1)
+  page.unmount()
+  expect(gateway.close).toHaveBeenCalledExactlyOnceWith('scope-preview')
+})
 
 it('编辑画布和详情共享窗口附着，截图缺失时从树选择控件', async () => {
   const gateway = fixture()
@@ -110,4 +170,18 @@ it('连续新增步骤合并为一次等待中的刷新', async () => {
   await act(async () => { finish(tree) })
   await waitFor(() => expect(gateway.inspect).toHaveBeenCalledTimes(2))
   expect(gateway.open).toHaveBeenCalledTimes(1)
+})
+
+it('退回普通步骤时清除排队的自动刷新，保留已请求的结果', async () => {
+  const gateway = fixture()
+  let finish!: (value: ElementInspection) => void
+  vi.mocked(gateway.inspect).mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const page = render(<ScopedElementPreview target={target} step={step} gateway={gateway} />)
+  await waitFor(() => expect(gateway.inspect).toHaveBeenCalledTimes(1))
+  page.rerender(<ScopedElementPreview target={target} step={{ ...step, id: 'second' }} gateway={gateway} refresh={1} />)
+  await act(async () => {})
+  page.rerender(<ScopedElementPreview target={target} step={delay} gateway={gateway} refresh={1} />)
+  await act(async () => finish(tree))
+  expect(await screen.findByText('desktopWorkflow.elements.noFrame')).toBeVisible()
+  expect(gateway.inspect).toHaveBeenCalledTimes(1)
 })

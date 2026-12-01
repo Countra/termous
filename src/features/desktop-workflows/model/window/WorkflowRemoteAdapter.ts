@@ -142,6 +142,11 @@ export class WorkflowRemoteAdapter {
     }),
     openPreview: (session, generation, target) => this.mediaRequest(target ? { kind: 'open-host', target } : { kind: 'open', session, generation }) as Promise<Preview>,
     closePreview: async id => { await this.mediaRequest({ kind: 'close', id }) },
+    restorePreviewWindow: async (id, signal) => {
+      signal?.throwIfAborted()
+      await this.mediaRequest({ kind: 'restore-window', id })
+      signal?.throwIfAborted()
+    },
     upload: async blob => this.mediaRequest({ kind: 'upload', type: blob.type, bytes: await blob.arrayBuffer() }) as Promise<Asset>,
     asset: async (id, signal) => {
       signal?.throwIfAborted()

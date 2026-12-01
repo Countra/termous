@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App, ConfigProvider } from 'antd'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
 import type { Step, WorkflowGateway } from '#entities/desktop-workflow'
+import { TermousApiError } from '#shared/api'
 import { WorkflowController } from '../../model/workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../../model/workspace/types'
 import { ScreenshotEditor } from './ScreenshotEditor'
@@ -15,6 +16,55 @@ const gateway = (): WorkflowMediaGateway => ({ ocrDefaults: vi.fn().mockResolved
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('模板预览与选区应用', () => {
+  it('窗口最小化后清除旧截图，提示还原并支持刷新恢复', async () => {
+    const api = gateway()
+    const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+    const image = { blob: new Blob(['截图'], { type: 'image/png' }), metadata: {
+      width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 1, display_epoch: 1,
+      frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+    } }
+    vi.mocked(api.capture).mockResolvedValue(image)
+      .mockResolvedValueOnce(image)
+      .mockRejectedValueOnce(new TermousApiError('目标窗口已最小化', 'desktop_capture_window_minimized', 409))
+    render(<ScreenshotEditor gateway={api} target={{ mode: 'host', host: target }} onTargetChange={vi.fn()} onChange={vi.fn()}
+      sessions={[]} fixedWindow />, { wrapper })
+    await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.refresh' }))
+    const notice = await screen.findByRole('alert')
+    expect(notice).toHaveTextContent('desktopWorkflow.errors.desktop_capture_window_minimized')
+    expect(screen.queryByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).not.toBeInTheDocument()
+    fireEvent.click(within(notice).getByRole('button', { name: 'desktopWorkflow.refresh' }))
+    expect(await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('还原确认后刷新同一预览，控制权占用时保留重试入口', async () => {
+    const api = gateway()
+    const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+    vi.mocked(api.openPreview).mockResolvedValue({ id: 'preview', state: 'ready', can_restore_window: true })
+    const restore = api.restorePreviewWindow = vi.fn()
+      .mockRejectedValueOnce(new TermousApiError('桌面由其他用户控制', 'desktop_control_locked', 409))
+      .mockResolvedValue(undefined)
+    vi.mocked(api.capture)
+      .mockRejectedValueOnce(new TermousApiError('目标窗口已最小化', 'desktop_capture_window_minimized', 409))
+      .mockResolvedValue({ blob: new Blob(['恢复后的画面'], { type: 'image/png' }), metadata: {
+        width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 0, display_epoch: 2,
+        frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+      } })
+    render(<ScreenshotEditor gateway={api} target={{ mode: 'host', host: target }} onTargetChange={vi.fn()} onChange={vi.fn()}
+      sessions={[]} fixedWindow />, { wrapper })
+    const name = 'desktopWorkflow.kinds.window_restore'
+    fireEvent.click(await screen.findByRole('button', { name }))
+    await screen.findByText('desktopWorkflow.errors.desktop_control_locked')
+    expect(api.capture).toHaveBeenCalledOnce()
+    await waitFor(() => expect(screen.getByRole('button', { name })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name }))
+    expect(await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).toBeVisible()
+    expect(restore.mock.calls.map(([id]) => id)).toEqual(['preview', 'preview'])
+    expect(api.capture).toHaveBeenLastCalledWith('preview', expect.any(AbortSignal))
+    expect(api.openPreview).toHaveBeenCalledOnce()
+  })
+
   it('引导暂停截图观察，退出后按原目标恢复且不修改配置', async () => {
     const api = gateway()
     const change = vi.fn()

@@ -1,9 +1,11 @@
 import { Alert, Button } from 'antd'
 import { ListTree } from 'lucide-react'
-import { useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementOperation, WorkflowElementGateway } from '#entities/desktop-workflow'
+import { useElementWidth, useRafResizablePanelWidth } from '#shared/hooks'
+import { SidebarResizeHandle } from '#shared/ui'
 import { useElementPreview } from '../../../model/elements/useElementPreview'
 import { workflowFailure } from '../../../model/failure'
 import { workflowError } from '../../../model/messages'
@@ -13,11 +15,25 @@ import { ElementPreviewCanvas } from './ElementPreviewCanvas'
 import styles from './WorkflowElements.module.scss'
 
 type Selection = { revision: number; index: number; source?: 'image' | 'search' }
+const inspectorMinWidth = 256
+const previewMinWidth = 360
+const paneGap = 12
 
 export function ElementPreviewSession({ gateway, target }: {
   gateway: WorkflowElementGateway; target: HostDesktopTarget
 }) {
   const { t } = useTranslation()
+  const inspectorID = useId()
+  const panes = useRef<HTMLDivElement>(null)
+  const width = useElementWidth(panes)
+  const canResize = width >= 740
+  const resize = useRafResizablePanelWidth({
+    storageKey: 'termous.ui.desktopWorkflow.elementSidebarWidth.v1',
+    defaultWidth: Math.min(365, Math.max(280, Math.round(width * .28))),
+    minWidth: inspectorMinWidth,
+    maxWidth: Math.min(560, Math.max(inspectorMinWidth, Math.floor(width - previewMinWidth - paneGap))),
+    side: 'left', targetRef: panes, cssVariableName: '--workspace-sidebar-width', enabled: canResize,
+  })
   const { result, analysisError, operationError, clearOperationError, analyzing, operating, reload, perform } = useElementPreview(gateway, target)
   const [selection, setSelection] = useState<Selection>()
   const [write, setWrite] = useState<{ previewID: string; operation: ElementOperation }>()
@@ -52,25 +68,28 @@ export function ElementPreviewSession({ gateway, target }: {
   return <>
     {error && <Alert className={styles.error} showIcon type="error" title={workflowError(error, t)} />}
     <div className={styles.workspace}>
-      <aside className={styles.inspector}>
-        {result ? <ElementControlTree key={result.revision} inspection={result.inspection} busy={busy}
-          selected={active?.index} onSelect={select} reveal={active?.source ? active : undefined} />
-          : <header className={styles.heading}><ListTree size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.tree')}</strong></header>}
-      </aside>
-      <div className={styles.preview}>
-        <ElementPreviewCanvas snapshot={result?.snapshot} inspection={result?.inspection} selected={active?.index}
-          busy={busy} analyzing={analyzing} onReload={reload} onSelect={index => select(index, 'image')} />
-      </div>
-      {(result || operation) && <div className={styles['inspector-details']}>
-        {result && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && result.inspection.nodes[active.index]}
-          gateway={gateway} busy={busy} previewOnly={result.inspection.preview_only} pending={operation?.pending}
-          onOperation={receipt => setWrite({ previewID: result.previewID, operation: receipt })} perform={perform} />}
-        {operation && <div className={styles.receipt} role="status">
-          <span>{t(`desktopWorkflow.elements.delivery.${operation.pending ? 'pending' : operation.delivery ?? 'uncertain'}`)}</span>
-          {receiptReason && <span>{receiptReason}</span>}
-          {operation.pending && <Button size="small" disabled={busy} onClick={() => void checkReceipt()}>{t('desktopWorkflow.elements.checkReceipt')}</Button>}
+      <div ref={panes} className={styles.panes} data-stacked={!canResize || undefined}>
+        <aside id={inspectorID} className={styles.inspector}>
+          {result ? <ElementControlTree key={result.revision} inspection={result.inspection} busy={busy}
+            selected={active?.index} onSelect={select} reveal={active?.source ? active : undefined} />
+            : <header className={styles.heading}><ListTree size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.tree')}</strong></header>}
+        </aside>
+        {canResize && <SidebarResizeHandle controls={inspectorID} resize={resize} className={styles['resize-handle']} />}
+        <div className={styles.preview}>
+          <ElementPreviewCanvas snapshot={result?.snapshot} inspection={result?.inspection} selected={active?.index}
+            busy={busy} analyzing={analyzing} onReload={reload} onSelect={index => select(index, 'image')} />
+        </div>
+        {(result || operation) && <div className={styles['inspector-details']}>
+          {result && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && result.inspection.nodes[active.index]}
+            gateway={gateway} busy={busy} previewOnly={result.inspection.preview_only} pending={operation?.pending}
+            onOperation={receipt => setWrite({ previewID: result.previewID, operation: receipt })} perform={perform} />}
+          {operation && <div className={styles.receipt} role="status">
+            <span>{t(`desktopWorkflow.elements.delivery.${operation.pending ? 'pending' : operation.delivery ?? 'uncertain'}`)}</span>
+            {receiptReason && <span>{receiptReason}</span>}
+            {operation.pending && <Button size="small" disabled={busy} onClick={() => void checkReceipt()}>{t('desktopWorkflow.elements.checkReceipt')}</Button>}
+          </div>}
         </div>}
-      </div>}
+      </div>
     </div>
   </>
 }

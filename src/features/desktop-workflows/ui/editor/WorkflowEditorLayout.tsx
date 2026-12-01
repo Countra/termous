@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels'
 import { workflowPanelLimits } from '#common/contracts'
-import { defaultEditorPanels, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
+import { defaultEditorPanels, editorChainMinWidth, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
 import type { WorkflowPresentation } from '../../model/workspace/types'
 import styles from './WorkflowEditorLayout.module.scss'
 
@@ -76,11 +76,14 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
       if (!meta.isUserInteraction || compact || !element.current) return
       const available = element.current.getBoundingClientRect().width - editorSeparatorWidth * layout.separatorCount
       if (available <= 0) return
-      const size = (side: 'chain' | 'details') => Math.round(Math.min(workflowPanelLimits[side].max, Math.max(workflowPanelLimits[side].min, sizes[side] / 100 * available)))
+      const size = (side: 'chain' | 'details') => {
+        const minimum = side === 'chain' ? editorChainMinWidth : workflowPanelLimits.details.min
+        return Math.round(Math.min(workflowPanelLimits[side].max, Math.max(minimum, sizes[side] / 100 * available)))
+      }
       const next = { chainWidth: chainDocked ? size('chain') : preferred.chainWidth, detailsWidth: detailsDocked ? size('details') : preferred.detailsWidth }
       if (next.chainWidth !== preferred.chainWidth || next.detailsWidth !== preferred.detailsWidth) onPresentation({ editorPanels: next })
     }}>
-      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.min : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0} defaultSize={layout.chainWidth} className={styles.panel} inert={!chainDocked} aria-hidden={!chainDocked}>
+      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? editorChainMinWidth : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0} defaultSize={layout.chainWidth} className={styles.panel} inert={!chainDocked} aria-hidden={!chainDocked}>
         {chainDocked && <div className={styles.content}>{chain(() => collapse('chain'), () => { if (compact) setSelected('canvas') })}</div>}
       </Panel>
       {separator('chain', chainDocked)}

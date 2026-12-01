@@ -205,14 +205,16 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
   </>
 }
 
-export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect, headerActions, activation }: {
+export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect, initialAnalysisLabel, headerActions, activation }: {
   snapshot?: ElementSnapshot; inspection?: ElementInspection; selected?: number
   busy: boolean; analyzing: boolean; onReload: () => void; onSelect: (index?: number) => void
+  initialAnalysisLabel?: string
   headerActions?: ReactNode
   activation?: ImageProps['activation']
 }) {
   const { t } = useTranslation()
   const [showBounds, setShowBounds] = useState(true)
+  const start = !inspection && initialAnalysisLabel
   return <section className={styles.surface} aria-label={t('desktopWorkflow.elements.preview')} aria-busy={analyzing}>
     <header className={styles.heading}>
       <div className={styles.title}>
@@ -220,8 +222,9 @@ export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, ana
         {snapshot && <small>{snapshot.metadata.width} × {snapshot.metadata.height}</small>}
       </div>
       <div className={styles['header-actions']}>
-        <Button size="small" icon={<RotateCw size={14} />} loading={analyzing} disabled={busy} onClick={onReload}>
-          {t('desktopWorkflow.elements.reanalyze')}
+        <Button size="small" type={start ? 'primary' : 'default'} icon={start ? <ScanLine size={14} /> : <RotateCw size={14} />}
+          loading={analyzing} disabled={busy} onClick={onReload}>
+          {start || t('desktopWorkflow.elements.reanalyze')}
         </Button>
         {headerActions}
       </div>

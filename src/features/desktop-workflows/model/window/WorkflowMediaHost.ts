@@ -6,7 +6,7 @@ import type { WorkflowMediaGateway } from '../workspace/types'
 import { WorkflowElementMedia } from './WorkflowElementMedia'
 
 export class WorkflowMediaHost {
-  private previews = new Set<string>()
+  private readonly previews = new Map<string, AbortController>()
   private uploaded = new Set<string>()
   private epoch = 0
   private opening = 0
@@ -62,8 +62,8 @@ export class WorkflowMediaHost {
     if (payload.kind === 'runtime-settings') return this.gateway.openRuntimeSettings?.()
     if (payload.kind === 'analysis') {
       const request = payload.request
-      if (request.operation === 'action-context' && !this.previews.has(request.preview)) throw new Error('workflow_preview_unavailable')
-      if (request.operation === 'submit' && request.input.source.kind === 'preview' && !this.previews.has(request.input.source.id)) throw new Error('workflow_preview_unavailable')
+      if (request.operation === 'action-context') this.previewSignal(request.preview)
+      if (request.operation === 'submit' && request.input.source.kind === 'preview') this.previewSignal(request.input.source.id)
       if (!payload.read_id) return handleAnalysisMedia(this.gateway, request)
       if (['submit', 'cancel', 'delete', 'clear'].includes(request.operation)) throw new Error('workflow_media_invalid')
       return this.read(payload.read_id, signal => handleAnalysisMedia(this.gateway, request, signal))
@@ -82,7 +82,7 @@ export class WorkflowMediaHost {
       try {
         const preview = payload.kind === 'open-host' ? await this.gateway.openPreview('', 0, payload.target) : await this.gateway.openPreview(payload.session, payload.generation)
         if (epoch !== this.epoch) { await this.gateway.closePreview(preview.id); throw new Error('detached_disconnected') }
-        this.previews.add(preview.id); return preview
+        this.previews.set(preview.id, new AbortController()); return preview
       } finally { this.opening-- }
     }
     if (payload.kind === 'upload') {
@@ -94,7 +94,23 @@ export class WorkflowMediaHost {
       if (!this.assetAllowed(payload.id)) throw new Error('workflow_asset_unavailable')
       return this.binary(await this.gateway.asset(payload.id))
     }
-    if (!this.previews.has(payload.id)) throw new Error('workflow_preview_unavailable')
+    if (payload.kind === 'close') {
+      const lifetime = this.previews.get(payload.id)
+      if (!lifetime) throw new Error('workflow_preview_unavailable')
+      // 在等待 Core 关闭前撤销使用权，阻止还原在预览已关闭后继续派发。
+      lifetime.abort()
+      for (const value of this.observations.values()) if (value.preview === payload.id) value.controller.abort()
+      await this.gateway.closePreview(payload.id)
+      if (this.previews.get(payload.id) === lifetime) this.previews.delete(payload.id)
+      return
+    }
+    const signal = this.previewSignal(payload.id)
+    if (payload.kind === 'restore-window') {
+      if (!this.gateway.restorePreviewWindow) throw new Error('desktop_capability_unsupported')
+      await this.gateway.restorePreviewWindow(payload.id, signal)
+      signal.throwIfAborted()
+      return
+    }
     if (payload.kind === 'ocr-preview') {
       if (this.observations.size >= 4 || this.observations.has(payload.request)) throw new Error('desktop_workflow_busy')
       const controller = new AbortController()
@@ -108,18 +124,23 @@ export class WorkflowMediaHost {
         return { capture:result.capture, observation:result.observation, ...image }
       } finally { this.observations.delete(payload.request) }
     }
-    if (payload.kind === 'close') {
-      for (const value of this.observations.values()) if (value.preview === payload.id) value.controller.abort()
-      await this.gateway.closePreview(payload.id); this.previews.delete(payload.id); return
-    }
     if (payload.kind === 'capture') {
-      const shot = await this.gateway.capture(payload.id)
-      return { metadata: shot.metadata, ...await this.binary(shot.blob) }
+      const shot = await this.gateway.capture(payload.id, signal)
+      const image = await this.binary(shot.blob)
+      signal.throwIfAborted()
+      return { metadata: shot.metadata, ...image }
     }
     if (payload.kind !== 'match') throw new Error('workflow_media_invalid')
     if (typeof payload.target.asset_id !== 'string' || !this.assetAllowed(payload.target.asset_id)) throw new Error('workflow_asset_unavailable')
-    const located = await this.gateway.match(payload.id, payload.target as unknown as ImageTarget)
-    return { capture: located.capture, result: located.result, ...await this.binary(located.image) }
+    const located = await this.gateway.match(payload.id, payload.target as unknown as ImageTarget, signal)
+    const image = await this.binary(located.image)
+    signal.throwIfAborted()
+    return { capture: located.capture, result: located.result, ...image }
+  }
+  private previewSignal(id: string) {
+    const signal = this.previews.get(id)?.signal
+    if (!signal || signal.aborted) throw new Error('workflow_preview_unavailable')
+    return signal
   }
   private async read<T>(id: string, request: (signal: AbortSignal) => Promise<T>) {
     if (this.reads.size >= 16 || this.reads.has(id)) throw new Error('workflow_media_invalid')
@@ -142,7 +163,9 @@ export class WorkflowMediaHost {
     this.reads.clear()
     for (const value of this.observations.values()) value.controller.abort()
     this.epoch++; this.uploaded.clear()
-    const previews = [...this.previews]; this.previews.clear()
+    const previews = [...this.previews.keys()]
+    for (const lifetime of this.previews.values()) lifetime.abort()
+    this.previews.clear()
     const results = await Promise.allSettled([...previews.map(id => this.gateway.closePreview(id)), this.elements?.reset()])
     if (results.some(result => result.status === 'rejected')) throw new Error('workflow_preview_cleanup_failed')
   }

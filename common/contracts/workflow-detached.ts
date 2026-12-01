@@ -44,6 +44,7 @@ export type WorkflowDetachedMedia =
   | { kind: 'open-host'; target: HostDesktopTarget }
   | { kind: 'open'; session: string; generation: number }
   | { kind: 'close' | 'capture' | 'asset'; id: string }
+  | { kind: 'restore-window'; id: string }
   | { kind: 'match'; id: string; target: Record<string, unknown> }
   | { kind: 'upload'; bytes: ArrayBuffer; type: string }
 
@@ -152,6 +153,7 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
   if (value.kind === 'upload') return value.bytes instanceof ArrayBuffer && value.bytes.byteLength > 0
     && value.bytes.byteLength <= 8 * 1024 * 1024 && ['image/png', 'image/jpeg'].includes(String(value.type))
   if (value.kind === 'open-host') return fields(value, ['kind', 'target']) && isHostDesktopTarget(value.target)
+  if (value.kind === 'restore-window') return fields(value, ['kind', 'id']) && id(value.id)
   if (value.kind === 'open') return id(value.session) && Number.isSafeInteger(value.generation) && Number(value.generation) > 0
   if (['close', 'capture', 'asset'].includes(String(value.kind))) return id(value.id)
   return value.kind === 'match' && id(value.id) && record(value.target) && safeJSON(value.target, { size: 0 })

@@ -41,20 +41,22 @@ export function WindowGroupActions({ gateway, scopeID, name, target, rule, legac
     {target && <Tooltip title={title} classNames={{ root: styles['trigger-tooltip'] }}>
       <span className={styles.identity}><AppWindow size={15} aria-hidden /><span className={styles['window-title']}>{title}</span></span>
     </Tooltip>}
-    <button type="button" className={styles.window} data-empty={!target || undefined} aria-label={windowLabel}
-      aria-haspopup="dialog" aria-expanded={dialog?.kind === 'picker' && dialog.open}
-      onClick={() => setDialog({ kind: 'picker', open: true })}>
-      <PanelsTopLeft size={14} aria-hidden />
-      {t(target ? 'desktopWorkflow.windows.changeWindowAction' : 'desktopWorkflow.windows.pickWindow')}
-    </button>
-    {!legacy && gateway.resolveWindows && <Tooltip title={ruleSummary ? `${ruleLabel} · ${ruleSummary}` : ruleLabel}
-      classNames={{ root: styles['trigger-tooltip'] }}>
-      <button type="button" className={styles.settings} data-configured={!!rule}
-        aria-label={ruleLabel} aria-description={ruleSummary} aria-haspopup="dialog" aria-expanded={dialog?.kind === 'rule' && dialog.open}
-        onClick={() => setDialog({ kind: 'rule', open: true })}>
-        <Settings2 size={15} aria-hidden />
+    <div className={styles.actions}>
+      <button type="button" className={styles.window} data-empty={!target || undefined} aria-label={windowLabel}
+        aria-haspopup="dialog" aria-expanded={dialog?.kind === 'picker' && dialog.open}
+        onClick={() => setDialog({ kind: 'picker', open: true })}>
+        <PanelsTopLeft size={14} aria-hidden />
+        {t(target ? 'desktopWorkflow.windows.changeWindowAction' : 'desktopWorkflow.windows.pickWindow')}
       </button>
-    </Tooltip>}
+      {!legacy && gateway.resolveWindows && <Tooltip title={ruleSummary ? `${ruleLabel} · ${ruleSummary}` : ruleLabel}
+        classNames={{ root: styles['trigger-tooltip'] }}>
+        <button type="button" className={styles.settings} data-configured={!!rule}
+          aria-label={ruleLabel} aria-description={ruleSummary} aria-haspopup="dialog" aria-expanded={dialog?.kind === 'rule' && dialog.open}
+          onClick={() => setDialog({ kind: 'rule', open: true })}>
+          <Settings2 size={15} aria-hidden />
+        </button>
+      </Tooltip>}
+    </div>
     {dialog?.kind === 'picker' && <WindowPickerDialog open={dialog.open} scopeID={scopeID} context={name} gateway={gateway} target={target}
       updatesCustomRule={!!rule && (rule.title_match !== 'exact' || rule.ignore_case)}
       onChoose={(selected, suggestion) => {

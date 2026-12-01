@@ -10,6 +10,49 @@ import { WorkflowRemoteAdapter } from './WorkflowRemoteAdapter'
 
 const connection = { module: 'desktop-workflow', instance: 'workspace', generation: 'test' }
 
+it('独立窗口只能还原所属预览绑定的窗口', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  const restore = gateway.restorePreviewWindow = vi.fn().mockResolvedValue(undefined)
+  const media = new WorkflowMediaHost(gateway, controller)
+  try {
+    await expect(media.handle({ kind: 'restore-window', id: 'foreign' })).rejects.toThrow('workflow_preview_unavailable')
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    await media.handle({ kind: 'restore-window', id: 'owned' })
+    await media.handle({ kind: 'close', id: 'owned' })
+    await expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toThrow('workflow_preview_unavailable')
+    expect(restore).toHaveBeenCalledExactlyOnceWith('owned', expect.any(AbortSignal))
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
+
+it('先撤销在途还原，再等待独立预览关闭的回执', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  let finishClose!: () => void
+  vi.mocked(gateway.closePreview).mockImplementation(() => new Promise<void>(resolve => { finishClose = resolve }))
+  const restore = gateway.restorePreviewWindow = vi.fn((_id: string, signal?: AbortSignal) => new Promise<void>((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+  }))
+  const media = new WorkflowMediaHost(gateway, controller)
+  try {
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    const pending = expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toMatchObject({ name: 'AbortError' })
+    const closing = media.handle({ kind: 'close', id: 'owned' })
+    try {
+      expect(restore.mock.calls[0][1]?.aborted).toBe(true)
+      await pending
+      await expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toThrow('workflow_preview_unavailable')
+      expect(restore).toHaveBeenCalledOnce()
+    } finally { finishClose(); await closing }
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
+
 it('独立窗口 OCR 只接受所属预览，取消后拒绝迟到结果', async () => {
   const { gateway, controller } = fixture()
   vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })

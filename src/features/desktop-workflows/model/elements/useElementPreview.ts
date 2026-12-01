@@ -3,17 +3,21 @@ import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementInspection, ElementSnapshot, WorkflowElementGateway } from '#entities/desktop-workflow'
 import { workflowFailure, type WorkflowFailure } from '../failure'
 
-type PreviewScope = { lifetime: AbortController; id?: string; busy?: boolean; refresh?: boolean }
+type PreviewScope = {
+  lifetime: AbortController; id?: string; hasResult?: boolean; busy?: boolean; refresh?: boolean; lastRefresh?: number
+}
 type PreviewResult = { revision: number; previewID: string; inspection: ElementInspection; snapshot?: ElementSnapshot }
 export type ElementOperationRunner = (work: (id: string, signal: AbortSignal) => Promise<void>) => Promise<void>
 
-export function useElementPreview(gateway: WorkflowElementGateway, target: HostDesktopTarget) {
+export function useElementPreview(gateway: WorkflowElementGateway, target: HostDesktopTarget, { autoAnalyze = true, refresh }: {
+  autoAnalyze?: boolean; refresh?: number
+} = {}) {
   const scope = useRef<PreviewScope>(undefined)
   const revision = useRef(0)
   const [result, setResult] = useState<PreviewResult>()
   const [analysisError, setAnalysisError] = useState<WorkflowFailure>()
   const [operationError, setOperationError] = useState<WorkflowFailure>()
-  const [analyzing, setAnalyzing] = useState(true)
+  const [analyzing, setAnalyzing] = useState(false)
   const [operating, setOperating] = useState(false)
 
   const close = useCallback(async (id: string) => {
@@ -64,9 +68,11 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
         signal.throwIfAborted()
         observation = await inspect()
       }
+      current.hasResult = true
       setResult({ ...observation, revision: ++revision.current })
     } catch (reason) {
       if (!signal.aborted) {
+        current.hasResult = false
         setResult(undefined)
         setAnalysisError(workflowFailure(reason))
       }
@@ -83,21 +89,39 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     const current: PreviewScope = { lifetime: new AbortController() }
     scope.current = current
     setResult(undefined)
+    setAnalysisError(undefined)
+    setOperationError(undefined)
     setOperating(false)
-    setAnalyzing(true)
-    // 等待本次挂载稳定，避免 StrictMode 重放时为同一窗口建立两份预览。
-    queueMicrotask(() => void analyze(current))
+    setAnalyzing(false)
     return () => {
       current.lifetime.abort()
       if (current.id) void close(current.id)
     }
   }, [analyze, close])
 
-  const reload = useCallback(() => {
+  useEffect(() => {
     const current = scope.current
     if (!current) return
-    if (current.busy) current.refresh = true
-    else void analyze(current)
+    const changed = current.lastRefresh !== refresh
+    current.lastRefresh = refresh
+    if (!autoAnalyze) {
+      current.refresh = false
+      return
+    }
+    if (current.hasResult && !changed) return
+    let canceled = false
+    // 等待本次选择稳定，避免 StrictMode 重放或连续切换步骤时启动过时的分析。
+    queueMicrotask(() => {
+      if (canceled || current.lifetime.signal.aborted) return
+      if (changed && current.busy) current.refresh = true
+      else if (changed || !current.hasResult) void analyze(current)
+    })
+    return () => { canceled = true }
+  }, [analyze, autoAnalyze, refresh])
+
+  const reload = useCallback(() => {
+    const current = scope.current
+    if (current) void analyze(current)
   }, [analyze])
 
   const perform: ElementOperationRunner = async work => {
@@ -123,5 +147,8 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     }
   }
 
-  return { result, analysisError, operationError, clearOperationError: () => setOperationError(undefined), analyzing, operating, reload, perform }
+  return {
+    result, analysisError, operationError, clearOperationError: () => setOperationError(undefined),
+    analyzing: analyzing || autoAnalyze && !result && !analysisError, operating, reload, perform,
+  }
 }

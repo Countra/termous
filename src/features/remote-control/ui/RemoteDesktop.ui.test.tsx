@@ -5,7 +5,7 @@ import type { PropsWithChildren } from 'react'
 import { EventSchema, ResponseSchema, SessionSchema } from '@termous/remote-protocol'
 import type { DesktopGateway, DesktopSessionEvents } from '@termous/remote-protocol/desktop'
 import { DesktopPresentationPreferences } from '@termous/remote-protocol/presentation'
-import { DesktopExchangeSchema, DesktopStateSchema } from '@termous/remote-protocol/desktop-protocol'
+import { DesktopExchangeSchema, DesktopStateSchema, DesktopTargetSchema } from '@termous/remote-protocol/desktop-protocol'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
 import { desktopAudioPreference } from '../model/desktopAudioPreference'
@@ -18,12 +18,18 @@ const audioFixture = vi.hoisted(() => ({ ready: true, set: vi.fn(), suspend: vi.
 beforeEach(() => { audioFixture.ready = true; audioFixture.set.mockReset(); audioFixture.suspend.mockReset() })
 const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], firstFrame: true, controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
 beforeEach(() => { fixture.gateways = []; fixture.firstFrame = true; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
+const windowFixture = vi.hoisted(() => ({ available: false, holdsControl: true, restore: vi.fn() }))
+beforeEach(() => { windowFixture.available = false; windowFixture.holdsControl = true; windowFixture.restore.mockReset() })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }))
-vi.mock('@termous/remote-protocol/desktop', () => ({
+vi.mock('@termous/remote-protocol/desktop', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@termous/remote-protocol/desktop')>(),
   RemoteDesktopSession: class {
     // 模拟尚未过期的旧租约，验证界面不依赖远端清理消息才能禁用操作。
     get owned() { return fixture.controlAvailable }
-    holdsControl = true
+    get holdsControl() { return windowFixture.holdsControl }
+    get windowManagement() { return windowFixture.available }
+    get windowManagementAvailable() { return windowFixture.available }
+    restoreMinimizedWindow = windowFixture.restore
     get controlAvailable() { return fixture.controlAvailable }
     controlGeneration = 1n
     get cleanupConfirmed() { return fixture.cleanupConfirmed }
@@ -45,6 +51,33 @@ vi.mock('@termous/remote-protocol/desktop', () => ({
     readClipboard = fixture.readClipboard
   },
 }))
+
+test('最小化时可直接还原，控制权占用和访问暂停时保留原门禁', async () => {
+  const client = desktopClient()
+  Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })
+  const target = create(DesktopTargetSchema, { kind: 'host_desktop', instanceId: 'core', sourceId: 'window', sourceKind: 'window', sourceGeneration: 1n })
+  windowFixture.available = true
+  windowFixture.holdsControl = false
+  windowFixture.restore.mockResolvedValue(undefined)
+  render(<RemoteDesktop client={client} active target={target} />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const minimized = { capabilities: ['window_management'], window: { state: 'minimized' }, streamState: { status: 'paused', reason: 'window_minimized' } }
+  act(() => {
+    fixture.events?.state(create(DesktopStateSchema, minimized))
+    fixture.events?.status('paused', 'window_minimized')
+  })
+  fireEvent.click(screen.getByRole('button', { name: '获取控制权并还原' }))
+  await waitFor(() => expect(windowFixture.restore).toHaveBeenCalledOnce())
+  act(() => fixture.events?.state(create(DesktopStateSchema, { ...minimized, control: { id: 'occupied', owner: 'local' } })))
+  expect(screen.queryByRole('button', { name: /还原/u })).not.toBeInTheDocument()
+  expect(screen.getByText('控制权已被占用，可显式接管。')).toBeVisible()
+  act(() => {
+    fixture.events?.state(create(DesktopStateSchema, { ...minimized, streamState: { status: 'restricted', reason: 'desktop_access_restricted' } }))
+    fixture.events?.status('paused', 'desktop_access_restricted')
+  })
+  expect(screen.queryByText('窗口已最小化')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /还原/u })).not.toBeInTheDocument()
+})
 
 test('声音在首次就绪时自动播放，恢复时沿用同一音源的静音选择', async () => {
   const client = desktopClient()

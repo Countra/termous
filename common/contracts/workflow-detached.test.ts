@@ -68,7 +68,7 @@ test('自动化输入保持展示与运行配置的类型形状，允许尚未�
   for (const reportExpansion of [{ runID: '', allExpanded: true, exceptions: [] }, { runID: 'run', allExpanded: 'yes', exceptions: [] }, { runID: 'run', allExpanded: true, exceptions: [1] }]) assert(!input('presentation', { reportExpansion }))
 })
 
-test('独立窗口接受读取与设值的 v3 草稿及未配置完整的 v4 控件动作', () => {
+test('独立窗口支持 v3 至 v6 的控件草稿及窗口分组', () => {
   const definition = {
     schema_version: 3, parameters: [], steps: [{
       id: 'set-value', name: '', kind: 'element.set_value', action: {},
@@ -83,7 +83,9 @@ test('独立窗口接受读取与设值的 v3 草稿及未配置完整的 v4 控
   const group = { id: 'scope', name: '', kind: 'window.scope', action: {}, steps: actionDraft.steps,
     window_rule: { application_id: 'verified-app', title_match: 'regex', title: '^Document [0-9]+$' } }
   assert(isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 5, steps: [group] } }] }))
-  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 6 } }] }))
+  const mixedGroup = { ...group, steps: [{ id: 'activate', name: '', kind: 'window.activate', action: {} }, ...group.steps] }
+  assert(isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 6, steps: [mixedGroup] } }] }))
+  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 7 } }] }))
 })
 
 test('独立窗口可通过原生 ID 读取未命名控件', () => {

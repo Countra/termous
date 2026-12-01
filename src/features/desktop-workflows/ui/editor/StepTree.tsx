@@ -54,7 +54,7 @@ export function StepTree(props: Props) {
           <span className={styles.grip} draggable title={t('desktopWorkflow.dragStep')} onDragStart={(event) => { setDrag(step.id); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', step.id) }} onDragEnd={() => { setDrag(undefined); setDrop(undefined) }} aria-hidden="true"><GripVertical size={14} /></span>
           <button type="button" className={styles['step-label']} aria-current={props.selected === step.id ? 'step' : undefined} onClick={() => props.onSelect(step.id)}>
             <span className={styles['step-icon']}><Icon size={16} /></span>
-            <span className={styles['step-text']}><strong title={step.name || label}>{step.name || label}</strong><span className={styles['step-meta']}><span className={styles.number}>{String(index + 1).padStart(2, '0')}</span><span>{summary}</span></span></span>
+            <span className={styles['step-text']}><strong title={step.name || label}>{step.name || label}</strong><span className={styles['step-meta']}><span className={styles.number}>{String(index + 1).padStart(2, '0')}</span><span title={summary}>{summary}</span></span></span>
           </button>
           <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: overlays.menu }} menu={{ items: [
             { key: 'toggle', label: t(step.disabled ? 'desktopWorkflow.enableStep' : 'desktopWorkflow.disableStep'), icon: <Power size={14} />, onClick: () => props.onToggle(step.id, !step.disabled) },

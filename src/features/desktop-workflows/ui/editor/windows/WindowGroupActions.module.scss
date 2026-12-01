@@ -3,9 +3,18 @@
   min-width: 0;
   min-height: 32px;
   align-items: center;
+  flex-wrap: wrap;
   gap: 5px;
   margin-block: 5px 3px;
-  margin-inline-start: 16px;
+  margin-inline-start: 12px;
+}
+
+.actions {
+  display: flex;
+  max-width: 100%;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 5px;
 }
 
 .window,
@@ -48,7 +57,6 @@
   &[aria-expanded='true'] { border-color: var(--border-strong); }
 
   &[data-empty] {
-    margin-inline-end: auto;
     border-color: color-mix(in srgb, var(--accent) 23%, var(--border));
     color: var(--accent);
     background: var(--accent-soft);
@@ -63,7 +71,7 @@
 .identity {
   display: flex;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 40px;
   align-items: center;
   gap: 6px;
   padding-inline: 4px;

@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
-import { screenAnalysisDefaults, type AnalysisRecord } from '#common/contracts'
+import { screenAnalysisDefaults, type AnalysisRecord, type HostDesktopTarget } from '#common/contracts'
 import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop-workflow'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -90,6 +90,58 @@ describe('桌面脚本手动管理', () => {
         steps: [expect.objectContaining({ kind: 'window.scope', steps: [step] }),
           expect.objectContaining({ kind: 'window.scope', steps: [] })],
       })))
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
+  it('普通窗口步骤默认显示目标截图，选中控件步骤才自动分析', async () => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '目标文档' } }
+    const script: Script = { id: 'window-preview', name: '窗口预览流程', description: '', tags: [], revision: 1, created_at: '', updated_at: '' }
+    const definition: Definition = { schema_version: 6, parameters: [], steps: [{
+      id: 'group', kind: 'window.scope', name: '目标窗口组', action: {}, window_rule: { application_id: 'editor', title_match: 'any' },
+      steps: [
+        { id: 'activate', kind: 'window.activate', name: '聚焦目标', action: {} },
+        { id: 'wait', kind: 'delay', name: '等待目标', action: {}, delay_ms: 100 },
+        { id: 'read', kind: 'element.read', name: '读取目标控件', action: {}, element: { selector: { role: 'button', name: '保存' } } },
+      ],
+    }] }
+    vi.mocked(api.list).mockResolvedValue([script])
+    vi.mocked(api.get).mockResolvedValue({ script, version: { script_id: script.id, number: 1, created_at: '', definition } })
+    vi.mocked(api.openPreview).mockResolvedValue({ id: 'screenshot-preview', state: 'ready' })
+    vi.mocked(api.closePreview).mockResolvedValue(undefined)
+    vi.mocked(api.capture).mockResolvedValue({
+      blob: new Blob(['截图'], { type: 'image/png' }),
+      metadata: { width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 1, display_epoch: 1,
+        frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '' },
+    })
+    const open = vi.fn(async () => ({ id: 'element-preview', state: 'ready' }))
+    const inspect = vi.fn(async () => ({ nodes: [], truncated: false }))
+    api.elements = {
+      sources: vi.fn().mockResolvedValue([{ target, name: '目标文档', read_only: false }]),
+      resolveWindows: vi.fn().mockResolvedValue([{ scope_id: 'group', state: 'matched', selected: { target } }]),
+      open, inspect, close: vi.fn().mockResolvedValue(undefined), capture: vi.fn().mockRejectedValue(new Error('无图像')),
+      resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+    }
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /窗口预览流程/ }))
+      fireEvent.click(await screen.findByRole('button', { name: /^目标窗口组/ }))
+      const frame = await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+      for (const name of [/^聚焦目标/, /^等待目标/]) {
+        fireEvent.click(screen.getByRole('button', { name }))
+        expect(screen.getByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).toHaveAttribute('src', frame.getAttribute('src'))
+      }
+      expect(api.openPreview).toHaveBeenCalledExactlyOnceWith('', 0, target)
+      expect(api.capture).toHaveBeenCalledExactlyOnceWith('screenshot-preview', expect.any(AbortSignal))
+      expect(screen.getByRole('button', { name: 'desktopWorkflow.windows.analyzeControls' })).toBeEnabled()
+      expect(open).not.toHaveBeenCalled()
+      expect(inspect).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: /^读取目标控件/ }))
+      await waitFor(() => expect(inspect).toHaveBeenCalledOnce())
+      expect(open).toHaveBeenCalledExactlyOnceWith(target)
+      expect(api.closePreview).toHaveBeenCalledExactlyOnceWith('screenshot-preview')
     } finally { view.unmount(); vi.unstubAllGlobals() }
   })
 

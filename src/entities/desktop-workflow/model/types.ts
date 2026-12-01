@@ -96,6 +96,7 @@ export interface WorkflowGateway extends AnalysisGateway {
   hostSources?(signal?: AbortSignal): Promise<HostDesktopSource[]>
   openPreview(session: string, generation: number, target?: HostDesktopTarget): Promise<Preview>
   closePreview(id: string): Promise<void>
+  restorePreviewWindow?(id: string, signal?: AbortSignal): Promise<void>
   capture(id: string, signal?: AbortSignal): Promise<Snapshot>
   match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located>
   ocrDefaults(signal?: AbortSignal): Promise<OCRParameters>

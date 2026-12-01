@@ -25,7 +25,7 @@ import { useWorkflowFeedback } from './shared/useWorkflowFeedback'
 import { WorkflowAnalysis, type AnalysisTransfer } from './analysis/WorkflowAnalysis'
 import { elementRunRequirements, elementStepRequiresText, isElementStep, workflowDefinitionForEdit } from '../model/elements/steps'
 import { useScopedWindow } from '../model/elements/useScopedWindow'
-import { hasWindowStepConflict, isWindowAction, isWindowObservation, legacyWindowScope, moveToWindow, rememberedWindows, stepAllowedInWindow, windowScopeForStep, windowSelectionFor } from '../model/windows'
+import { hasWindowStepConflict, isWindowAction, legacyWindowScope, moveToWindow, rememberedWindows, stepAllowedInWindow, windowScopeForStep, windowSelectionFor } from '../model/windows'
 import { WindowGroupActions } from './editor/windows/WindowGroupActions'
 import { ScopedElementPreview } from './editor/windows/ScopedElementPreview'
 import windowStyles from './editor/windows/ScopedElementPreview.module.scss'
@@ -83,8 +83,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const previewKey = previewWindow ? hostDesktopTargetKey(previewWindow) : undefined
   const previewContext = useRef({ scopeID, previewKey })
   previewContext.current = { scopeID, previewKey }
-  const observationStep = !!step && !!scopeID && (isWindowObservation(step.kind) || mixed && step.kind.startsWith('pointer.'))
-  const windowCanvas = !!scopeID && !observationStep
+  const elementStep = !!step && isElementStep(step.kind)
   useEffect(() => {
     if (!root.current) return
     const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width > 0) setWidth(entry.contentRect.width) })
@@ -190,6 +189,32 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const latest = model.scripts.find((item) => item.id === draft?.script?.id)
   const externallyUpdated = !!draft?.script && !!latest && latest.revision > draft.script.revision
   const activeCount = model.runs.filter((run) => isRunActive(run.state)).length
+  const canvasKey = `${draft?.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`
+  const renderScreenshot = (screenActions?: ReactNode) => <ScreenshotEditor key={canvasKey} slot={analysisSlot} onSlotChange={setAnalysisSlot}
+    analysisTransfer={!scopeID && analysisTransfer?.editingID === draft?.editingID ? analysisTransfer : undefined}
+    onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} gateway={gateway}
+    hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
+    target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target}
+    step={step} onMediaTask={onMediaTask} headerActions={screenActions} onChange={(id, edit) => {
+      const latest = current.current.state.draft
+      if (latest && latest.editingID === draft?.editingID) current.current.actions.change({ definition: workflowDefinitionForEdit({ ...latest.definition, steps: editStep(latest.definition.steps, id, edit) }) })
+    }} />
+  const renderCanvas = (openProperties: () => void) => {
+    if (scopeID && draft && active && !guided && previewWindow && gateway.elements) return <ScopedElementPreview
+      key={canvasKey} target={previewWindow} gateway={gateway.elements} step={step}
+      refresh={windowRefresh?.editingID === draft.editingID && windowRefresh.scope === scopeID ? windowRefresh.count : undefined}
+      renderScreenshot={elementStep ? undefined : renderScreenshot}
+      onApply={elementStep ? (selector, enable) => {
+        applyControl(selector, enable)
+        openProperties()
+      } : undefined} />
+    if (!scopeID || previewWindow && !elementStep) return renderScreenshot()
+    return <section className={windowStyles.empty}>
+      <AppWindow size={29} strokeWidth={1.5} aria-hidden />
+      <span>{resolution ? t(`desktopWorkflow.windows.status.${resolution.state}`, { count: resolution.candidates?.length ?? 0 })
+        : t(windowGroup?.window_rule && !previewWindow ? 'desktopWorkflow.windows.resolving' : 'desktopWorkflow.windows.pickFirst')}</span>
+    </section>
+  }
   return <ConfigProvider
     select={{ classNames: { popup: { root: overlays.select } } }}
     drawer={{ classNames: { section: overlays.drawer, header: overlays['overlay-header'], body: overlays['drawer-body'] } }}
@@ -242,24 +267,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
               onCopy={(id) => change({ definition: { ...draft.definition, steps: copyStep(draft.definition.steps, id) } })}
               onRemove={(id) => change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, id, () => undefined) } })}
               onToggle={toggleStep} />} >
-            {openProperties => windowCanvas ? active && !guided && previewWindow && gateway.elements ? <ScopedElementPreview
-              key={`${draft.editingID}:${scopeID}:${previewKey}`} target={previewWindow} gateway={gateway.elements} step={step}
-              refresh={windowRefresh?.editingID === draft.editingID && windowRefresh.scope === scopeID ? windowRefresh.count : undefined}
-              onApply={step && isElementStep(step.kind) ? (selector, enable) => {
-                applyControl(selector, enable)
-                openProperties()
-              } : undefined} /> : <section className={windowStyles.empty}>
-                <AppWindow size={29} strokeWidth={1.5} aria-hidden />
-                <span>{resolution ? t(`desktopWorkflow.windows.status.${resolution.state}`, { count: resolution.candidates?.length ?? 0 })
-                  : t(windowGroup?.window_rule && !previewWindow ? 'desktopWorkflow.windows.resolving' : 'desktopWorkflow.windows.pickFirst')}</span>
-              </section> : <ScreenshotEditor slot={analysisSlot} onSlotChange={setAnalysisSlot}
-              analysisTransfer={!scopeID && analysisTransfer?.editingID === draft.editingID ? analysisTransfer : undefined}
-              onTransferApplied={() => setAnalysisTransfer(undefined)} key={`${draft.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`} enabled={!guided}
-              fixedWindow={!!scopeID} gateway={gateway} hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
-              target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target} step={step} onMediaTask={onMediaTask} onChange={(id, edit) => {
-              const latest = current.current.state.draft
-              if (latest?.editingID === draft.editingID) current.current.actions.change({ definition: workflowDefinitionForEdit({ ...latest.definition, steps: editStep(latest.definition.steps, id, edit) }) })
-            }} />}
+            {renderCanvas}
           </WorkflowEditorLayout>
           {parametersOpen && <ParameterDialog value={draft.definition.parameters} onSave={(parameters) => change({ definition: { ...draft.definition, parameters } })} onClose={() => setParametersOpen(false)} />}
           {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements}
