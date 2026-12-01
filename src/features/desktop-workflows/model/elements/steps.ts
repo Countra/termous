@@ -3,14 +3,14 @@ import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
 
 export const isElementStep = (kind: StepKind) => kind === 'element.read' || kind === 'element.set_value' || kind === 'element.action'
 
-function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 {
-  let version: 2 | 3 = 2
+function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 | 5 {
+  let version: 2 | 3 | 4 | 5 = 2
   for (const step of steps) {
-    if (step.kind === 'element.action') return 4
     const children = minimumSchemaVersion(step.steps ?? [])
     const otherwise = minimumSchemaVersion(step.else ?? [])
-    if (children === 4 || otherwise === 4) return 4
-    if (isElementStep(step.kind) || children === 3 || otherwise === 3) version = 3
+    if (step.kind === 'window.scope' || children === 5 || otherwise === 5) return 5
+    if (step.kind === 'element.action' || children === 4 || otherwise === 4) version = 4
+    else if (version < 3 && (isElementStep(step.kind) || children === 3 || otherwise === 3)) version = 3
   }
   return version
 }

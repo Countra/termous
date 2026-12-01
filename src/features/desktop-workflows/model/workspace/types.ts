@@ -1,4 +1,4 @@
-import type { HostDesktopSource, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels } from '#common/contracts'
+import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels, WorkflowWindowSelection, WorkflowWindowTarget } from '#common/contracts'
 import type { Definition, Diagnostic, Run, Script, StartInput, StepResult, Version, WorkflowGateway } from '#entities/desktop-workflow'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import type { WorkflowTarget } from '../target'
@@ -37,6 +37,8 @@ export interface WorkflowLaunch {
   script: Script; definition: Definition; target: WorkflowTarget; debug: boolean
   takeover: boolean; keep: boolean; parameters: StartInput['parameters']
   busy: boolean; request?: StartInput; error?: WorkflowFailure
+  windowTargets?: WorkflowWindowTarget[]
+  preferredWindows?: Record<string, HostDesktopTarget>
 }
 export interface WorkflowReport {
   value?: { run: Run; steps: StepResult[] }; error?: WorkflowFailure; busy: boolean; loading: boolean
@@ -47,6 +49,7 @@ export interface WorkflowState {
   exchange?: ExchangeState
   draft?: WorkflowDraft; dirty: boolean; view: 'scripts' | 'runs'; selected?: string; selectedRun?: string
   notice?: WorkflowNotice; busy: boolean; versions?: Version[]; chosenTarget?: WorkflowTarget
+  windowSelections?: { editingID: string; targets: Record<string, HostDesktopTarget> }
   presentation: WorkflowPresentation
 }
 export interface WorkflowEnvironment { hostSources?: HostDesktopSource[]; sessions: WorkflowSession[]; profiles: WorkflowProfile[]; activeSessionId?: string }
@@ -57,6 +60,7 @@ export interface WorkflowActions {
   change: (patch: Partial<Pick<WorkflowDraft, 'name' | 'description' | 'tags' | 'definition'>>) => void
   selectStep: (id?: string) => void
   target: (target: WorkflowTarget) => void
+  windowSelection: (selection: WorkflowWindowSelection) => void
   view: (view: 'scripts' | 'runs') => void
   showRun: (id: string) => void
   save: () => Promise<void>
@@ -68,7 +72,7 @@ export interface WorkflowActions {
   copy: (name: string) => void
   openRun: (debug: boolean) => void
   closeRun: () => void
-  changeRun: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters'>>) => void
+  changeRun: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'windowTargets'>>) => void
   start: () => Promise<void>
   control: (action: 'pause' | 'resume' | 'step' | 'cancel') => Promise<void>
   refresh: () => void

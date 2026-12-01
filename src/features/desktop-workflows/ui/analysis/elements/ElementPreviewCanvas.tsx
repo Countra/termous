@@ -1,6 +1,6 @@
 import { Button, Spin, theme, Tooltip } from 'antd'
 import { Crosshair, Eye, EyeOff, Maximize, Minus, Plus, RotateCw, ScanLine } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ElementInspection, ElementSnapshot, Region } from '#entities/desktop-workflow'
 import { useImageViewport } from '#shared/ui'
@@ -14,9 +14,11 @@ interface ImageProps {
   showBounds: boolean
   onShowBounds: (show: boolean) => void
   onSelect: (index?: number) => void
+  activation?: { key: string; onActivate: (index: number) => void }
 }
 
 type Gesture = { id: number; x: number; y: number; moved: boolean }
+type CompletedPick = { index: number; key: string; repeated: boolean }
 type ControlRegion = { index: number; bounds: Region }
 
 function ElementRegionMarks({ regions, width, height, scale }: {
@@ -50,13 +52,14 @@ function boundsStyle(bounds: Region, size: { width: number; height: number }) {
   }
 }
 
-function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBounds, onShowBounds, onSelect }: ImageProps) {
+function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBounds, onShowBounds, onSelect, activation }: ImageProps) {
   const { t } = useTranslation()
   const [url, setURL] = useState<string>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const [hovered, setHovered] = useState<number>()
   const image = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture>(undefined)
+  const completedPick = useRef<CompletedPick>(undefined)
   const size = snapshot.metadata
   const ready = status === 'ready'
   const view = useImageViewport(size, ready)
@@ -80,10 +83,11 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
 
   useEffect(() => {
     gesture.current = undefined
+    completedPick.current = undefined
     setHovered(undefined)
-  }, [canPick, view.zoom])
+  }, [activation?.key, canPick, inspection, view.zoom])
 
-  const hit = (event: PointerEvent) => {
+  const hit = (event: Pick<MouseEvent, 'clientX' | 'clientY'>) => {
     const rect = image.current?.getBoundingClientRect()
     if (!rect || !rect.width || !rect.height) return undefined
     const x = (event.clientX - rect.left) * size.width / rect.width
@@ -108,17 +112,35 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
   }
   const up = (event: PointerEvent<HTMLDivElement>) => {
     const current = gesture.current
+    const previous = completedPick.current
+    completedPick.current = undefined
     if (current?.id === event.pointerId) {
       gesture.current = undefined
       if (canPick && !event.ctrlKey && !current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) <= 4) {
-        onSelect(hit(event))
+        const index = hit(event)
+        if (index !== undefined && activation && event.pointerType !== 'touch') {
+          completedPick.current = { index, key: activation.key, repeated: previous?.index === index && previous.key === activation.key }
+        }
+        onSelect(index)
       }
     }
     view.handlers.onPointerUp(event)
   }
   const cancel = (event: PointerEvent<HTMLDivElement>) => {
-    if (gesture.current?.id === event.pointerId) gesture.current = undefined
+    if (gesture.current?.id === event.pointerId) {
+      gesture.current = undefined
+      completedPick.current = undefined
+    }
     view.handlers.onPointerCancel(event)
+  }
+  const activate = (event: MouseEvent<HTMLDivElement>) => {
+    const picked = completedPick.current
+    completedPick.current = undefined
+    // 浏览器确认双击时，两次按放都必须命中同一控件，拖动平移不会选用控件。
+    if (canPick && activation && event.button === 0 && !event.ctrlKey &&
+      picked?.repeated && picked.key === activation.key && picked.index === hit(event)) {
+      activation.onActivate(picked.index)
+    }
   }
   const locate = () => {
     if (!selectedBounds) return
@@ -132,8 +154,16 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
         role="group" aria-label={t('desktopWorkflow.previewTools.viewport')}
         data-picking={canPick && hovered !== undefined} data-panning={view.dragging} data-pannable={view.canPan}
         onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onLostPointerCapture={cancel}
-        onPointerLeave={() => { setHovered(undefined); if (!view.dragging) gesture.current = undefined }}
-        onKeyDown={view.handlers.onKeyDown} onBlur={() => { gesture.current = undefined; view.stopPanning() }}>
+        onDoubleClick={activation ? activate : undefined}
+        onPointerLeave={() => {
+          setHovered(undefined)
+          if (!view.dragging) { gesture.current = undefined; completedPick.current = undefined }
+        }}
+        onKeyDown={view.handlers.onKeyDown} onBlur={() => {
+          gesture.current = undefined
+          completedPick.current = undefined
+          view.stopPanning()
+        }}>
         {url && status !== 'failed' && <div ref={image} className={styles.image} data-ready={ready} style={{
           width: size.width * view.scale, height: size.height * view.scale,
           transform: `translate(-50%, -50%) translate(${view.offset.x}px, ${view.offset.y}px)`,
@@ -168,15 +198,18 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
         {t('desktopWorkflow.elements.showBounds')}
       </Button>
       {ready && showBounds && <small className={styles['tool-hint']}>
-        {t(regions.length ? 'desktopWorkflow.elements.pickOnImage' : 'desktopWorkflow.elements.noMappedControls')}
+        {t(!regions.length ? 'desktopWorkflow.elements.noMappedControls'
+          : activation ? 'desktopWorkflow.windows.pickOnImage' : 'desktopWorkflow.elements.pickOnImage')}
       </small>}
     </div>
   </>
 }
 
-export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect }: {
+export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect, headerActions, activation }: {
   snapshot?: ElementSnapshot; inspection?: ElementInspection; selected?: number
   busy: boolean; analyzing: boolean; onReload: () => void; onSelect: (index?: number) => void
+  headerActions?: ReactNode
+  activation?: ImageProps['activation']
 }) {
   const { t } = useTranslation()
   const [showBounds, setShowBounds] = useState(true)
@@ -186,12 +219,15 @@ export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, ana
         <ScanLine size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.preview')}</strong>
         {snapshot && <small>{snapshot.metadata.width} × {snapshot.metadata.height}</small>}
       </div>
-      <Button size="small" icon={<RotateCw size={14} />} loading={analyzing} disabled={busy} onClick={onReload}>
-        {t('desktopWorkflow.elements.reanalyze')}
-      </Button>
+      <div className={styles['header-actions']}>
+        <Button size="small" icon={<RotateCw size={14} />} loading={analyzing} disabled={busy} onClick={onReload}>
+          {t('desktopWorkflow.elements.reanalyze')}
+        </Button>
+        {headerActions}
+      </div>
     </header>
     {snapshot && inspection ? <ElementSnapshotView key={snapshot.screenshotID} snapshot={snapshot} inspection={inspection}
-      selected={selected} disabled={busy || analyzing} onSelect={onSelect} showBounds={showBounds} onShowBounds={setShowBounds} />
+      selected={selected} disabled={busy || analyzing} onSelect={onSelect} showBounds={showBounds} onShowBounds={setShowBounds} activation={activation} />
       : <div className={styles.stage}>
         <div className={styles['image-status']} role="status">
           {analyzing ? <Spin size="small" /> : <ScanLine size={28} strokeWidth={1.5} />}

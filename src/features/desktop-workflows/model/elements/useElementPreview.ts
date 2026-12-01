@@ -3,7 +3,7 @@ import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementInspection, ElementSnapshot, WorkflowElementGateway } from '#entities/desktop-workflow'
 import { workflowFailure, type WorkflowFailure } from '../failure'
 
-type PreviewScope = { lifetime: AbortController; id?: string; busy?: boolean }
+type PreviewScope = { lifetime: AbortController; id?: string; busy?: boolean; refresh?: boolean }
 type PreviewResult = { revision: number; previewID: string; inspection: ElementInspection; snapshot?: ElementSnapshot }
 export type ElementOperationRunner = (work: (id: string, signal: AbortSignal) => Promise<void>) => Promise<void>
 
@@ -24,7 +24,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     }
   }, [gateway])
 
-  const analyze = useCallback(async (current: PreviewScope) => {
+  const analyze = useCallback(async function analyzeCurrent(current: PreviewScope): Promise<void> {
     const { signal } = current.lifetime
     if (signal.aborted || current.busy) return
     current.busy = true
@@ -72,7 +72,10 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
       }
     } finally {
       current.busy = false
-      if (!signal.aborted) setAnalyzing(false)
+      if (!signal.aborted && current.refresh) {
+        current.refresh = false
+        void analyzeCurrent(current)
+      } else if (!signal.aborted) setAnalyzing(false)
     }
   }, [close, gateway, target])
 
@@ -90,9 +93,12 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     }
   }, [analyze, close])
 
-  const reload = () => {
-    if (scope.current) void analyze(scope.current)
-  }
+  const reload = useCallback(() => {
+    const current = scope.current
+    if (!current) return
+    if (current.busy) current.refresh = true
+    else void analyze(current)
+  }, [analyze])
 
   const perform: ElementOperationRunner = async work => {
     const current = scope.current
@@ -107,7 +113,13 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
       if (!signal.aborted) setOperationError(workflowFailure(reason))
     } finally {
       current.busy = false
-      if (!signal.aborted) setOperating(false)
+      if (!signal.aborted) {
+        setOperating(false)
+        if (current.refresh) {
+          current.refresh = false
+          void analyze(current)
+        }
+      }
     }
   }
 

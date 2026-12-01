@@ -2,6 +2,8 @@ import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop
 import { isTargetAvailable, type WorkflowTarget } from '../target'
 import { wasRequestRejected } from '../messages'
 import { elementRunRequirements } from '../elements/steps'
+import { requiredWindows } from '../windows'
+import { hostDesktopTargetKey, type HostDesktopTarget } from '#common/contracts'
 import { workflowFailure, type WorkflowEnvironment, type WorkflowExecutionState, type WorkflowLaunch } from './types'
 
 export class WorkflowExecution {
@@ -14,20 +16,23 @@ export class WorkflowExecution {
   private reportActive = false
   private controlling = false
   private launchSerial = 0
+  private recentWindows?: { script: string; version: number; targets: Record<string, HostDesktopTarget> }
   environment: WorkflowEnvironment = { sessions: [], profiles: [] }
   constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void) {}
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   readonly getSnapshot = () => this.state
   private update(patch: Partial<WorkflowExecutionState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener() }
 
-  open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean) {
+  open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean, legacyWindow?: HostDesktopTarget) {
     this.launchSerial++
-    if (elementRunRequirements(definition.steps).window) target = { mode: 'host' }
+    if (elementRunRequirements(definition.steps).window) target = legacyWindow && definition.schema_version < 5
+      ? { mode: 'host', id: hostDesktopTargetKey(legacyWindow), host: legacyWindow } : { mode: 'host' }
     this.update({ launch: { script, definition, target, debug, takeover: false, keep: true, busy: false,
+      preferredWindows: this.recentWindows?.script === script.id && this.recentWindows.version === script.revision ? this.recentWindows.targets : undefined,
       parameters: Object.fromEntries(definition.parameters.map(parameter => [parameter.id, parameter.sensitive ? '' : parameter.default ?? (parameter.type === 'boolean' ? false : parameter.type === 'number' ? 0 : '')])) } })
   }
   close = () => { if (!this.state.launch?.busy) { this.launchSerial++; this.update({ launch: undefined }) } }
-  change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target'>>) => {
+  change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target' | 'windowTargets'>>) => {
     const launch = this.state.launch
     if (!launch || launch.busy || launch.request) return
     this.update({ launch: { ...launch, ...patch } })
@@ -37,7 +42,11 @@ export class WorkflowExecution {
     if (!launch || launch.busy) return
     if (!launch.request) {
       const requirements = elementRunRequirements(launch.definition.steps)
-      if (requirements.window) {
+      if (launch.definition.schema_version === 5) {
+        const scopes = requiredWindows(launch.definition)
+        const targets = launch.windowTargets ?? []
+        if (!scopes.length || targets.length !== scopes.length || !scopes.every(({ step }) => targets.some(window => window.scope_id === step.id))) return
+      } else if (requirements.window) {
         if (requirements.conflictingStep || launch.target.host?.host.kind !== 'window' || launch.takeover) return
       } else if (!isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
     }
@@ -46,12 +55,17 @@ export class WorkflowExecution {
     launch = { ...launch, busy: true, error: undefined, request: launch.request ?? {
       script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: launch.takeover,
       keep_connection: launch.keep, debug: launch.debug, request_id: crypto.randomUUID(),
-      ...(target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
+      ...(launch.definition.schema_version === 5 ? { window_targets: launch.windowTargets }
+        : target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
     } }
     this.update({ launch })
     try {
       const run = await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
+      if (launch.windowTargets) this.recentWindows = {
+        script: script.id, version: script.revision,
+        targets: Object.fromEntries(launch.windowTargets.map(item => [item.scope_id, item.target])),
+      }
       this.update({ launch: undefined }); this.launchSerial++; this.started(run)
     } catch (reason) {
       if (this.launchSerial === serial) this.update({ launch: { ...launch, busy: false, error: workflowFailure(reason), request: wasRequestRejected(reason) ? undefined : launch.request } })

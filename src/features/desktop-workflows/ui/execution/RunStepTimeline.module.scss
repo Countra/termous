@@ -265,3 +265,21 @@
     padding-inline: 10px;
   }
 }
+
+.window-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+
+  small {
+    overflow: hidden;
+    color: var(--text-muted);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

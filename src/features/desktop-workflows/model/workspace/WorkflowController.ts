@@ -3,6 +3,7 @@ import type { WorkflowGateway, WorkflowExchangeGateway } from '#entities/desktop
 import type { WorkflowFileBridge } from '#common/contracts'
 import { WorkflowExchangeController } from '../exchange/WorkflowExchangeController'
 import { newDefinition } from '../steps'
+import { applyWindowSelection, legacyWindowScope, rememberedWindows } from '../windows'
 import { sessionTarget } from '../target'
 import { WorkflowExecution } from './WorkflowExecution'
 import { workflowFailure, type WorkflowActions, type WorkflowEnvironment, type WorkflowState, type WorkflowSurfaceModel } from './types'
@@ -109,6 +110,12 @@ export class WorkflowController {
     },
     selectStep: selected => this.update({ selected }),
     target: target => { this.update({ chosenTarget: target }); this.execution.change({ target }) },
+    windowSelection: selection => {
+      const patch = applyWindowSelection(this.state, selection)
+      if (!patch) return
+      if (patch.draft) this.edits++
+      this.update(patch)
+    },
     view: view => this.update({ view }),
     showRun: selectedRun => this.update({ selectedRun, view: 'runs' }),
     save: async () => {
@@ -155,7 +162,8 @@ export class WorkflowController {
       const draft = this.state.draft
       if (!draft?.script || this.state.dirty || this.state.busy || this.execution.getSnapshot().launch) return
       const target = this.snapshot.target
-      this.update({ chosenTarget: target }); this.execution.open(draft.script, draft.definition, target, debug)
+      this.update({ chosenTarget: target })
+      this.execution.open(draft.script, draft.definition, target, debug, rememberedWindows(this.state)?.[legacyWindowScope])
     },
     closeRun: () => this.execution.close(),
     changeRun: patch => this.execution.change(patch),

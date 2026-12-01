@@ -2,16 +2,14 @@ import { Alert, Button, Select, Spin, Tooltip } from 'antd'
 import { AppWindow, RotateCw, ScanLine } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { hostDesktopTargetKey, type ElementSelector, type HostDesktopTarget } from '#common/contracts'
+import { hostDesktopTargetKey, type HostDesktopTarget } from '#common/contracts'
 import type { WorkflowElementGateway } from '#entities/desktop-workflow'
 import { workflowError } from '../../../model/messages'
 import { elementSourceOptions, useElementSources } from '../../../model/elements/useElementSources'
 import { ElementPreviewSession } from './ElementPreviewSession'
 import styles from './WorkflowElements.module.scss'
 
-export function WorkflowElementPanel({ gateway, textOnly, onApply }: {
-  gateway: WorkflowElementGateway; textOnly?: boolean; onApply?: (selector: ElementSelector) => Promise<void>
-}) {
+export function WorkflowElementPanel({ gateway }: { gateway: WorkflowElementGateway }) {
   const { t } = useTranslation()
   const { sources, loading, error, reload } = useElementSources(gateway, true)
   const [target, select] = useState<HostDesktopTarget>()
@@ -30,8 +28,7 @@ export function WorkflowElementPanel({ gateway, textOnly, onApply }: {
       </Tooltip>
     </div>
     {error && <Alert showIcon type="error" title={workflowError(error, t)} />}
-    {source && target ? <ElementPreviewSession key={selected} gateway={gateway} target={target}
-      textOnly={textOnly} onApply={onApply} /> : <div className={styles.empty}>
+    {source && target ? <ElementPreviewSession key={selected} gateway={gateway} target={target} /> : <div className={styles.empty}>
       <span className={styles['empty-icon']}>{loading ? <Spin size="small" /> : <ScanLine size={27} strokeWidth={1.45} />}</span>
       <strong>{t(loading ? 'desktopWorkflow.elements.loadingWindows' : sources.length ? 'desktopWorkflow.elements.chooseWindow' : 'desktopWorkflow.elements.noWindows')}</strong>
     </div>}

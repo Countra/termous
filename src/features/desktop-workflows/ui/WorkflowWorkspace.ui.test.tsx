@@ -55,6 +55,44 @@ function RunReport({ gateway, id, revision, active = true, onView }: { gateway: 
 }
 
 describe('桌面脚本手动管理', () => {
+  it.each([1, 4] as const)('Schema v%i 只提供兼容的窗口分组升级', async schemaVersion => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    api.elements = {
+      sources: vi.fn().mockResolvedValue([]), open: vi.fn(), close: vi.fn(), capture: vi.fn(), inspect: vi.fn(),
+      resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+    }
+    const step: Definition['steps'][number] = schemaVersion === 1
+      ? { id: 'input', kind: 'keyboard.key', name: '按键', action: { code: 'Enter' } }
+      : { id: 'element', kind: 'element.action', name: '后台点击', action: {},
+        element: { selector: { role: 'button', name: '确定' }, action: { kind: 'click' } } }
+    const script: Script = { id: 'window-upgrade', name: '原有工作流', description: '', tags: [], revision: 1, created_at: '', updated_at: '' }
+    vi.mocked(api.list).mockResolvedValue([script])
+    vi.mocked(api.get).mockResolvedValue({ script, version: { script_id: script.id, number: 1, created_at: '',
+      definition: { schema_version: schemaVersion, parameters: [], steps: [step] } } })
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /原有工作流/ }))
+      const chain = await screen.findByRole('region', { name: 'desktopWorkflow.steps' })
+      fireEvent.click(within(chain).getByRole('button', { name: 'desktopWorkflow.addStep' }))
+      const menu = await screen.findByRole('menu')
+      const windowItem = 'desktopWorkflow.kinds.window_scope'
+      if (schemaVersion === 1) {
+        expect(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.keyboard_key' })).not.toHaveAttribute('aria-disabled', 'true')
+        expect(within(menu).queryByRole('menuitem', { name: windowItem })).not.toBeInTheDocument()
+        return
+      }
+      fireEvent.click(within(menu).getByRole('menuitem', { name: windowItem }))
+      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.moreActions' }))
+      fireEvent.click(await screen.findByText('desktopWorkflow.validate'))
+      await waitFor(() => expect(api.validate).toHaveBeenCalledWith(expect.objectContaining({
+        schema_version: 5,
+        steps: [expect.objectContaining({ kind: 'window.scope', steps: [step] }),
+          expect.objectContaining({ kind: 'window.scope', steps: [] })],
+      })))
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
   it('控件设值只接受字符串参数绑定', async () => {
     const onChange = vi.fn()
     render(<StepProperties step={{ id: 'set-value', name: '', kind: 'element.set_value', action: {},

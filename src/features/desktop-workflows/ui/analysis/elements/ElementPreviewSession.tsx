@@ -2,7 +2,7 @@ import { Alert, Button } from 'antd'
 import { ListTree } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ElementSelector, HostDesktopTarget } from '#common/contracts'
+import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementOperation, WorkflowElementGateway } from '#entities/desktop-workflow'
 import { useElementPreview } from '../../../model/elements/useElementPreview'
 import { workflowFailure } from '../../../model/failure'
@@ -14,9 +14,8 @@ import styles from './WorkflowElements.module.scss'
 
 type Selection = { revision: number; index: number; source?: 'image' | 'search' }
 
-export function ElementPreviewSession({ gateway, target, textOnly, onApply }: {
-  gateway: WorkflowElementGateway; target: HostDesktopTarget; textOnly?: boolean
-  onApply?: (selector: ElementSelector) => Promise<void>
+export function ElementPreviewSession({ gateway, target }: {
+  gateway: WorkflowElementGateway; target: HostDesktopTarget
 }) {
   const { t } = useTranslation()
   const { result, analysisError, operationError, clearOperationError, analyzing, operating, reload, perform } = useElementPreview(gateway, target)
@@ -64,7 +63,7 @@ export function ElementPreviewSession({ gateway, target, textOnly, onApply }: {
       </div>
       {(result || operation) && <div className={styles['inspector-details']}>
         {result && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && result.inspection.nodes[active.index]}
-          gateway={gateway} busy={busy} textOnly={textOnly} previewOnly={result.inspection.preview_only} pending={operation?.pending} onApply={onApply}
+          gateway={gateway} busy={busy} previewOnly={result.inspection.preview_only} pending={operation?.pending}
           onOperation={receipt => setWrite({ previewID: result.previewID, operation: receipt })} perform={perform} />}
         {operation && <div className={styles.receipt} role="status">
           <span>{t(`desktopWorkflow.elements.delivery.${operation.pending ? 'pending' : operation.delivery ?? 'uncertain'}`)}</span>

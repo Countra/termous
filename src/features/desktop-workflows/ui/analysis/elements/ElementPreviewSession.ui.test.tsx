@@ -31,10 +31,9 @@ function gatewayFixture(): WorkflowElementGateway {
 }
 
 describe('窗口控件预览', () => {
-  it('在绑定窗口内读值、设值并严格核验应用到步骤的条件', async () => {
+  it('在绑定窗口内读值、设值并显示确认回执', async () => {
     const gateway = gatewayFixture()
-    const apply = vi.fn(async () => {})
-    const page = render(<ElementPreviewSession gateway={gateway} target={target} onApply={apply} />)
+    const page = render(<ElementPreviewSession gateway={gateway} target={target} />)
     expect(await screen.findByText(label('noFrame'))).toBeVisible()
     expect(gateway.inspect).toHaveBeenCalledWith('preview', undefined, expect.any(AbortSignal))
     fireEvent.click(await screen.findByText('测试输入框'))
@@ -45,9 +44,6 @@ describe('窗口控件预览', () => {
     fireEvent.click(screen.getByRole('button', { name: label('submitValue') }))
     expect(await screen.findByText(label('delivery.confirmed'))).toBeVisible()
     expect(screen.getByText('已修改', { selector: 'pre' })).toBeVisible()
-    fireEvent.click(screen.getByRole('button', { name: label('apply') }))
-    await waitFor(() => expect(apply).toHaveBeenCalledWith({ role: 'textfield', name: '测试输入框' }))
-    expect(gateway.resolve).toHaveBeenCalledWith('preview', { role: 'textfield', name: '测试输入框' }, expect.any(AbortSignal))
     expect(gateway.write).toHaveBeenCalledTimes(1)
     page.unmount()
     expect(gateway.close).toHaveBeenCalledWith('preview')
@@ -63,8 +59,7 @@ describe('窗口控件预览', () => {
       ],
       truncated: false,
     })
-    const apply = vi.fn(async () => {})
-    render(<ElementPreviewSession gateway={gateway} target={target} onApply={apply} />)
+    render(<ElementPreviewSession gateway={gateway} target={target} />)
     const nodes = await screen.findAllByRole('treeitem', { name: /同名输入框/ })
     fireEvent.click(within(nodes[1]!).getByText('同名输入框'))
     expect(screen.getByText('second-field')).toBeVisible()
@@ -80,8 +75,9 @@ describe('窗口控件预览', () => {
     expect(gateway.write).toHaveBeenCalledWith('preview', expect.objectContaining({ selector, value: '新值' }))
 
     fireEvent.click(screen.getByText(label('unnamed')))
-    fireEvent.click(screen.getByRole('button', { name: label('apply') }))
-    await waitFor(() => expect(apply).toHaveBeenCalledWith({ role: 'textfield', name: '', native_id: 'unnamed-field' }))
+    fireEvent.click(screen.getByRole('button', { name: label('readValue') }))
+    await waitFor(() => expect(gateway.read).toHaveBeenLastCalledWith('preview',
+      { role: 'textfield', name: '', native_id: 'unnamed-field' }, expect.any(AbortSignal)))
   })
 
   it('关闭后才返回的附着被回收', async () => {
@@ -107,13 +103,13 @@ describe('窗口控件预览', () => {
       truncated: true,
       preview_only: true,
     })
-    render(<ElementPreviewSession gateway={gateway} target={target} onApply={vi.fn()} />)
+    render(<ElementPreviewSession gateway={gateway} target={target} />)
     const search = await screen.findByRole('textbox', { name: label('searchControls') })
     fireEvent.change(search, { target: { value: 'address-field' } })
     fireEvent.keyDown(search, { key: 'Enter' })
     expect(await screen.findByText(label('previewOnly'))).toBeVisible()
     expect(screen.getByText('address-field')).toBeVisible()
-    for (const action of ['readValue', 'testWrite', 'apply']) {
+    for (const action of ['readValue', 'testWrite']) {
       expect(screen.queryByRole('button', { name: label(action) })).not.toBeInTheDocument()
     }
   })

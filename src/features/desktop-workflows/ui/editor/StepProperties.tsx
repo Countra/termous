@@ -12,7 +12,7 @@ import { ImageFields, TargetFields } from './StepTargetFields'
 import { stepIcons, stepLabel } from '../shared/stepPresentation'
 
 const keyCodes = ['ControlLeft', 'ShiftLeft', 'AltLeft', 'MetaLeft', 'Enter', 'Escape', 'Tab', 'Space', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', ...Array.from({ length: 26 }, (_, i) => `Key${String.fromCharCode(65 + i)}`), ...Array.from({ length: 10 }, (_, i) => `Digit${i}`), ...Array.from({ length: 12 }, (_, i) => `F${i + 1}`)]
-export function StepProperties({ step, parameters, onChange, ocrDefaults, onPickElement }: { step: Step; parameters: Parameter[]; onChange: (step: Step) => void; ocrDefaults?: OCRParameters; onPickElement?: () => void }) {
+export function StepProperties({ step, parameters, onChange, ocrDefaults }: { step: Step; parameters: Parameter[]; onChange: (step: Step) => void; ocrDefaults?: OCRParameters }) {
   const { t } = useTranslation()
   const changeAction = (patch: Partial<Action>) => onChange({ ...step, action: { ...step.action, ...patch } })
   const bindingFields = step.kind === 'keyboard.text' || step.kind === 'clipboard.set_text' ? ['text'] : step.kind === 'keyboard.key' ? ['code'] : step.kind === 'resize' ? ['width', 'height'] : step.kind === 'delay' ? ['delay_ms'] : step.kind === 'repeat' ? ['iterations'] : step.kind.startsWith('pointer.') ? [...(step.target?.kind === 'point' ? ['x', 'y'] : []), ...(step.kind === 'pointer.click' ? ['count'] : step.kind === 'pointer.scroll' ? ['delta', 'horizontal'] : step.kind === 'pointer.drag' ? ['duration_ms'] : [])] : []
@@ -27,7 +27,7 @@ export function StepProperties({ step, parameters, onChange, ocrDefaults, onPick
   return <div className={styles.properties}>
     <div className={styles['kind-heading']}><Icon size={18} /><strong>{stepLabel(step.kind, t)}</strong></div>
     <label>{t('desktopWorkflow.stepName')}<Input value={step.name} maxLength={160} placeholder={t(`desktopWorkflow.kinds.${step.kind.replace(/\./g, '_')}`)} onChange={(e) => onChange({ ...step, name: e.target.value })} /></label>
-    {isElementStep(step.kind) && <ElementStepFields step={step} onChange={onChange} onPick={onPickElement} />}
+    {isElementStep(step.kind) && <ElementStepFields step={step} onChange={onChange} />}
     {step.kind.startsWith('pointer.') && <><h4>{t('desktopWorkflow.target')}</h4><TargetFields value={step.target} ocrDefaults={ocrDefaults} bound={!!step.bindings?.target_ocr_text} change={(target) => onChange(setStepTarget(step, 'target', target))} /></>}
     {step.kind === 'pointer.drag' && <><h4>{t('desktopWorkflow.endTarget')}</h4><TargetFields value={step.end_target} ocrDefaults={ocrDefaults} bound={!!step.bindings?.end_target_ocr_text} change={(target) => onChange(setStepTarget(step,'end_target',target))} />{numeric('duration_ms', 0, 2000)}</>}
     {(step.kind === 'pointer.click' || step.kind === 'pointer.drag') && <label>{t('desktopWorkflow.button')}<Select value={step.action.button ?? 'left'} options={['left', 'right', 'middle'].map((value) => ({ value, label: t(`desktopWorkflow.${value}`) }))} onChange={(button) => changeAction({ button })} /></label>}

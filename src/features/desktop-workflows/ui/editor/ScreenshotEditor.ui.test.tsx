@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App, ConfigProvider } from 'antd'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HostDesktopTarget } from '#common/contracts'
 import type { Step, WorkflowGateway } from '#entities/desktop-workflow'
 import { WorkflowController } from '../../model/workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../../model/workspace/types'
@@ -43,6 +44,30 @@ describe('模板预览与选区应用', () => {
     await act(async () => finish({ blob: new Blob(['screen']), metadata: { width: 1000, height: 500, desktop_width: 1000, desktop_height: 500, connection_generation: 1, display_epoch: 1, frame_sequence: 1, region: { x: 0, y: 0, width: 1000, height: 500 }, captured_at: '' } }))
     expect(api.closePreview).toHaveBeenCalledOnce()
     expect(screen.queryByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).not.toBeInTheDocument()
+  })
+
+  it('窗口目录更新标题时保留截图观察，来源换代才重建', async () => {
+    const api = gateway()
+    vi.mocked(api.capture).mockImplementation(() => new Promise(() => {}))
+    const original: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core',
+      host: { id: 'window', kind: 'window', title: '原窗口标题', generation: 1 } }
+    const props = { gateway: api, onTargetChange: vi.fn(), onChange: vi.fn(), sessions: [], fixedWindow: true }
+    const view = render(<ScreenshotEditor {...props} target={{ mode: 'host', host: original }} />, { wrapper })
+    await waitFor(() => expect(api.capture).toHaveBeenCalledOnce())
+    const signal = vi.mocked(api.capture).mock.calls[0][1]
+    const renamed = { ...original, host: { ...original.host, title: '新窗口标题' } }
+    view.rerender(<ScreenshotEditor {...props} target={{ mode: 'host', host: renamed }} />)
+    expect(screen.getByText('新窗口标题')).toBeVisible()
+    expect(api.openPreview).toHaveBeenCalledExactlyOnceWith('', 0, original)
+    expect(api.closePreview).not.toHaveBeenCalled()
+    expect(signal?.aborted).toBe(false)
+
+    const replaced = { ...renamed, host: { ...renamed.host, generation: 2 } }
+    view.rerender(<ScreenshotEditor {...props} target={{ mode: 'host', host: replaced }} />)
+    await waitFor(() => expect(api.capture).toHaveBeenCalledTimes(2))
+    expect(api.openPreview).toHaveBeenLastCalledWith('', 0, replaced)
+    expect(api.closePreview).toHaveBeenCalledExactlyOnceWith('preview')
+    expect(signal?.aborted).toBe(true)
   })
 
   it('模板按需预览，草稿重绘不重复读取，关闭和资源变化回收图片', async () => {

@@ -16,6 +16,7 @@ export interface McpApprovalRenameMapping {
 }
 
 export interface McpApprovalOperation {
+  workflow_windows?: { scope_id: string; scope_name?: string; title: string; mode: 'window_observe' | 'window_read' | 'window_write' }[]
   local?: { session_id: string; tool: string; directory: string; shell?: string; executable?: string; command?: string;
     path?: string; create: boolean; before: string; after: string; before_bytes: number; after_bytes: number; remember_allowed: boolean;
     review?: import('#shared/file-review').FileReview; skill?: import('#common/contracts').SkillExecutionContext }

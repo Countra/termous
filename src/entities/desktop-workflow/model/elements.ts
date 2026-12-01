@@ -1,4 +1,4 @@
-import type { ElementAction, ElementSelector, ElementWrite, HostDesktopSource, HostDesktopTarget } from '#common/contracts'
+import type { ElementAction, ElementSelector, ElementWrite, HostDesktopSource, HostDesktopTarget, WindowResolveQuery, WindowResolution } from '#common/contracts'
 import type { Preview, Region, Snapshot } from './snapshot'
 
 export interface ElementStep {
@@ -35,6 +35,7 @@ export interface ElementSnapshot extends Snapshot { screenshotID: string }
 
 export interface WorkflowElementGateway {
   sources(signal?: AbortSignal): Promise<HostDesktopSource[]>
+  resolveWindows?(queries: WindowResolveQuery[], signal?: AbortSignal): Promise<WindowResolution[]>
   open(target: HostDesktopTarget): Promise<Preview>
   close(id: string): Promise<void>
   inspect(id: string, screenshotID?: string, signal?: AbortSignal): Promise<ElementInspection>

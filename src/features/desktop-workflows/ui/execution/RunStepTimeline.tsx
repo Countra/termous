@@ -1,8 +1,8 @@
 import { Button } from 'antd'
-import { Check, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, Send, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { AppWindow, Check, ChevronsDownUp, ChevronsUpDown, CircleDashed, Clock3, Image, LoaderCircle, Send, X } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Definition, Parameter, Step, StepResult } from '#entities/desktop-workflow'
+import type { Definition, Parameter, Run, Step, StepResult } from '#entities/desktop-workflow'
 import type { WorkflowMediaGateway, WorkflowReportExpansion } from '../../model/workspace/types'
 import type { ImagePreviewSource } from '#shared/ui'
 import { DisclosureIcon } from '#shared/ui'
@@ -18,6 +18,7 @@ type Expansion = Omit<WorkflowReportExpansion, 'runID'>
 interface Props {
   steps: StepResult[]; definition?: Definition; gateway: Pick<WorkflowMediaGateway, 'asset' | 'ocrReport'>; onImage: (source: ImagePreviewSource) => void; active?: boolean
   expansion?: Expansion; onExpansionChange?: (value: Expansion) => void
+  windows?: Run['window_targets']
 }
 
 function Result({ step, configured, parameters, expanded, onToggle, gateway, onImage, active }: Pick<Props, 'gateway' | 'onImage' | 'active'> & {
@@ -65,7 +66,7 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
   </li>
 }
 
-export function RunStepTimeline({ steps, definition, gateway, onImage, expansion, onExpansionChange, active = true }: Props) {
+export function RunStepTimeline({ steps, definition, gateway, onImage, expansion, onExpansionChange, active = true, windows }: Props) {
   const { t } = useTranslation()
   const [local, setLocal] = useState<Expansion>({ allExpanded: false, exceptions: [] })
   const { allExpanded, exceptions } = expansion ?? local
@@ -88,11 +89,16 @@ export function RunStepTimeline({ steps, definition, gateway, onImage, expansion
       <Button size="small" type="text" icon={<ChevronsUpDown size={13} />} disabled={!steps.length} onClick={() => expandAll(true)}>{t('desktopWorkflow.expandAll')}</Button>
       <Button size="small" type="text" icon={<ChevronsDownUp size={13} />} disabled={!steps.length} onClick={() => expandAll(false)}>{t('desktopWorkflow.collapseAll')}</Button>
     </div></header>
-    {steps.length ? <ol className={styles.list}>{steps.map(step => {
+    {steps.length ? <ol className={styles.list}>{steps.map((step, index) => {
       const key = `${step.run_id}:${step.index}`
       const expanded = excluded.has(key) ? !allExpanded : allExpanded
       const candidate = configured.get(step.step_id)
-      return <Result key={key} step={step} active={active} configured={candidate?.kind === step.kind ? candidate : undefined} parameters={definition?.parameters ?? []} expanded={expanded} onToggle={() => toggle(key)} gateway={gateway} onImage={onImage} />
+      const window = step.window_scope_id !== steps[index - 1]?.window_scope_id && windows?.find(window => window.scope_id === step.window_scope_id)
+      return <Fragment key={key}>
+        {window && <li className={styles['window-group']}><AppWindow size={14} aria-hidden />{window.scope_name || window.target.host.title || t('desktopWorkflow.elements.untitledWindow')}
+          {window.scope_name && window.target.host.title && <small>{window.target.host.title}</small>}</li>}
+        <Result step={step} active={active} configured={candidate?.kind === step.kind ? candidate : undefined} parameters={definition?.parameters ?? []} expanded={expanded} onToggle={() => toggle(key)} gateway={gateway} onImage={onImage} />
+      </Fragment>
     })}</ol> : <p className={styles.hint}>{t('desktopWorkflow.noStepResults')}</p>}
   </section>
 }

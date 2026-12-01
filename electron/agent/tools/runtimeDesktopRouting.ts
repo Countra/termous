@@ -122,6 +122,7 @@ export function bindRuntimeDesktopTools(mcp: AgentMCPConnection, bindings: Runti
           : owned ? { session_id: owned.session } : {})
       }
       if (name === 'termous.desktop_workflows.runs.start') {
+        if (args.window_targets !== undefined) reject(expectedTarget)
         if (desktop.kind === 'desktop_session') {
           if (args.profile_id !== undefined || args.session_id !== desktop.session_id || args.connection_generation !== desktop.connection_generation) reject(expectedTarget)
         } else if (args.profile_id !== undefined) {

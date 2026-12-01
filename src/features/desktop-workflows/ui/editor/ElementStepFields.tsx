@@ -1,13 +1,12 @@
-import { Button, Input, InputNumber, Select, Switch } from 'antd'
-import { ScanLine } from 'lucide-react'
+import { Input, InputNumber, Select, Switch } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { elementActionKinds, elementScrollDirections, type ElementAction } from '#common/contracts'
 import type { ElementStep, Step } from '#entities/desktop-workflow'
 import { changeElementActionKind, elementStepRequiresText } from '../../model/elements/steps'
 import styles from '../shared/WorkflowForms.module.scss'
 
-export function ElementStepFields({ step, onChange, onPick }: {
-  step: Step; onChange: (step: Step) => void; onPick?: () => void
+export function ElementStepFields({ step, onChange }: {
+  step: Step; onChange: (step: Step) => void
 }) {
   const { t } = useTranslation()
   const textOnly = elementStepRequiresText(step)
@@ -24,7 +23,6 @@ export function ElementStepFields({ step, onChange, onPick }: {
         options={elementActionKinds.map(value => ({ value, label: t(`desktopWorkflow.elements.actions.${value}`) }))}
         onChange={kind => onChange(changeElementActionKind(step, kind))} />
     </label>}
-    {onPick && <Button icon={<ScanLine size={15} />} onClick={onPick}>{t('desktopWorkflow.elements.pick')}</Button>}
     <label>{t('desktopWorkflow.elements.role')}<Input value={selector.role} readOnly={textOnly}
       onChange={event => update({ selector: { ...selector, role: event.target.value } })} /></label>
     <label>{t('desktopWorkflow.elements.name')}<Input value={selector.name}

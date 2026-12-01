@@ -3,7 +3,7 @@ import { hostDesktopTargetKey, type HostDesktopSource } from '#common/contracts'
 import type { WorkflowElementGateway } from '#entities/desktop-workflow'
 import { workflowFailure, type WorkflowFailure } from '../failure'
 
-export function useElementSources(gateway: WorkflowElementGateway | undefined, enabled: boolean) {
+export function useElementSources(gateway: WorkflowElementGateway | undefined, enabled: boolean, watch = false) {
   const [sources, setSources] = useState<HostDesktopSource[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<WorkflowFailure>()
@@ -14,16 +14,30 @@ export function useElementSources(gateway: WorkflowElementGateway | undefined, e
     const controller = new AbortController()
     setLoading(true)
     setError(undefined)
-    void gateway.sources(controller.signal).then(value => {
-      if (!controller.signal.aborted) setSources(value.filter(source => source.target.host.kind === 'window'))
-    }, reason => {
-      if (!controller.signal.aborted) {
-        setSources([])
-        setError(workflowFailure(reason))
+    let reading = false
+    const read = async () => {
+      if (reading) return
+      reading = true
+      try {
+        const value = await gateway.sources(controller.signal)
+        if (!controller.signal.aborted) {
+          setSources(value.filter(source => source.target.host.kind === 'window'))
+          setError(undefined)
+        }
+      } catch (reason) {
+        if (!controller.signal.aborted) {
+          setSources([])
+          setError(workflowFailure(reason))
+        }
+      } finally {
+        reading = false
+        if (!controller.signal.aborted) setLoading(false)
       }
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [gateway, enabled, revision])
+    }
+    void read()
+    const timer = watch ? window.setInterval(() => void read(), 5000) : undefined
+    return () => { controller.abort(); window.clearInterval(timer) }
+  }, [gateway, enabled, revision, watch])
   return { sources, error, loading, reload }
 }
 

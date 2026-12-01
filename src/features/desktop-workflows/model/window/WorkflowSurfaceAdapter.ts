@@ -4,7 +4,7 @@ import { workflowFailure } from '../workspace/types'
 import { WorkflowMediaHost } from './WorkflowMediaHost'
 import type { ExchangeCommand } from '../exchange/types'
 
-const draftActions = new Set(['change', 'selectStep', 'save', 'validate', 'history', 'restore', 'remove', 'copy', 'openRun'])
+const draftActions = new Set(['change', 'selectStep', 'windowSelection', 'save', 'validate', 'history', 'restore', 'remove', 'copy', 'openRun'])
 
 export class WorkflowSurfaceAdapter {
   inputSequence = 0

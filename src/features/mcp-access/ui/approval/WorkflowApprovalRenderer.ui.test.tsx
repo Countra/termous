@@ -5,6 +5,15 @@ import { WorkflowApprovalRenderer } from './WorkflowApprovalRenderer'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 describe('桌面脚本审批摘要', () => {
+  it('按组展示无标题窗口与该组的读写权限', () => {
+    render(<WorkflowApprovalRenderer operation={{ remote_paths: [], local_paths: [], rename_mappings: [], action: 'run',
+      script_id: 'script', script_version: 5, resource_kind: 'host_desktop', mode: 'window_write', lifecycle: 'binding_only',
+      workflow_windows: [{ scope_id: 'first', title: '', mode: 'window_observe' },
+        { scope_id: 'second', scope_name: '编辑组', title: '编辑窗口', mode: 'window_write' }] }} />)
+    expect(screen.getByText('desktopWorkflow.elements.untitledWindow · desktopWorkflow.windows.readOnly')).toBeVisible()
+    expect(screen.getByText('编辑窗口 · desktopWorkflow.windows.readWrite')).toBeVisible()
+  })
+
   it('运行展示固定版本、实际目标及连接策略，删除只展示脚本', () => {
     const view = render(<WorkflowApprovalRenderer operation={{ remote_paths: [], local_paths: [], rename_mappings: [], action: 'run', script_id: 'script', script_version: 3,
       target_resource_name: '回归脚本', resource_name: '测试桌面', resource_kind: 'vnc', resource_id: 'connection',

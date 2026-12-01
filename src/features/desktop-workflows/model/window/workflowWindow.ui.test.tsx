@@ -1,9 +1,12 @@
 import { waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { Definition, Run, WorkflowGateway } from '#entities/desktop-workflow'
+import type { WindowResolveQuery, WorkflowDetachedMedia } from '#common/contracts'
+import type { Definition, Run, WorkflowElementGateway, WorkflowGateway } from '#entities/desktop-workflow'
+import type { DetachedClient } from '#shared/detached-window'
 import { WorkflowController } from '../workspace/WorkflowController'
 import { WorkflowSurfaceAdapter } from './WorkflowSurfaceAdapter'
 import { WorkflowMediaHost } from './WorkflowMediaHost'
+import { WorkflowRemoteAdapter } from './WorkflowRemoteAdapter'
 
 const connection = { module: 'desktop-workflow', instance: 'workspace', generation: 'test' }
 
@@ -217,4 +220,38 @@ it('独立窗口取消图像读取会传到宿主，不调用任务取消', asyn
   expect(gateway.cancelAnalysis).not.toHaveBeenCalled()
   await media.reset()
   controller.dispose()
+})
+
+it.each(['取消', '断开'])('独立窗口%s时终止 Core 窗口规则查询并丢弃迟到结果', async action => {
+  const { gateway, controller } = fixture()
+  let finish!: () => void
+  const resolveWindows = vi.fn<NonNullable<WorkflowElementGateway['resolveWindows']>>(
+    () => new Promise(resolve => { finish = () => resolve([]) }),
+  )
+  gateway.elements = {
+    resolveWindows, sources: vi.fn(), open: vi.fn(), close: vi.fn(), capture: vi.fn(), inspect: vi.fn(),
+    resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+  }
+  const media = new WorkflowMediaHost(gateway, controller)
+  const request = (_operation: string, payload: WorkflowDetachedMedia) =>
+    media.handle(structuredClone(payload)).then(value => ({ ok: true, value }))
+  const report = vi.fn()
+  const remote = new WorkflowRemoteAdapter({ peer: { request } } as unknown as DetachedClient, report)
+  const abort = new AbortController()
+  const windows: WindowResolveQuery[] = [{ scope_id: 'scope', rule: { application_id: 'app', title_match: 'any' } }]
+  try {
+    const pending = remote.media.elements!.resolveWindows!(windows, abort.signal)
+    const rejection = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(resolveWindows).toHaveBeenCalledWith(windows, expect.any(AbortSignal))
+    const signal = resolveWindows.mock.calls[0][1]
+    if (action === '取消') abort.abort()
+    else await media.reset()
+    expect(signal?.aborted).toBe(true)
+    finish()
+    await rejection
+    expect(report).not.toHaveBeenCalled()
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
 })

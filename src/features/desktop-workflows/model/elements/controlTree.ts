@@ -1,4 +1,10 @@
 import type { ElementNode } from '#entities/desktop-workflow'
+import type { ElementSelector } from '#common/contracts'
+
+export function selectorForControl(node: ElementNode | undefined, previewOnly?: boolean): ElementSelector | undefined {
+  if (previewOnly || !node?.role || !node.name && !node.native_id) return undefined
+  return { role: node.role, name: node.name, ...(node.native_id ? { native_id: node.native_id } : {}) }
+}
 
 export type ControlTreeItem = { key: number; children: ControlTreeItem[] }
 

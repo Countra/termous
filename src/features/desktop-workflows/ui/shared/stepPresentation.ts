@@ -1,4 +1,4 @@
-import { Camera, Clipboard, Clock3, GitBranch, Hand, Keyboard, Maximize, MousePointer2, MousePointerClick, Move, Pause, Repeat2, ScanSearch, ScanLine, ScrollText, TextCursorInput } from 'lucide-react'
+import { AppWindow, Camera, Clipboard, Clock3, GitBranch, Hand, Keyboard, Maximize, MousePointer2, MousePointerClick, Move, Pause, Repeat2, ScanSearch, ScanLine, ScrollText, TextCursorInput } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { Step, StepKind } from '#entities/desktop-workflow'
 
@@ -10,6 +10,7 @@ export const stepIcons = {
   'image.wait': ScanSearch, 'image.assert': ScanLine, if: GitBranch, repeat: Repeat2, breakpoint: Pause,
   'ocr.read': ScrollText, 'ocr.wait': ScanSearch, 'ocr.assert': ScanLine,
   'element.read': ScanLine, 'element.set_value': TextCursorInput, 'element.action': MousePointerClick,
+  'window.scope': AppWindow,
 } satisfies Record<StepKind, typeof MousePointer2>
 
 export const stepGroups: { key: string; kinds: StepKind[] }[] = [
@@ -19,6 +20,7 @@ export const stepGroups: { key: string; kinds: StepKind[] }[] = [
   { key: 'ocr', kinds: ['ocr.read', 'ocr.wait', 'ocr.assert'] },
   { key: 'elements', kinds: ['element.read', 'element.action', 'element.set_value'] },
   { key: 'flow', kinds: ['delay', 'if', 'repeat', 'breakpoint'] },
+  { key: 'windows', kinds: ['window.scope'] },
 ]
 
 export const stepLabel = (kind: StepKind, t: TFunction) => t(`desktopWorkflow.kinds.${kind.replace(/\./g, '_')}`, { defaultValue: kind })

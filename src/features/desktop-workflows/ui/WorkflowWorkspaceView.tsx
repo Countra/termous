@@ -1,10 +1,11 @@
 import { Alert, App, Button, ConfigProvider, Modal, Segmented } from 'antd'
-import { Workflow } from 'lucide-react'
+import { AppWindow, Workflow } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Definition, Step } from '#entities/desktop-workflow'
+import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
+import { hostDesktopTargetKey, type ElementSelector, type WindowRule } from '#common/contracts'
 import type { WorkflowMediaGateway, WorkflowSurfaceModel } from '../model/workspace/types'
-import { copyStep, editStep, findStep, insertStep, moveStep, newStep } from '../model/steps'
+import { copyStep, editStep, findStep, insertStep, maxWorkflowStepDepth, moveStep, newStep, stepTreeDepth } from '../model/steps'
 import { isRunActive } from '../model/messages'
 import { ParameterDialog } from './editor/ParameterDialog'
 import { RunDialogView } from './execution/RunDialog'
@@ -21,8 +22,13 @@ import { workflowAuthor } from '../model/author'
 import styles from './WorkflowWorkspace.module.scss'
 import overlays from './shared/WorkflowOverlays.module.scss'
 import { useWorkflowFeedback } from './shared/useWorkflowFeedback'
-import { WorkflowAnalysis, type AnalysisTransfer, type ElementPicker } from './analysis/WorkflowAnalysis'
-import { workflowDefinitionForEdit } from '../model/elements/steps'
+import { WorkflowAnalysis, type AnalysisTransfer } from './analysis/WorkflowAnalysis'
+import { elementRunRequirements, elementStepRequiresText, isElementStep, workflowDefinitionForEdit } from '../model/elements/steps'
+import { useScopedWindow } from '../model/elements/useScopedWindow'
+import { hasWindowStepConflict, isWindowObservation, legacyWindowScope, moveToWindow, rememberedWindows, stepAllowedInWindow, windowScopeForStep, windowSelectionFor } from '../model/windows'
+import { WindowGroupActions } from './editor/windows/WindowGroupActions'
+import { ScopedElementPreview } from './editor/windows/ScopedElementPreview'
+import windowStyles from './editor/windows/ScopedElementPreview.module.scss'
 import type { ImageSlot } from '../model/images'
 import { useOCRDefaults } from './editor/useOCRDefaults'
 import { newOCRQuery } from '../model/ocr'
@@ -57,13 +63,27 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const [exportVersion, setExportVersion] = useState<{ number: number; editingID: string; name: string; definition: Definition }>()
   const [analysisSlot, setAnalysisSlot] = useState<ImageSlot>('target')
   const [analysisTransfer, setAnalysisTransfer] = useState<AnalysisTransfer>()
-  const [elementPicker, setElementPicker] = useState<ElementPicker>()
+  const [windowRefresh, setWindowRefresh] = useState<{ editingID: string; scope: string; count: number }>()
   const catalogCollapsed = presentation.catalogCollapsed ?? width < 1100
   const setCatalogPreference = (catalogCollapsed: boolean) => actions.presentation({ catalogCollapsed })
   const compact = width < 700
   const editorWidth = width - (catalogCollapsed || compact ? 48 : 248) - 24
   const narrow = editorWidth < editorCompactWidth
   const step = findStep(draft?.definition.steps ?? [], selected)
+  const scoped = draft?.definition.schema_version === 5
+  const legacy = !!draft && !scoped && elementRunRequirements(draft.definition.steps).window
+  const canAddWindowGroup = scoped || !!draft && !hasWindowStepConflict(draft.definition.steps, legacy) &&
+    (!legacy || stepTreeDepth(draft.definition.steps) < maxWorkflowStepDepth)
+  const windowGroup = scoped ? windowScopeForStep(draft?.definition.steps ?? [], selected) : undefined
+  const scopeID = windowGroup?.id ?? (legacy ? legacyWindowScope : undefined)
+  const windowSelections = rememberedWindows(state)
+  const { target: previewWindow, resolution } = useScopedWindow(gateway.elements, draft?.editingID, scopeID, windowGroup?.window_rule,
+    scopeID ? windowSelectionFor(windowSelections, scopeID) : undefined, active && !guided && view === 'scripts')
+  const previewKey = previewWindow ? hostDesktopTargetKey(previewWindow) : undefined
+  const previewContext = useRef({ scopeID, previewKey })
+  previewContext.current = { scopeID, previewKey }
+  const observationStep = !!step && !!scopeID && isWindowObservation(step.kind)
+  const windowCanvas = !!scopeID && !observationStep
   useEffect(() => {
     if (!root.current) return
     const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width > 0) setWidth(entry.contentRect.width) })
@@ -76,6 +96,75 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const change: typeof actions.change = patch => actions.change({ ...patch, ...(patch.definition ? { definition: workflowDefinitionForEdit(patch.definition) } : {}) })
   const changeStep = (value: Step) => {
     if (draft) change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, value.id, () => value) } })
+  }
+  const allowsStep = (kind: StepKind, parent?: string) => {
+    if (!draft) return false
+    const inside = !!windowScopeForStep(draft.definition.steps, parent)
+    if (kind === 'window.scope') return !!gateway.elements && !guided && canAddWindowGroup && !inside && (!legacy || !parent)
+    return scoped ? stepAllowedInWindow(kind, inside) : !isElementStep(kind) || legacy
+  }
+  const toggleStep = (id: string, disabled: boolean) => {
+    if (!draft) return
+    const steps = editStep(draft.definition.steps, id, value => ({ ...value, disabled }))
+    if (scoped && !disabled && hasWindowStepConflict(steps)) {
+      void message.warning(t('desktopWorkflow.windows.enableConflict'))
+      return
+    }
+    change({ definition: { ...draft.definition, steps } })
+  }
+  const addStep = (kind: StepKind, parent?: string, branch?: 'steps' | 'else') => {
+    if (!draft || !allowsStep(kind, parent)) return
+    if (kind.startsWith('ocr.') && !ocrDefaults.value) { void message.warning(t('desktopWorkflow.ocr.settingsFailed')); return }
+    const value = newStep(kind)
+    if (kind.startsWith('ocr.') && ocrDefaults.value) value.ocr = newOCRQuery(ocrDefaults.value)
+    let steps = draft.definition.steps
+    let previousGroup: Step | undefined
+    if (legacy && kind === 'window.scope') {
+      previousGroup = { ...newStep('window.scope'), steps }
+      steps = [previousGroup]
+    }
+    steps = insertStep(steps, value, parent, branch)
+    change({ definition: { ...draft.definition, steps } })
+    if (previousGroup && windowSelections?.[legacyWindowScope]) {
+      actions.windowSelection({ editingID: draft.editingID, scopeID: previousGroup.id, target: windowSelections[legacyWindowScope] })
+    }
+    actions.selectStep(value.id)
+    if (isElementStep(kind)) {
+      const groupID = windowScopeForStep(steps, value.id)?.id ?? legacyWindowScope
+      setWindowRefresh(old => ({ editingID: draft.editingID, scope: groupID, count: (old?.count ?? 0) + 1 }))
+    }
+  }
+  const windowHeader = (id: string, onSelected: () => void, rule?: WindowRule, name?: string) => draft && gateway.elements && !guided &&
+    <WindowGroupActions key={`${draft.editingID}:${id}`} gateway={gateway.elements} scopeID={id} rule={rule} name={name}
+      target={id === scopeID ? previewWindow : windowSelectionFor(windowSelections, id)} legacy={!scoped && id === legacyWindowScope}
+      onWindowChosen={onSelected}
+      onTarget={(target, rule) => {
+        actions.windowSelection({ editingID: draft.editingID, scopeID: id, target, rule })
+        if (scoped && id !== scopeID) actions.selectStep(id)
+      }}
+      onRule={window_rule => {
+        const latest = current.current.state.draft
+        if (latest?.editingID === draft.editingID) current.current.actions.change({ definition: {
+          ...latest.definition, steps: editStep(latest.definition.steps, id, group => ({ ...group, window_rule })),
+        } })
+      }} />
+  const applyControl = (selector: ElementSelector, enable?: boolean) => {
+    const model = current.current
+    const latest = model.state.draft
+    const selectedStep = findStep(latest?.definition.steps ?? [], model.state.selected)
+    if (!latest || model.state.view !== 'scripts' || latest.editingID !== draft?.editingID || !selectedStep || selectedStep.id !== step?.id ||
+      !selectedStep.element || selectedStep.kind !== step.kind ||
+      selectedStep.element.action?.kind !== step.element?.action?.kind ||
+      JSON.stringify(selectedStep.element.selector) !== JSON.stringify(step.element?.selector) ||
+      elementStepRequiresText(selectedStep) && selector.role !== 'textfield' ||
+      previewContext.current.scopeID !== scopeID || previewContext.current.previewKey !== previewKey) {
+      throw Object.assign(new Error('workflow_editor_changed'), { code: 'workflow_editor_changed' })
+    }
+    model.actions.change({ definition: {
+      ...latest.definition, steps: editStep(latest.definition.steps, selectedStep.id, value => ({
+        ...value, ...(enable ? { disabled: false } : {}), element: { ...selectedStep.element, selector },
+      })),
+    } })
   }
   const create = () => guard(() => actions.create(t('desktopWorkflow.newScript')))
   const load = actions.load
@@ -96,10 +185,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   }
   const remove = () => confirm({ title: t('desktopWorkflow.deleteScript'), content: t('desktopWorkflow.deleteHint'), okButtonProps: { danger: true }, onOk: actions.remove })
   const showRun = actions.showRun
-  const properties = step && <StepProperties step={step} ocrDefaults={ocrDefaults.value} parameters={draft?.definition.parameters ?? []} onChange={changeStep}
-    onPickElement={!guided && gateway.elements && draft ? () => setElementPicker({
-      id: crypto.randomUUID(), editingID: draft.editingID, stepID: step.id, kind: step.kind,
-    }) : undefined} />
+  const properties = step && <StepProperties step={step} ocrDefaults={ocrDefaults.value} parameters={draft?.definition.parameters ?? []} onChange={changeStep} />
   const latest = model.scripts.find((item) => item.id === draft?.script?.id)
   const externallyUpdated = !!draft?.script && !!latest && latest.revision > draft.script.revision
   const activeCount = model.runs.filter((run) => isRunActive(run.state)).length
@@ -119,7 +205,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
           ]} />
       </div>
       <div className={styles['workspace-actions']} data-tour="automation-actions">
-        <WorkflowAnalysis model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} picker={elementPicker} />
+        <WorkflowAnalysis model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} scopedWindow={!!scopeID} />
         {activeCount > 0 && <button type="button" className={styles['active-runs']} onClick={() => { const first = model.runs.find((run) => isRunActive(run.state)); if (first) showRun(first.id) }}>{t('desktopWorkflow.activeRuns', { count: activeCount })}</button>}
         {windowAction}{headerActions && <div className={styles['header-extension']}>{headerActions}</div>}
       </div>
@@ -135,18 +221,46 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
           <WorkflowEditorLayout width={editorWidth} busy={busy} presentation={presentation} onPresentation={actions.presentation} properties={properties}
             chain={(onCollapse, onSelected) => <StepTree steps={draft.definition.steps} selected={selected} onCollapse={onCollapse} onSelect={id => { actions.selectStep(id); onSelected() }}
               foldedSteps={presentation.foldedSteps ?? []} onFoldChange={foldedSteps => actions.presentation({ foldedSteps })}
-              onAdd={(kind, parent, branch) => { if (kind.startsWith('ocr.') && !ocrDefaults.value) { void message.warning(t('desktopWorkflow.ocr.settingsFailed')); return }; const value = newStep(kind); if (kind.startsWith('ocr.') && ocrDefaults.value) value.ocr = newOCRQuery(ocrDefaults.value); change({ definition: { ...draft.definition, steps: insertStep(draft.definition.steps, value, parent, branch) } }); actions.selectStep(value.id) }}
+              allows={allowsStep}
+              windowHeader={group => windowHeader(group.id, onSelected, group.window_rule, group.name)} legacyHeader={legacy && windowHeader(legacyWindowScope, onSelected)}
+              onMoveToWindow={scoped ? (id, group) => {
+                const next = moveToWindow(draft.definition.steps, id, group)
+                if (next !== draft.definition.steps) {
+                  change({ definition: { ...draft.definition, steps: next } })
+                  actions.selectStep(id)
+                  void message.info(t('desktopWorkflow.windows.verifyMoved'))
+                }
+              } : undefined}
+              onAdd={(kind, parent, branch) => {
+                addStep(kind, parent, branch)
+                if (isElementStep(kind)) onSelected()
+              }}
               onMove={(id, delta) => change({ definition: { ...draft.definition, steps: moveStep(draft.definition.steps, id, delta) } })}
               onCopy={(id) => change({ definition: { ...draft.definition, steps: copyStep(draft.definition.steps, id) } })}
               onRemove={(id) => change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, id, () => undefined) } })}
-              onToggle={(id, disabled) => change({ definition: { ...draft.definition, steps: editStep(draft.definition.steps, id, (value) => ({ ...value, disabled })) } })} />} >
-            <ScreenshotEditor slot={analysisSlot} onSlotChange={setAnalysisSlot} analysisTransfer={analysisTransfer?.editingID === draft.editingID ? analysisTransfer : undefined} onTransferApplied={() => setAnalysisTransfer(undefined)} key={draft.editingID} enabled={!guided} gateway={gateway} hostSources={model.environment.hostSources} sessions={sessions} target={target} onTargetChange={actions.target} step={step} onMediaTask={onMediaTask} onChange={(id, edit) => {
+              onToggle={toggleStep} />} >
+            {openProperties => windowCanvas ? active && !guided && previewWindow && gateway.elements ? <ScopedElementPreview
+              key={`${draft.editingID}:${scopeID}:${previewKey}`} target={previewWindow} gateway={gateway.elements} step={step}
+              refresh={windowRefresh?.editingID === draft.editingID && windowRefresh.scope === scopeID ? windowRefresh.count : undefined}
+              onApply={step && isElementStep(step.kind) ? (selector, enable) => {
+                applyControl(selector, enable)
+                openProperties()
+              } : undefined} /> : <section className={windowStyles.empty}>
+                <AppWindow size={29} strokeWidth={1.5} aria-hidden />
+                <span>{resolution ? t(`desktopWorkflow.windows.status.${resolution.state}`, { count: resolution.candidates?.length ?? 0 })
+                  : t(windowGroup?.window_rule && !previewWindow ? 'desktopWorkflow.windows.resolving' : 'desktopWorkflow.windows.pickFirst')}</span>
+              </section> : <ScreenshotEditor slot={analysisSlot} onSlotChange={setAnalysisSlot}
+              analysisTransfer={!scopeID && analysisTransfer?.editingID === draft.editingID ? analysisTransfer : undefined}
+              onTransferApplied={() => setAnalysisTransfer(undefined)} key={`${draft.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`} enabled={!guided}
+              fixedWindow={!!scopeID} gateway={gateway} hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
+              target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target} step={step} onMediaTask={onMediaTask} onChange={(id, edit) => {
               const latest = current.current.state.draft
               if (latest?.editingID === draft.editingID) current.current.actions.change({ definition: workflowDefinitionForEdit({ ...latest.definition, steps: editStep(latest.definition.steps, id, edit) }) })
-            }} />
+            }} />}
           </WorkflowEditorLayout>
           {parametersOpen && <ParameterDialog value={draft.definition.parameters} onSave={(parameters) => change({ definition: { ...draft.definition, parameters } })} onClose={() => setParametersOpen(false)} />}
-          {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
+          {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements}
+            preferredWindows={windowSelections} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
         </> : <div className={styles['overview-scroll']}><WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} busy={busy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} /></div> : null}
         {/* 保留未确认控制请求的标识；隐藏报告只暂停读取，不取消远端执行。 */}
         <RunReportView gateway={gateway} id={selectedRun} report={model.execution.report} active={view === 'runs'} onControl={actions.control} onRefresh={actions.refreshReport} onView={actions.viewDesktop}

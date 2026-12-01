@@ -18,6 +18,7 @@ const key = encodeURIComponent
 export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGateway {
   readonly elements: WorkflowElementGateway = {
     sources: signal => this.request('/api/v1/desktops/sources?kind=window', { signal }),
+    resolveWindows: (windows, signal) => this.request('/api/v1/desktop-workflow-window-targets/resolve', { method: 'POST', body: { windows }, timeoutMs: 15_000, signal }),
     open: target => this.request(elementPreviews, { method: 'POST', body: { target }, timeoutMs: 15_000 }),
     close: id => this.request(`${elementPreviews}/${key(id)}`, { method: 'DELETE' }),
     inspect: (id, screenshotID, signal) => this.request(

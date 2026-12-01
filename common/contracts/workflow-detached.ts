@@ -4,10 +4,11 @@ import { isWorkflowOCRQuery, type WorkflowOCRQuery } from './workflow-ocr.ts'
 import { isWorkflowEditorPanels } from './workflow-layout.ts'
 import { analysisPanelLimits } from './screen-analysis-records.ts'
 import { isWorkflowElementRequest, type WorkflowElementRequest } from './workflow-elements.ts'
+import { isWindowResolveQuery, isWindowRule, isWorkflowWindowSelection, isWorkflowWindowTarget, type WindowResolveQuery } from './workflow-windows.ts'
 
 export const workflowDetachedActions = [
   'exchange',
-  'create', 'load', 'change', 'selectStep', 'target', 'view', 'showRun', 'save', 'validate',
+  'create', 'load', 'change', 'selectStep', 'target', 'windowSelection', 'view', 'showRun', 'save', 'validate',
   'history', 'closeHistory', 'restore', 'remove', 'copy', 'openRun', 'closeRun', 'changeRun',
   'start', 'control', 'refresh', 'refreshReport', 'viewDesktop', 'dismissNotice', 'presentation',
 ] as const
@@ -24,10 +25,12 @@ export interface WorkflowDetachedCommand {
   owner?: string
   inputSequence?: number
 }
-export const workflowDetachedInputs = ['change', 'selectStep', 'target', 'view', 'changeRun', 'presentation'] as const
+export const workflowDetachedInputs = ['change', 'selectStep', 'target', 'windowSelection', 'view', 'changeRun', 'presentation'] as const
 export const workflowMediaLimit = 32 * 1024 * 1024
 export type WorkflowDetachedMedia =
   | { kind: 'elements'; request: WorkflowElementRequest }
+  | { kind: 'window-rules'; id: string; windows: WindowResolveQuery[] }
+  | { kind: 'window-rules-cancel'; id: string }
   | { kind: 'import-asset'; id: string; hash: string }
   | { kind: 'ocr-defaults' }
   | { kind: 'ocr-preview'; id: string; request: string; query: WorkflowOCRQuery }
@@ -50,13 +53,14 @@ const strings = (value: unknown) => Array.isArray(value) && value.every(item => 
 const fields = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key))
 
 function definition(value: unknown): boolean {
-  return record(value) && (value.schema_version === 1 || value.schema_version === 2 || value.schema_version === 3 || value.schema_version === 4)
+  return record(value) && (value.schema_version === 1 || value.schema_version === 2 || value.schema_version === 3 || value.schema_version === 4 || value.schema_version === 5)
     && Array.isArray(value.parameters) && Array.isArray(value.steps)
     && value.parameters.every(item => record(item) && typeof item.id === 'string' && typeof item.name === 'string' && ['string', 'number', 'boolean'].includes(String(item.type)))
     && value.steps.every(step)
 }
 function step(value: unknown): boolean {
   return record(value) && typeof value.id === 'string' && typeof value.name === 'string' && typeof value.kind === 'string' && record(value.action)
+    && (value.window_rule === undefined || value.kind === 'window.scope' && isWindowRule(value.window_rule))
     && (value.steps === undefined || Array.isArray(value.steps) && value.steps.every(step))
     && (value.else === undefined || Array.isArray(value.else) && value.else.every(step))
 }
@@ -100,9 +104,11 @@ export function isWorkflowDetachedCommand(value: unknown): value is WorkflowDeta
     case 'target': return record(arg) && ['session', 'profile', 'host'].includes(String(arg.mode)) && (arg.id === undefined || id(arg.id))
       && (arg.mode === 'host' ? arg.host === undefined || isHostDesktopTarget(arg.host) : arg.host === undefined)
       && (arg.connectionGeneration === undefined || Number.isSafeInteger(arg.connectionGeneration) && Number(arg.connectionGeneration) > 0)
-    case 'changeRun': return record(arg) && fields(arg, ['takeover', 'keep', 'parameters'])
+    case 'windowSelection': return isWorkflowWindowSelection(arg)
+    case 'changeRun': return record(arg) && fields(arg, ['takeover', 'keep', 'parameters', 'windowTargets'])
       && (arg.takeover === undefined || typeof arg.takeover === 'boolean') && (arg.keep === undefined || typeof arg.keep === 'boolean')
       && (arg.parameters === undefined || record(arg.parameters) && Object.values(arg.parameters).every(value => ['string', 'number', 'boolean'].includes(typeof value)))
+      && (arg.windowTargets === undefined || Array.isArray(arg.windowTargets) && arg.windowTargets.length <= 256 && arg.windowTargets.every(isWorkflowWindowTarget))
     case 'presentation': return record(arg) && fields(arg, ['catalogCollapsed', 'propertiesVisible', 'chainCollapsed', 'editorPanels', 'foldedSteps', 'queries', 'runFilter', 'reportExpansion', 'analysis'])
       && (arg.chainCollapsed === undefined || typeof arg.chainCollapsed === 'boolean')
       && (arg.editorPanels === undefined || isWorkflowEditorPanels(arg.editorPanels))
@@ -138,8 +144,10 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
   if (value.kind === 'ocr-cancel') return fields(value, ['kind','id','request']) && id(value.id) && id(value.request)
   if (value.kind === 'ocr-report') return fields(value, ['kind','id','index','offset','limit']) && id(value.id) && Number.isSafeInteger(value.index) && Number(value.index) > 0 && Number.isSafeInteger(value.offset) && Number(value.offset) >= 0 && Number.isSafeInteger(value.limit) && Number(value.limit) >= 1 && Number(value.limit) <= 100
   if (value.kind === 'elements') return fields(value, ['kind', 'request']) && isWorkflowElementRequest(value.request)
+  if (value.kind === 'window-rules') return fields(value, ['kind', 'id', 'windows']) && id(value.id) && Array.isArray(value.windows)
+    && value.windows.length > 0 && value.windows.length <= 256 && value.windows.every(isWindowResolveQuery)
   if (value.kind === 'runtime-status' || value.kind === 'runtime-settings' || value.kind === 'runtime-warmup') return fields(value, ['kind'])
-  if (value.kind === 'analysis-read-cancel') return fields(value, ['kind', 'id']) && id(value.id)
+  if (value.kind === 'analysis-read-cancel' || value.kind === 'window-rules-cancel') return fields(value, ['kind', 'id']) && id(value.id)
   if (value.kind === 'analysis') return fields(value, ['kind', 'request', 'read_id']) && isAnalysisMediaRequest(value.request) && (value.read_id === undefined || id(value.read_id))
   if (value.kind === 'upload') return value.bytes instanceof ArrayBuffer && value.bytes.byteLength > 0
     && value.bytes.byteLength <= 8 * 1024 * 1024 && ['image/png', 'image/jpeg'].includes(String(value.type))

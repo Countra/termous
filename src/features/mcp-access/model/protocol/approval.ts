@@ -191,6 +191,7 @@ function decodeMcpApprovalOperation(
 ): McpApprovalOperation {
   const operation = requireRecord(value, 'MCP 审批操作无效')
   const action = requireString(operation.action, 'MCP 审批操作类型缺失')
+  const windows = decodeWorkflowWindows(operation.workflow_windows, kind, action)
   if (kind === 'local_tool') {
     if (action !== 'local_tool') throw new McpAccessProtocolError('本地操作审批动作无效')
     return { action, local: decodeLocalApproval(operation.local), remote_paths: [], local_paths: [], rename_mappings: [] }
@@ -233,14 +234,15 @@ function decodeMcpApprovalOperation(
     }
     if (action === 'run') {
       requireString(operation.run_id, 'MCP 脚本审批运行缺失')
-      requireString(operation.resource_id, 'MCP 脚本审批连接缺失')
+      if (!windows) requireString(operation.resource_id, 'MCP 脚本审批连接缺失')
       // 本机只管理观察绑定，不借用 RDP/VNC 的连接关闭策略。
       const lifecycles = resourceKind === 'host_desktop' ? ['binding_only'] : ['keep_connection', 'close_owned', 'existing_connection']
       const windowRun = resourceKind === 'host_desktop' && operation.timeout_seconds === undefined &&
         ['window_read', 'window_write'].includes(String(operation.mode))
       const inputControl = !!resourceKind && operation.timeout_seconds === 1800 &&
         ['observe_to_control', 'takeover'].includes(String(operation.mode))
-      if ((!windowRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle))) {
+      if ((!windowRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle)) ||
+        windows && (!windowRun || (operation.mode === 'window_write') !== windows.some(window => window.mode === 'window_write'))) {
         throw new McpAccessProtocolError('MCP 脚本运行授权范围无效')
       }
     }
@@ -301,6 +303,7 @@ function decodeMcpApprovalOperation(
   }
   return {
     action,
+    workflow_windows: windows,
     script_id: optionalString(operation.script_id),
     script_version: optionalNonNegativeInteger(operation.script_version, 'MCP 脚本审批版本无效'),
     run_id: optionalString(operation.run_id),
@@ -351,6 +354,24 @@ function decodeMcpApprovalOperation(
   }
 }
 
+function decodeWorkflowWindows(value: unknown, kind: McpApprovalKind, action: string): McpApprovalOperation['workflow_windows'] {
+  if (value === undefined) return undefined
+  if (kind !== 'desktop_workflow' || action !== 'run' || !Array.isArray(value) || !value.length || value.length > 256) {
+    throw new McpAccessProtocolError('MCP 窗口分组无效')
+  }
+  const ids = new Set<string>()
+  return value.map(item => {
+    const window = requireRecord(item, 'MCP 窗口分组无效')
+    const scope_id = requireString(window.scope_id, 'MCP 窗口分组标识缺失')
+    const mode = window.mode
+    if (ids.has(scope_id) || typeof window.title !== 'string' ||
+      mode !== 'window_observe' && mode !== 'window_read' && mode !== 'window_write') {
+      throw new McpAccessProtocolError('MCP 窗口分组范围无效')
+    }
+    ids.add(scope_id)
+    return { scope_id, scope_name: optionalString(window.scope_name), title: window.title, mode }
+  })
+}
 function validateDeleteApproval(operation: Pick<McpApprovalOperation,
   'recursive' | 'top_level_count' | 'file_count' | 'directory_count' | 'symlink_count' | 'item_count' | 'total_bytes' | 'remote_paths'
 >) {

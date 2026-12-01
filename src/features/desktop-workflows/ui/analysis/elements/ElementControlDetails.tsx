@@ -2,30 +2,26 @@ import { Button, Input } from 'antd'
 import { PanelRight, TextCursorInput } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ElementSelector } from '#common/contracts'
 import type { ElementNode, ElementOperation, WorkflowElementGateway } from '#entities/desktop-workflow'
 import type { ElementOperationRunner } from '../../../model/elements/useElementPreview'
 import { wasRequestRejected } from '../../../model/messages'
+import { selectorForControl } from '../../../model/elements/controlTree'
 import styles from './WorkflowElements.module.scss'
 
-export function ElementControlDetails({ node, gateway, busy, textOnly, previewOnly, pending, onApply, onOperation, perform }: {
+export function ElementControlDetails({ node, gateway, busy, previewOnly, pending, onOperation, perform }: {
   node?: ElementNode
-  gateway: Pick<WorkflowElementGateway, 'read' | 'resolve' | 'write'>
+  gateway: Pick<WorkflowElementGateway, 'read' | 'write'>
   busy: boolean
-  textOnly?: boolean
   previewOnly?: boolean
   pending?: boolean
-  onApply?: (selector: ElementSelector) => Promise<void>
-  onOperation: (operation: ElementOperation) => void
+  onOperation?: (operation: ElementOperation) => void
   perform: ElementOperationRunner
 }) {
   const { t } = useTranslation()
   const [value, setValue] = useState<string | null>()
   const [input, setInput] = useState<string>()
   const [editing, setEditing] = useState(false)
-  const selector = !previewOnly && node?.role && (node.name || node.native_id)
-    ? { role: node.role, name: node.name, ...(node.native_id ? { native_id: node.native_id } : {}) }
-    : undefined
+  const selector = selectorForControl(node, previewOnly)
   const writable = selector?.role === 'textfield'
   const read = () => perform(async (id, signal) => {
     if (!selector) return
@@ -34,7 +30,7 @@ export function ElementControlDetails({ node, gateway, busy, textOnly, previewOn
     setValue(result.value)
   })
   const write = () => perform(async (id, signal) => {
-    if (!selector || !writable || input === undefined || pending) return
+    if (!selector || !writable || input === undefined || pending || !onOperation) return
     const client_request_id = crypto.randomUUID()
     setValue(undefined)
     onOperation({ client_request_id, pending: true })
@@ -48,12 +44,6 @@ export function ElementControlDetails({ node, gateway, busy, textOnly, previewOn
       throw reason
     }
   })
-  const apply = () => perform(async (id, signal) => {
-    if (!selector || !onApply || textOnly && !writable) return
-    await gateway.resolve(id, selector, signal)
-    signal.throwIfAborted()
-    await onApply(selector)
-  })
 
   let body: ReactNode = <p className={styles['detail-empty']}>{t('desktopWorkflow.elements.selectControl')}</p>
   if (node) {
@@ -66,10 +56,8 @@ export function ElementControlDetails({ node, gateway, busy, textOnly, previewOn
       </div>
       {previewOnly ? <p className={styles['detail-empty']}>{t('desktopWorkflow.elements.previewOnly')}</p> : <div className={styles.actions}>
         <Button size="small" disabled={!selector || busy} onClick={() => void read()}>{t('desktopWorkflow.elements.readValue')}</Button>
-        {writable && <Button size="small" type="text" icon={<TextCursorInput size={14} />} disabled={busy || pending}
+        {writable && onOperation && <Button size="small" type="text" icon={<TextCursorInput size={14} />} disabled={busy || pending}
           aria-expanded={editing} onClick={() => setEditing(!editing)}>{t('desktopWorkflow.elements.testWrite')}</Button>}
-        {onApply && <Button type="primary" size="small" disabled={!selector || busy || textOnly && !writable}
-          onClick={() => void apply()}>{t('desktopWorkflow.elements.apply')}</Button>}
       </div>}
       {value !== undefined && <pre className={styles.value}>{value === null ? t('desktopWorkflow.elements.noValue') : value === '' ? t('desktopWorkflow.elements.emptyValue') : value}</pre>}
       {writable && editing && <div className={styles['set-value']}>

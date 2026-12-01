@@ -20,6 +20,7 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
   const Icon = run.state === 'paused' ? CirclePause : run.state === 'cancelled' ? CircleStop
     : tone === 'success' ? CircleCheck : tone === 'error' ? CircleX : tone === 'warning' ? TriangleAlert : tone === 'active' ? LoaderCircle : CircleDashed
   const title = t(`desktopWorkflow.states.${run.state}`, { defaultValue: run.state })
+  const failedWindow = (run.error_code || run.cleanup_error) && run.window_targets?.find(window => window.scope_id === run.window_scope_id)
   const description = run.error_code ? workflowError({ code: run.error_code }, t)
     : run.state === 'completed' ? t(run.assertions ? 'desktopWorkflow.assertionsPassed' : 'desktopWorkflow.executionCompleted')
       : run.state === 'paused' ? t('desktopWorkflow.pausedHint')
@@ -28,7 +29,9 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
   return <section className={styles.summary} data-tone={tone} aria-label={t('desktopWorkflow.executionSummary')}>
     <div className={styles.outcome}>
       <span className={styles.icon}><Icon size={21} strokeWidth={1.6} /></span>
-      <div className={styles.message}><strong>{title}</strong><p>{description}</p>{run.state === 'uncertain' && <p className={styles.caution}>{t('desktopWorkflow.uncertainHint')}</p>}</div>
+      <div className={styles.message}><strong>{title}</strong><p>{description}</p>
+        {failedWindow && <p>{t('desktopWorkflow.windows.failedGroup', { name: failedWindow.scope_name || failedWindow.target.host.title || failedWindow.scope_id })}</p>}
+        {run.state === 'uncertain' && <p className={styles.caution}>{t('desktopWorkflow.uncertainHint')}</p>}</div>
     </div>
     <div className={styles.metrics}>
       <div><span>{t('desktopWorkflow.executedSteps')}</span><strong>{run.executed}<small>{t('desktopWorkflow.stepUnit')}</small></strong></div>
@@ -37,7 +40,7 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
     </div>
     {controls && <div className={styles.controls}>{controls}<span>{t('desktopWorkflow.runProgress', { count: run.executed, assertions: run.assertions })}</span></div>}
     <dl className={styles.metadata}>
-      <div><dt>{t('desktopWorkflow.runTarget')}</dt><dd>{run.target_name || '—'}{run.protocol && <small>{run.protocol.toUpperCase()}</small>}</dd></div>
+      <div><dt>{t('desktopWorkflow.runTarget')}</dt><dd>{run.window_targets?.length ? t('desktopWorkflow.windows.count', { count: run.window_targets.length }) : run.target_name || '—'}{run.protocol && <small>{run.protocol.toUpperCase()}</small>}</dd></div>
       <div><dt>{t('desktopWorkflow.runInitiator')}</dt><dd>{workflowAuthor(run.initiator, t)}</dd></div>
       <div><dt>{t('desktopWorkflow.startedAt')}</dt><dd>{runTime(run.started_at)}</dd></div>
       <div><dt>{t('desktopWorkflow.finishedAt')}</dt><dd>{runTime(run.finished_at)}</dd></div>

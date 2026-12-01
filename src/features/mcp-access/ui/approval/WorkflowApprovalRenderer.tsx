@@ -21,7 +21,10 @@ export function WorkflowApprovalRenderer({ operation }: { operation: McpApproval
     <section className={styles.operation}>
       <div className={styles['operation-title']}><Workflow size={16} aria-hidden="true" /><strong>{t('desktopWorkflow.workflow')}</strong></div>
       {items.map(item => <ApprovalValue key={item.key} label={item.label} value={item.children || '—'} />)}
-      {running && <DesktopApprovalTarget operation={operation} />}
+      {running && (operation.workflow_windows ? operation.workflow_windows.map((window, index) =>
+        <ApprovalValue key={window.scope_id}
+          label={window.scope_name || t('desktopWorkflow.windows.groupNumber', { count: index + 1 })}
+          value={`${window.title || t('desktopWorkflow.elements.untitledWindow')} · ${t(window.mode === 'window_write' ? 'desktopWorkflow.windows.readWrite' : 'desktopWorkflow.windows.readOnly')}`} />) : <DesktopApprovalTarget operation={operation} />)}
       {(running ? [
         { key: 'steps', label: t('desktopWorkflow.steps'), children: String(operation.item_count ?? 0) },
         { key: 'lifecycle', label: t(host ? 'desktopWorkflow.approval.bindingEnd' : 'desktopWorkflow.approval.connectionEnd'), children: t(`desktopWorkflow.approval.${operation.lifecycle}`) },

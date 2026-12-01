@@ -13,7 +13,7 @@ interface Props {
   width: number; busy: boolean; presentation: WorkflowPresentation
   onPresentation: (patch: Partial<WorkflowPresentation>) => void
   chain: (onCollapse: () => void, onSelected: () => void) => ReactNode
-  properties: ReactNode; children: ReactNode
+  properties: ReactNode; children: ReactNode | ((openProperties: () => void) => ReactNode)
 }
 
 export function WorkflowEditorLayout({ width, busy, presentation, onPresentation, chain, properties, children }: Props) {
@@ -21,7 +21,8 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
   const group = useGroupRef()
   const element = useRef<HTMLDivElement>(null)
   const controls = useRef<HTMLDivElement>(null)
-  const pendingFocus = useRef<'chain' | 'details' | undefined>(undefined)
+  const propertiesRegion = useRef<HTMLElement>(null)
+  const pendingFocus = useRef<'chain' | 'details' | 'properties' | undefined>(undefined)
   const [selected, setSelected] = useState<EditorPanel>('canvas')
   const preferred = presentation.editorPanels ?? defaultEditorPanels
   const layout = editorLayout(width, preferred, !!presentation.chainCollapsed, presentation.propertiesVisible, selected)
@@ -38,7 +39,8 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         if (ids.length === 3 && ids.every(id => id in sizes)) current.setLayout(Object.fromEntries(ids.map(id => [id, sizes[id]])))
       }
       if (pendingFocus.current) {
-        controls.current?.querySelector<HTMLButtonElement>(`button[data-panel-toggle="${pendingFocus.current}"]`)?.focus()
+        if (pendingFocus.current === 'properties') propertiesRegion.current?.focus()
+        else controls.current?.querySelector<HTMLButtonElement>(`button[data-panel-toggle="${pendingFocus.current}"]`)?.focus()
         pendingFocus.current = undefined
       }
     })
@@ -48,6 +50,12 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
     if (compact) { setSelected('canvas'); return }
     pendingFocus.current = side
     onPresentation(side === 'chain' ? { chainCollapsed: true } : { propertiesVisible: false })
+  }
+  const openProperties = () => {
+    if (compact) {
+      pendingFocus.current = 'properties'
+      setSelected('details')
+    } else if (!presentation.propertiesVisible) onPresentation({ propertiesVisible: true })
   }
   const reset = (side: 'chain' | 'details') => onPresentation({ editorPanels: { ...preferred, [`${side}Width`]: workflowPanelLimits[side].default } })
   const separator = (side: 'chain' | 'details', visible: boolean) => <Separator className={styles.separator} data-hidden={compact || !visible || undefined} disabled={compact || !visible} disableDoubleClick
@@ -76,10 +84,12 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         {chainDocked && <div className={styles.content}>{chain(() => collapse('chain'), () => { if (compact) setSelected('canvas') })}</div>}
       </Panel>
       {separator('chain', chainDocked)}
-      <Panel id="canvas" minSize={compact ? selected === 'canvas' ? '100%' : 0 : centerMin} maxSize={compact && selected !== 'canvas' ? 0 : '100%'} className={styles.panel} inert={compact && selected !== 'canvas'} aria-hidden={compact && selected !== 'canvas'}>{children}</Panel>
+      <Panel id="canvas" minSize={compact ? selected === 'canvas' ? '100%' : 0 : centerMin} maxSize={compact && selected !== 'canvas' ? 0 : '100%'} className={styles.panel} inert={compact && selected !== 'canvas'} aria-hidden={compact && selected !== 'canvas'}>
+        {typeof children === 'function' ? children(openProperties) : children}
+      </Panel>
       {separator('details', detailsDocked)}
       <Panel id="details" minSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.min : 0} maxSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.max : 0} defaultSize={layout.detailsWidth} className={styles.panel} inert={!detailsDocked} aria-hidden={!detailsDocked}>
-        {detailsDocked && <aside className={styles.properties} aria-label={t('desktopWorkflow.properties')}><header className={styles.header}>
+        {detailsDocked && <aside ref={propertiesRegion} tabIndex={-1} className={styles.properties} aria-label={t('desktopWorkflow.properties')}><header className={styles.header}>
           <PanelRight size={14} /><strong>{t('desktopWorkflow.properties')}</strong><Tooltip title={t(compact ? 'desktopWorkflow.backToCanvas' : 'desktopWorkflow.collapseProperties')}><PanelToggleButton side="right" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseProperties')} onClick={() => collapse('details')} /></Tooltip>
         </header><div className={styles['property-content']}>{properties || <p className={styles.hint}>{t('desktopWorkflow.selectStep')}</p>}</div></aside>}
       </Panel>

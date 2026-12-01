@@ -43,7 +43,11 @@ export function bindRuntimeHostDesktopTools(mcp: AgentMCPConnection, binding: Ru
         || name === 'termous.desktops.connect' || name === 'termous.desktops.close') reject()
       if (name === 'termous.desktops.sources' && args.kind !== target.host.kind) reject()
       if (attaches || name === 'termous.desktop_workflows.runs.start') {
-        if (!matches(args.target)) reject()
+        const windows = args.window_targets
+        if (name === 'termous.desktop_workflows.runs.start' && windows !== undefined) {
+          if (args.target !== undefined || !Array.isArray(windows) || !windows.length ||
+            !windows.every(window => isRecord(window) && matches(window.target))) reject()
+        } else if (!matches(args.target)) reject()
         if (!sourceReady) reject(true)
       }
       if ('attachment_id' in args) {

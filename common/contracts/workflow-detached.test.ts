@@ -80,7 +80,10 @@ test('独立窗口接受读取与设值的 v3 草稿及未配置完整的 v4 控
   const actionDraft = { ...definition, schema_version: 4, steps: [{ id: 'action', name: '', kind: 'element.action', action: {},
     element: { selector: { role: '', name: '' }, action: { kind: 'select' } } }] }
   assert(isWorkflowDetachedCommand({ ...command, args: [{ definition: actionDraft }] }))
-  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 5 } }] }))
+  const group = { id: 'scope', name: '', kind: 'window.scope', action: {}, steps: actionDraft.steps,
+    window_rule: { application_id: 'verified-app', title_match: 'regex', title: '^Document [0-9]+$' } }
+  assert(isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 5, steps: [group] } }] }))
+  assert(!isWorkflowDetachedCommand({ ...command, args: [{ definition: { ...actionDraft, schema_version: 6 } }] }))
 })
 
 test('独立窗口可通过原生 ID 读取未命名控件', () => {
@@ -88,4 +91,16 @@ test('独立窗口可通过原生 ID 读取未命名控件', () => {
   const request = { operation: 'read', id: 'preview', selector }
   assert(isWorkflowDetachedMedia({ kind: 'elements', request }))
   assert(!isWorkflowDetachedMedia({ kind: 'elements', request: { ...request, selector: { ...selector, native_id: ' ' } } }))
+})
+
+test('独立窗口可在一次输入内提交窗口和规则，清除规则时仍需提供窗口', () => {
+  const command = (selection: object) => isWorkflowDetachedCommand({ name: 'windowSelection', args: [selection], inputSequence: 1 })
+  const selection = { editingID: 'draft', scopeID: 'group' }
+  const target = { kind: 'host_desktop', instance_id: 'local', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+  assert(command(selection))
+  assert(command({ ...selection, target }))
+  assert(command({ ...selection, target, rule: { application_id: 'current-app', title_match: 'exact', title: '窗口' } }))
+  assert(command({ ...selection, target, rule: null }))
+  assert(!command({ ...selection, rule: null }))
+  assert(!command({ ...selection, target, rule: { application_id: 'current-app', title_match: 'invalid' } }))
 })

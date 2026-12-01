@@ -21,6 +21,12 @@
   border-bottom: 1px solid var(--border);
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
 .title {
   display: flex;
   min-width: 0;

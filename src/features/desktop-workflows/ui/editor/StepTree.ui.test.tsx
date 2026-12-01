@@ -2,6 +2,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { expect, it, vi } from 'vitest'
 import { StepTree } from './StepTree'
+import { moveToWindow } from '../../model/windows'
+import { maxWorkflowStepDepth } from '../../model/steps'
 import type { Step } from '#entities/desktop-workflow'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -57,4 +59,35 @@ it('受控分支折叠由宿主持有，视图重新挂载后仍保留折叠状�
   render(<StepTree {...props} foldedSteps={['condition']} />, { wrapper })
   expect(screen.getByRole('button', { name: /desktopWorkflow.condition/ })).toHaveAttribute('aria-expanded', 'false')
   expect(screen.queryByRole('button', { name: /第一个动作/ })).not.toBeInTheDocument()
+})
+
+it('组内循环隐藏窗口分组选项，含窗口分组的子树不能移入另一组', async () => {
+  const group: Step = { id: 'window', kind: 'window.scope', name: '窗口一', action: {} }
+  const loop: Step = { id: 'loop', kind: 'repeat', name: '循环', action: {}, steps: [{ ...group, id: 'other', name: '窗口二' }] }
+  const child: Step = { id: 'child', kind: 'repeat', name: '组内循环', action: {}, steps: [second] }
+  const steps = [loop, { ...group, steps: [child] }]
+  render(<StepTree steps={steps} {...actions()} onMoveToWindow={vi.fn()} />, { wrapper })
+  const loopLabels = screen.getAllByText('desktopWorkflow.loopBody')
+  const header = loopLabels[loopLabels.length - 1]!.parentElement!
+  fireEvent.click(within(header).getByRole('button', { name: 'desktopWorkflow.addStep' }))
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).queryByRole('menuitem', { name: 'desktopWorkflow.kinds.window_scope' })).not.toBeInTheDocument()
+  expect(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.element_read' })).toBeInTheDocument()
+  expect(moveToWindow(steps, loop.id, group.id)).toBe(steps)
+  expect(moveToWindow(steps, group.id, 'other')).toBe(steps)
+  expect(moveToWindow(steps, second.id, 'other')[0].steps?.[0].steps).toEqual([second])
+})
+
+it('满层级的窗口组不能接收更多子步骤', async () => {
+  const group: Step = { id: 'deep-window', kind: 'window.scope', name: '最深窗口', action: {} }
+  let branch = group
+  for (let depth = 1; depth < maxWorkflowStepDepth; depth++) {
+    branch = { id: `repeat-${depth}`, kind: 'repeat', name: '循环', action: {}, steps: [branch] }
+  }
+  const steps = [second, branch]
+  render(<StepTree steps={steps} {...actions()} onMoveToWindow={vi.fn()} />, { wrapper })
+  fireEvent.click(screen.getAllByRole('button', { name: 'desktopWorkflow.stepActions' })[0]!)
+  const menu = await screen.findByRole('menu')
+  expect(within(menu).queryByRole('menuitem', { name: 'desktopWorkflow.windows.move' })).not.toBeInTheDocument()
+  expect(moveToWindow(steps, second.id, group.id)).toBe(steps)
 })
