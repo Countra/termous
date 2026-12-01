@@ -19,6 +19,7 @@ import { RemoteDesktopFiles } from './RemoteDesktopFiles'
 import { RemoteDesktopToolbar } from './desktop/RemoteDesktopToolbar'
 import { DesktopMediaStatusBar } from './desktop/DesktopMediaStatusBar'
 import { DesktopAudioButton } from './desktop/DesktopAudioButton'
+import { DesktopWindowActions } from './desktop/DesktopWindowActions'
 import { desktopAudioPreference } from '../model/desktopAudioPreference'
 import type { DesktopAudioView } from '@termous/remote-protocol/desktop'
 
@@ -195,7 +196,9 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     setAttempt(value => value + 1)
   }
   const owned = active && running && phase === 'viewing' && runtime.current?.owned === true
-  const holdsControl = running && phase === 'viewing' && runtime.current?.holdsControl === true
+  const windowManagement = runtime.current?.windowManagement === true
+  const windowManagementAvailable = active && running && runtime.current?.windowManagementAvailable === true
+  const holdsControl = running && (phase === 'viewing' || windowManagement) && runtime.current?.holdsControl === true
   useEffect(() => {
     if (!owned) { setTool(undefined); setText('') }
   }, [owned])
@@ -215,19 +218,22 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       if (runtime.current === view) { setText(''); setTool(undefined) }
     })
   }
-  const status = phase === 'viewing' ? holdsControl ? copy.control : state?.control ? ['local', 'local-viewer'].includes(state.control.owner) ? copy.local : copy.other : copy.watching : phase === 'closed' ? copy.failed : !running ? copy.paused : phase === 'recovering' ? copy.recovering : phase === 'paused' ? desktopErrorText(error, copy) : copy.connecting
+  const zh = i18n.language.startsWith('zh')
+  const minimized = windowManagement && state?.window?.state === 'minimized' && phase === 'paused'
+  const status = minimized ? (zh ? '窗口已最小化' : 'Window minimized') : phase === 'viewing' ? holdsControl ? copy.control : state?.control ? ['local', 'local-viewer'].includes(state.control.owner) ? copy.local : copy.other : copy.watching : phase === 'closed' ? copy.failed : !running ? copy.paused : phase === 'recovering' ? copy.recovering : phase === 'paused' ? desktopErrorText(error, copy) : copy.connecting
   const errorText = desktopErrorText(error, copy)
   const errorCode = /^(?:desktop|remote|rdp)_[a-z0-9_]{1,80}$/.test(error) ? error : 'desktop_operation_failed'
   const certificate = challenge && (challenge.kind === 'certificate' || challenge.kind === 'vnc_certificate' || challenge.kind === 'ssh_certificate')
   const media = { connectionId: client.connection.id, title: title || session?.name || copy.hostDesktop, transport: engine === 'vnc' ? 'rfb' as const : 'h264' as const, phase: running && active ? phase : 'idle', presentation, receiver, sample }
   return <ConfigProvider getPopupContainer={getContainer}><div className={styles.desktop} ref={root}>
-    <RemoteDesktopToolbar copy={copy} label={engine === 'host' ? hostTarget?.sourceKind === 'window' ? copy.viewOnlyWindow : copy.hostDesktop : engine.toUpperCase()} status={status} viewing={running && phase === 'viewing'}
-      holdsControl={holdsControl} controlAvailable={phase === 'viewing' && runtime.current?.controlAvailable === true && state?.capabilities.includes('pointer') === true} working={working}
+    <RemoteDesktopToolbar copy={copy} label={engine === 'host' ? hostTarget?.sourceKind === 'window' ? windowManagement ? (zh ? '窗口' : 'Window') : copy.viewOnlyWindow : copy.hostDesktop : engine.toUpperCase()} status={status} viewing={running && phase === 'viewing'}
+      holdsControl={holdsControl} controlAvailable={windowManagement && holdsControl || windowManagementAvailable || phase === 'viewing' && runtime.current?.controlAvailable === true && state?.capabilities.includes('pointer') === true} working={working}
       keyboardAvailable={owned && state?.capabilities.includes('text') === true} clipboardAvailable={owned && state?.capabilities.includes('clipboard') === true}
       fit={fit} fullscreen={fullscreen} onControl={() => void act(() => holdsControl ? runtime.current!.release() : runtime.current!.acquire(true))}
       onScale={fit => { setFit(fit); runtime.current?.display(fit) }} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
       onFullscreen={() => void act(async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen() })}
       audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={toggleAudio} />}
+      windowActions={windowManagement && <DesktopWindowActions window={state?.window} disabled={!windowManagementAvailable || !holdsControl || working} zh={zh} onAction={action => void act(async () => { await runtime.current!.windowAction(action) })} />}
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
       presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />
@@ -240,6 +246,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         <div className={styles['overlay-content']}>
         <span className={styles['state-icon']} data-failed={phase === 'closed'}>{running && !['closed', 'paused'].includes(phase) ? <Spin /> : phase === 'closed' ? <CircleAlert size={24} /> : <Monitor size={24} />}</span>
         <strong>{status}</strong>
+        {minimized && holdsControl && <Button disabled={!windowManagementAvailable || working} onClick={() => void act(async () => { await runtime.current!.windowAction('restore') })}>{zh ? '还原窗口' : 'Restore window'}</Button>}
         {running && ['connecting', 'idle'].includes(phase) ? <p>{engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint}</p> : null}
         {phase === 'closed' ? <><p>{errorText}<br /><code>{errorCode}</code></p><Button icon={<RotateCcw size={14} />} disabled={working} onClick={() => setAttempt(value => value + 1)}>{copy.retry}</Button>{error === 'desktop_h264_unsupported' ? <Button loading={working} onClick={() => void act(reconnectNative)}>{i18n.language.startsWith('zh') ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button> : null}{active && running && error === 'desktop_control_locked' ? <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={replaceViewer}><Button>{copy.replace}</Button></Popconfirm> : null}</> : null}
         </div>

@@ -239,10 +239,12 @@ function decodeMcpApprovalOperation(
       const lifecycles = resourceKind === 'host_desktop' ? ['binding_only'] : ['keep_connection', 'close_owned', 'existing_connection']
       const windowRun = resourceKind === 'host_desktop' && operation.timeout_seconds === undefined &&
         ['window_read', 'window_write'].includes(String(operation.mode))
+      const mixedRun = resourceKind === 'host_desktop' && operation.mode === 'mixed_desktop' && operation.timeout_seconds === undefined &&
+        typeof operation.resource_id === 'string' && !!operation.resource_id && (!windows || windows.every(window => !!window.application_id && !!window.title_match))
       const inputControl = !!resourceKind && operation.timeout_seconds === 1800 &&
         ['observe_to_control', 'takeover'].includes(String(operation.mode))
-      if ((!windowRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle)) ||
-        windows && (!windowRun || (operation.mode === 'window_write') !== windows.some(window => window.mode === 'window_write'))) {
+      if ((!windowRun && !mixedRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle)) ||
+        windows && !mixedRun && (!windowRun || (operation.mode === 'window_write') !== windows.some(window => window.mode === 'window_write'))) {
         throw new McpAccessProtocolError('MCP 脚本运行授权范围无效')
       }
     }
@@ -365,11 +367,13 @@ function decodeWorkflowWindows(value: unknown, kind: McpApprovalKind, action: st
     const scope_id = requireString(window.scope_id, 'MCP 窗口分组标识缺失')
     const mode = window.mode
     if (ids.has(scope_id) || typeof window.title !== 'string' ||
-      mode !== 'window_observe' && mode !== 'window_read' && mode !== 'window_write') {
+      mode !== 'window_observe' && mode !== 'window_read' && mode !== 'window_write' && mode !== 'window_control' ||
+      window.title_match !== undefined && !['exact', 'contains', 'regex', 'any'].includes(String(window.title_match))) {
       throw new McpAccessProtocolError('MCP 窗口分组范围无效')
     }
     ids.add(scope_id)
-    return { scope_id, scope_name: optionalString(window.scope_name), title: window.title, mode }
+    return { scope_id, scope_name: optionalString(window.scope_name), title: window.title, mode,
+      application_id: optionalString(window.application_id), title_match: optionalString(window.title_match) }
   })
 }
 function validateDeleteApproval(operation: Pick<McpApprovalOperation,

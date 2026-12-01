@@ -1332,6 +1332,7 @@ function registerCoreProcessControls() {
   ipcMain.handle('core:get-config', () => coreProcess.initialize())
   ipcMain.handle('core:status', () => coreProcess.status())
   ipcMain.handle('core:get-fatal', () => coreProcess.getFatal())
+  ipcMain.handle('desktop-workflow:grant-foreground', event => isTrustedMainIPCEvent(event) && coreProcess.grantWorkflowForeground())
   coreProcess.onStatusChanged(observeCoreStartup)
   refreshStartupPresentation()
 }

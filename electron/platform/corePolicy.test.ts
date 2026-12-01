@@ -21,6 +21,7 @@ test('开发壳默认连接外部 Core，仅显式 Core 路径启用开发托管
   const external = corePolicy('development', baseEnv, 'win32', 'shell.exe', path.resolve('web'))
   assert.equal(external.external, true)
   assert.equal(external.apiBaseUrl, 'http://127.0.0.1:8122')
+  assert.equal(external.binary, path.resolve('TEMP/core-development', `win32-${process.arch}`, 'termous-core.exe'))
   assert.equal(external.environment.TERMOUS_DATA_DIR, path.resolve('dev-data/.termous'))
   const managed = corePolicy('development', { ...baseEnv, TERMOUS_CORE_PATH: 'fixture.exe' }, 'win32', 'shell.exe', 'web')
   assert.equal(managed.external, false)

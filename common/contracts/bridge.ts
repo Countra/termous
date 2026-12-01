@@ -59,6 +59,7 @@ export interface TermousBridge {
     pathForFile: (file: File) => string
   }
   workflowFiles?: import('./workflow-exchange').WorkflowFileBridge
+  grantWorkflowForeground?: () => Promise<boolean>
   debugMode?: boolean
   systemClipboard?: import('./system-clipboard').SystemClipboardCapabilitiesBridge
   detachedWindows?: import('./detached-window').DetachedOwnerBridge

@@ -13,6 +13,7 @@ import styles from '../shared/WorkflowForms.module.scss'
 import layout from './RunDialog.module.scss'
 import { requiredWindows } from '../../model/windows'
 import { WindowRunSelection } from './WindowRunSelection'
+import { MixedWindowSummary } from './MixedWindowSummary'
 
 export function RunDialogView({ launch, environment: { sessions, profiles, hostSources = [] }, elementGateway, preferredWindows, onTargetChange, onChange, onSubmit, onClose }: {
   launch: WorkflowLaunch; environment: WorkflowEnvironment; onTargetChange: (target: WorkflowTarget) => void
@@ -23,7 +24,8 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
   const { t } = useTranslation()
   const { target: selection, script, definition, debug, takeover, keep, parameters, busy, error } = launch
   const { mode, id: target } = selection
-  const requirements = elementRunRequirements(definition.steps)
+  const mixed = definition.schema_version === 6
+  const requirements = mixed ? { window: false, writes: false, conflictingStep: undefined } : elementRunRequirements(definition.steps)
   const scoped = definition.schema_version === 5
   const groups = useMemo(() => requiredWindows(definition), [definition])
   const windows = useElementSources(elementGateway, requirements.window || scoped, true)
@@ -32,7 +34,7 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
     const target = launch.windowTargets?.find(window => window.scope_id === step.id)?.target
     return !!target && windows.sources.some(source => hostDesktopTargetKey(source.target) === hostDesktopTargetKey(target))
   }) : !(requirements.window && (windows.loading || requirements.conflictingStep)) &&
-    isTargetAvailable(selection, sessions, profiles, sources)
+    isTargetAvailable(selection, sessions, profiles, sources) && (!mixed || selection.host?.host.kind === 'screen' && groups.every(({ step }) => step.window_rule))
   const setTarget = (id?: string) => onTargetChange(mode === 'host' ? { mode, id, host: sources.find(source => hostDesktopTargetKey(source.target) === id)?.target } : mode === 'session' ? sessionTarget(sessions, id) : { mode, id })
   const unconfirmed = !!launch.request && !busy
   const setTakeover = (takeover: boolean) => onChange({ takeover })
@@ -46,7 +48,7 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
       {scoped ? <WindowRunSelection groups={groups} gateway={elementGateway} windows={windows} selection={launch.windowTargets}
         preferred={{ ...launch.preferredWindows, ...preferredWindows }} explicit={preferredWindows}
         disabled={busy || unconfirmed} onChange={windowTargets => onChange({ windowTargets })} /> : <>
-      {!requirements.window && <Segmented<'session' | 'profile' | 'host'> block disabled={busy || unconfirmed} value={mode} options={[{ value: 'host', label: t('hostDesktop.localDesktop') }, { value: 'session', label: t('desktopWorkflow.existingSession') }, { value: 'profile', label: t('desktopWorkflow.savedProfile') }]} onChange={(value) => onTargetChange({ mode: value })} />}
+      {!mixed && !requirements.window && <Segmented<'session' | 'profile' | 'host'> block disabled={busy || unconfirmed} value={mode} options={[{ value: 'host', label: t('hostDesktop.localDesktop') }, { value: 'session', label: t('desktopWorkflow.existingSession') }, { value: 'profile', label: t('desktopWorkflow.savedProfile') }]} onChange={(value) => onTargetChange({ mode: value })} />}
       <Select aria-label={t(requirements.window ? 'desktopWorkflow.elements.selectWindow' : 'desktopWorkflow.selectTarget')} disabled={busy || unconfirmed}
         loading={requirements.window && windows.loading} placeholder={t(requirements.window ? 'desktopWorkflow.elements.selectWindow' : 'desktopWorkflow.selectTarget')} value={target} onSelect={setTarget}
         options={requirements.window ? elementSourceOptions(sources, t('desktopWorkflow.elements.untitledWindow')) : mode === 'host' ? hostSources.filter(source => !source.read_only).map(source => ({ value: hostDesktopTargetKey(source.target), label: source.name })) : mode === 'session' ? sessions.filter((s) => s.connection_generation > 0 && !['stopping', 'failed'].includes(s.status)).map((s) => ({ value: s.id, label: `${s.profile_name} · ${s.protocol.toUpperCase()} · ${s.id.slice(-8)}` })) : profiles.map((p) => ({ value: p.id, label: `${p.name} · ${p.protocol.toUpperCase()}` }))} />
@@ -56,11 +58,12 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
       {mode === 'host' && !requirements.window && <Alert type="info" title={t('hostDesktop.inputHint')} />}
       {mode === 'profile' && <Alert type="info" title={t('desktopWorkflow.reuseConnection')} description={t('desktopWorkflow.temporaryConnectionHint')} />}
       </>}
+      {mixed && <MixedWindowSummary definition={definition} gateway={elementGateway} />}
       </section>
       <section className={layout.section}>
       <h4><ShieldCheck size={15} />{t('desktopWorkflow.runConsent')}</h4>
-      <p className={styles.hint}>{t(scoped ? 'desktopWorkflow.windows.runConsent' : requirements.window ? requirements.writes ? 'desktopWorkflow.elements.runWrite' : 'desktopWorkflow.elements.runRead' : 'desktopWorkflow.runLimits')}</p>
-      {!scoped && !requirements.window && <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>}
+      <p className={styles.hint}>{t(mixed ? 'desktopWorkflow.windows.mixedConsent' : scoped ? 'desktopWorkflow.windows.runConsent' : requirements.window ? requirements.writes ? 'desktopWorkflow.elements.runWrite' : 'desktopWorkflow.elements.runRead' : 'desktopWorkflow.runLimits')}</p>
+      {!mixed && !scoped && !requirements.window && <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>}
       {!scoped && mode === 'profile' && <Checkbox disabled={busy || unconfirmed} checked={keep} onChange={(e) => setKeep(e.target.checked)}>{t('desktopWorkflow.keepConnection')}</Checkbox>}
       </section>
       {definition.parameters.length > 0 && <section className={layout.section}>

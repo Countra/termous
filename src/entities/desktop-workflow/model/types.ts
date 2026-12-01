@@ -30,7 +30,7 @@ export interface Action {
   points?: Point[]; duration_ms?: number; code?: string; codes?: string[]
   text?: string; width?: number; height?: number
 }
-export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value', 'element.action', 'window.scope'] as const
+export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value', 'element.action', 'window.scope', 'window.maximize', 'window.minimize', 'window.restore', 'window.activate'] as const
 export type StepKind = typeof stepKinds[number]
 export interface Step {
   id: string; name: string; kind: StepKind; disabled?: boolean; action: Action
@@ -45,7 +45,7 @@ export interface Parameter {
   id: string; name: string; type: 'string' | 'number' | 'boolean'
   sensitive?: boolean; default?: string | number | boolean
 }
-export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5; parameters: Parameter[]; steps: Step[] }
+export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5 | 6; parameters: Parameter[]; steps: Step[] }
 export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
 export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }
@@ -54,22 +54,24 @@ export interface Diagnostic { step_id?: string; field: string; code: string }
 export interface Asset { id: string; run_id?: string; sha256: string; width: number; height: number; size: number; created_at: string }
 export interface Run {
   target?: HostDesktopTarget
-  window_targets?: { scope_id: string; scope_name?: string; target: HostDesktopTarget; mode: 'window_read' | 'window_write' | 'window_observe' }[]
+  window_targets?: { scope_id: string; scope_name?: string; target: HostDesktopTarget; rule?: WindowRule; mode: 'window_read' | 'window_write' | 'window_observe' | 'window_control' }[]
   window_scope_id?: string
 	 origin?: 'app' | 'mcp'; initiator?: Author
   id: string; script_id: string; version: number; name: string; state: string; phase: string
-  mode?: 'window_read' | 'window_write'
+  mode?: 'window_read' | 'window_write' | 'window_observe' | 'window_control'
   session_id?: string; target_name?: string; protocol?: string; step_id?: string
   executed: number; assertions: number; revision: number; error_code?: string; cleanup_error?: string
   started_at: string; finished_at?: string
 }
 export interface StepResult {
+  window?: { status: string; before: WindowPresentation; after: WindowPresentation; reason?: string }
   ocr?: OCRStepSummary
   element?: ElementStepResult
   run_id: string; index: number; step_id: string; occurrence: string; kind: StepKind; state: string
   window_scope_id?: string
   error_code?: string; asset_id?: string; evidence_cleared?: boolean; started_at: string; finished_at?: string
 }
+interface WindowPresentation { state?: 'normal' | 'maximized' | 'minimized' | ''; foreground: boolean }
 export interface StartInput {
   target?: HostDesktopTarget
   window_targets?: WorkflowWindowTarget[]

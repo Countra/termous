@@ -32,6 +32,8 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
   const delivered = actionDelivery === 'delivered' && !failed
   const StateIcon = failed ? X : delivered ? Send : complete ? Check : executing ? LoaderCircle : CircleDashed
   const Icon = stepIcons[step.kind] ?? CircleDashed
+  const windowResult = step.window
+  const showForeground = step.kind === 'window.activate' && !!windowResult?.before.state && !!windowResult?.after.state
   return <li className={styles.result} data-tone={delivered ? 'neutral' : runTone(step.state)}>
     <span className={styles.marker}><StateIcon size={14} /></span>
     <div className={styles.card}>
@@ -51,6 +53,16 @@ function Result({ step, configured, parameters, expanded, onToggle, gateway, onI
       </button>
       {failed && step.error_code && <p className={styles.error}>{workflowError({ code: step.error_code }, t)}</p>}
       {expanded && <div className={styles.details}>
+        {windowResult && <>
+          {showForeground && <div>{t('desktopWorkflow.windows.foregroundReceipt', {
+            before: t(`desktopWorkflow.windows.foreground.${windowResult.before.foreground ? 'active' : 'inactive'}`),
+            after: t(`desktopWorkflow.windows.foreground.${windowResult.after.foreground ? 'active' : 'inactive'}`),
+          })}</div>}
+          {(!showForeground || windowResult.before.state !== windowResult.after.state) && <div>{t('desktopWorkflow.windows.receipt', {
+            before: windowResult.before.state ? t(`desktopWorkflow.windows.presentation.${windowResult.before.state}`) : '—',
+            after: windowResult.after.state ? t(`desktopWorkflow.windows.presentation.${windowResult.after.state}`) : '—',
+          })}</div>}
+        </>}
         {active && step.ocr && <OCRReportDetails step={step} gateway={gateway} />}
         {step.element && !actionDelivery && <span>
           {step.element.delivery ? t(`desktopWorkflow.elements.delivery.${step.element.delivery}`) :
@@ -95,8 +107,8 @@ export function RunStepTimeline({ steps, definition, gateway, onImage, expansion
       const candidate = configured.get(step.step_id)
       const window = step.window_scope_id !== steps[index - 1]?.window_scope_id && windows?.find(window => window.scope_id === step.window_scope_id)
       return <Fragment key={key}>
-        {window && <li className={styles['window-group']}><AppWindow size={14} aria-hidden />{window.scope_name || window.target.host.title || t('desktopWorkflow.elements.untitledWindow')}
-          {window.scope_name && window.target.host.title && <small>{window.target.host.title}</small>}</li>}
+        {window && <li className={styles['window-group']}><AppWindow size={14} aria-hidden />{window.scope_name || window.target?.host?.title || window.rule?.title || t('desktopWorkflow.elements.untitledWindow')}
+          {window.scope_name && window.target?.host?.title && <small>{window.target.host.title}</small>}</li>}
         <Result step={step} active={active} configured={candidate?.kind === step.kind ? candidate : undefined} parameters={definition?.parameters ?? []} expanded={expanded} onToggle={() => toggle(key)} gateway={gateway} onImage={onImage} />
       </Fragment>
     })}</ol> : <p className={styles.hint}>{t('desktopWorkflow.noStepResults')}</p>}

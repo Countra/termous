@@ -16,6 +16,7 @@ function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 | 5 {
 }
 
 export function workflowDefinitionForEdit(definition: Definition): Definition {
+  if (definition.schema_version === 6) return definition
   return { ...definition, schema_version: minimumSchemaVersion(definition.steps) }
 }
 

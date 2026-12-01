@@ -3,7 +3,8 @@ import { expect, it, vi } from 'vitest'
 import type { Definition, StepResult, WorkflowGateway } from '#entities/desktop-workflow'
 import { RunStepTimeline } from './RunStepTimeline'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+const { translate } = vi.hoisted(() => ({ translate: vi.fn((key: string) => key) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: translate }) }))
 vi.mock('#shared/ui', async (importOriginal) => ({
   ...await importOriginal<typeof import('#shared/ui')>(),
   ImageThumbnail: () => <span>证据缩略图</span>,
@@ -29,6 +30,36 @@ it('重复步骤按发生序号独立展开，无效时间不显示 NaN', () => 
   expect(screen.getByText('1.3')).toBeVisible()
   expect(screen.queryByText('1.2')).not.toBeInTheDocument()
   expect(screen.queryByText(/NaN/)).not.toBeInTheDocument()
+})
+
+it('切到前台的回执展示实际前台状态，并保留最小化窗口的恢复记录', () => {
+  const normal = { state: 'normal', foreground: false } as const
+  const rejected: StepResult = {
+    ...base,
+    kind: 'window.activate',
+    state: 'failed',
+    error_code: 'window_activation_denied',
+    window: { status: 'rejected', before: normal, after: normal },
+  }
+  const props = { gateway: {} as WorkflowGateway, onImage: vi.fn() }
+  const view = render(<RunStepTimeline {...props} steps={[rejected]} />)
+  fireEvent.click(screen.getByRole('button', { expanded: false }))
+  expect(screen.getByText('desktopWorkflow.windows.foregroundReceipt')).toBeVisible()
+  expect(translate).toHaveBeenCalledWith('desktopWorkflow.windows.foregroundReceipt', {
+    before: 'desktopWorkflow.windows.foreground.inactive',
+    after: 'desktopWorkflow.windows.foreground.inactive',
+  })
+  expect(screen.queryByText('desktopWorkflow.windows.receipt')).not.toBeInTheDocument()
+
+  const restored: StepResult = { ...rejected, state: 'accepted', error_code: undefined,
+    window: { status: 'confirmed', before: { state: 'minimized', foreground: false }, after: { ...normal, foreground: true } },
+  }
+  view.rerender(<RunStepTimeline {...props} steps={[restored]} />)
+  expect(translate).toHaveBeenCalledWith('desktopWorkflow.windows.foregroundReceipt', {
+    before: 'desktopWorkflow.windows.foreground.inactive',
+    after: 'desktopWorkflow.windows.foreground.active',
+  })
+  expect(screen.getByText('desktopWorkflow.windows.receipt')).toBeVisible()
 })
 
 it('全局展开与收起应用于后续到达的步骤，单独收起不被事件刷新覆盖', () => {

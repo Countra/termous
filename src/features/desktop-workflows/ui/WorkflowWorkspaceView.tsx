@@ -25,7 +25,7 @@ import { useWorkflowFeedback } from './shared/useWorkflowFeedback'
 import { WorkflowAnalysis, type AnalysisTransfer } from './analysis/WorkflowAnalysis'
 import { elementRunRequirements, elementStepRequiresText, isElementStep, workflowDefinitionForEdit } from '../model/elements/steps'
 import { useScopedWindow } from '../model/elements/useScopedWindow'
-import { hasWindowStepConflict, isWindowObservation, legacyWindowScope, moveToWindow, rememberedWindows, stepAllowedInWindow, windowScopeForStep, windowSelectionFor } from '../model/windows'
+import { hasWindowStepConflict, isWindowAction, isWindowObservation, legacyWindowScope, moveToWindow, rememberedWindows, stepAllowedInWindow, windowScopeForStep, windowSelectionFor } from '../model/windows'
 import { WindowGroupActions } from './editor/windows/WindowGroupActions'
 import { ScopedElementPreview } from './editor/windows/ScopedElementPreview'
 import windowStyles from './editor/windows/ScopedElementPreview.module.scss'
@@ -70,9 +70,10 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const editorWidth = width - (catalogCollapsed || compact ? 48 : 248) - 24
   const narrow = editorWidth < editorCompactWidth
   const step = findStep(draft?.definition.steps ?? [], selected)
-  const scoped = draft?.definition.schema_version === 5
+  const mixed = draft?.definition.schema_version === 6
+  const scoped = mixed || draft?.definition.schema_version === 5
   const legacy = !!draft && !scoped && elementRunRequirements(draft.definition.steps).window
-  const canAddWindowGroup = scoped || !!draft && !hasWindowStepConflict(draft.definition.steps, legacy) &&
+  const canAddWindowGroup = !!draft && (draft.definition.schema_version !== 1 || !hasWindowStepConflict(draft.definition.steps)) &&
     (!legacy || stepTreeDepth(draft.definition.steps) < maxWorkflowStepDepth)
   const windowGroup = scoped ? windowScopeForStep(draft?.definition.steps ?? [], selected) : undefined
   const scopeID = windowGroup?.id ?? (legacy ? legacyWindowScope : undefined)
@@ -82,7 +83,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const previewKey = previewWindow ? hostDesktopTargetKey(previewWindow) : undefined
   const previewContext = useRef({ scopeID, previewKey })
   previewContext.current = { scopeID, previewKey }
-  const observationStep = !!step && !!scopeID && isWindowObservation(step.kind)
+  const observationStep = !!step && !!scopeID && (isWindowObservation(step.kind) || mixed && step.kind.startsWith('pointer.'))
   const windowCanvas = !!scopeID && !observationStep
   useEffect(() => {
     if (!root.current) return
@@ -101,12 +102,12 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
     if (!draft) return false
     const inside = !!windowScopeForStep(draft.definition.steps, parent)
     if (kind === 'window.scope') return !!gateway.elements && !guided && canAddWindowGroup && !inside && (!legacy || !parent)
-    return scoped ? stepAllowedInWindow(kind, inside) : !isElementStep(kind) || legacy
+    return scoped ? stepAllowedInWindow(kind, inside, mixed) : !isWindowAction(kind) && (!isElementStep(kind) || legacy)
   }
   const toggleStep = (id: string, disabled: boolean) => {
     if (!draft) return
     const steps = editStep(draft.definition.steps, id, value => ({ ...value, disabled }))
-    if (scoped && !disabled && hasWindowStepConflict(steps)) {
+    if (scoped && !disabled && hasWindowStepConflict(steps, false, mixed)) {
       void message.warning(t('desktopWorkflow.windows.enableConflict'))
       return
     }
@@ -124,7 +125,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
       steps = [previousGroup]
     }
     steps = insertStep(steps, value, parent, branch)
-    change({ definition: { ...draft.definition, steps } })
+    change({ definition: { ...draft.definition, schema_version: kind === 'window.scope' && !scoped && !legacy ? 6 : draft.definition.schema_version, steps } })
     if (previousGroup && windowSelections?.[legacyWindowScope]) {
       actions.windowSelection({ editingID: draft.editingID, scopeID: previousGroup.id, target: windowSelections[legacyWindowScope] })
     }
@@ -217,14 +218,16 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
         {view === 'scripts' ? draft ? <>
           {ocrDefaults.error != null && <Alert type="warning" title={t('desktopWorkflow.ocr.settingsFailed')} action={<Button onClick={ocrDefaults.refresh}>{t('app.retry')}</Button>} />}
           {externallyUpdated && <Alert type="info" title={t('desktopWorkflow.externalUpdate')} description={t('desktopWorkflow.externalUpdateHint')} action={<Button size="small" disabled={busy} onClick={() => guard(() => void load(draft!.script!.id))}>{t('desktopWorkflow.loadLatest')}</Button>} />}
+          {!mixed && scoped && <Alert type="info" title={t('desktopWorkflow.windows.upgradeHint')} action={<Button size="small" disabled={busy}
+            onClick={() => change({ definition: { ...draft.definition, schema_version: 6 } })}>{t('desktopWorkflow.windows.upgrade')}</Button>} />}
           <WorkflowEditorToolbar key={draft.editingID} name={draft.name} description={draft.description} tags={draft.tags} revision={draft.script?.revision} parameterCount={draft.definition.parameters.length} dirty={dirty} busy={busy} onChange={change} onSave={() => void save()} onValidate={() => void validate()} onRun={openRun} onParameters={() => setParametersOpen(true)} onHistory={() => void history()} onImport={openImport} onExport={state.exchange?.available ? () => openExport() : undefined} exchangeBusy={state.exchange?.busy} onCopy={() => guard(() => actions.copy(t('desktopWorkflow.copyName', { name: draft.name })))} onRemove={remove} />
           <WorkflowEditorLayout width={editorWidth} busy={busy} presentation={presentation} onPresentation={actions.presentation} properties={properties}
             chain={(onCollapse, onSelected) => <StepTree steps={draft.definition.steps} selected={selected} onCollapse={onCollapse} onSelect={id => { actions.selectStep(id); onSelected() }}
               foldedSteps={presentation.foldedSteps ?? []} onFoldChange={foldedSteps => actions.presentation({ foldedSteps })}
-              allows={allowsStep}
+              allows={allowsStep} mixedWindows={mixed}
               windowHeader={group => windowHeader(group.id, onSelected, group.window_rule, group.name)} legacyHeader={legacy && windowHeader(legacyWindowScope, onSelected)}
               onMoveToWindow={scoped ? (id, group) => {
-                const next = moveToWindow(draft.definition.steps, id, group)
+                const next = moveToWindow(draft.definition.steps, id, group, mixed)
                 if (next !== draft.definition.steps) {
                   change({ definition: { ...draft.definition, steps: next } })
                   actions.selectStep(id)

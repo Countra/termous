@@ -43,6 +43,43 @@ it('折叠条件分支仅隐藏子步骤，重新展开后向正确分支添加�
   expect(handlers.onAdd).toHaveBeenCalledWith('capture', 'condition', 'else')
 })
 
+it('窗口分组的添加菜单避开裁剪容器，并在调整窗口后更新可滚动高度', async () => {
+  const handlers = actions()
+  const windowGroup: Step = { id: 'window', kind: 'window.scope', name: '目标窗口', action: {} }
+  const height = vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(450)
+  try {
+    render(<div data-testid="clipped-chain" style={{ overflow: 'hidden' }}>
+      <ConfigProvider getPopupContainer={anchor => anchor?.closest<HTMLElement>('[data-testid="clipped-chain"]') ?? document.body} theme={{ token: { motion: false } }}>
+        <StepTree steps={[windowGroup]} {...handlers} allows={(kind, parent) => parent ? kind !== 'window.scope' : true} />
+      </ConfigProvider>
+    </div>)
+    const branch = screen.getByText('desktopWorkflow.windows.addChild').parentElement!
+    const trigger = within(branch).getByRole('button', { name: 'desktopWorkflow.addStep' })
+    const bounds = vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 310, 24, 24))
+    fireEvent.click(trigger)
+    const menu = await screen.findByRole('menu', { name: 'desktopWorkflow.addStep' })
+    expect(screen.getByTestId('clipped-chain')).not.toContainElement(menu)
+    expect(menu).toHaveStyle({ maxHeight: '294px' })
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+
+    height.mockReturnValue(780)
+    fireEvent.resize(window)
+    expect(menu).toHaveStyle({ maxHeight: '420px' })
+    expect(within(menu).queryByRole('menuitem', { name: 'desktopWorkflow.kinds.window_scope' })).not.toBeInTheDocument()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.window_minimize' }))
+    expect(handlers.onAdd).toHaveBeenCalledWith('window.minimize', 'window', 'steps')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(trigger)
+    await screen.findByRole('menu', { name: 'desktopWorkflow.addStep' })
+    bounds.mockReturnValue(new DOMRect(20, 800, 24, 24))
+    fireEvent.resize(window)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  } finally {
+    height.mockRestore()
+  }
+})
+
 it('绑定运行参数时不把静态默认值当作执行值，文本内容不进入摘要', () => {
   render(<StepTree steps={[{ ...second, bindings: { delay_ms: 'duration' } }, { id: 'text', kind: 'keyboard.text', name: '输入操作', action: { text: '不应显示的输入内容' } }]} {...actions()} />, { wrapper })
   expect(screen.getByText('desktopWorkflow.parameterizedStep')).toBeVisible()

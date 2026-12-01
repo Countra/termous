@@ -19,6 +19,7 @@ interface Props {
   foldedSteps?: string[]; onFoldChange?: (ids: string[]) => void
   onCollapse?: () => void
   allows?: (kind: StepKind, parent?: string) => boolean
+  mixedWindows?: boolean
   windowHeader?: (step: Step) => ReactNode
   legacyHeader?: ReactNode
   onMoveToWindow?: (id: string, scope: string) => void
@@ -43,8 +44,8 @@ export function StepTree(props: Props) {
       const branching = (step.kind === 'if' || step.kind === 'repeat' || step.kind === 'window.scope') && depth < maxWorkflowStepDepth
       const collapsed = folded.has(step.id)
       const nearest = step.kind === 'window.scope' ? step.id : scopeID
-      const destinations = groups.filter(group => group.step.id !== nearest && canMoveToWindow(step, group.depth))
-      const branchAllows = (kind: StepKind) => (!nearest || stepAllowedInWindow(kind, true)) && (props.allows?.(kind, step.id) ?? true)
+      const destinations = groups.filter(group => group.step.id !== nearest && canMoveToWindow(step, group.depth, props.mixedWindows))
+      const branchAllows = (kind: StepKind) => props.allows?.(kind, step.id) ?? (!nearest || stepAllowedInWindow(kind, true))
       return <li key={step.id} className={styles.node}>
         <div className={styles.step} data-selected={props.selected === step.id || undefined} data-disabled={step.disabled || undefined} data-dragging={drag === step.id || undefined} data-drop={drop === step.id ? steps.findIndex(item => item.id === drag) > index ? 'before' : 'after' : undefined}
           onDragOver={(event) => { if (drag && drag !== step.id && steps.some((item) => item.id === drag)) { event.preventDefault(); event.stopPropagation(); event.dataTransfer.dropEffect = 'move'; setDrop(step.id) } }}

@@ -10,18 +10,32 @@ export function isWindowObservation(kind: StepKind) {
   return kind === 'capture' || kind === 'if' || kind.startsWith('image.') || kind.startsWith('ocr.')
 }
 
-export function stepAllowedInWindow(kind: StepKind, inside: boolean) {
+export function isWindowAction(kind: StepKind) {
+  return kind.startsWith('window.') && kind !== 'window.scope'
+}
+
+export function hasWindowActivation(steps: readonly Step[]): boolean {
+  return steps.some(step => !step.disabled && (
+    step.kind === 'window.activate' || hasWindowActivation(step.steps ?? []) || hasWindowActivation(step.else ?? [])
+  ))
+}
+
+export function stepAllowedInWindow(kind: StepKind, inside: boolean, mixed = false) {
   if (kind === 'window.scope') return !inside
+  if (mixed) {
+    if (isWindowAction(kind) || isElementStep(kind)) return inside
+    return !inside || kind !== 'resize' && kind !== 'clipboard.set_text'
+  }
   if (kind === 'delay' || kind === 'repeat' || kind === 'breakpoint') return true
   return inside && (isElementStep(kind) || isWindowObservation(kind))
 }
 
-export function hasWindowStepConflict(steps: Step[], inside = false): boolean {
+export function hasWindowStepConflict(steps: Step[], inside = false, mixed = false): boolean {
   return steps.some(step => {
     if (step.disabled) return false
-    if (!stepAllowedInWindow(step.kind, inside)) return true
+    if (!stepAllowedInWindow(step.kind, inside, mixed)) return true
     const scoped = inside || step.kind === 'window.scope'
-    return hasWindowStepConflict(step.steps ?? [], scoped) || hasWindowStepConflict(step.else ?? [], scoped)
+    return hasWindowStepConflict(step.steps ?? [], scoped, mixed) || hasWindowStepConflict(step.else ?? [], scoped, mixed)
   })
 }
 
@@ -38,7 +52,7 @@ export function windowScopeForStep(steps: Step[], id?: string): Step | undefined
 }
 
 export function requiredWindows(definition: Definition) {
-  const groups: { step: Step; mode?: 'window_observe' | 'window_read' | 'window_write' }[] = []
+  const groups: { step: Step; mode?: 'window_observe' | 'window_read' | 'window_write' | 'window_control' }[] = []
   const visit = (branch: Step[], active?: typeof groups[number]) => {
     for (const step of branch) {
       if (step.disabled) continue
@@ -50,7 +64,10 @@ export function requiredWindows(definition: Definition) {
       }
       if (active) {
         if (step.kind === 'element.set_value' || step.kind === 'element.action') active.mode = 'window_write'
-        else if (step.kind === 'element.read' && active.mode !== 'window_write') active.mode = 'window_read'
+        else if (step.kind === 'element.read' && active.mode !== 'window_write') active.mode = active.mode === 'window_control' ? 'window_write' : 'window_read'
+        else if (definition.schema_version === 6 && (isWindowAction(step.kind) || step.kind.startsWith('pointer.') || step.kind.startsWith('keyboard.'))) {
+          if (active.mode !== 'window_write') active.mode = active.mode === 'window_read' ? 'window_write' : 'window_control'
+        }
         else if (isWindowObservation(step.kind) && !active.mode) active.mode = 'window_observe'
       }
       visit(step.steps ?? [], active)
@@ -77,15 +94,15 @@ export function hasNestedWindowGroup(steps: Step[], inside = false): boolean {
   })
 }
 
-export function canMoveToWindow(step: Step, groupDepth: number): boolean {
-  return stepAllowedInWindow(step.kind, true) && !hasNestedWindowGroup([step], true) &&
-    !hasWindowStepConflict([step], true) && groupDepth + stepTreeDepth([step]) <= maxWorkflowStepDepth
+export function canMoveToWindow(step: Step, groupDepth: number, mixed = false): boolean {
+  return stepAllowedInWindow(step.kind, true, mixed) && !hasNestedWindowGroup([step], true) &&
+    !hasWindowStepConflict([step], true, mixed) && groupDepth + stepTreeDepth([step]) <= maxWorkflowStepDepth
 }
 
-export function moveToWindow(steps: Step[], stepID: string, scopeID: string): Step[] {
+export function moveToWindow(steps: Step[], stepID: string, scopeID: string, mixed = false): Step[] {
   const step = findStep(steps, stepID)
   const target = windowGroups(steps).find(group => group.step.id === scopeID)
-  if (!step || !target || !canMoveToWindow(step, target.depth) ||
+  if (!step || !target || !canMoveToWindow(step, target.depth, mixed) ||
     windowScopeForStep(steps, stepID)?.id === scopeID) return steps
   return insertStep(editStep(steps, stepID, () => undefined), step, scopeID)
 }

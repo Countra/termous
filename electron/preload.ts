@@ -118,6 +118,7 @@ const bridge = {
   systemClipboard: createSystemClipboardCapabilitiesBridge(),
   detachedWindows: createDetachedOwnerBridge(),
   workflowFiles: createWorkflowFileBridge(),
+  grantWorkflowForeground: () => ipcRenderer.invoke('desktop-workflow:grant-foreground'),
   fileSystemClipboard: {
     importClipboard: (request) => ipcRenderer.invoke('file-system-clipboard:import', request),
     status: () => ipcRenderer.invoke('file-system-clipboard:status'),

@@ -30,7 +30,7 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
     <div className={styles.outcome}>
       <span className={styles.icon}><Icon size={21} strokeWidth={1.6} /></span>
       <div className={styles.message}><strong>{title}</strong><p>{description}</p>
-        {failedWindow && <p>{t('desktopWorkflow.windows.failedGroup', { name: failedWindow.scope_name || failedWindow.target.host.title || failedWindow.scope_id })}</p>}
+        {failedWindow && <p>{t('desktopWorkflow.windows.failedGroup', { name: failedWindow.scope_name || failedWindow.target?.host?.title || failedWindow.rule?.title || failedWindow.scope_id })}</p>}
         {run.state === 'uncertain' && <p className={styles.caution}>{t('desktopWorkflow.uncertainHint')}</p>}</div>
     </div>
     <div className={styles.metrics}>
@@ -40,7 +40,7 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
     </div>
     {controls && <div className={styles.controls}>{controls}<span>{t('desktopWorkflow.runProgress', { count: run.executed, assertions: run.assertions })}</span></div>}
     <dl className={styles.metadata}>
-      <div><dt>{t('desktopWorkflow.runTarget')}</dt><dd>{run.window_targets?.length ? t('desktopWorkflow.windows.count', { count: run.window_targets.length }) : run.target_name || '—'}{run.protocol && <small>{run.protocol.toUpperCase()}</small>}</dd></div>
+      <div><dt>{t('desktopWorkflow.runTarget')}</dt><dd>{run.target_name || (run.window_targets?.length ? t('desktopWorkflow.windows.count', { count: run.window_targets.length }) : '—')}{run.target_name && run.window_targets?.length ? <small>{t('desktopWorkflow.windows.count', { count: run.window_targets.length })}</small> : null}{run.protocol && <small>{run.protocol.toUpperCase()}</small>}</dd></div>
       <div><dt>{t('desktopWorkflow.runInitiator')}</dt><dd>{workflowAuthor(run.initiator, t)}</dd></div>
       <div><dt>{t('desktopWorkflow.startedAt')}</dt><dd>{runTime(run.started_at)}</dd></div>
       <div><dt>{t('desktopWorkflow.finishedAt')}</dt><dd>{runTime(run.finished_at)}</dd></div>

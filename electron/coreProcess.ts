@@ -1,5 +1,6 @@
 import type { DesktopChannel } from '#common/desktop-identity'
 import { corePolicy } from './platform/corePolicy'
+import { grantWorkflowForeground } from './desktopAutomation/foreground'
 import { app, BrowserWindow } from 'electron'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -99,6 +100,13 @@ export class CoreProcessManager {
       })
     }
     return this.initializePromise
+  }
+
+  async grantWorkflowForeground() {
+    if (process.platform !== 'win32' || this.exitRequested) return false
+    const config = await this.initialize()
+    if (this.exitRequested) return false
+    return grantWorkflowForeground(config, this.resolveCorePath())
   }
 
   private async initializeOnce() {

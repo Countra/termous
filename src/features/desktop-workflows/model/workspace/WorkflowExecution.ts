@@ -1,8 +1,9 @@
 import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop-workflow'
+import { getTermousBridge } from '#shared/bridge'
 import { isTargetAvailable, type WorkflowTarget } from '../target'
 import { wasRequestRejected } from '../messages'
 import { elementRunRequirements } from '../elements/steps'
-import { requiredWindows } from '../windows'
+import { hasWindowActivation, requiredWindows } from '../windows'
 import { hostDesktopTargetKey, type HostDesktopTarget } from '#common/contracts'
 import { workflowFailure, type WorkflowEnvironment, type WorkflowExecutionState, type WorkflowLaunch } from './types'
 
@@ -25,7 +26,9 @@ export class WorkflowExecution {
 
   open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean, legacyWindow?: HostDesktopTarget) {
     this.launchSerial++
-    if (elementRunRequirements(definition.steps).window) target = legacyWindow && definition.schema_version < 5
+    if (definition.schema_version === 6) {
+      if (target.mode !== 'host' || target.host?.host.kind !== 'screen') target = { mode: 'host' }
+    } else if (elementRunRequirements(definition.steps).window) target = legacyWindow && definition.schema_version < 5
       ? { mode: 'host', id: hostDesktopTargetKey(legacyWindow), host: legacyWindow } : { mode: 'host' }
     this.update({ launch: { script, definition, target, debug, takeover: false, keep: true, busy: false,
       preferredWindows: this.recentWindows?.script === script.id && this.recentWindows.version === script.revision ? this.recentWindows.targets : undefined,
@@ -46,6 +49,9 @@ export class WorkflowExecution {
         const scopes = requiredWindows(launch.definition)
         const targets = launch.windowTargets ?? []
         if (!scopes.length || targets.length !== scopes.length || !scopes.every(({ step }) => targets.some(window => window.scope_id === step.id))) return
+      } else if (launch.definition.schema_version === 6) {
+        if (launch.target.host?.host.kind !== 'screen' || requiredWindows(launch.definition).some(group => !group.step.window_rule) ||
+          !isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
       } else if (requirements.window) {
         if (requirements.conflictingStep || launch.target.host?.host.kind !== 'window' || launch.takeover) return
       } else if (!isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
@@ -60,6 +66,7 @@ export class WorkflowExecution {
     } }
     this.update({ launch })
     try {
+      if (hasWindowActivation(launch.definition.steps)) await prepareForeground()
       const run = await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
       if (launch.windowTargets) this.recentWindows = {
@@ -122,6 +129,8 @@ export class WorkflowExecution {
     this.pending.set(key, requestID); this.controlling = true
     this.update({ report: { ...this.state.report, busy: true, error: undefined } })
     try {
+      const definition = this.state.report.definition?.value
+      if ((action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareForeground()
       await this.gateway.control(id, requestID, action); this.pending.delete(key)
       if (this.reportID === id && this.reportActive) await this.refreshReport()
     } catch (reason) {
@@ -131,4 +140,11 @@ export class WorkflowExecution {
   }
   reportError(reason: unknown) { this.update({ report: { ...this.state.report, error: workflowFailure(reason) } }) }
   dispose() { this.request?.abort(); this.definitionRequest = undefined }
+}
+
+async function prepareForeground() {
+  const bridge = getTermousBridge()
+  if (bridge?.platform !== 'win32') return
+  try { await bridge.grantWorkflowForeground?.() }
+  catch { /* 旧壳或窗口关闭时，工作流继续使用桌面进程的原生切换。 */ }
 }
