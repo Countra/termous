@@ -1,7 +1,7 @@
 import { BrowserWindow, screen, type IpcMainInvokeEvent } from 'electron'
 import { pathToFileURL } from 'node:url'
 import type { DesktopControlPoint, DesktopIndicatorState, DesktopWindowIndicator } from '#common/contracts'
-import { badgeSize, barSize, cursorHotspot, cursorSize, indicatorBounds, sameBounds, windowPointerInOverlay } from './geometry.ts'
+import { badgeSize, barSize, cursorHotspot, cursorSize, indicatorBounds, popupCursor, sameBounds, windowPointerInOverlay } from './geometry.ts'
 import { configureIndicatorWindow, raiseWindowsIndicator } from './platform.ts'
 
 type Role = DesktopIndicatorState['role']
@@ -60,7 +60,7 @@ export class DesktopIndicatorWindows {
         if (control?.target.kind === 'host_desktop' && control.target.host.kind === 'screen') this.ensure('badge')
         if (control) this.ensure('bar')
         if (view && !this.windowRetry) this.ensure('window')
-        if (view?.cursor && !this.cursorRetry) this.ensure('cursor')
+        if (popupCursor(view) && !this.cursorRetry) this.ensure('cursor')
       }
       this.position()
       // 只有活动期间校正层级。整屏保留原有鼠标跟踪，窗口使用 Core 的最新几何。
@@ -136,7 +136,8 @@ export class DesktopIndicatorWindows {
           continue
         }
         if (e.role === 'cursor') {
-          const cursor = view?.cursor
+          // 主窗内的移动只重绘已有浮层，避免每个坐标都在目标上方平移一个原生窗口。
+          const cursor = popupCursor(view)
           this.positionWindow(e, cursor, cursor && this.cursorBounds(cursor))
           continue
         }

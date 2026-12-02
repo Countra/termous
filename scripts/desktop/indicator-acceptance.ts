@@ -203,10 +203,23 @@ try {
       // 模拟 Windows 把已设置的窗口边缘四舍五入到相邻像素。
       overlay.getBounds = () => { const reported = readBounds(); return { ...reported, width: reported.width + 1 } }
       overlay.setBounds = (...args) => { boundsWrites++; setBounds(...args) }
-      current = { ...current, window_indicator: { ...indicator, pointer: { x: indicator.bounds.x, y: indicator.bounds.y } } }
-      try {
+      const rootCursor = { media_source_id: indicator.media_source_id, topmost: false, x: targetBounds.x, y: targetBounds.y }
+      const moveCursor = (cursor: typeof rootCursor) => {
+        current = { ...current, window_indicator: { ...indicator, pointer: undefined, cursor } }
         publish()
+      }
+      const otherCursor = () => BrowserWindow.getAllWindows().find(w => w !== overlay && !w.isFocusable() && w.isVisible())
+      try {
+        for (const offset of [6, 30, 75]) {
+          moveCursor({ ...rootCursor, x: rootCursor.x + offset, y: rootCursor.y + 12 })
+          await until(() => pointerAt(offset * dip.width / targetBounds.width, 12 * dip.height / targetBounds.height))
+          assert.equal(otherCursor(), undefined, '主窗内移动时只应在已有浮层上绘制指针')
+        }
+        moveCursor({ ...rootCursor, media_source_id: `window:${windowHandle(occluder)}:0` })
+        await until(async () => Boolean(otherCursor()) && !await pointerHotspot())
+        moveCursor(rootCursor)
         await until(() => pointerAt(0, 0))
+        await until(() => !otherCursor())
         assert.equal(boundsWrites, 0, '指针更新不应重复设置相同的窗口边界')
       } finally {
         overlay.getBounds = readBounds
@@ -222,7 +235,9 @@ try {
       overlay = visibleOverlay()!
       await until(() => pointerAt(0, 0))
 
-      target.setAlwaysOnTop(true)
+      target.show()
+      target.setAlwaysOnTop(true, 'screen-saver')
+      assert.equal(target.isAlwaysOnTop(), true, '验收目标应已进入置顶层级')
       current = { ...current, window_indicator: { ...indicator, topmost: true } }
       publish()
       await until(() => overlay.isAlwaysOnTop())

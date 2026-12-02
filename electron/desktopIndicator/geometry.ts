@@ -18,8 +18,14 @@ export function indicatorBounds(point: { x: number; y: number }, area: Rect): { 
 }
 export function sameBounds(a: Rect, b: Rect) { return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height }
 
-export function windowPointerInOverlay(window: Pick<DesktopWindowIndicator, 'bounds' | 'pointer'>, dip: Rect): DesktopControlPoint | undefined {
-  const { bounds, pointer } = window
+export function popupCursor(view?: Pick<DesktopWindowIndicator, 'cursor' | 'media_source_id'>) {
+  return view?.cursor && view.cursor.media_source_id !== view.media_source_id ? view.cursor : undefined
+}
+
+export function windowPointerInOverlay(window: Pick<DesktopWindowIndicator, 'bounds' | 'pointer' | 'cursor' | 'media_source_id'>, dip: Rect): DesktopControlPoint | undefined {
+  if (popupCursor(window)) return undefined
+  const { bounds } = window
+  const pointer = window.cursor ?? window.pointer
   if (!pointer) return undefined
   const x = pointer.x - bounds.x
   const y = pointer.y - bounds.y
