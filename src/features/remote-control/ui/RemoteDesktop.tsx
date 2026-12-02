@@ -258,7 +258,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       <div ref={canvas} className={styles.canvas} hidden={engine !== 'vnc'} />
       <video ref={video} className={`${styles.video} ${!fit ? styles.actual : ''}`} hidden={engine === 'vnc'}  tabIndex={0} muted playsInline aria-label={copy.desktop} />
       {popupNotice && phase === 'viewing' ? <div className={`${styles.notice} ${styles['popup-notice']}`} role="status">{popupNotice}</div> : null}
-      {engine === 'rdp' && phase === 'viewing' ? <DesktopCursorOverlay cursor={cursor} video={video} source={state} owned={owned} fit={fit} /> : null}
+      {engine === 'rdp' && phase === 'viewing' ? <DesktopCursorOverlay cursor={cursor} video={video} source={runtime.current?.dimensions} owned={owned} fit={fit} /> : null}
       {phase !== 'viewing' || !running ? <div className={styles.overlay}>
         <div className={styles['overlay-content']}>
         <span className={styles['state-icon']} data-failed={phase === 'closed'}>{restoring || running && !['closed', 'paused'].includes(phase) ? <Spin /> : phase === 'closed' ? <CircleAlert size={24} /> : <Monitor size={24} />}</span>

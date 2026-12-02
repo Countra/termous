@@ -19,6 +19,30 @@ function fixture(windowPointerLeave = false) {
   return { target, session, input, pointer, dispose }
 }
 
+it('新布局只接收新按键；长按产生的旧重复键和抬键均被取消', () => {
+  const f = fixture()
+  const key = (type: string, repeat = false) => f.target.dispatchEvent(new KeyboardEvent(type, { code: 'KeyA', repeat }))
+  key('keydown')
+  f.session.switchRevision++
+  key('keydown', true)
+  key('keyup')
+  key('keydown')
+  key('keyup')
+  expect(f.input.mock.calls.map(([v]) => v.down)).toEqual([true, true, false])
+  f.dispose()
+})
+
+it('点击以解码画面的实际留白和已呈现画布计算', () => {
+  const f = fixture()
+  f.session.dimensions = { width: 300, height: 100 }
+  Object.defineProperties(f.target, { videoWidth: { value: 298 }, videoHeight: { value: 98 } })
+  f.pointer('pointerdown', 100, 12)
+  expect(f.input).not.toHaveBeenCalled()
+  f.pointer('pointerdown', 100, 50)
+  expect(f.input.mock.calls[0][0]).toMatchObject({ x: 150, y: 50 })
+  f.dispose()
+})
+
 it('releases a captured button outside the video at the last valid coordinate', () => {
   const f = fixture()
   f.pointer('pointerdown', 30, 40)

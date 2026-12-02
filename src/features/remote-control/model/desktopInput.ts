@@ -1,4 +1,5 @@
 import type { RemoteDesktopSession } from '@termous/remote-protocol/desktop'
+import { desktopVideoRect } from './desktopVideoRect'
 
 // 播放器只转换原始桌面坐标；限频和编号前合并由共享输入窗口统一处理。
 export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDesktopSession, failed: (error: unknown) => void) {
@@ -23,10 +24,10 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
   }
   const point = (event: PointerEvent | WheelEvent) => {
     const box = target.getBoundingClientRect(), size = session.dimensions
-    if (!size.width || !size.height || !box.width || !box.height) return
-    const scale = Math.min(box.width / size.width, box.height / size.height)
-    const x = (event.clientX - box.left - (box.width - size.width * scale) / 2) / scale
-    const y = (event.clientY - box.top - (box.height - size.height * scale) / 2) / scale
+    const rect = desktopVideoRect(box, size, target.videoWidth, target.videoHeight)
+    if (!rect) return
+    const x = (event.clientX - box.left - rect.left) / rect.scaleX
+    const y = (event.clientY - box.top - rect.top) / rect.scaleY
     if (x < 0 || y < 0 || x >= size.width || y >= size.height) return
     return { x: Math.floor(x), y: Math.floor(y) }
   }
@@ -57,6 +58,8 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
     if (!current() || event.isComposing || event.code === 'Unidentified') return
     event.preventDefault()
     const down = event.type === 'keydown'
+    // 布局切换已在宿主清理按下状态，旧手势的自动重复或抬键不能落入新的窗口区域。
+    if ((!down || event.repeat) && !keys.has(event.code)) return
     if (down) keys.add(event.code); else keys.delete(event.code)
     send({ kind: 'key', code: event.code, down })
   }
