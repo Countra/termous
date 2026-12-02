@@ -220,6 +220,11 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   }
   const zh = i18n.language.startsWith('zh')
   const stream = state?.streamState
+  const popupNotice = stream?.windowPopupStatus === 'view_only'
+    ? (zh ? '部分弹层仅可查看' : 'Some pop-ups are view-only')
+    : stream?.windowPopupStatus === 'limited'
+      ? (zh ? '部分弹层暂时无法显示' : 'Some pop-ups are unavailable')
+      : undefined
   const pauseReason = stream?.status === 'paused' || stream?.status === 'restricted' ? stream.reason : undefined
   const minimized = running && phase === 'paused' && pauseReason === 'window_minimized'
   const restoring = running && phase === 'paused' && stream?.status === 'recovering'
@@ -252,6 +257,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     <div className={styles.surface}>
       <div ref={canvas} className={styles.canvas} hidden={engine !== 'vnc'} />
       <video ref={video} className={`${styles.video} ${!fit ? styles.actual : ''}`} hidden={engine === 'vnc'}  tabIndex={0} muted playsInline aria-label={copy.desktop} />
+      {popupNotice && phase === 'viewing' ? <div className={`${styles.notice} ${styles['popup-notice']}`} role="status">{popupNotice}</div> : null}
       {engine === 'rdp' && phase === 'viewing' ? <DesktopCursorOverlay cursor={cursor} video={video} source={state} owned={owned} fit={fit} /> : null}
       {phase !== 'viewing' || !running ? <div className={styles.overlay}>
         <div className={styles['overlay-content']}>

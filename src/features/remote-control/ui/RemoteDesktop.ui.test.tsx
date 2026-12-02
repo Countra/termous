@@ -79,6 +79,25 @@ test('最小化时可直接还原，控制权占用和访问暂停时保留原�
   expect(screen.queryByRole('button', { name: /还原/u })).not.toBeInTheDocument()
 })
 
+test('弹层状态提示使用当前播放容器，状态切换保留同一个视频节点', async () => {
+  const client = desktopClient()
+  Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })
+  const target = create(DesktopTargetSchema, { kind: 'host_desktop', instanceId: 'core', sourceId: 'window', sourceKind: 'window', sourceGeneration: 1n })
+  const { container } = render(<RemoteDesktop client={client} active target={target} />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const video = container.querySelector('video')
+  const publish = (windowPopupStatus: string) => act(() => fixture.events?.state(create(DesktopStateSchema, {
+    streamState: { status: 'ready', windowPopupStatus },
+  })))
+  publish('view_only')
+  expect(screen.getByText('部分弹层仅可查看').parentElement).toBe(video?.parentElement)
+  publish('limited')
+  expect(screen.getByText('部分弹层暂时无法显示')).toBeVisible()
+  publish('')
+  expect(screen.queryByText('部分弹层暂时无法显示')).not.toBeInTheDocument()
+  expect(container.querySelector('video')).toBe(video)
+})
+
 test('声音在首次就绪时自动播放，恢复时沿用同一音源的静音选择', async () => {
   const client = desktopClient()
   Object.assign(client, { accountScope: 'test-audio-account' })
