@@ -4,7 +4,7 @@ import type { RemoteDesktopSession } from '@termous/remote-protocol/desktop'
 export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDesktopSession, failed: (error: unknown) => void) {
   const abort = new AbortController()
   const keys = new Set<string>()
-  const buttons = new Set<'left' | 'middle' | 'right'>()
+  const buttons = new Map<'left' | 'middle' | 'right', number>()
   let position = { x: 0, y: 0 }
   let generation = session.inputEpoch
   const current = () => {
@@ -27,18 +27,21 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
   const pointer = (event: PointerEvent) => {
     if (!current()) return
     // 捕获期间在画面外松开仍需发送边沿，沿用最后有效坐标以免遗留按下状态。
-    const p = point(event) ?? (event.type === 'pointerup' ? position : undefined)
+    const inside = point(event)
+    const p = inside ?? (event.type === 'pointerup' ? position : undefined)
     if (!p) return
     event.preventDefault(); position = p
     if (event.type === 'pointermove') { send({ kind: 'move', ...p }); return }
     const button = (['left', 'middle', 'right'] as const)[event.button]
     if (!button) return
+    if (buttons.has(button) && buttons.get(button) !== event.pointerId) return
     const down = event.type === 'pointerdown'
-    if (down) { target.focus(); target.setPointerCapture(event.pointerId); buttons.add(button) } else { if (!buttons.delete(button)) return }
-    send({ kind: 'button', button, down, ...p })
+    if (down) { target.focus(); target.setPointerCapture(event.pointerId); buttons.set(button, event.pointerId) } else { if (!buttons.delete(button)) return }
+    const confirmClick = !down && button === 'left' && inside !== undefined
+    send({ kind: 'button', button, down, ...p, ...(confirmClick ? { confirmClick } : {}) })
   }
   const release = () => {
-    if (current()) { for (const code of keys) send({ kind: 'key', code, down: false }); for (const button of buttons) send({ kind: 'button', button, down: false, ...position }) }
+    if (current()) { for (const code of keys) send({ kind: 'key', code, down: false }); for (const button of buttons.keys()) send({ kind: 'button', button, down: false, ...position }) }
     keys.clear(); buttons.clear()
   }
   const key = (event: KeyboardEvent) => {

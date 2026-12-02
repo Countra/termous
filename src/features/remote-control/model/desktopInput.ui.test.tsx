@@ -11,7 +11,11 @@ function fixture() {
   const input = vi.fn()
   const session = { owned: true, controlGeneration: 1n, switchRevision: 0, get inputEpoch() { return `${this.switchRevision}:${this.controlGeneration}` }, dimensions: { width: 200, height: 100 }, input }
   const dispose = bindDesktopInput(target, session as unknown as RemoteDesktopSession, error => { throw error })
-  const pointer = (type: string, x: number, y: number) => target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, button: 0 }))
+  const pointer = (type: string, x: number, y: number, pointerId = 1) => {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0 })
+    Object.defineProperty(event, 'pointerId', { value: pointerId })
+    target.dispatchEvent(event)
+  }
   return { target, session, input, pointer, dispose }
 }
 
@@ -24,6 +28,23 @@ it('releases a captured button outside the video at the last valid coordinate', 
     { kind: 'button', button: 'left', down: false, x: 30, y: 40 },
   ])
   f.dispose()
+})
+
+it('只有画面内真实完成的左键点击才能确认释放', () => {
+  const f = fixture()
+  f.pointer('pointerdown', 10, 20)
+  f.pointer('pointerup', 31, 32, 2)
+  f.pointer('pointerup', 12, 22)
+  f.pointer('pointerdown', 50, 40)
+  f.target.dispatchEvent(new Event('blur'))
+  f.pointer('pointerdown', 70, 30)
+  f.target.dispatchEvent(new Event('pointercancel'))
+  f.dispose()
+  expect(f.input.mock.calls.map(([value]) => value).filter(value => !value.down)).toEqual([
+    { kind: 'button', button: 'left', down: false, x: 12, y: 22, confirmClick: true },
+    { kind: 'button', button: 'left', down: false, x: 50, y: 40 },
+    { kind: 'button', button: 'left', down: false, x: 70, y: 30 },
+  ])
 })
 
 it('passes movement directly to the shared window and never releases old pressed state under a replacement lease', () => {
