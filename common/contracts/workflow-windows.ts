@@ -12,6 +12,12 @@ export interface WorkflowWindowTarget {
   target: HostDesktopTarget
   match_rule?: boolean
 }
+export interface WindowAnchor {
+  key: string
+  width: number
+  height: number
+  dpi: number
+}
 export interface WindowResolveQuery {
   scope_id: string
   rule?: WindowRule
@@ -40,6 +46,13 @@ export interface WorkflowWindowSelection {
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const scopeID = (value: unknown) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value)
 const hostWindow = (value: unknown) => isHostDesktopTarget(value) && value.host.kind === 'window'
+
+export function isWindowAnchor(value: unknown): value is WindowAnchor {
+  return record(value) && Object.keys(value).length === 4 && typeof value.key === 'string'
+    && /^[0-9a-f]{16}$/i.test(value.key) && value.key !== '0000000000000000'
+    && [value.width, value.height].every(size => typeof size === 'number' && Number.isInteger(size) && size > 0 && size <= 16384)
+    && typeof value.dpi === 'number' && Number.isInteger(value.dpi) && value.dpi > 0 && value.dpi <= 65535
+}
 
 export function isWindowRule(value: unknown): value is WindowRule {
   return record(value) && typeof value.application_id === 'string' && value.application_id.length <= 512

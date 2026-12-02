@@ -332,6 +332,7 @@
       "uncertain": "Outcome uncertain. Check the target window."
     }
   },
+  "windowScene": "Include pop-ups",
   "windows": {
     "move": "Move to window group",
     "steps": "Group steps",
@@ -715,6 +716,8 @@
     "desktop_workflow_image_missing": "Image not found within the time limit",
     "desktop_workflow_image_ambiguous": "Multiple matches. Narrow the region or use a more distinctive template.",
     "desktop_workflow_assertion_failed": "Image assertion failed",
+    "desktop_window_layout_stale": "The window layout changed. Refresh the screenshot and select the point again.",
+    "desktop_window_point_obscured": "The fixed point is obscured or unavailable.",
     "desktop_display_stale": "Display size or executor changed. Recheck the target.",
     "desktop_control_locked": "Another controller owns the desktop. Explicit takeover is required.",
     "desktop_control_stale": "Control authorization ended",

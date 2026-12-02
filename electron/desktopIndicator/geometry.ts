@@ -3,6 +3,8 @@ import type { DesktopControlPoint, DesktopWindowIndicator } from '#common/contra
 export interface Rect { x: number; y: number; width: number; height: number }
 export const badgeSize = { width: 168, height: 40 }
 export const barSize = { width: 392, height: 80 }
+export const cursorHotspot = 6
+export const cursorSize = { width: 36, height: 40 }
 const clamp = (value: number, start: number, length: number, size: number) => Math.round(Math.max(start, Math.min(value, start + Math.max(0, length - size))))
 export function indicatorBounds(point: { x: number; y: number }, area: Rect): { badge: Rect; bar: Rect } {
   const width = Math.min(barSize.width, area.width)

@@ -16,6 +16,30 @@ const gateway = (): WorkflowMediaGateway => ({ ocrDefaults: vi.fn().mockResolved
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 describe('模板预览与选区应用', () => {
+  it('旧固定点打开主窗截图，已保存的场景固定点随新截图回显', async () => {
+    const api = gateway()
+    const host: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+    const metadata = {
+      width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 0, display_epoch: 1,
+      frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+    }
+    const blob = new Blob(['截图'], { type: 'image/png' })
+    const anchor = { key: '000000000000000a', width: 80, height: 60, dpi: 96 }
+    vi.mocked(api.capture).mockImplementation(async (_id, _signal, scene) => ({
+      blob, metadata: { ...metadata, screenshot_id: scene ? 'scene' : 'raw', window_scene: scene },
+    }))
+    api.windowPoint = vi.fn().mockResolvedValue({ kind: 'point', x: 100, y: 140 })
+    const legacy: Step = { id: 'click', kind: 'pointer.click', name: '', action: {}, target: { kind: 'point', x: 0, y: 100, reference_width: 800, reference_height: 600 } }
+    const props = { gateway: api, target: { mode: 'host' as const, host }, onTargetChange: vi.fn(), onChange: vi.fn(), sessions: [], fixedWindow: true, sceneWindow: true }
+    const view = render(<ScreenshotEditor {...props} step={legacy} />, { wrapper })
+    await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+    expect(api.capture).toHaveBeenLastCalledWith('preview', expect.any(AbortSignal))
+    expect(api.windowPoint).not.toHaveBeenCalled()
+    view.rerender(<ScreenshotEditor {...props} step={{ ...legacy, target: { kind: 'point', x: 0, y: 20, window_anchor: anchor } }} />)
+    await waitFor(() => expect(api.windowPoint).toHaveBeenCalledWith('preview', 'scene', { x: 0, y: 20, window_anchor: anchor }, expect.any(AbortSignal)))
+    expect(api.capture).toHaveBeenLastCalledWith('preview', expect.any(AbortSignal), true)
+  })
+
   it('窗口最小化后清除旧截图，提示还原并支持刷新恢复', async () => {
     const api = gateway()
     const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }

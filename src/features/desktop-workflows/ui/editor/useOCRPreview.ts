@@ -28,7 +28,10 @@ export function useOCRPreview(gateway: WorkflowMediaGateway, preview: string | u
     try {
       signal.throwIfAborted()
       const result = await gateway.previewOCR(preview,query,controller.signal)
-      if (!signal.aborted && !controller.signal.aborted) { setValue(result); onSnapshot({metadata:result.capture.metadata,blob:result.image}) }
+      if (!signal.aborted && !controller.signal.aborted) {
+        setValue(result)
+        onSnapshot({ metadata: { ...result.capture.metadata, screenshot_id: result.capture.screenshot_id }, blob: result.image })
+      }
     } catch (error) { if (!controller.signal.aborted && !signal.aborted) throw error }
     finally { signal.removeEventListener('abort',abort) }
   }}

@@ -15,8 +15,19 @@ function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 | 5 {
   return version
 }
 
+function needsWindowScene(steps: Step[]): boolean {
+  return steps.some(step => {
+    const images = [step.image, step.target?.image, step.end_target?.image]
+    const text = [step.ocr, step.target?.ocr, step.end_target?.ocr]
+    return !!step.target?.window_anchor || !!step.end_target?.window_anchor
+      || images.some(image => image?.window_projection || image?.template_source?.window_projection)
+      || text.some(query => query?.window_projection)
+      || needsWindowScene(step.steps ?? []) || needsWindowScene(step.else ?? [])
+  })
+}
+
 export function workflowDefinitionForEdit(definition: Definition): Definition {
-  if (definition.schema_version === 6) return definition
+  if (definition.schema_version >= 6) return needsWindowScene(definition.steps) ? { ...definition, schema_version: 7 } : definition
   return { ...definition, schema_version: minimumSchemaVersion(definition.steps) }
 }
 

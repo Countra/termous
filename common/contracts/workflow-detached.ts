@@ -4,7 +4,7 @@ import { isWorkflowOCRQuery, type WorkflowOCRQuery } from './workflow-ocr.ts'
 import { isWorkflowEditorPanels } from './workflow-layout.ts'
 import { analysisPanelLimits } from './screen-analysis-records.ts'
 import { isWorkflowElementRequest, type WorkflowElementRequest } from './workflow-elements.ts'
-import { isWindowResolveQuery, isWindowRule, isWorkflowWindowSelection, isWorkflowWindowTarget, type WindowResolveQuery } from './workflow-windows.ts'
+import { isWindowAnchor, isWindowResolveQuery, isWindowRule, isWorkflowWindowSelection, isWorkflowWindowTarget, type WindowAnchor, type WindowResolveQuery } from './workflow-windows.ts'
 
 export const workflowDetachedActions = [
   'exchange',
@@ -43,7 +43,9 @@ export type WorkflowDetachedMedia =
   | { kind: 'analysis-read-cancel'; id: string }
   | { kind: 'open-host'; target: HostDesktopTarget }
   | { kind: 'open'; session: string; generation: number }
-  | { kind: 'close' | 'capture' | 'asset'; id: string }
+  | { kind: 'close' | 'asset'; id: string }
+  | { kind: 'capture'; id: string; scene?: boolean }
+  | { kind: 'window-point'; id: string; screenshot: string; x: number; y: number; window_anchor?: WindowAnchor }
   | { kind: 'restore-window'; id: string }
   | { kind: 'match'; id: string; target: Record<string, unknown> }
   | { kind: 'upload'; bytes: ArrayBuffer; type: string }
@@ -54,7 +56,7 @@ const strings = (value: unknown) => Array.isArray(value) && value.every(item => 
 const fields = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key))
 
 function definition(value: unknown): boolean {
-  return record(value) && (value.schema_version === 1 || value.schema_version === 2 || value.schema_version === 3 || value.schema_version === 4 || value.schema_version === 5 || value.schema_version === 6)
+  return record(value) && (value.schema_version === 1 || value.schema_version === 2 || value.schema_version === 3 || value.schema_version === 4 || value.schema_version === 5 || value.schema_version === 6 || value.schema_version === 7)
     && Array.isArray(value.parameters) && Array.isArray(value.steps)
     && value.parameters.every(item => record(item) && typeof item.id === 'string' && typeof item.name === 'string' && ['string', 'number', 'boolean'].includes(String(item.type)))
     && value.steps.every(step)
@@ -155,6 +157,12 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
   if (value.kind === 'open-host') return fields(value, ['kind', 'target']) && isHostDesktopTarget(value.target)
   if (value.kind === 'restore-window') return fields(value, ['kind', 'id']) && id(value.id)
   if (value.kind === 'open') return id(value.session) && Number.isSafeInteger(value.generation) && Number(value.generation) > 0
-  if (['close', 'capture', 'asset'].includes(String(value.kind))) return id(value.id)
+  if (value.kind === 'capture') return fields(value, ['kind', 'id', 'scene']) && id(value.id) && (value.scene === undefined || typeof value.scene === 'boolean')
+  if (value.kind === 'window-point') {
+    return fields(value, ['kind', 'id', 'screenshot', 'x', 'y', 'window_anchor']) && id(value.id) && id(value.screenshot)
+      && [value.x, value.y].every(n => Number.isInteger(n) && Number(n) >= 0 && Number(n) < 16384)
+      && (value.window_anchor === undefined || isWindowAnchor(value.window_anchor))
+  }
+  if (['close', 'asset'].includes(String(value.kind))) return id(value.id)
   return value.kind === 'match' && id(value.id) && record(value.target) && safeJSON(value.target, { size: 0 })
 }

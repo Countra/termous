@@ -24,7 +24,7 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
   const { t } = useTranslation()
   const { target: selection, script, definition, debug, takeover, keep, parameters, busy, error } = launch
   const { mode, id: target } = selection
-  const mixed = definition.schema_version === 6
+  const mixed = definition.schema_version >= 6
   const requirements = mixed ? { window: false, writes: false, conflictingStep: undefined } : elementRunRequirements(definition.steps)
   const scoped = definition.schema_version === 5
   const groups = useMemo(() => requiredWindows(definition), [definition])

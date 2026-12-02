@@ -6,15 +6,21 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
   const keys = new Set<string>()
   const buttons = new Map<'left' | 'middle' | 'right', number>()
   let position = { x: 0, y: 0 }
+  let insideVideo = false
   let generation = session.inputEpoch
   const current = () => {
     if (generation !== session.inputEpoch) {
       generation = session.inputEpoch
       keys.clear(); buttons.clear()
+      insideVideo = false
     }
     return session.owned
   }
   const send = (operation: Parameters<RemoteDesktopSession['input']>[0]) => { try { session.input(operation) } catch (error) { failed(error) } }
+  const leave = () => {
+    if (current() && insideVideo && session.windowPointerLeave) send({ kind: 'pointer_leave' })
+    insideVideo = false
+  }
   const point = (event: PointerEvent | WheelEvent) => {
     const box = target.getBoundingClientRect(), size = session.dimensions
     if (!size.width || !size.height || !box.width || !box.height) return
@@ -29,8 +35,9 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
     // 捕获期间在画面外松开仍需发送边沿，沿用最后有效坐标以免遗留按下状态。
     const inside = point(event)
     const p = inside ?? (event.type === 'pointerup' ? position : undefined)
-    if (!p) return
+    if (!p) { leave(); return }
     event.preventDefault(); position = p
+    if (inside) insideVideo = true
     if (event.type === 'pointermove') { send({ kind: 'move', ...p }); return }
     const button = (['left', 'middle', 'right'] as const)[event.button]
     if (!button) return
@@ -38,9 +45,11 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
     const down = event.type === 'pointerdown'
     if (down) { target.focus(); target.setPointerCapture(event.pointerId); buttons.set(button, event.pointerId) } else { if (!buttons.delete(button)) return }
     const confirmClick = !down && button === 'left' && inside !== undefined
+    if (!inside) leave()
     send({ kind: 'button', button, down, ...p, ...(confirmClick ? { confirmClick } : {}) })
   }
   const release = () => {
+    leave()
     if (current()) { for (const code of keys) send({ kind: 'key', code, down: false }); for (const button of buttons.keys()) send({ kind: 'button', button, down: false, ...position }) }
     keys.clear(); buttons.clear()
   }
@@ -55,8 +64,17 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
   for (const name of ['keydown', 'keyup'] as const) target.addEventListener(name, key, { signal: abort.signal })
   target.addEventListener('blur', release, { signal: abort.signal })
   target.addEventListener('pointercancel', release, { signal: abort.signal })
-  target.addEventListener('lostpointercapture', release, { signal: abort.signal })
+  target.addEventListener('lostpointercapture', () => { if (buttons.size) release() }, { signal: abort.signal })
+  target.addEventListener('pointerleave', leave, { signal: abort.signal })
   target.addEventListener('contextmenu', event => event.preventDefault(), { signal: abort.signal })
-  target.addEventListener('wheel', event => { const p = point(event); if (!current() || !p) return; event.preventDefault(); send({ kind: 'wheel', ...p, delta: Math.sign(event.deltaY || event.deltaX) * 120, horizontal: !event.deltaY }) }, { passive: false, signal: abort.signal })
+  target.addEventListener('wheel', event => {
+    if (!current()) return
+    const p = point(event)
+    if (!p) { leave(); return }
+    if (!event.deltaY && !event.deltaX) return
+    insideVideo = true
+    event.preventDefault()
+    send({ kind: 'wheel', ...p, delta: Math.sign(event.deltaY || event.deltaX) * 120, horizontal: !event.deltaY })
+  }, { passive: false, signal: abort.signal })
   return () => { release(); abort.abort() }
 }

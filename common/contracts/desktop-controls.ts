@@ -14,6 +14,7 @@ export interface DesktopControlPresentation {
 }
 export interface DesktopControlPoint { x: number; y: number }
 export interface DesktopControlBounds extends DesktopControlPoint { width: number; height: number }
+export interface DesktopWindowCursor extends DesktopControlPoint { media_source_id: string; topmost: boolean }
 export interface DesktopWindowIndicator {
   control: DesktopControlPresentation
   activity?: boolean
@@ -21,6 +22,7 @@ export interface DesktopWindowIndicator {
   topmost: boolean
   bounds: DesktopControlBounds
   pointer?: DesktopControlPoint
+  cursor?: DesktopWindowCursor
 }
 export interface DesktopControlSnapshot {
   instance_id: string
@@ -34,7 +36,7 @@ export interface DesktopControlsGateway {
 }
 export interface DesktopIndicatorState {
   revision: number
-  role: 'badge' | 'bar' | 'window'
+  role: 'badge' | 'bar' | 'window' | 'cursor'
   theme: AppTheme
   language: AppLanguage
   control: DesktopControlPresentation | null
@@ -76,6 +78,9 @@ function isWindowIndicator(value: unknown, instance: unknown): value is DesktopW
     && text(value.media_source_id, 32) && /^window:[1-9]\d{0,15}:0$/.test(value.media_source_id)
     && (value.activity === undefined || typeof value.activity === 'boolean') && typeof value.topmost === 'boolean'
     && isBounds(value.bounds) && (value.pointer === undefined || isPoint(value.pointer))
+    && (value.cursor === undefined || record(value.cursor) && isPoint(value.cursor)
+      && text(value.cursor.media_source_id, 32) && /^window:[1-9]\d{0,15}:0$/.test(value.cursor.media_source_id)
+      && typeof value.cursor.topmost === 'boolean')
 }
 function isPoint(value: unknown): value is DesktopControlPoint {
   return record(value) && isInt32(value.x) && isInt32(value.y)

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Located, OCRObservation, OCRSpan, Point, Preview, Region, Snapshot, Step } from '#entities/desktop-workflow'
 import type { WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
-import { blankImage, setStepImage, stepImage, type ImageSlot } from '../../model/images'
+import { blankImage, previewRegion, setStepImage, stepImage, type ImageSlot } from '../../model/images'
 import { workflowFailure } from '../../model/failure'
 import { workflowError } from '../../model/messages'
 import { isTargetAvailable, sessionTarget, type WorkflowTarget } from '../../model/target'
@@ -20,11 +20,11 @@ import { OCRPreviewPanel } from './OCRPreviewPanel'
 import { OCROverlay } from './OCROverlay'
 import { OCRScopeControl } from './OCRScopeControl'
 
-interface Props { hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void; analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void; enabled?: boolean; fixedWindow?: boolean; target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void; gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step; onChange: (id: string, edit: (step: Step) => Step) => void; onMediaTask?: (task: Promise<unknown>) => void; headerActions?: ReactNode }
+interface Props { hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void; analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void; enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean; target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void; gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step; onChange: (id: string, edit: (step: Step) => Step) => void; onMediaTask?: (task: Promise<unknown>) => void; headerActions?: ReactNode }
 
 const windowMinimizedCode = 'desktop_capture_window_minimized'
 
-export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget, onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, headerActions }: Props) {
+export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget, onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow, headerActions }: Props) {
   const { t } = useTranslation()
   const session = desktopTarget.mode === 'session' ? desktopTarget.id : undefined
   const [attachment, setPreview] = useState<Preview>()
@@ -41,6 +41,8 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const [minimized, setMinimized] = useState(false)
   const [matched, setMatched] = useState<Located>()
   const [ocrSelection, setOCRSelection] = useState<{ observation: OCRObservation; id: number }>()
+  const [sceneView, setSceneView] = useState<{ context: string; active: boolean }>()
+  const [scenePoint, setScenePoint] = useState<{ context: string; point: Point }>()
   const [previewRevision, setPreviewRevision] = useState(0)
   const reportError = useCallback((error: unknown) => {
     if (workflowFailure(error).code === windowMinimizedCode) {
@@ -77,6 +79,17 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const defaultMode: PreviewMode = ocrQuery ? 'region' : target?.template_source ? 'template' : target?.region ? 'region' : step?.kind.startsWith('pointer.') && pointTarget?.kind !== 'image' ? 'point' : 'template'
   if (mode && mode.context !== modeContext) setMode(undefined)
   const selectionMode = ocrQuery ? 'region' : mode?.context === modeContext ? mode.value : defaultMode
+  const source = selectionMode === 'template' ? target?.template_source : selectionMode === 'region' ? ocrQuery ?? target : undefined
+  const viewContext = JSON.stringify([hostKey, modeContext, selectionMode])
+  const scenePreview = sceneWindow === true && (sceneView?.context === viewContext ? sceneView.active
+    : selectionMode === 'point' ? pointTarget?.kind !== 'point' || !!pointTarget.window_anchor
+    : !!source?.window_projection)
+  const displayScene = snapshot ? !!snapshot.metadata.window_scene : scenePreview
+  const screenshot = displayScene ? snapshot?.metadata.screenshot_id : undefined
+  const pointAnchor = pointTarget?.window_anchor
+  const pointX = pointTarget?.x ?? 0
+  const pointY = pointTarget?.y ?? 0
+  const pointContext = JSON.stringify([viewContext, preview, screenshot, pointAnchor, pointX, pointY])
   const scopeContext = JSON.stringify([modeContext, preview, ocrQuery?.region, ocrQuery?.reference_width, ocrQuery?.reference_height])
   if (editingOCR && (editingOCR !== scopeContext || !ocrQuery)) setEditingOCR(undefined)
   const ocrEditing = !!ocrQuery && editingOCR === scopeContext
@@ -108,20 +121,33 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       id = value.id
       if (closed) return
       setPreview(value)
-      const shot = await gateway.capture(id, controller.signal)
+      const shot = await (scenePreview ? gateway.capture(id, controller.signal, true) : gateway.capture(id, controller.signal))
       if (!closed && !controller.signal.aborted) acceptSnapshot(shot)
     }).catch((reason) => { if (!closed && !controller.signal.aborted) reportError(reason) }).finally(() => {
       if (!closed) setBusy(false)
       else close()
     })
     return () => { closed = true; epoch.current = version + 1; request.current?.abort(); controller.abort(); close() }
-  }, [enabled, gateway, session, generation, hostKey, previewRevision, reportError, acceptSnapshot])
+  }, [enabled, gateway, session, generation, hostKey, previewRevision, scenePreview, reportError, acceptSnapshot])
 
   useEffect(() => {
     if (!snapshot) { setURL(undefined); return }
     const value = URL.createObjectURL(snapshot.blob); setURL(value)
     return () => URL.revokeObjectURL(value)
   }, [snapshot])
+
+  useEffect(() => {
+    if (selectionMode !== 'point' || !pointAnchor || !preview || !screenshot || !gateway.windowPoint) return
+    const controller = new AbortController()
+    void gateway.windowPoint(preview, screenshot, { x: pointX, y: pointY, window_anchor: pointAnchor }, controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) setScenePoint({ context: pointContext, point: { x: value.x ?? 0, y: value.y ?? 0 } })
+      }).catch(error => {
+        const code = workflowFailure(error).code
+        if (!controller.signal.aborted && (!code || !['desktop_display_stale', 'desktop_window_layout_stale', 'desktop_window_point_obscured'].includes(code))) reportError(error)
+      })
+    return () => controller.abort()
+  }, [selectionMode, pointAnchor, pointX, pointY, pointContext, gateway, preview, screenshot, reportError])
 
   const perform = (work: (signal: AbortSignal) => Promise<void>) => {
     if (busy || working.current) return Promise.resolve(false)
@@ -148,7 +174,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
         signal.throwIfAborted()
         setMinimized(false)
       }
-      const shot = await gateway.capture(preview, signal)
+      const shot = await (scenePreview ? gateway.capture(preview, signal, true) : gateway.capture(preview, signal))
       if (!signal.aborted) {
         acceptSnapshot(shot)
         setMatched(undefined)
@@ -167,9 +193,24 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     if (!step || !snapshot || !selectable || busy) return
     const field = activeSlot === 'end_target' ? 'end_target' : 'target'
     const meta = snapshot.metadata
+    if (meta.window_scene) {
+      if (!preview || !meta.screenshot_id || !gateway.windowPoint) return
+      const select = gateway.windowPoint.bind(gateway, preview, meta.screenshot_id)
+      const version = selectionVersion.current
+      void perform(async signal => {
+        const target = await select(point, signal)
+        if (!signal.aborted && version === selectionVersion.current) {
+          onChange(step.id, existing => ({ ...existing, [field]: target }))
+        }
+      })
+      return
+    }
     onChange(step.id, (existing) => ({ ...existing, [field]: { kind: 'point', ...point, reference_width: meta.desktop_width, reference_height: meta.desktop_height } }))
   }
-  const ocr = useOCRPreview(gateway,preview,`${step?.id}:${activeSlot}`,ocrQuery,value => {acceptSnapshot(value);setMatched(undefined)})
+  const previewQuery = ocrQuery && snapshot && !ocrQuery.region
+    ? { ...ocrQuery, window_projection: snapshot.metadata.window_projection }
+    : ocrQuery
+  const ocr = useOCRPreview(gateway,preview,`${step?.id}:${activeSlot}`,previewQuery,value => {acceptSnapshot(value);setMatched(undefined)})
   const currentOCR = !ocrEditing && ocr.value?.image === snapshot?.blob ? ocr.value : undefined
   // 列表和覆盖层使用同一组服务端匹配结果，保留原始编号与完整观察统计。
   const ocrSpans = currentOCR?.observation.spans.filter(span => span.matched) ?? []
@@ -183,7 +224,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     onChange(step.id, existing => {
       const query = stepOCR(existing, activeSlot)
       const binding = activeSlot === 'image' ? 'ocr_text' : activeSlot === 'target' ? 'target_ocr_text' : 'end_target_ocr_text'
-      return query && !existing.bindings?.[binding] ? setStepOCR(existing, activeSlot, { ...query, text: span.text }) : existing
+      return query && !existing.bindings?.[binding] ? setStepOCR(existing, activeSlot, { ...query, window_projection: previewQuery?.window_projection, text: span.text }) : existing
     })
   }
   const applySelection = async (region: Region, image?: HTMLImageElement, kind: PreviewMode = selectionMode) => {
@@ -192,11 +233,11 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     if (kind === 'region') {
       if (ocrQuery) {
         if (!ocrEditing) return false
-        onChange(step.id,existing => setStepOCR(existing,activeSlot,{...ocrQuery,region,reference_width:meta.desktop_width,reference_height:meta.desktop_height}))
+        onChange(step.id,existing => setStepOCR(existing,activeSlot,{...ocrQuery,region,window_projection:meta.window_projection,reference_width:meta.desktop_width,reference_height:meta.desktop_height}))
         setEditingOCR(undefined)
         return true
       }
-      onChange(step.id, (existing) => setStepImage(existing, activeSlot, { ...(stepImage(existing, activeSlot) ?? blankImage()), region, reference_width: meta.desktop_width, reference_height: meta.desktop_height }))
+      onChange(step.id, (existing) => setStepImage(existing, activeSlot, { ...(stepImage(existing, activeSlot) ?? blankImage()), region, window_projection: meta.window_projection, reference_width: meta.desktop_width, reference_height: meta.desktop_height }))
       return true
     }
     const version = epoch.current; const selection = selectionVersion.current; const stepID = step.id; const selectedSlot = activeSlot
@@ -218,16 +259,16 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       if (!blob) throw new Error(t('desktopWorkflow.cropFailed'))
       const asset = await gateway.upload(blob)
       if (!signal.aborted && version === epoch.current && selection === selectionVersion.current) onChange(stepID, (existing) => setStepImage(existing, selectedSlot, { ...(stepImage(existing, selectedSlot) ?? blankImage()), asset_id: asset.id, anchor: undefined,
-        template_source: { region, reference_width: meta.desktop_width, reference_height: meta.desktop_height } }))
+        template_source: { region, window_projection: meta.window_projection, reference_width: meta.desktop_width, reference_height: meta.desktop_height } }))
     })
   }
-  const sameFrame = matched && snapshot && matched.capture.metadata.frame_sequence === snapshot.metadata.frame_sequence && matched.capture.metadata.display_epoch === snapshot.metadata.display_epoch
+  const sameFrame = matched && matched.image === snapshot?.blob
   // Core 在参考桌面尺寸变化后拒绝旧坐标；画面中也不能将旧选区伪装成当前坐标。
   const referenceMatches = (value?: { reference_width?: number; reference_height?: number }) => !!snapshot && value?.reference_width === snapshot.metadata.desktop_width && value.reference_height === snapshot.metadata.desktop_height
-  const source = selectionMode === 'template' ? target?.template_source : selectionMode === 'region' ? ocrQuery ?? target : undefined
-  const region = referenceMatches(source) ? source?.region : undefined
-  const validRegion = region && snapshot && region.x >= 0 && region.y >= 0 && region.width > 0 && region.height > 0 && region.x + region.width <= snapshot.metadata.width && region.y + region.height <= snapshot.metadata.height ? region : undefined
-  const point = pointTarget?.kind === 'point' && referenceMatches(pointTarget) && pointTarget.x != null && pointTarget.y != null ? { x: pointTarget.x, y: pointTarget.y } : undefined
+  const validRegion = previewRegion(source, snapshot?.metadata)
+  const picked = scenePoint && scenePoint.context === pointContext
+    ? scenePoint.point : undefined
+  const point = picked ?? (pointTarget?.kind === 'point' && !pointAnchor && !displayScene && referenceMatches(pointTarget) ? { x: pointX, y: pointY } : undefined)
   const staleOCRScope = !!(snapshot && ocrQuery?.region && !validRegion)
   const errorCode = error != null ? workflowFailure(error).code : undefined
   const restoreWindow = minimized && attachment?.can_restore_window && errorCode !== 'desktop_workflow_not_found'
@@ -240,6 +281,13 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
         : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
       <Tooltip title={t('desktopWorkflow.refresh')}><Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!preview || busy} onClick={() => refreshScreenshot()} /></Tooltip>
+      {sceneWindow && <Button size="small" type={displayScene ? 'primary' : 'default'} aria-pressed={displayScene}
+        disabled={busy || !preview} onClick={() => {
+          setSceneView({ context: viewContext, active: !displayScene })
+          if (displayScene !== scenePreview) setPreviewRevision(v => v + 1)
+        }}>
+        {t('desktopWorkflow.windowScene')}
+      </Button>}
       {ocrQuery && <Button size="small" disabled={!preview || busy || ocrBound || ocrEditing || staleOCRScope} onClick={() => {void perform(ocr.test)}}>{t('desktopWorkflow.ocr.test')}</Button>}
       {headerActions && <ConfigProvider componentDisabled={busy}>{headerActions}</ConfigProvider>}
     </header>

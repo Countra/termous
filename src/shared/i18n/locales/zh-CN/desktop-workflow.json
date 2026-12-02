@@ -330,6 +330,7 @@
       "uncertain": "结果待确认，请核对目标窗口状态"
     }
   },
+  "windowScene": "包含弹窗",
   "windows": {
     "move": "移动到窗口",
     "steps": "组内步骤",
@@ -712,6 +713,8 @@
     "desktop_workflow_image_missing": "未在限定时间内找到图像",
     "desktop_workflow_image_ambiguous": "找到多个目标，请缩小查找区域或使用更完整的模板",
     "desktop_workflow_assertion_failed": "图像断言未满足",
+    "desktop_window_layout_stale": "窗口布局已变化，请刷新截图后重新选点",
+    "desktop_window_point_obscured": "固定点被遮挡或当前区域无法操作",
     "desktop_display_stale": "画面尺寸或执行入口已变化，请重新检查目标",
     "desktop_control_locked": "桌面由其他入口控制，请明确选择接管",
     "desktop_control_stale": "控制授权已结束",

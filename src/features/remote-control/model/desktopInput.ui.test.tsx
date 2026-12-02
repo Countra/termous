@@ -4,12 +4,12 @@ import { bindDesktopInput } from './desktopInput'
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-function fixture() {
+function fixture(windowPointerLeave = false) {
   const target = document.createElement('video')
   target.setPointerCapture = vi.fn()
   target.getBoundingClientRect = () => ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
   const input = vi.fn()
-  const session = { owned: true, controlGeneration: 1n, switchRevision: 0, get inputEpoch() { return `${this.switchRevision}:${this.controlGeneration}` }, dimensions: { width: 200, height: 100 }, input }
+  const session = { owned: true, windowPointerLeave, controlGeneration: 1n, switchRevision: 0, get inputEpoch() { return `${this.switchRevision}:${this.controlGeneration}` }, dimensions: { width: 200, height: 100 }, input }
   const dispose = bindDesktopInput(target, session as unknown as RemoteDesktopSession, error => { throw error })
   const pointer = (type: string, x: number, y: number, pointerId = 1) => {
     const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0 })
@@ -27,6 +27,23 @@ it('releases a captured button outside the video at the last valid coordinate', 
     { kind: 'button', button: 'left', down: true, x: 30, y: 40 },
     { kind: 'button', button: 'left', down: false, x: 30, y: 40 },
   ])
+  f.dispose()
+})
+
+it('窗口指针先离开再释放，正常完成的点击保持悬停', () => {
+  const f = fixture(true)
+  f.pointer('pointerdown', 30, 40)
+  f.pointer('pointerup', 250, 150)
+  expect(f.input.mock.calls.map(([v]) => v)).toEqual([
+    { kind: 'button', button: 'left', down: true, x: 30, y: 40 },
+    { kind: 'pointer_leave' },
+    { kind: 'button', button: 'left', down: false, x: 30, y: 40 },
+  ])
+  f.input.mockClear()
+  f.pointer('pointerdown', 32, 40)
+  f.pointer('pointerup', 32, 40)
+  f.target.dispatchEvent(new Event('lostpointercapture'))
+  expect(f.input).toHaveBeenCalledTimes(2)
   f.dispose()
 })
 

@@ -26,7 +26,7 @@ export class WorkflowExecution {
 
   open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean, legacyWindow?: HostDesktopTarget) {
     this.launchSerial++
-    if (definition.schema_version === 6) {
+    if (definition.schema_version >= 6) {
       if (target.mode !== 'host' || target.host?.host.kind !== 'screen') target = { mode: 'host' }
     } else if (elementRunRequirements(definition.steps).window) target = legacyWindow && definition.schema_version < 5
       ? { mode: 'host', id: hostDesktopTargetKey(legacyWindow), host: legacyWindow } : { mode: 'host' }
@@ -49,7 +49,7 @@ export class WorkflowExecution {
         const scopes = requiredWindows(launch.definition)
         const targets = launch.windowTargets ?? []
         if (!scopes.length || targets.length !== scopes.length || !scopes.every(({ step }) => targets.some(window => window.scope_id === step.id))) return
-      } else if (launch.definition.schema_version === 6) {
+      } else if (launch.definition.schema_version >= 6) {
         if (launch.target.host?.host.kind !== 'screen' || requiredWindows(launch.definition).some(group => !group.step.window_rule) ||
           !isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
       } else if (requirements.window) {

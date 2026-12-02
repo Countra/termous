@@ -153,10 +153,16 @@ export class WorkflowRemoteAdapter {
       const result = await this.mediaRequest({ kind: 'asset', id }) as Binary
       signal?.throwIfAborted(); return blob(result)
     },
-    capture: async (id, signal) => {
+    capture: async (id, signal, scene) => {
       signal?.throwIfAborted()
-      const result = await this.mediaRequest({ kind: 'capture', id }) as Binary & Pick<Snapshot, 'metadata'>
+      const result = await this.mediaRequest({ kind: 'capture', id, scene }) as Binary & Pick<Snapshot, 'metadata'>
       signal?.throwIfAborted(); return { metadata: result.metadata, blob: blob(result) }
+    },
+    windowPoint: async (id, screenshot, point, signal) => {
+      signal?.throwIfAborted()
+      const result = await this.mediaRequest({ kind: 'window-point', id, screenshot, ...point })
+      signal?.throwIfAborted()
+      return result as import('#entities/desktop-workflow').Target
     },
     match: async (id, target: ImageTarget, signal) => {
       signal?.throwIfAborted()

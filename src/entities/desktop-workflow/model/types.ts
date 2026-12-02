@@ -1,13 +1,14 @@
 import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
-import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, WindowRule, WorkflowWindowTarget } from '#common/contracts'
+import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, WindowAnchor, WindowRule, WorkflowWindowTarget } from '#common/contracts'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage, OCRStepSummary, OCRTarget } from './ocr'
 import type { ElementStep, ElementStepResult, WorkflowElementGateway } from './elements'
 import type { Point, Preview, Region, Snapshot } from './snapshot'
 
 export type { Point, Preview, Region, Snapshot } from './snapshot'
 // 模板来源仅用于编辑器回显，不限制运行时的图像查找区域。
-export interface TemplateSource { region: Region; reference_width: number; reference_height: number }
+export interface TemplateSource { window_projection?: DesktopSnapshotMetadata['window_projection']; region: Region; reference_width: number; reference_height: number }
 export interface ImageTarget {
+  window_projection?: DesktopSnapshotMetadata['window_projection']
   asset_id: string
   template_source?: TemplateSource
   region?: Region
@@ -19,6 +20,7 @@ export interface ImageTarget {
   offset: Point
 }
 export interface Target extends Partial<Point> {
+  window_anchor?: WindowAnchor
   kind: 'point' | 'image' | 'ocr'
   reference_width?: number
   reference_height?: number
@@ -45,7 +47,7 @@ export interface Parameter {
   id: string; name: string; type: 'string' | 'number' | 'boolean'
   sensitive?: boolean; default?: string | number | boolean
 }
-export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5 | 6; parameters: Parameter[]; steps: Step[] }
+export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7; parameters: Parameter[]; steps: Step[] }
 export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
 export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }
@@ -97,7 +99,8 @@ export interface WorkflowGateway extends AnalysisGateway {
   openPreview(session: string, generation: number, target?: HostDesktopTarget): Promise<Preview>
   closePreview(id: string): Promise<void>
   restorePreviewWindow?(id: string, signal?: AbortSignal): Promise<void>
-  capture(id: string, signal?: AbortSignal): Promise<Snapshot>
+  capture(id: string, signal?: AbortSignal, windowScene?: boolean): Promise<Snapshot>
+  windowPoint?(id: string, screenshot: string, point: Point & { window_anchor?: WindowAnchor }, signal?: AbortSignal): Promise<Target>
   match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located>
   ocrDefaults(signal?: AbortSignal): Promise<OCRParameters>
   previewOCR(id: string, query: OCRQuery, signal?: AbortSignal): Promise<OCRPreview>

@@ -33,7 +33,7 @@ export class DesktopIndicatorRuntime {
       return undefined
     }
     const state = (role: DesktopIndicatorState['role']): DesktopIndicatorState => ({ role, revision: this.revision, ...this.options.appearance(),
-      instance_id: this.snapshot?.instance_id ?? '', control: role === 'window' ? windowIndicator()?.control ?? null : control() })
+      instance_id: this.snapshot?.instance_id ?? '', control: role === 'window' || role === 'cursor' ? windowIndicator()?.control ?? null : control() })
     const windows = this.windows = new DesktopIndicatorWindows({ ...this.options, state, windowIndicator })
     this.connection = new DesktopIndicatorConnection({ config: this.options.config, warn: this.options.warn, snapshot: value => {
       if (this.closed) return

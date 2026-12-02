@@ -124,8 +124,15 @@ export class WorkflowMediaHost {
         return { capture:result.capture, observation:result.observation, ...image }
       } finally { this.observations.delete(payload.request) }
     }
+    if (payload.kind === 'window-point') {
+      if (!this.gateway.windowPoint) throw new Error('desktop_capability_unsupported')
+      const { x, y, window_anchor } = payload
+      const point = await this.gateway.windowPoint(payload.id, payload.screenshot, { x, y, window_anchor }, signal)
+      signal.throwIfAborted()
+      return point
+    }
     if (payload.kind === 'capture') {
-      const shot = await this.gateway.capture(payload.id, signal)
+      const shot = await this.gateway.capture(payload.id, signal, payload.scene)
       const image = await this.binary(shot.blob)
       signal.throwIfAborted()
       return { metadata: shot.metadata, ...image }

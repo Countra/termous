@@ -70,7 +70,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const editorWidth = width - (catalogCollapsed || compact ? 48 : 248) - 24
   const narrow = editorWidth < editorCompactWidth
   const step = findStep(draft?.definition.steps ?? [], selected)
-  const mixed = draft?.definition.schema_version === 6
+  const mixed = (draft?.definition.schema_version ?? 0) >= 6
   const scoped = mixed || draft?.definition.schema_version === 5
   const legacy = !!draft && !scoped && elementRunRequirements(draft.definition.steps).window
   const canAddWindowGroup = !!draft && (draft.definition.schema_version !== 1 || !hasWindowStepConflict(draft.definition.steps)) &&
@@ -192,7 +192,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const canvasKey = `${draft?.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`
   const renderScreenshot = (screenActions?: ReactNode) => <ScreenshotEditor key={canvasKey} slot={analysisSlot} onSlotChange={setAnalysisSlot}
     analysisTransfer={!scopeID && analysisTransfer?.editingID === draft?.editingID ? analysisTransfer : undefined}
-    onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} gateway={gateway}
+    onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} sceneWindow={mixed && !!scopeID} gateway={gateway}
     hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
     target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target}
     step={step} onMediaTask={onMediaTask} headerActions={screenActions} onChange={(id, edit) => {

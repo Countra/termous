@@ -9,6 +9,7 @@ export function DesktopIndicator({ state, bridge }: { state: DesktopIndicatorSta
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const control = state.control
+  if (state.role === 'cursor') return state.windowPointer ? <WindowControlPointer point={state.windowPointer} /> : null
   if (!control) return null
   const label = t(desktopControlLabel(control.source, control.active))
   const badge = <div className={`${desktopControlStyles.accent} ${styles.badge}`}>

@@ -1,10 +1,10 @@
-import type { Asset, Definition, Diagnostic, ImageTarget, Located, Preview, Run, SaveInput, Script, Snapshot, StartInput, StepResult, Version, WorkflowGateway } from '#entities/desktop-workflow'
+import type { Asset, Definition, Diagnostic, ImageTarget, Located, Preview, Run, SaveInput, Script, Snapshot, StartInput, StepResult, Target, Point, Version, WorkflowGateway } from '#entities/desktop-workflow'
 import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import { TermousApiError } from '#shared/api'
 import { ScreenAnalysisClient } from '#entities/screen-analysis'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage } from '#entities/desktop-workflow'
 import type { WorkflowElementGateway } from '#entities/desktop-workflow'
-import type { HostDesktopSource, HostDesktopTarget, SettingsSnapshot } from '#common/contracts'
+import type { HostDesktopSource, HostDesktopTarget, SettingsSnapshot, WindowAnchor } from '#common/contracts'
 import { isWorkflowOCRQuery } from '#common/contracts'
 import { decodeOCRPreview } from './ocrResponse'
 
@@ -74,14 +74,17 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   restorePreviewWindow(id: string, signal?: AbortSignal) {
     return this.request<void>(`${previews}/${key(id)}/restore-window`, { method: 'POST', signal, timeoutMs: 18_000 })
   }
-  async capture(id: string, signal?: AbortSignal): Promise<Snapshot> {
+  async capture(id: string, signal?: AbortSignal, windowScene = false): Promise<Snapshot> {
     let metadata: DesktopSnapshotMetadata | undefined
-    const blob = await this.requestBlob(`${previews}/${key(id)}/capture`, { method: 'POST', signal, onHeaders(headers) {
+    const blob = await this.requestBlob(`${previews}/${key(id)}/capture${windowScene ? '?window_scene=true' : ''}`, { method: 'POST', signal, onHeaders(headers) {
       const raw = headers.get('X-Termous-Desktop-Snapshot')
       if (raw) metadata = JSON.parse(raw) as DesktopSnapshotMetadata
     } })
     if (!metadata?.width || !metadata.height || blob.type !== 'image/png') throw new TermousApiError('截图响应无效', 'desktop_invalid_response', 0)
     return { metadata, blob }
+  }
+  windowPoint(id: string, screenshot: string, point: Point & { window_anchor?: WindowAnchor }, signal?: AbortSignal) {
+    return this.request<Target>(`${previews}/${key(id)}/point`, { method: 'POST', body: { screenshot_id: screenshot, ...point }, signal })
   }
   async match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located> {
     let metadata: DesktopSnapshotMetadata | undefined

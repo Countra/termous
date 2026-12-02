@@ -1,11 +1,11 @@
 import { BrowserWindow, screen, type IpcMainInvokeEvent } from 'electron'
 import { pathToFileURL } from 'node:url'
 import type { DesktopControlPoint, DesktopIndicatorState, DesktopWindowIndicator } from '#common/contracts'
-import { badgeSize, barSize, indicatorBounds, sameBounds, windowPointerInOverlay } from './geometry.ts'
+import { badgeSize, barSize, cursorHotspot, cursorSize, indicatorBounds, sameBounds, windowPointerInOverlay } from './geometry.ts'
 import { configureIndicatorWindow, raiseWindowsIndicator } from './platform.ts'
 
 type Role = DesktopIndicatorState['role']
-interface Entry { window: BrowserWindow; url: string; role: Role; ready: boolean; published?: string; requestedBounds?: Electron.Rectangle }
+interface Entry { window: BrowserWindow; url: string; role: Role; ready: boolean; published?: string; requestedBounds?: Electron.Rectangle; anchor?: string; restackAt?: number; stackingFailed?: boolean }
 const windowsStackingIntervalMs = 500
 const windowStackingIntervalMs = 125
 const desktopRoles = ['badge', 'bar'] as const
@@ -21,13 +21,11 @@ export class DesktopIndicatorWindows {
   private timer?: ReturnType<typeof setInterval>
   private retry?: ReturnType<typeof setTimeout>
   private windowRetry?: ReturnType<typeof setTimeout>
+  private cursorRetry?: ReturnType<typeof setTimeout>
   private active = false
   private closed = false
   private nextStackingRefresh = 0
   private stackingFailed = false
-  private windowStackingFailed = false
-  private nextWindowStackingRefresh = 0
-  private stackedWindow?: string
   private windowPointer?: DesktopControlPoint
   private windowReference?: string
   private targetDisplay?: number
@@ -38,6 +36,7 @@ export class DesktopIndicatorWindows {
   }
   state(role: Role): DesktopIndicatorState {
     const state = this.options.state(role)
+    if (role === 'cursor') return { ...state, windowPointer: { x: cursorHotspot, y: cursorHotspot } }
     return role === 'window' ? { ...state, windowPointer: this.windowPointer } : state
   }
   update() {
@@ -50,8 +49,6 @@ export class DesktopIndicatorWindows {
       clearInterval(this.timer)
       this.timer = undefined
       this.stackingFailed = false
-      this.windowStackingFailed = false
-      this.stackedWindow = undefined
       this.windowReference = undefined
       this.targetDisplay = undefined
       this.windowPointer = undefined
@@ -63,6 +60,7 @@ export class DesktopIndicatorWindows {
         if (control?.target.kind === 'host_desktop' && control.target.host.kind === 'screen') this.ensure('badge')
         if (control) this.ensure('bar')
         if (view && !this.windowRetry) this.ensure('window')
+        if (view?.cursor && !this.cursorRetry) this.ensure('cursor')
       }
       this.position()
       // 只有活动期间校正层级。整屏保留原有鼠标跟踪，窗口使用 Core 的最新几何。
@@ -71,7 +69,7 @@ export class DesktopIndicatorWindows {
   }
   private ensure(role: Role) {
     if (this.entries.some(entry => entry.role === role)) return
-    const size = role === 'badge' ? badgeSize : role === 'bar' ? barSize : { width: 1, height: 1 }
+    const size = role === 'badge' ? badgeSize : role === 'bar' ? barSize : role === 'cursor' ? cursorSize : { width: 1, height: 1 }
     const window = new BrowserWindow({ ...size, show: false, frame: false, transparent: true,
       resizable: false, movable: false, minimizable: false, maximizable: false, fullscreenable: false, skipTaskbar: true,
       focusable: role === 'bar', hasShadow: false, backgroundColor: '#00000000', title: 'Termous',
@@ -137,6 +135,11 @@ export class DesktopIndicatorWindows {
           this.positionWindow(e, view, windowBounds)
           continue
         }
+        if (e.role === 'cursor') {
+          const cursor = view?.cursor
+          this.positionWindow(e, cursor, cursor && this.cursorBounds(cursor))
+          continue
+        }
         if (!bounds || (scoped && e.role === 'badge')) {
           e.window.hide()
           continue
@@ -165,6 +168,12 @@ export class DesktopIndicatorWindows {
       bounds.y < display.y + display.height && bounds.y + bounds.height > display.y) return bounds
     return undefined
   }
+  private cursorBounds(cursor: DesktopControlPoint): Electron.Rectangle | undefined {
+    const point = screen.screenToDipPoint(cursor)
+    const { bounds } = screen.getDisplayNearestPoint(point)
+    if (point.x < bounds.x || point.x >= bounds.x + bounds.width || point.y < bounds.y || point.y >= bounds.y + bounds.height) return
+    return { x: point.x - cursorHotspot, y: point.y - cursorHotspot, ...cursorSize }
+  }
   private desktopBounds(scoped: boolean) {
     if (scoped) {
       const display = screen.getAllDisplays().find(candidate => candidate.id === this.targetDisplay) ?? screen.getPrimaryDisplay()
@@ -173,13 +182,13 @@ export class DesktopIndicatorWindows {
     const point = screen.getCursorScreenPoint()
     return indicatorBounds(point, screen.getDisplayNearestPoint(point).workArea)
   }
-  private positionWindow(entry: Entry, view?: DesktopWindowIndicator, bounds?: Electron.Rectangle) {
+  private positionWindow(entry: Entry, view?: Pick<DesktopWindowIndicator, 'media_source_id' | 'topmost'>, bounds?: Electron.Rectangle) {
     const { window } = entry
     if (!view || !bounds || bounds.width <= 0 || bounds.height <= 0) {
       if (window.isVisible()) window.hide()
-      this.windowStackingFailed = false
-      this.stackedWindow = undefined
-      this.nextWindowStackingRefresh = 0
+      entry.stackingFailed = false
+      entry.anchor = undefined
+      entry.restackAt = 0
       return
     }
     try {
@@ -194,20 +203,21 @@ export class DesktopIndicatorWindows {
       this.publish(entry)
       const now = performance.now()
       const topmostChanged = window.isAlwaysOnTop() !== view.topmost
-      const targetChanged = this.stackedWindow !== view.media_source_id
+      const targetChanged = entry.anchor !== view.media_source_id
       // 平移只更新边框，层级按自己的节拍复核，避免拖动时每帧调整 Z 顺序。
-      if (visible && !topmostChanged && !targetChanged && now < this.nextWindowStackingRefresh) return
-      this.nextWindowStackingRefresh = now + windowStackingIntervalMs
+      if (visible && !topmostChanged && !targetChanged && now < (entry.restackAt ?? 0)) return
+      entry.restackAt = now + windowStackingIntervalMs
       if (topmostChanged) window.setAlwaysOnTop(view.topmost)
+      if (!visible && entry.role === 'cursor') window.moveAbove(view.media_source_id)
       if (!visible) window.showInactive()
       window.moveAbove(view.media_source_id)
-      this.stackedWindow = view.media_source_id
-      this.windowStackingFailed = false
+      entry.anchor = view.media_source_id
+      entry.stackingFailed = false
     } catch {
       // 层级无法确认时隐藏目标高亮，收回入口仍由原有状态条提供。
       window.hide()
-      if (!this.windowStackingFailed) this.options.warn('desktop_indicator_window_stacking_failed')
-      this.windowStackingFailed = true
+      if (!entry.stackingFailed) this.options.warn(entry.role === 'cursor' ? 'desktop_indicator_cursor_stacking_failed' : 'desktop_indicator_window_stacking_failed')
+      entry.stackingFailed = true
     }
   }
   private refreshStacking(force: boolean) {
@@ -231,10 +241,15 @@ export class DesktopIndicatorWindows {
     if (this.closed) return
     if (this.options.exitCommitted()) { this.close(); return }
     this.options.warn('desktop_indicator_window_failed')
+    if (entry?.role === 'cursor') {
+      this.entries = this.entries.filter(candidate => candidate !== entry)
+      if (!entry.window.isDestroyed()) entry.window.destroy()
+      this.cursorRetry ??= setTimeout(() => { this.cursorRetry = undefined; this.update() }, 2000)
+      return
+    }
     if (entry?.role === 'window') {
       // 目标高亮可以独立重建，保留用于收回控制的状态条。
       this.entries = this.entries.filter(candidate => candidate !== entry)
-      this.stackedWindow = undefined
       if (!entry.window.isDestroyed()) entry.window.destroy()
       this.windowRetry ??= setTimeout(() => { this.windowRetry = undefined; this.update() }, 2000)
       return
@@ -255,6 +270,7 @@ export class DesktopIndicatorWindows {
     this.closed = true
     clearTimeout(this.retry)
     clearTimeout(this.windowRetry)
+    clearTimeout(this.cursorRetry)
     screen.removeListener('display-added', this.displayChanged)
     screen.removeListener('display-removed', this.displayChanged)
     screen.removeListener('display-metrics-changed', this.displayChanged)
