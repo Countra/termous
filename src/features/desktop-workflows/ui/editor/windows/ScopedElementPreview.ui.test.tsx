@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { ConfigProvider } from 'antd'
+import { App, ConfigProvider } from 'antd'
 import { StrictMode, useRef } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
@@ -46,6 +46,25 @@ it('刷新快捷键复用控件预览附着，并让位于控件详情弹窗', a
   fireEvent.keyDown(dialog, shortcut)
   fireEvent.keyUp(dialog, shortcut)
   expect(gateway.inspect).toHaveBeenCalledTimes(2)
+})
+
+it('控件动作使用核验后的预览，执行后重取截图和控件树', async () => {
+  const gateway = fixture()
+  const execute = vi.fn().mockResolvedValue({ state: 'accepted' })
+  const selected: Step = { id: 'write', kind: 'element.action', name: '', action: {},
+    element: { selector: { role: 'textfield', name: '测试文本', native_id: 'input' }, action: { kind: 'set_value', value: '' } } }
+  render(<ScopedElementPreview target={target} step={selected} gateway={gateway} executePreviewStep={execute}
+    stepExecution={{ schemaVersion: 7, parameters: [] }} />, { wrapper: App })
+  const button = await waitFor(() => {
+    const current = screen.getByRole('button', { name: 'desktopWorkflow.previewStep.execute' })
+    expect(current).toBeEnabled()
+    return current
+  })
+  fireEvent.click(button)
+  await waitFor(() => expect(gateway.inspect).toHaveBeenCalledTimes(2))
+  expect(execute).toHaveBeenCalledExactlyOnceWith('scope-preview', expect.objectContaining({ step: selected }), expect.any(AbortSignal))
+  expect(gateway.capture).toHaveBeenCalledTimes(2)
+  expect(gateway.open).toHaveBeenCalledTimes(1)
 })
 
 it('窗口分组和普通步骤按按钮分析，同一窗口内切换步骤可复用结果', async () => {

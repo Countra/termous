@@ -81,6 +81,18 @@ export interface StartInput {
   profile_id?: string; keep_connection?: boolean; takeover: boolean; debug: boolean
   parameters: Record<string, string | number | boolean>
 }
+export interface PreviewStepInput {
+  client_request_id: string
+  schema_version: number
+  step: Step
+  parameters?: Parameter[]
+  values?: StartInput['parameters']
+}
+export interface PreviewStepResult {
+  state: 'accepted' | 'not_dispatched' | 'uncertain'
+  error_code?: string
+  cleanup_error?: string
+}
 export interface Candidate extends Region { score: number; scale: number }
 export interface Located { capture: { metadata: DesktopSnapshotMetadata }; result: { state: string; candidates: Candidate[] }; image: Blob }
 
@@ -99,6 +111,7 @@ export interface WorkflowGateway extends AnalysisGateway {
   openPreview(session: string, generation: number, target?: HostDesktopTarget): Promise<Preview>
   closePreview(id: string): Promise<void>
   restorePreviewWindow?(id: string, signal?: AbortSignal): Promise<void>
+  executePreviewStep?(id: string, input: PreviewStepInput, signal?: AbortSignal): Promise<PreviewStepResult>
   capture(id: string, signal?: AbortSignal, windowScene?: boolean): Promise<Snapshot>
   windowPoint?(id: string, screenshot: string, point: Point & { window_anchor?: WindowAnchor }, signal?: AbortSignal): Promise<Target>
   match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located>

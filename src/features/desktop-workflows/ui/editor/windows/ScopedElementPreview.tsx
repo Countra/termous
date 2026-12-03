@@ -3,7 +3,7 @@ import { AppWindow, ListTree, ScanLine } from 'lucide-react'
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ElementSelector, HostDesktopTarget } from '#common/contracts'
-import type { Step, WorkflowElementGateway } from '#entities/desktop-workflow'
+import type { Step, WorkflowElementGateway, WorkflowGateway } from '#entities/desktop-workflow'
 import { elementStepRequiresText, isElementStep } from '../../../model/elements/steps'
 import { selectorForControl } from '../../../model/elements/controlTree'
 import { useElementPreview } from '../../../model/elements/useElementPreview'
@@ -12,19 +12,23 @@ import { ElementControlDetails } from '../../analysis/elements/ElementControlDet
 import { ElementControlTree } from '../../analysis/elements/ElementControlTree'
 import { ElementPreviewCanvas } from '../../analysis/elements/ElementPreviewCanvas'
 import { useWorkflowPreviewShortcut } from '../useWorkflowPreviewShortcut'
+import { PreviewStepButton, type PreviewStepSettings } from '../PreviewStepButton'
+import { usePreviewStepExecution } from '../usePreviewStepExecution'
 import { WindowDialog } from './WindowDialog'
 import styles from './ScopedElementPreview.module.scss'
 
 type Selection = { revision: number; index?: number; step?: string }
 
-export function ScopedElementPreview({ gateway, target, step, refresh, onApply, renderScreenshot, headerStart, headerEnd, shortcutScope }: {
+export function ScopedElementPreview({ gateway, target, step, refresh, onApply, renderScreenshot, headerStart, headerEnd, shortcutScope, stepExecution, executePreviewStep }: {
   gateway: WorkflowElementGateway; target: HostDesktopTarget; step?: Step; refresh?: number
+  stepExecution?: PreviewStepSettings; executePreviewStep?: WorkflowGateway['executePreviewStep']
   onApply?: (selector: ElementSelector, enable?: boolean) => void | Promise<void>
   renderScreenshot?: (headerActions: ReactNode) => ReactNode
   headerStart?: ReactNode; headerEnd?: ReactNode
   shortcutScope?: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
+  const executeStep = usePreviewStepExecution(executePreviewStep)
   // 由父组件用窗口身份作为 key。标题变化仅更新显示，不重建同一窗口的预览。
   const initialTarget = useRef(target).current
   const autoAnalyze = !!step && isElementStep(step.kind)
@@ -98,6 +102,10 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
       <header className={styles.identity}>
         {headerStart || <AppWindow size={15} aria-hidden />}
         <strong title={title}>{title}</strong>
+        {step && stepExecution && executeStep && <PreviewStepButton key={`${preview.previewID}:${step.id}:${step.kind}`} step={step} settings={stepExecution}
+          disabled={!preview.previewID || busy} execute={input => perform(async (id, signal) => ({
+            refresh: await executeStep(id, input, signal) !== 'none',
+          }))} />}
         {headerEnd}
       </header>
       {!modal && errorNotice}

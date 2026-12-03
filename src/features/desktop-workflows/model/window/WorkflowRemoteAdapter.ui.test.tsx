@@ -162,3 +162,29 @@ it('收回窗口等待尚未开始上传的媒体编辑，并确认其最后一�
   expect(f.controller.getSnapshot().state.draft?.description).toBe('裁剪上传后的模板配置')
   f.controller.dispose()
 })
+
+it('单步执行等待已提交的草稿输入，耗时派发不阻塞窗口交接', async () => {
+  const f = fixture()
+  const input = { schema_version: 7, client_request_id: 'step-request',
+    step: { id: 'key', name: '', kind: 'keyboard.key' as const, action: { code: 'Enter' } } }
+  let finish!: () => void
+  f.request.mockImplementationOnce((_, command) => f.deliver(command))
+    .mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ ok: true, value: { state: 'accepted' } })
+    }))
+  const changed = f.connect().actions.change({ description: '待确认的草稿编辑' })
+  const running = f.remote.media.executePreviewStep!('preview', input)
+  let handedOff = false
+  const handoff = f.remote.flush().then(() => { handedOff = true })
+  try {
+    await changed
+    await waitFor(() => expect(f.request).toHaveBeenCalledTimes(2))
+    expect(f.request.mock.calls.map(([operation]) => operation)).toEqual(['command', 'binary'])
+    await waitFor(() => expect(handedOff).toBe(true))
+    expect(f.controller.getSnapshot().state.draft?.description).toBe('待确认的草稿编辑')
+  } finally {
+    finish?.()
+    await Promise.allSettled([running, handoff])
+    f.controller.dispose()
+  }
+})

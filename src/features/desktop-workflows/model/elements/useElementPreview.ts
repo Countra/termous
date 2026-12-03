@@ -12,7 +12,7 @@ const screenshotOnlyFailures = new Set([
   'desktop_element_sdk_unavailable', 'desktop_element_window_unverified', 'desktop_element_permission_required',
   'desktop_capability_unsupported',
 ])
-export type ElementOperationRunner = (work: (id: string, signal: AbortSignal) => Promise<void>) => Promise<void>
+export type ElementOperationRunner = (work: (id: string, signal: AbortSignal) => Promise<void | { refresh: boolean }>) => Promise<void>
 
 export function useElementPreview(gateway: WorkflowElementGateway, target: HostDesktopTarget, { autoAnalyze = true, refresh }: {
   autoAnalyze?: boolean; refresh?: number
@@ -160,7 +160,8 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     setOperating(true)
     setOperationError(undefined)
     try {
-      await work(current.id, signal)
+      const outcome = await work(current.id, signal)
+      if (outcome?.refresh) current.refresh = true
     } catch (reason) {
       if (!signal.aborted) setOperationError(workflowFailure(reason))
     } finally {
@@ -169,7 +170,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
         setOperating(false)
         if (current.refresh) {
           current.refresh = false
-          void analyze(current)
+          await analyze(current)
         }
       }
     }

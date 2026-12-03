@@ -47,6 +47,7 @@ export type WorkflowDetachedMedia =
   | { kind: 'capture'; id: string; scene?: boolean }
   | { kind: 'window-point'; id: string; screenshot: string; x: number; y: number; window_anchor?: WindowAnchor }
   | { kind: 'restore-window'; id: string }
+  | { kind: 'execute-step'; id: string; input: Record<string, unknown> }
   | { kind: 'match'; id: string; target: Record<string, unknown> }
   | { kind: 'upload'; bytes: ArrayBuffer; type: string }
 
@@ -157,6 +158,16 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
     && value.bytes.byteLength <= 8 * 1024 * 1024 && ['image/png', 'image/jpeg'].includes(String(value.type))
   if (value.kind === 'open-host') return fields(value, ['kind', 'target']) && isHostDesktopTarget(value.target)
   if (value.kind === 'restore-window') return fields(value, ['kind', 'id']) && id(value.id)
+  if (value.kind === 'execute-step') {
+    const input = value.input
+    return fields(value, ['kind', 'id', 'input']) && id(value.id) && record(input) && safeJSON(input, { size: 0 })
+      && fields(input, ['client_request_id', 'schema_version', 'step', 'parameters', 'values'])
+      && id(input.client_request_id) && Number.isInteger(input.schema_version) && record(input.step)
+      && (input.step.steps === undefined || Array.isArray(input.step.steps) && !input.step.steps.length)
+      && (input.step.else === undefined || Array.isArray(input.step.else) && !input.step.else.length) && step(input.step)
+      && (input.parameters === undefined || Array.isArray(input.parameters) && input.parameters.length <= 64)
+      && (input.values === undefined || record(input.values) && Object.values(input.values).every(item => ['string', 'number', 'boolean'].includes(typeof item)))
+  }
   if (value.kind === 'open') return id(value.session) && Number.isSafeInteger(value.generation) && Number(value.generation) > 0
   if (value.kind === 'capture') return fields(value, ['kind', 'id', 'scene']) && id(value.id) && (value.scene === undefined || typeof value.scene === 'boolean')
   if (value.kind === 'window-point') {

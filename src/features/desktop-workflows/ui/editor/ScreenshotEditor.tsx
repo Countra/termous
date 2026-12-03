@@ -20,6 +20,8 @@ import { OCRPreviewPanel } from './OCRPreviewPanel'
 import { OCROverlay } from './OCROverlay'
 import { OCRScopeControl } from './OCRScopeControl'
 import { useWorkflowPreviewShortcut } from './useWorkflowPreviewShortcut'
+import { PreviewStepButton, type PreviewStepSettings } from './PreviewStepButton'
+import { usePreviewStepExecution } from './usePreviewStepExecution'
 
 interface Props {
   hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void
@@ -27,6 +29,7 @@ interface Props {
   enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean
   target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void
   gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step
+  stepExecution?: PreviewStepSettings
   onChange: (id: string, edit: (step: Step) => Step) => void
   onMediaTask?: (task: Promise<unknown>) => void
   headerActions?: ReactNode; headerStart?: ReactNode; headerEnd?: ReactNode
@@ -37,8 +40,9 @@ const windowMinimizedCode = 'desktop_capture_window_minimized'
 
 export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
   onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
-  headerActions, headerStart, headerEnd, shortcutScope }: Props) {
+  headerActions, headerStart, headerEnd, shortcutScope, stepExecution }: Props) {
   const { t } = useTranslation()
+  const executeStep = usePreviewStepExecution(gateway.executePreviewStep)
   const session = desktopTarget.mode === 'session' ? desktopTarget.id : undefined
   const [attachment, setPreview] = useState<Preview>()
   const preview = attachment?.id
@@ -164,7 +168,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     return () => controller.abort()
   }, [selectionMode, pointAnchor, pointX, pointY, pointContext, gateway, preview, screenshot, reportError])
 
-  const perform = (work: (signal: AbortSignal) => Promise<void>) => {
+  const perform = (work: (signal: AbortSignal) => Promise<void>, { waitForHandoff = true } = {}) => {
     if (busy || working.current) return Promise.resolve(false)
     working.current = true
     const version = epoch.current; const controller = new AbortController()
@@ -177,14 +181,21 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       }
       finally { if (version === epoch.current) { working.current = false; setBusy(false) } }
     })()
-    // 窗口交接需等待裁剪编码、上传和草稿写入全部完成，不能只等待网络上传。
-    onMediaTask?.(task)
+    // 交接等待可能写入草稿的媒体任务。单步执行随当前预览取消。
+    if (waitForHandoff) onMediaTask?.(task)
     return task
   }
   const reopenPreview = () => {
     if (!canRefresh || working.current) return false
     setPreviewRevision(value => value + 1)
     return true
+  }
+  const capturePreview = async (id: string, signal: AbortSignal) => {
+    const shot = await (scenePreview ? gateway.capture(id, signal, true) : gateway.capture(id, signal))
+    if (!signal.aborted) {
+      acceptSnapshot(shot)
+      setMatched(undefined)
+    }
   }
   const refreshScreenshot = (restore?: NonNullable<WorkflowMediaGateway['restorePreviewWindow']>) => {
     if (!canRefresh || working.current) return false
@@ -196,11 +207,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
         signal.throwIfAborted()
         setMinimized(false)
       }
-      const shot = await (scenePreview ? gateway.capture(preview, signal, true) : gateway.capture(preview, signal))
-      if (!signal.aborted) {
-        acceptSnapshot(shot)
-        setMatched(undefined)
-      }
+      await capturePreview(preview, signal)
     })
     return true
   }
@@ -306,6 +313,15 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       <Tooltip title={<>{t('desktopWorkflow.refresh')}{!!refreshBindings?.length && <kbd className={styles['refresh-shortcut']}>{refreshBindings.join(' / ')}</kbd>}</>}>
         <Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!canRefresh} onClick={() => refreshScreenshot()} />
       </Tooltip>
+      {step && stepExecution && executeStep && <PreviewStepButton key={`${preview}:${step.id}:${step.kind}`} step={step} settings={stepExecution}
+        disabled={!canRefresh || attachment?.state !== 'ready'} localKeyboard={host?.host.kind === 'screen'}
+        execute={input => perform(async signal => {
+          if (!preview) return
+          const refresh = await executeStep(preview, input, signal)
+          signal.throwIfAborted()
+          if (refresh === 'expired') setPreviewRevision(value => value + 1)
+          else if (refresh === 'refresh') await capturePreview(preview, signal)
+        }, { waitForHandoff: false })} />}
       {sceneWindow && <Button size="small" type={displayScene ? 'primary' : 'default'} aria-pressed={displayScene}
         disabled={busy || !preview} onClick={() => {
           setSceneView({ context: viewContext, active: !displayScene })

@@ -85,6 +85,15 @@ async function main() {
       const currentFrame = await js(detached, `${previewImage}?.naturalWidth ? ${previewImage}.src : ''`)
       return !!currentFrame && currentFrame !== previousFrame
     }, '独立窗口 Ctrl+R 未刷新预览截图')
+    await js(detached, `[...document.querySelectorAll('strong')].find(node=>node.textContent==='打开监控面板').click()`)
+    await until(() => js(detached, `!!document.querySelector('button[aria-label="执行步骤"]:enabled')`), '点击步骤的执行入口不可用')
+    const beforeStep = await js(detached, `${previewImage}.src`)
+    await click(detached, '执行步骤')
+    await until(() => js(detached, `[...document.querySelectorAll('.ant-message-notice-success')].some(node=>node.textContent.includes('步骤已执行'))`), '未收到独立窗口执行回执')
+    await until(async () => {
+      const currentFrame = await js(detached, `${previewImage}?.naturalWidth ? ${previewImage}.src : ''`)
+      return !!currentFrame && currentFrame !== beforeStep
+    }, '执行步骤后未自动刷新画面')
     await js(detached, `[...document.querySelectorAll('strong')].find(node=>node.textContent==='读取状态文字').click()`)
     await until(() => js(detached, `!![...document.querySelectorAll('button')].find(node=>node.textContent==='测试 OCR'&&!node.disabled)`), '独立窗口 OCR 配置不可用')
     await click(detached, '测试 OCR')

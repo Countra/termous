@@ -13,7 +13,7 @@ export class WorkflowSurfaceAdapter {
     this.media = new WorkflowMediaHost(controller.media, controller)
   }
   retainResponse(packet: DetachedPacket) {
-    if (packet.operation === 'binary' && isWorkflowDetachedMedia(packet.payload)) return ['open', 'close', 'upload'].includes(packet.payload.kind)
+    if (packet.operation === 'binary' && isWorkflowDetachedMedia(packet.payload)) return ['open', 'close', 'upload', 'execute-step'].includes(packet.payload.kind)
     return packet.operation !== 'command' || !isWorkflowDetachedCommand(packet.payload)
       || !(workflowDetachedInputs as readonly string[]).includes(packet.payload.name)
   }

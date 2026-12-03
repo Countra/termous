@@ -2,7 +2,7 @@ import { isWorkflowDetachedCommand, isWorkflowDetachedMedia, isWorkflowDetachedN
   type WorkflowDetachedCommand, type WorkflowDetachedMedia, type WorkflowWindowSelection, type WindowResolution } from '#common/contracts'
 import { TermousApiError } from '#shared/api'
 import type { DetachedClient } from '#shared/detached-window'
-import type { Asset, ImageTarget, Located, Preview, Snapshot } from '#entities/desktop-workflow'
+import type { Asset, ImageTarget, Located, Preview, PreviewStepResult, Snapshot } from '#entities/desktop-workflow'
 import { analysisRemoteGateway } from '#entities/screen-analysis'
 import type { WorkflowActions, WorkflowFailure, WorkflowMediaGateway, WorkflowSurfaceModel } from '../workspace/types'
 import { applyWindowSelection } from '../windows'
@@ -147,6 +147,19 @@ export class WorkflowRemoteAdapter {
       await this.mediaRequest({ kind: 'restore-window', id })
       signal?.throwIfAborted()
     },
+    executePreviewStep: async (id, input, signal) => {
+      signal?.throwIfAborted()
+      try { await this.flushInputs(false) }
+      catch {
+        signal?.throwIfAborted()
+        this.report()
+        throw new TermousApiError('工作流草稿同步失败', 'desktop_workflow_draft_sync_failed', 409)
+      }
+      signal?.throwIfAborted()
+      const result = await this.mediaRequest({ kind: 'execute-step', id, input: { ...input } }, { timeout: 150_000, waitForHandoff: false })
+      signal?.throwIfAborted()
+      return result as PreviewStepResult
+    },
     upload: async blob => this.mediaRequest({ kind: 'upload', type: blob.type, bytes: await blob.arrayBuffer() }) as Promise<Asset>,
     asset: async (id, signal) => {
       signal?.throwIfAborted()
@@ -176,10 +189,10 @@ export class WorkflowRemoteAdapter {
     signal?.throwIfAborted()
     return result as T
   }
-  private mediaRequest(payload: WorkflowDetachedMedia) {
+  private mediaRequest(payload: WorkflowDetachedMedia, { timeout = 120_000, waitForHandoff = true } = {}) {
     if (!isWorkflowDetachedMedia(payload)) return Promise.reject(new Error('workflow_media_invalid'))
-    const task = this.request('binary', payload, undefined, 120000)
-    this.trackMediaTask(task)
+    const task = this.request('binary', payload, undefined, timeout)
+    if (waitForHandoff) this.trackMediaTask(task)
     return task
   }
   readonly trackMediaTask = (task: Promise<unknown>) => {

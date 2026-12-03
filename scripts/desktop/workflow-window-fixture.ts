@@ -67,6 +67,11 @@ export function createWorkflowWindowFixture({ history = false } = {}) {
     // 夹具只模拟空流程诊断，正式结构校验始终由 Core 提供。
     validate: async value => value.steps.some(step => !step.disabled) ? [] : [{ field: 'steps', code: 'steps_required' }],
     openPreview: async () => ({ id: crypto.randomUUID(), state: 'ready' }), closePreview: async () => {},
+    executePreviewStep: async (_id, input, signal) => {
+      signal?.throwIfAborted()
+      if (input.step.kind !== 'pointer.click' || input.step.target?.x !== 120) throw new Error('未收到当前选中的点击步骤')
+      return { state: 'accepted' }
+    },
     capture: async () => ({ blob: await screenshot, metadata }), match: async () => ({ capture: { metadata }, result: { state: 'not_found', candidates: [] }, image: await screenshot }),
     upload: async file => { const id = crypto.randomUUID(); assets.set(id, file); return { id, width: 10, height: 10, size: file.size, sha256: '', created_at: now } },
     asset: async id => { if (history && id === 'review-image') return screenshot; const blob = assets.get(id); if (!blob) throw new Error('资源不存在'); return blob },

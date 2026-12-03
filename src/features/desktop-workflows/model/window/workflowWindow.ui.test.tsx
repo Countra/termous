@@ -53,6 +53,29 @@ it('先撤销在途还原，再等待独立预览关闭的回执', async () => {
   }
 })
 
+it('独立窗口只能对所属预览执行步骤，关闭时立即取消在途动作', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  const execute = gateway.executePreviewStep = vi.fn<NonNullable<WorkflowGateway['executePreviewStep']>>((_id, _input, signal) =>
+    new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true })))
+  const media = new WorkflowMediaHost(gateway, controller)
+  const request = { kind: 'execute-step', id: 'owned', input: { client_request_id: 'request', schema_version: 7,
+    step: { id: 'key', kind: 'keyboard.key', name: '', action: { code: 'PageDown' } } } } as const
+  try {
+    await expect(media.handle(request)).rejects.toThrow('workflow_preview_unavailable')
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    const pending = expect(media.handle(request)).rejects.toMatchObject({ name: 'AbortError' })
+    await media.handle({ kind: 'close', id: 'owned' })
+    expect(execute.mock.calls[0][2]?.aborted).toBe(true)
+    await pending
+    await expect(media.handle(request)).rejects.toThrow('workflow_preview_unavailable')
+    expect(execute).toHaveBeenCalledOnce()
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
+
 it('独立窗口 OCR 只接受所属预览，取消后拒绝迟到结果', async () => {
   const { gateway, controller } = fixture()
   vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })

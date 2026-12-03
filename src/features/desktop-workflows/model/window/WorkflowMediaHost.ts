@@ -1,6 +1,7 @@
 import { handleAnalysisMedia } from '#entities/screen-analysis'
 import { hostDesktopTargetKey, isWorkflowDetachedMedia, workflowMediaLimit, type WorkflowDetachedMedia } from '#common/contracts'
-import type { ImageTarget } from '#entities/desktop-workflow'
+import type { ImageTarget, PreviewStepInput } from '#entities/desktop-workflow'
+import { TermousApiError } from '#shared/api'
 import type { WorkflowController } from '../workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../workspace/types'
 import { WorkflowElementMedia } from './WorkflowElementMedia'
@@ -94,6 +95,19 @@ export class WorkflowMediaHost {
       if (!this.assetAllowed(payload.id)) throw new Error('workflow_asset_unavailable')
       return this.binary(await this.gateway.asset(payload.id))
     }
+    if (payload.kind === 'execute-step') {
+      const input = payload.input as unknown as PreviewStepInput
+      const signal = input.step.kind === 'element.action' ? this.elements?.previewSignal(payload.id) : this.previewSignal(payload.id)
+      if (!signal || !this.gateway.executePreviewStep) throw new TermousApiError('单步执行不可用', 'desktop_capability_unsupported', 409)
+      for (const target of [input.step.target, input.step.end_target]) {
+        if (target?.kind === 'image' && (typeof target.image?.asset_id !== 'string' || !this.assetAllowed(target.image.asset_id))) {
+          throw new TermousApiError('模板不可用', 'workflow_asset_unavailable', 404)
+        }
+      }
+      const result = await this.gateway.executePreviewStep(payload.id, input, signal)
+      signal.throwIfAborted()
+      return result
+    }
     if (payload.kind === 'close') {
       const lifetime = this.previews.get(payload.id)
       if (!lifetime) throw new Error('workflow_preview_unavailable')
@@ -146,7 +160,7 @@ export class WorkflowMediaHost {
   }
   private previewSignal(id: string) {
     const signal = this.previews.get(id)?.signal
-    if (!signal || signal.aborted) throw new Error('workflow_preview_unavailable')
+    if (!signal || signal.aborted) throw new TermousApiError('workflow_preview_unavailable', 'desktop_workflow_not_found', 404)
     return signal
   }
   private async read<T>(id: string, request: (signal: AbortSignal) => Promise<T>) {

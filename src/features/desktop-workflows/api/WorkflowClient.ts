@@ -3,7 +3,7 @@ import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import { TermousApiError } from '#shared/api'
 import { ScreenAnalysisClient } from '#entities/screen-analysis'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage } from '#entities/desktop-workflow'
-import type { WorkflowElementGateway } from '#entities/desktop-workflow'
+import type { PreviewStepInput, PreviewStepResult, WorkflowElementGateway } from '#entities/desktop-workflow'
 import type { HostDesktopSource, HostDesktopTarget, SettingsSnapshot, WindowAnchor } from '#common/contracts'
 import { isWorkflowOCRQuery } from '#common/contracts'
 import { decodeOCRPreview } from './ocrResponse'
@@ -73,6 +73,9 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   closePreview(id: string) { return this.request<void>(`${previews}/${key(id)}`, { method: 'DELETE' }) }
   restorePreviewWindow(id: string, signal?: AbortSignal) {
     return this.request<void>(`${previews}/${key(id)}/restore-window`, { method: 'POST', signal, timeoutMs: 18_000 })
+  }
+  executePreviewStep(id: string, input: PreviewStepInput, signal?: AbortSignal) {
+    return this.request<PreviewStepResult>(`${previews}/${key(id)}/execute-step`, { method: 'POST', body: input, signal, timeoutMs: 145_000 })
   }
   async capture(id: string, signal?: AbortSignal, windowScene = false): Promise<Snapshot> {
     let metadata: DesktopSnapshotMetadata | undefined

@@ -4,7 +4,7 @@ import { App, ConfigProvider } from 'antd'
 import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
-import type { Step, WorkflowGateway } from '#entities/desktop-workflow'
+import type { PreviewStepResult, Step, WorkflowGateway } from '#entities/desktop-workflow'
 import { TermousApiError } from '#shared/api'
 import { WorkflowController } from '../../model/workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../../model/workspace/types'
@@ -17,6 +17,66 @@ const wrapper = ({ children }: { children: React.ReactNode }) => <ConfigProvider
 const step: Step = { id: 'image', kind: 'image.assert', name: '', action: {}, image: { asset_id: 'original', offset: { x: 4, y: 6 }, threshold: .95, anchor: { x: 2, y: 3 } } }
 const gateway = (): WorkflowMediaGateway => ({ ocrDefaults: vi.fn().mockResolvedValue({text_confidence:.5,ocr_max_side:1600}), previewOCR: vi.fn(), ocrReport: vi.fn(), openPreview: vi.fn().mockResolvedValue({ id: 'preview', state: 'ready' }), closePreview: vi.fn().mockResolvedValue(undefined), capture: vi.fn(), match: vi.fn(), validateAnalysisAction: vi.fn(), analysisFull: vi.fn(), renderAnalysisImage: vi.fn(), submitAnalysis: vi.fn(), getAnalysis: vi.fn(), listAnalyses: vi.fn(), cancelAnalysis: vi.fn(), clearAnalyses: vi.fn(), analysisElements: vi.fn(), analysisElement: vi.fn(), analysisSpans: vi.fn(), analysisSpan: vi.fn(), analysisGeometry: vi.fn(), analysisDiagnostics: vi.fn(), exportAnalysis: vi.fn(), analysisStorage: vi.fn(), analysisImage: vi.fn(), deleteAnalysis: vi.fn().mockResolvedValue(undefined), upload: vi.fn(), asset: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/png' })) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('执行当前草稿步骤，收到回执后只刷新一次原预览', async () => {
+  const api = gateway()
+  const host: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+  vi.mocked(api.capture).mockResolvedValue({ blob: new Blob(['截图'], { type: 'image/png' }), metadata: {
+    width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 1, display_epoch: 1,
+    frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+  } })
+  let finish!: (result: PreviewStepResult) => void
+  const execute = api.executePreviewStep = vi.fn(() => new Promise<PreviewStepResult>(resolve => { finish = resolve }))
+  const selected: Step = { id: 'text', kind: 'keyboard.text', name: '', action: { text: '未保存的文字' }, bindings: { text: 'message' } }
+  const parameter = { id: 'message', name: '临时文本', type: 'string' as const, sensitive: true }
+  const onMediaTask = vi.fn()
+  const view = render(<ScreenshotEditor gateway={api} target={{ mode: 'host', host }} onTargetChange={vi.fn()} onChange={vi.fn()} onMediaTask={onMediaTask}
+    sessions={[]} fixedWindow step={selected} stepExecution={{ schemaVersion: 7, parameters: [parameter, { ...parameter, id: 'unused', name: '未使用' }] }} />, { wrapper })
+  const button = await waitFor(() => {
+    const current = screen.getByRole('button', { name: 'desktopWorkflow.previewStep.execute' })
+    expect(current).toBeEnabled()
+    return current
+  })
+  fireEvent.click(button)
+  const dialog = await screen.findByRole('dialog')
+  expect(within(dialog).queryByText('未使用')).not.toBeInTheDocument()
+  expect(execute).not.toHaveBeenCalled()
+  fireEvent.change(within(dialog).getByLabelText('临时文本'), { target: { value: '本次运行' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'desktopWorkflow.previewStep.execute' }))
+  fireEvent.click(button)
+  expect(button).toBeDisabled()
+  expect(execute).toHaveBeenCalledExactlyOnceWith('preview', expect.objectContaining({ step: selected, schema_version: 7,
+    parameters: [parameter], values: { message: '本次运行' } }), expect.any(AbortSignal))
+  expect(onMediaTask).not.toHaveBeenCalled()
+  expect(api.capture).toHaveBeenCalledTimes(1)
+  await act(async () => finish({ state: 'accepted' }))
+  expect(api.capture).toHaveBeenCalledTimes(2)
+  expect(api.openPreview).toHaveBeenCalledTimes(1)
+  view.unmount()
+})
+
+it('预览到期后重新取图，等待用户再次触发步骤', async () => {
+  const api = gateway()
+  const host: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+  vi.mocked(api.openPreview).mockResolvedValueOnce({ id: 'expired', state: 'ready' })
+  vi.mocked(api.capture).mockResolvedValue({ blob: new Blob(['截图'], { type: 'image/png' }), metadata: {
+    width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 1, display_epoch: 1,
+    frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+  } })
+  const execute = api.executePreviewStep = vi.fn().mockRejectedValueOnce(new TermousApiError('预览到期', 'desktop_workflow_not_found', 404))
+    .mockResolvedValue({ state: 'accepted' })
+  const selected: Step = { id: 'key', kind: 'keyboard.key', name: '', action: { code: 'Enter' } }
+  render(<ScreenshotEditor gateway={api} target={{ mode: 'host', host }} onTargetChange={vi.fn()} onChange={vi.fn()}
+    sessions={[]} fixedWindow step={selected} stepExecution={{ schemaVersion: 7, parameters: [] }} />, { wrapper })
+  const button = () => screen.getByRole('button', { name: 'desktopWorkflow.previewStep.execute' })
+  await waitFor(() => expect(button()).toBeEnabled())
+  fireEvent.click(button())
+  await waitFor(() => expect(api.capture).toHaveBeenLastCalledWith('preview', expect.any(AbortSignal)))
+  await waitFor(() => expect(button()).toBeEnabled())
+  expect(execute).toHaveBeenCalledExactlyOnceWith('expired', expect.anything(), expect.any(AbortSignal))
+  fireEvent.click(button())
+  await waitFor(() => expect(execute).toHaveBeenLastCalledWith('preview', expect.anything(), expect.any(AbortSignal)))
+})
 
 it('按设置刷新当前预览，编辑字段和其他面板保留各自的按键', async () => {
   const api = gateway()

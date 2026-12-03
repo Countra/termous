@@ -5,7 +5,7 @@ import { WorkflowExchangeController } from '../exchange/WorkflowExchangeControll
 import { newDefinition } from '../steps'
 import { applyWindowSelection, legacyWindowScope, rememberedWindows } from '../windows'
 import { sessionTarget } from '../target'
-import { WorkflowExecution } from './WorkflowExecution'
+import { prepareWorkflowForeground, WorkflowExecution } from './WorkflowExecution'
 import { workflowFailure, type WorkflowActions, type WorkflowEnvironment, type WorkflowState, type WorkflowSurfaceModel } from './types'
 import type { WorkflowMediaGateway } from './types'
 import { readWorkflowLayoutPreferences, saveWorkflowLayoutPreferences } from './workflowLayoutPreferences'
@@ -56,6 +56,12 @@ export class WorkflowController {
       ocrDefaults: (...args) => this.gateway.ocrDefaults(...args), previewOCR: (...args) => this.gateway.previewOCR(...args), ocrReport: (...args) => this.gateway.ocrReport(...args),
       openPreview: (...args) => this.gateway.openPreview(...args), closePreview: id => this.gateway.closePreview(id),
       restorePreviewWindow: gateway.restorePreviewWindow?.bind(gateway),
+      executePreviewStep: gateway.executePreviewStep && (async (id, input, signal) => {
+        signal?.throwIfAborted()
+        if (input.step.kind === 'window.activate') await prepareWorkflowForeground()
+        signal?.throwIfAborted()
+        return gateway.executePreviewStep!(id, input, signal)
+      }),
       capture: (...args) => this.gateway.capture(...args), windowPoint: this.gateway.windowPoint?.bind(this.gateway), match: (...args) => this.gateway.match(...args), asset: (...args) => this.gateway.asset(...args),
       upload: blob => {
         const task = this.gateway.upload(blob); this.trackMediaTask(task)

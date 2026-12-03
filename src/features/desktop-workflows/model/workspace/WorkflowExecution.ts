@@ -66,7 +66,7 @@ export class WorkflowExecution {
     } }
     this.update({ launch })
     try {
-      if (hasWindowActivation(launch.definition.steps)) await prepareForeground()
+      if (hasWindowActivation(launch.definition.steps)) await prepareWorkflowForeground()
       const run = await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
       if (launch.windowTargets) this.recentWindows = {
@@ -130,7 +130,7 @@ export class WorkflowExecution {
     this.update({ report: { ...this.state.report, busy: true, error: undefined } })
     try {
       const definition = this.state.report.definition?.value
-      if ((action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareForeground()
+      if ((action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareWorkflowForeground()
       await this.gateway.control(id, requestID, action); this.pending.delete(key)
       if (this.reportID === id && this.reportActive) await this.refreshReport()
     } catch (reason) {
@@ -142,7 +142,7 @@ export class WorkflowExecution {
   dispose() { this.request?.abort(); this.definitionRequest = undefined }
 }
 
-async function prepareForeground() {
+export async function prepareWorkflowForeground() {
   const bridge = getTermousBridge()
   if (bridge?.platform !== 'win32') return
   try { await bridge.grantWorkflowForeground?.() }

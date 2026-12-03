@@ -43,11 +43,16 @@ export class WorkflowElementMedia {
       this.previews.delete(id)
       return
     }
-    const signal = lifetime.signal
-    signal.throwIfAborted()
+    const signal = this.previewSignal(id)
     const result = await this.perform(request, signal)
     signal.throwIfAborted()
     return result
+  }
+
+  previewSignal(id: string) {
+    const signal = this.previews.get(id)?.signal
+    if (!signal || signal.aborted) throw new TermousApiError('窗口控件预览已关闭', 'desktop_workflow_not_found', 404)
+    return signal
   }
 
   private async perform(request: Exclude<WorkflowElementRequest, { operation: 'sources' | 'open' }>, signal: AbortSignal) {
