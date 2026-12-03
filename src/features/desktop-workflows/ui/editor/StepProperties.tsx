@@ -1,4 +1,5 @@
 import { Collapse, Input, InputNumber, Select, Switch } from 'antd'
+import { CircleDashed } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Action, OCRParameters, Parameter, Step } from '#entities/desktop-workflow'
 import { OCRFields } from './OCRFields'
@@ -17,9 +18,8 @@ export function StepProperties({ step, parameters, onChange, ocrDefaults }: { st
   const changeAction = (patch: Partial<Action>) => onChange({ ...step, action: { ...step.action, ...patch } })
   const bindingFields = step.kind === 'keyboard.text' || step.kind === 'clipboard.set_text' ? ['text'] : step.kind === 'keyboard.key' ? ['code'] : step.kind === 'resize' ? ['width', 'height'] : step.kind === 'delay' ? ['delay_ms'] : step.kind === 'repeat' ? ['iterations'] : step.kind.startsWith('pointer.') ? [...(step.target?.kind === 'point' ? ['x', 'y'] : []), ...(step.kind === 'pointer.click' ? ['count'] : step.kind === 'pointer.scroll' ? ['delta', 'horizontal'] : step.kind === 'pointer.drag' ? ['duration_ms'] : [])] : []
   const numeric = (field: 'count' | 'delta' | 'duration_ms' | 'width' | 'height', min: number, max: number) => <label>{t(`desktopWorkflow.${field}`)}<InputNumber min={min} max={max} value={step.action[field] ?? (field === 'delta' ? 120 : field === 'count' ? 1 : 0)} onChange={(value) => changeAction({ [field]: value ?? 0 })} /></label>
-  const Icon = stepIcons[step.kind]
+  const Icon = stepIcons[step.kind] ?? CircleDashed
   const elementActionBinding = elementActionBindingField(step)
-  if (step.kind === 'element.set_value' && step.element) bindingFields.push('element_value')
   if (elementActionBinding) bindingFields.push(elementActionBinding)
   if (step.ocr) bindingFields.push('ocr_text')
   if (step.target?.kind === 'ocr') bindingFields.push('target_ocr_text')

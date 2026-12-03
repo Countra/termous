@@ -59,6 +59,9 @@ it('窗口分组的添加菜单避开裁剪容器，并在调整窗口后更新�
     fireEvent.click(trigger)
     const menu = await screen.findByRole('menu', { name: 'desktopWorkflow.addStep' })
     expect(screen.getByTestId('clipped-chain')).not.toContainElement(menu)
+    expect(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.element_read' })).toBeInTheDocument()
+    expect(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.element_action' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitem', { name: 'desktopWorkflow.kinds.element_set_value' })).not.toBeInTheDocument()
     expect(menu).toHaveStyle({ maxHeight: '294px' })
     expect(trigger).toHaveAttribute('aria-expanded', 'true')
 

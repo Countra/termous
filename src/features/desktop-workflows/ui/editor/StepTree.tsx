@@ -1,5 +1,5 @@
 import { Button, Dropdown, Tooltip } from 'antd'
-import { ArrowDown, ArrowUp, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
+import { ArrowDown, ArrowUp, CircleDashed, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
 import { DisclosureIcon, PanelToggleButton } from '#shared/ui'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -38,7 +38,7 @@ export function StepTree(props: Props) {
   const groups = props.onMoveToWindow ? windowGroups(props.steps) : []
   const list = (steps: Step[], depth: number, scopeID?: string) => <ol className={styles.steps}>
     {steps.map((step, index) => {
-      const Icon = stepIcons[step.kind]
+      const Icon = stepIcons[step.kind] ?? CircleDashed
       const label = stepLabel(step.kind, t)
       const summary = stepSummary(step, t)
       const branching = (step.kind === 'if' || step.kind === 'repeat' || step.kind === 'window.scope') && depth < maxWorkflowStepDepth

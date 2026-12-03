@@ -32,7 +32,7 @@ export interface Action {
   points?: Point[]; duration_ms?: number; code?: string; codes?: string[]
   text?: string; width?: number; height?: number
 }
-export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.set_value', 'element.action', 'window.scope', 'window.maximize', 'window.minimize', 'window.restore', 'window.activate'] as const
+export const stepKinds = ['pointer.click', 'pointer.move', 'pointer.scroll', 'pointer.drag', 'keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text', 'resize', 'capture', 'delay', 'image.wait', 'image.assert', 'ocr.read', 'ocr.wait', 'ocr.assert', 'if', 'repeat', 'breakpoint', 'element.read', 'element.action', 'window.scope', 'window.maximize', 'window.minimize', 'window.restore', 'window.activate'] as const
 export type StepKind = typeof stepKinds[number]
 export interface Step {
   id: string; name: string; kind: StepKind; disabled?: boolean; action: Action

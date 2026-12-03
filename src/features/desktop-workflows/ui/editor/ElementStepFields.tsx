@@ -29,8 +29,6 @@ export function ElementStepFields({ step, onChange }: {
       onChange={event => update({ selector: { ...selector, name: event.target.value } })} /></label>
     <label>{t('desktopWorkflow.elements.nativeID')}<Input value={selector.native_id ?? ''}
       onChange={event => update({ selector: { ...selector, native_id: event.target.value || undefined } })} /></label>
-    {step.kind === 'element.set_value' && <label>{t('desktopWorkflow.elements.value')}<Input.TextArea rows={3} disabled={!!step.bindings?.element_value}
-      value={element.value ?? ''} onChange={event => update({ value: event.target.value })} /></label>}
     {action?.kind === 'set_value' && <label>{t('desktopWorkflow.elements.value')}
       <Input.TextArea rows={3} disabled={!!step.bindings?.element_value} value={action.value ?? ''}
         onChange={event => updateAction({ value: event.target.value })} /></label>}

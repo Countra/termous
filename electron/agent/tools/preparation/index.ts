@@ -25,7 +25,7 @@ import { prepareDesktopExecution } from './desktopBatch/query.ts'
 import { observeDesktopBatch } from './desktopBatch/receipt.ts'
 import { reconcileDesktopBatch } from './desktopBatch/reconcile.ts'
 import { toolDescription, withToolDescription } from '../../contracts/toolDescriptions.ts'
-import { desktopElementActionTools, desktopElementReceiptTool } from '../../contracts/desktopElementTools.ts'
+import { desktopElementActionTool, desktopElementReceiptTool } from '../../contracts/desktopElementTools.ts'
 
 export interface ManagedToolOptions {
   runID: string
@@ -116,7 +116,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             if (target === 'termous.desktops.execute') {
               const receipt = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, String(args.client_request_id), signal, update)
               if (receipt) return receipt
-            } else if (desktopElementActionTools.has(target)) {
+            } else if (target === desktopElementActionTool) {
               const receipt = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update)
               if (receipt) return receipt
             }
@@ -165,7 +165,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           let result: AgentToolResult<unknown>
           if (previous && name === 'termous.desktops.execute') {
             result = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, previous.request_id, signal, update) ?? unconfirmedDispatch(name, callID, args)
-          } else if (previous && desktopElementActionTools.has(name)) {
+          } else if (previous && name === desktopElementActionTool) {
             result = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update) ?? unconfirmedDispatch(name, callID, args)
           } else {
             result = await invoke(name, args, 'dispatch', digest)

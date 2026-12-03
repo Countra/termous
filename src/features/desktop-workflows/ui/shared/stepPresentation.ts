@@ -9,7 +9,7 @@ export const stepIcons = {
   'clipboard.set_text': Clipboard, resize: Maximize, capture: Camera, delay: Clock3,
   'image.wait': ScanSearch, 'image.assert': ScanLine, if: GitBranch, repeat: Repeat2, breakpoint: Pause,
   'ocr.read': ScrollText, 'ocr.wait': ScanSearch, 'ocr.assert': ScanLine,
-  'element.read': ScanLine, 'element.set_value': TextCursorInput, 'element.action': MousePointerClick,
+  'element.read': ScanLine, 'element.action': MousePointerClick,
   'window.scope': AppWindow,
   'window.maximize': Maximize2, 'window.minimize': Minus, 'window.restore': Scaling, 'window.activate': BringToFront,
 } satisfies Record<StepKind, typeof MousePointer2>
@@ -19,7 +19,7 @@ export const stepGroups: { key: string; kinds: StepKind[] }[] = [
   { key: 'keyboard', kinds: ['keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text'] },
   { key: 'image', kinds: ['image.wait', 'image.assert', 'capture', 'resize'] },
   { key: 'ocr', kinds: ['ocr.read', 'ocr.wait', 'ocr.assert'] },
-  { key: 'elements', kinds: ['element.read', 'element.action', 'element.set_value'] },
+  { key: 'elements', kinds: ['element.read', 'element.action'] },
   { key: 'flow', kinds: ['delay', 'if', 'repeat', 'breakpoint'] },
   { key: 'windows', kinds: ['window.scope', 'window.restore', 'window.activate', 'window.maximize', 'window.minimize'] },
 ]

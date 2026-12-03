@@ -9,10 +9,7 @@ export function newStep(kind: StepKind): Step {
   if (kind === 'element.action') {
     return { id: crypto.randomUUID(), name: '', kind, action, element: { selector: { role: '', name: '' }, action: { kind: 'click' } } }
   }
-  if (kind === 'element.read' || kind === 'element.set_value') {
-    const role = kind === 'element.set_value' ? 'textfield' : ''
-    return { id: crypto.randomUUID(), name: '', kind, action, element: { selector: { role, name: '' }, ...(role ? { value: '' } : {}) } }
-  }
+  if (kind === 'element.read') return { id: crypto.randomUUID(), name: '', kind, action, element: { selector: { role: '', name: '' } } }
   return { id: crypto.randomUUID(), name: '', kind, action, ...(kind === 'delay' ? { delay_ms: 1000 } : {}), ...(kind === 'repeat' ? { iterations: 2, steps: [] } : {}), ...(kind === 'if' ? { steps: [], else: [] } : {}) }
 }
 export function findStep(steps: Step[], id?: string): Step | undefined {

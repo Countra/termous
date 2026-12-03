@@ -3,7 +3,6 @@ import type { Preview, Region, Snapshot } from './snapshot'
 
 export interface ElementStep {
   selector: ElementSelector
-  value?: string
   expected_value?: string
   action?: ElementAction
 }

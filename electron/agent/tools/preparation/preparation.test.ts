@@ -295,21 +295,21 @@ test('控件动作响应丢失和重入都只读核查原请求', async () => {
 })
 
 test('控件动作回执仍待处理时保留原请求身份供后续核查', async () => {
-  const setValue = definition('termous.desktops.elements.set_value', { attachment_id: string, client_request_id: string, value: string },
-    ['attachment_id', 'client_request_id', 'value'], false)
+  const action = definition('termous.desktops.elements.action', { attachment_id: string, client_request_id: string, action: { type: 'object' } },
+    ['attachment_id', 'client_request_id', 'action'], false)
   const receipt = definition('termous.desktops.elements.operations.get', { attachment_id: string, client_request_id: string },
     ['attachment_id', 'client_request_id'])
-  const h = harness([setValue, receipt], (name, args) => {
-    if (name === setValue.name) throw new Error('响应丢失')
+  const h = harness([action, receipt], (name, args) => {
+    if (name === action.name) throw new Error('响应丢失')
     return { element_operation: { client_request_id: args.client_request_id, pending: true } }
   })
-  const lost = output(await h.run(setValue.name, 'set', { attachment_id: 'window', client_request_id: 'provided', value: '' }))
+  const lost = output(await h.run(action.name, 'set', { attachment_id: 'window', action: { kind: 'set_value', value: '' } }))
   const { code, execution } = lost.error as { code: string; execution: { request_id: string; recovery: { tool: string; arguments: Record<string, unknown> } } }
   assert.equal(code, 'desktop_input_uncertain')
   assert.equal(execution.recovery.tool, receipt.name)
   assert.deepEqual(execution.recovery.arguments, { attachment_id: 'window', client_request_id: execution.request_id })
   assert.deepEqual(h.calls[h.calls.length - 1]!.args, execution.recovery.arguments)
-  assert.deepEqual(h.calls.map(call => call.name), [setValue.name, receipt.name])
+  assert.deepEqual(h.calls.map(call => call.name), [action.name, receipt.name])
 })
 
 test('SSH 精确绑定自动补充会话，命令与新请求身份保持显式且独立', async () => {

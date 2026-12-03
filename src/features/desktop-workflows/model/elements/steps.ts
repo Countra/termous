@@ -1,7 +1,7 @@
 import type { ElementAction, ElementActionKind } from '#common/contracts'
 import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
 
-export const isElementStep = (kind: StepKind) => kind === 'element.read' || kind === 'element.set_value' || kind === 'element.action'
+export const isElementStep = (kind: StepKind) => kind === 'element.read' || kind === 'element.action'
 
 function minimumSchemaVersion(steps: Step[]): 2 | 3 | 4 | 5 {
   let version: 2 | 3 | 4 | 5 = 2
@@ -36,7 +36,7 @@ function requiresTextRole(kind?: ElementActionKind): boolean {
 }
 
 export function elementStepRequiresText(step: Step): boolean {
-  return step.kind === 'element.set_value' || step.kind === 'element.action' && requiresTextRole(step.element?.action?.kind)
+  return step.kind === 'element.action' && requiresTextRole(step.element?.action?.kind)
 }
 
 export function changeElementActionKind(step: Step, kind: ElementActionKind): Step {
@@ -77,7 +77,7 @@ export function elementRunRequirements(steps: Step[]) {
     for (const step of branch) {
       if (step.disabled) continue
       if (step.kind === 'element.read') reads = true
-      if (step.kind === 'element.set_value' || step.kind === 'element.action') writes = true
+      if (step.kind === 'element.action') writes = true
       if (!conflictingStep && (step.kind.startsWith('pointer.') || step.kind.startsWith('keyboard.') ||
         step.kind === 'resize' || step.kind === 'clipboard.set_text')) conflictingStep = step
       if (step.steps) visit(step.steps)

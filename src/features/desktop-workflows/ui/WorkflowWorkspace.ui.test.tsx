@@ -147,15 +147,18 @@ describe('桌面脚本手动管理', () => {
 
   it('控件设值只接受字符串参数绑定', async () => {
     const onChange = vi.fn()
-    render(<StepProperties step={{ id: 'set-value', name: '', kind: 'element.set_value', action: {},
-      element: { selector: { role: 'textfield', name: '编辑器' }, value: '默认值' } }}
+    render(<StepProperties step={{ id: 'write-text', name: '', kind: 'element.action', action: {},
+      element: { selector: { role: 'textfield', name: '编辑器' }, action: { kind: 'set_value', value: '默认值' } } }}
       parameters={[{ id: 'text', name: '字符串参数', type: 'string' }, { id: 'count', name: '数字参数', type: 'number' }]}
       onChange={onChange} />, { wrapper })
     fireEvent.click(screen.getByRole('button', { name: /desktopWorkflow.bindings/ }))
-    fireEvent.mouseDown(screen.getByRole('combobox'))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'desktopWorkflow.fields.element_value' }))
     fireEvent.click(await screen.findByText('字符串参数'))
     expect(screen.queryByText('数字参数')).not.toBeInTheDocument()
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ bindings: { element_value: 'text' } }))
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      bindings: { element_value: 'text' },
+      element: { selector: { role: 'textfield', name: '编辑器' }, action: { kind: 'set_value', value: undefined } },
+    }))
   })
 
   it('后台选择选项可绑定字符串，绑定后清除旧字面量', async () => {

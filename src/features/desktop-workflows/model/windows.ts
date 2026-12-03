@@ -63,7 +63,7 @@ export function requiredWindows(definition: Definition) {
         continue
       }
       if (active) {
-        if (step.kind === 'element.set_value' || step.kind === 'element.action') active.mode = 'window_write'
+        if (step.kind === 'element.action') active.mode = 'window_write'
         else if (step.kind === 'element.read' && active.mode !== 'window_write') active.mode = active.mode === 'window_control' ? 'window_write' : 'window_read'
         else if (definition.schema_version >= 6 && (isWindowAction(step.kind) || step.kind.startsWith('pointer.') || step.kind.startsWith('keyboard.'))) {
           if (active.mode !== 'window_write') active.mode = active.mode === 'window_read' ? 'window_write' : 'window_control'

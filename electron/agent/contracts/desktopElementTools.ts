@@ -1,16 +1,12 @@
 import { isRecord } from './validation.ts'
 
-export const desktopElementActionTools = new Set([
-  'termous.desktops.elements.action',
-  'termous.desktops.elements.set_value',
-])
-
+export const desktopElementActionTool = 'termous.desktops.elements.action'
 export const desktopElementReceiptTool = 'termous.desktops.elements.operations.get'
 
 const deliveries = new Set(['confirmed', 'delivered', 'not_dispatched', 'uncertain'])
 
 export function isDesktopElementReceiptTool(name: string) {
-  return desktopElementActionTools.has(name) || name === desktopElementReceiptTool
+  return name === desktopElementActionTool || name === desktopElementReceiptTool
 }
 
 export function readDesktopElementReceipt(name: string, data: Record<string, unknown>) {

@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from '@earendil-works/pi-agent-core'
-import { desktopElementActionTools, desktopElementReceiptTool, readDesktopElementReceipt } from '../../contracts/desktopElementTools.ts'
+import { desktopElementActionTool, desktopElementReceiptTool, readDesktopElementReceipt } from '../../contracts/desktopElementTools.ts'
 import { isMCPToolDetails } from '../../contracts/mcpTools.ts'
 import { isRecord } from '../../contracts/validation.ts'
 import type { Arguments } from './contracts.ts'
@@ -9,7 +9,7 @@ const desktopInput = /^termous\.desktops\.(?:pointer\.|keyboard\.|clipboard\.set
 // 传输异常不能证明未执行；只提供原操作查询，不自动重发或泄露底层异常正文。
 export function unconfirmedDispatch(name: string, callID: string, args: Arguments): AgentToolResult<unknown> {
   const batch = name === 'termous.desktops.execute'
-  const element = desktopElementActionTools.has(name)
+  const element = name === desktopElementActionTool
   const input = batch || element || name !== 'termous.desktops.pointer.position' && desktopInput.test(name)
   const recovery = element ? { kind: 'query_operation', tool: desktopElementReceiptTool, arguments: elementReceiptArguments(args) }
     : input ? { kind: 'query_operation', tool: batch ? 'termous.desktops.executions.get' : 'termous.desktops.operations.get', arguments: { tool_call_id: callID } }
