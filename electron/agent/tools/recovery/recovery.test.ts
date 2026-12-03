@@ -25,6 +25,18 @@ test('泛化 reread 不遮蔽领域恢复，失效附着不再导航到原 get',
   }
 })
 
+test('控件换代保持原附着，原生窗口换代引导重新选择', () => {
+  const inspect = { kind: 'reread', tool: 'termous.desktops.elements.inspect', arguments: { attachment_id: 'window' } }
+  const data = { element_operation: { client_request_id: 'request', delivery: 'not_dispatched', reason: 'desktop_element_binding_stale',
+    execution: { phase: 'element_action', dispatch: 'not_started', recovery: inspect } } }
+  const result = { content: [], details: { kind: 'mcp', originalToolName: 'termous.desktops.elements.action', result: { content: [], structuredContent: data } } }
+  assert.deepEqual(runtimeToolNavigation('termous.desktops.elements.action', result)?.prerequisite, { tool: inspect.tool, arguments: inspect.arguments })
+  const sources = { kind: 'reread', tool: 'termous.desktops.sources', arguments: { kind: 'window' } }
+  const navigation = runtimeToolNavigation('termous.desktops.elements.read', failure('desktop_generation_stale', sources))
+  assert.deepEqual(navigation?.names, ['termous.desktops.sources', 'termous.desktops.attach'])
+  assert.deepEqual(navigation?.prerequisite, { tool: sources.tool, arguments: sources.arguments })
+})
+
 test('恢复动作先校验当前模型 Schema，缺少权限不声明可执行参数', () => {
   const name = 'termous.snippets.get'
   const mapped = mapMCPTools([{ name, inputSchema: { type: 'object', properties: { snippet_id: { type: 'string' } }, required: ['snippet_id'], additionalProperties: false } }], async () => { throw new Error('恢复指引不能派发') })

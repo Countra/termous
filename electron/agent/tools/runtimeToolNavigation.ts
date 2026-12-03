@@ -59,6 +59,14 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
     const discovery = desktopObservationNavigation(name, data, bindings)
     if (discovery) return discovery
   }
+  if (structured?.dispatch === 'not_started' && structured.kind === 'reread'
+    && structured.tool === 'termous.desktops.sources' && structured.arguments?.kind === 'window') {
+    return {
+      names: [structured.tool, 'termous.desktops.attach'], recovery: true, observationOnly: true,
+      prerequisite: { tool: structured.tool, arguments: structured.arguments },
+      guidance: `${structured.guidance} Explicitly select the intended window from the new results and attach it before another action.`,
+    }
+  }
   if (structured && !settledSuccess && !batchObservation && (structured.tool || !['reread', 'correct_parameters'].includes(structured.kind))) {
     const tool = structured.tool && runtimeCapabilityStep(structured.tool) ? structured.tool : undefined
     const observationOnly = ['termous.desktops.get', 'termous.desktops.capture'].includes(name)

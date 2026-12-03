@@ -7,7 +7,7 @@ import { desktopElementFailureCode, isDesktopElementReceiptTool, readDesktopElem
 
 export interface RuntimeStopReason { code: string; message: string }
 
-const desktopInput = /^termous\.desktops\.(?:execute|pointer\.(?:move|click|click_current|scroll|drag)|keyboard\.(?:key|shortcut|text)|clipboard\.set_text|resize)$/u
+const desktopInput = /^termous\.desktops\.(?:execute|pointer\.(?:move|click|click_current|scroll|drag)|keyboard\.(?:key|shortcut|text)|clipboard\.set_text|resize|windows\.action)$/u
 const workflowResult = /^(?:termous\.desktop_workflows\.runs\.(?:start|get|control)|wait_workflow_run)$/u
 const cleanupTools = new Set(['termous.desktops.control.release', 'termous.desktops.detach', 'termous.desktops.control.acquire', 'termous.desktops.close'])
 export const desktopCleanupGuidance = '控制清理尚未确认。本轮停止新的桌面接管、输入及脚本运行；可以只读查询状态、截图、查看报告或取消所属运行，然后说明已完成的步骤和清理问题。不要重复释放、重放步骤或声称已安全释放。'

@@ -7,4 +7,5 @@ export interface PreparedCall {
   values: Record<string, unknown>
   generation: number
   operation_result?: Record<string, unknown>
+  element_operation_result?: Record<string, unknown>
 }

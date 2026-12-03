@@ -20,6 +20,21 @@ const start: AgentWorkerStartMessage = {
   skills: testAgentSkillBundle(),
 }
 
+test('运行准备核对窗口动作回执的原请求身份', async () => {
+  const preparation = { tool_call_id: 'call', step: 'dispatch', tool_name: 'termous.desktops.windows.action',
+    arguments_sha256: 'a'.repeat(64), generation: start.generation, values: { attachment_id: 'window' }, request_id: 'request' }
+  const operation = { client_request_id: 'request', state: 'accepted' }
+  const element = { client_request_id: 'request', delivery: 'not_dispatched', reason: 'desktop_element_binding_stale' }
+  let reply: Record<string, unknown> = { preparation, operation }
+  const client = new WorkerCoreClient({ fetch: async () => Response.json(reply) })
+  const get = () => client.readToolPreparation(start, 'fixture', 'call', 'dispatch')
+  assert.deepEqual((await get())?.operation_result, operation)
+  reply = { preparation: { ...preparation, tool_name: 'termous.desktops.elements.action' }, element_operation: element }
+  assert.deepEqual((await get())?.element_operation_result, element)
+  reply.element_operation = { ...element, client_request_id: 'other' }
+  await assert.rejects(get, /AGENT_PREPARATION_RESPONSE_INVALID/u)
+})
+
 test('文本附件启动只传引用，二进制校验后恢复原文且不改写启动合同', async () => {
   const bytes = Buffer.from('中文文件\nline two\n', 'utf8')
   const reference = { resource_id: 'agres_text', kind: 'text' as const, mime_type: 'text/plain', size_bytes: bytes.length,

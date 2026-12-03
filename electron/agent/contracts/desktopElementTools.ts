@@ -2,11 +2,12 @@ import { isRecord } from './validation.ts'
 
 export const desktopElementActionTool = 'termous.desktops.elements.action'
 export const desktopElementReceiptTool = 'termous.desktops.elements.operations.get'
+export const desktopOperationTool = 'termous.desktops.operations.get'
 
 const deliveries = new Set(['confirmed', 'delivered', 'not_dispatched', 'uncertain'])
 
 export function isDesktopElementReceiptTool(name: string) {
-  return name === desktopElementActionTool || name === desktopElementReceiptTool
+  return name === desktopElementActionTool || name === desktopElementReceiptTool || name === desktopOperationTool
 }
 
 export function readDesktopElementReceipt(name: string, data: Record<string, unknown>) {

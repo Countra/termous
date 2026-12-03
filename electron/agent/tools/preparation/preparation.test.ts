@@ -7,6 +7,7 @@ import { prepareBuiltinTools } from './index.ts'
 import { PreparationSnapshots } from './identity.ts'
 import type { PreparedCall } from '../../contracts/toolPreparation.ts'
 import type { RuntimeResourceBinding } from '../../contracts/resourceBindings.ts'
+import { DesktopObservationContext } from '../../context/desktop/state.ts'
 import { isMCPToolDetails } from '../../contracts/mcpTools.ts'
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 
@@ -24,7 +25,7 @@ const click = definition('termous.desktops.pointer.click', { attachment_id: stri
 const capture = definition('termous.desktops.capture', { attachment_id: string }, ['attachment_id'])
 const control = definition('termous.desktops.control.acquire', { attachment_id: string, client_request_id: string }, ['attachment_id', 'client_request_id'], false)
 
-function harness(definitions: Tool[], respond: (name: string, args: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>, bindings: RuntimeResourceBinding[] = [], failPersist = false) {
+function harness(definitions: Tool[], respond: (name: string, args: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>, bindings: RuntimeResourceBinding[] = [], failPersist = false, observation?: DesktopObservationContext) {
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const persisted = new Map<string, PreparedCall>()
   const phases: string[] = []
@@ -35,7 +36,7 @@ function harness(definitions: Tool[], respond: (name: string, args: Record<strin
   })
   const mcp = { ...mapped, originalName: (name: string) => mapped.originalNames.get(name) ?? null, close: async () => {}, readOnly: (name: string) => definitions.find((tool) => tool.name === name)?.annotations?.readOnlyHint === true }
   const tools = prepareBuiltinTools({ ...mcp, tools: bindRuntimeResourceTools(mcp, bindings) }, {
-    runID: 'run', generation: 2, bindings,
+    runID: 'run', generation: 2, bindings, desktop: observation,
     progress: (_id, _name, phase) => { phases.push(phase) },
     persist: async (record) => { if (failPersist) throw new Error('disk'); persisted.set(`${record.tool_call_id}:${record.step}`, structuredClone(record)) },
     lookup: async (id, step) => persisted.get(`${id}:${step}`),
@@ -267,7 +268,7 @@ test('输入响应丢失只查询原操作，跨执行代次不会恢复旧授�
   const stale = output(await h.run(operation.name, 'query-old', { tool_call_id: 'click' }))
   assert.equal((stale.error as { code: string }).code, 'AGENT_OPERATION_OUTCOME_UNAVAILABLE')
   assert.equal(h.calls.length, before)
-  prepared.operation_result = { id: prepared.request_id, state: 'accepted' }
+  prepared.operation_result = { client_request_id: prepared.request_id, state: 'accepted' }
   const completed = output(await h.run(operation.name, 'query-receipt', { tool_call_id: 'click' }))
   assert.equal((completed.operation as { state: string }).state, 'accepted')
   assert.equal(h.calls.length, before)
@@ -310,6 +311,106 @@ test('控件动作回执仍待处理时保留原请求身份供后续核查', as
   assert.deepEqual(execution.recovery.arguments, { attachment_id: 'window', client_request_id: execution.request_id })
   assert.deepEqual(h.calls[h.calls.length - 1]!.args, execution.recovery.arguments)
   assert.deepEqual(h.calls.map(call => call.name), [action.name, receipt.name])
+})
+
+const localWindow = { kind: 'host_desktop' as const, instance_id: 'core', host: { kind: 'window' as const, id: 'window-1', title: '编辑器', generation: 2 } }
+const windowTools = {
+  sources: definition('termous.desktops.sources', { kind: string }),
+  attach: definition(attach.name, { target: { type: 'object' }, window_ref: string, client_request_id: string }, ['client_request_id'], false),
+  inspect: definition('termous.desktops.elements.inspect', { attachment_id: string, query: string }, ['attachment_id']),
+  read: definition('termous.desktops.elements.read', { attachment_id: string, selector: { type: 'object' } }, ['attachment_id', 'selector']),
+  action: definition('termous.desktops.elements.action', { attachment_id: string, client_request_id: string, selector: { type: 'object' }, action: { type: 'object' } },
+    ['attachment_id', 'client_request_id', 'selector', 'action'], false),
+  management: definition('termous.desktops.windows.action', { attachment_id: string, client_request_id: string, grant_id: string, action: string },
+    ['attachment_id', 'client_request_id', 'grant_id', 'action'], false),
+  receipt: definition('termous.desktops.operations.get', { attachment_id: string, client_request_id: string, operation_kind: string }, ['attachment_id', 'client_request_id']),
+}
+
+test('选窗后在附着期间关闭目标时要求重新选窗', async () => {
+  const { sources, attach, inspect } = windowTools
+  const binding = { kind: 'host_desktop' as const, desktop_target: localWindow, host_name: '' as const, bound_at: '2026-12-03T00:00:00Z' } satisfies RuntimeResourceBinding
+  const h = harness(Object.values(windowTools), name => {
+    if (name === sources.name) return { sources: [{ target: localWindow }] }
+    if (name === attach.name) return { attachment: { id: 'ended', target: localWindow, state: 'failed', reason: 'desktop_generation_stale' } }
+    assert.fail(`不应调用 ${name}`)
+  }, [binding])
+  const result = output(await h.run(inspect.name, 'inspect-closed', {}))
+  assert.equal((result.error as { code: string }).code, 'AGENT_WINDOW_SELECTION_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [sources.name, attach.name])
+})
+
+test('绑定 Agent 用目录短引用选窗，共用附着读写控件并核查原回执', async () => {
+  const { sources, attach, inspect, read, action, receipt } = windowTools
+  const other = { ...localWindow, host: { ...localWindow.host, id: 'same-title' } }
+  const view = { id: 'attached-window', target: localWindow, state: 'ready', capabilities: { screenshot: true } }
+  const binding = { kind: 'host_desktop' as const, desktop_target: localWindow, host_name: '' as const, bound_at: '2026-12-03T00:00:00Z' } satisfies RuntimeResourceBinding
+  const h = harness([get, control, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: localWindow }, { window_ref: 'win_other', target: other }] }
+    if (name === attach.name) return { attachment: view }
+    if (name === inspect.name) return { element_tree: { nodes: [] } }
+    if (name === read.name) return { element_read: { value: '' } }
+    if (name === receipt.name) return { element_operation: { client_request_id: args.client_request_id, delivery: 'confirmed' } }
+    if (name === action.name) throw new Error('动作响应丢失')
+    assert.fail(`不应调用 ${name}`)
+  }, [binding])
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  assert.equal((output(await h.run(attach.name, 'invalid-ref', { window_ref: 'win_other' })).error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  await h.run(inspect.name, 'inspect', { query: '文档' })
+  const selector = { role: 'textfield', native_id: 'editor' }
+  assert.deepEqual(output(await h.run(read.name, 'read', { selector })).element_read, { value: '' })
+  const args = { selector, action: { kind: 'clear' } }
+  const delivered = output(await h.run(action.name, 'action', args))
+  assert.equal((delivered.element_operation as { delivery: string }).delivery, 'confirmed')
+  assert.deepEqual(output(await h.run(action.name, 'action', args)), delivered)
+  assert.deepEqual(output(await h.run(receipt.name, 'query', { tool_call_id: 'action' })), delivered)
+  assert.deepEqual(h.calls.map(call => call.name), [sources.name, attach.name, inspect.name, read.name, action.name, receipt.name, receipt.name, receipt.name])
+  assert.equal((h.calls[1]!.args.target as typeof localWindow).host.id, localWindow.host.id)
+  for (const call of h.calls.slice(2)) assert.equal(call.args.attachment_id, view.id)
+  for (const call of h.calls.slice(5)) assert.deepEqual(call.args, {
+    attachment_id: view.id, client_request_id: h.calls[4]!.args.client_request_id, operation_kind: 'element',
+  })
+  const saved = h.persisted.get('action:dispatch')!
+  saved.element_operation_result = delivered.element_operation as Record<string, unknown>
+  const before = h.calls.length
+  assert.deepEqual(output(await h.run(action.name, 'action', args)), delivered)
+  assert.deepEqual(output(await h.run(receipt.name, 'recorded-query', { tool_call_id: 'action' })), delivered)
+  assert.equal(h.calls.length, before)
+})
+
+test('窗口管理先核对能力，失败的准备保留原窗口', async () => {
+  const { sources, attach, inspect, management, receipt } = windowTools
+  const view = { id: 'attached-window', target: localWindow, state: 'ready', capabilities: { window_management: true } }
+  const observation = new DesktopObservationContext('chat', 'core')
+  const h = harness([get, control, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: localWindow }] }
+    if (name === attach.name) return { attachment: view }
+    if (name === get.name) return { attachment: args.attachment_id === view.id ? view : { ...view, id: args.attachment_id,
+      target: { ...localWindow, host: { ...localWindow.host, id: 'other' } } } }
+    if (name === control.name) return { control: { attachment: { grant: { id: 'grant' } } } }
+    if (name === receipt.name) return { operation: { client_request_id: args.client_request_id, state: 'accepted' } }
+    if (name === management.name) throw new Error('窗口管理响应丢失')
+    return { element_tree: { nodes: [] } }
+  }, [], false, observation)
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  const unsupported = output(await h.run(management.name, 'restore', { action: 'restore_minimized' }))
+  assert.equal((unsupported.error as { code: string }).code, 'AGENT_DESKTOP_CAPABILITY_UNSUPPORTED')
+  assert.equal(h.calls.some(call => call.name === control.name || call.name === management.name), false)
+  assert.ok(output(await h.run(management.name, 'wrong', { action: 'minimize', attachment_id: 'other' })).error)
+  await h.run(inspect.name, 'inspect', {})
+  assert.equal(h.calls[h.calls.length - 1]?.args.attachment_id, view.id)
+  assert.equal((observation.current() as typeof localWindow).host.id, localWindow.host.id)
+  const minimized = output(await h.run(management.name, 'minimize', { action: 'minimize' }))
+  assert.deepEqual(output(await h.run(management.name, 'minimize', { action: 'minimize' })), minimized)
+  assert.equal(h.calls.filter(call => call.name === management.name).length, 1)
+  assert.equal(h.calls.filter(call => call.name === control.name).length, 1)
+  const dispatched = h.calls.find(call => call.name === management.name)!
+  assert.deepEqual(h.calls[h.calls.length - 1]?.args, { attachment_id: dispatched.args.attachment_id, client_request_id: dispatched.args.client_request_id })
+  h.persisted.get('minimize:dispatch')!.operation_result = minimized.operation as Record<string, unknown>
+  const before = h.calls.length
+  assert.deepEqual(output(await h.run(management.name, 'minimize', { action: 'minimize' })), minimized)
+  assert.equal(h.calls.length, before)
 })
 
 test('SSH 精确绑定自动补充会话，命令与新请求身份保持显式且独立', async () => {

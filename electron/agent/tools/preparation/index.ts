@@ -14,7 +14,8 @@ import { prepareSSH } from './ssh.ts'
 import { prepareFiles } from './files.ts'
 import { observeWorkflow, prepareWorkflow } from './workflow.ts'
 import { observeRevisions, prepareRevisions } from './revisions.ts'
-import { reconcileDesktopElementAction, unconfirmedDispatch } from './dispatch.ts'
+import { isDesktopInput, reconcileDesktopAction, storedDesktopReceipt, unconfirmedDispatch } from './dispatch.ts'
+import { windowElementTools, windowManagementTool } from './desktopWindow.ts'
 import { builtinDescription } from './description.ts'
 import { validateArguments } from './validation.ts'
 import { builtinTool } from '../../contracts/toolSources.ts'
@@ -25,7 +26,7 @@ import { prepareDesktopExecution } from './desktopBatch/query.ts'
 import { observeDesktopBatch } from './desktopBatch/receipt.ts'
 import { reconcileDesktopBatch } from './desktopBatch/reconcile.ts'
 import { toolDescription, withToolDescription } from '../../contracts/toolDescriptions.ts'
-import { desktopElementActionTool, desktopElementReceiptTool } from '../../contracts/desktopElementTools.ts'
+import { desktopElementActionTool, desktopElementReceiptTool, desktopOperationTool, readDesktopElementReceipt } from '../../contracts/desktopElementTools.ts'
 
 export interface ManagedToolOptions {
   runID: string
@@ -41,14 +42,24 @@ export interface ManagedToolOptions {
 
 export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToolOptions): AgentTool[] {
   const raw = new Map(mcp.tools.filter(builtinTool).map((tool) => [mcp.originalName(tool.name) ?? tool.name, tool]))
+  const inspect = raw.get('termous.desktops.elements.inspect')
+  const attach = raw.get('termous.desktops.attach')
+  const operation = raw.get(desktopOperationTool)
+  const sharedWindow = !!inspect && !!attach && 'query' in toolProperties(inspect) && 'window_ref' in toolProperties(attach)
+  const unifiedReceipt = !!operation && 'operation_kind' in toolProperties(operation)
+  const receiptTool = (name: string) => name === desktopElementActionTool && !unifiedReceipt
+    ? desktopElementReceiptTool : desktopOperationTool
   const snapshots = new PreparationSnapshots()
   options.registerBatchObserver?.(output => observeDesktopBatch({ read: key => snapshots.read(key), remember: (key, value) => snapshots.remember(key, value) }, output))
   const adapters = catalog.builtin.tools as Record<string, BuiltinToolAdapter>
   return mcp.tools.map((tool) => {
     if (!builtinTool(tool)) return tool
     const name = mcp.originalName(tool.name) ?? tool.name
-    const adapter = adapters[name]
-    if (!adapter) throw new Error(`AGENT_TOOL_ADAPTER_UNDECLARED: ${name}`)
+    const declared = adapters[name]
+    if (!declared) throw new Error(`AGENT_TOOL_ADAPTER_UNDECLARED: ${name}`)
+    const adapter: BuiltinToolAdapter = windowElementTools.has(name) && !sharedWindow
+      ? { adapter: 'identity', managed: name === desktopElementActionTool ? ['client_request_id'] : [] }
+      : declared
     const schema = builtinSchema(tool, adapter)
     const modelValidator = Compile(schema)
     const description = builtinDescription(name, toolDescription(tool).base, adapter)
@@ -57,6 +68,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
       execute: async (callID, input, signal, update) => {
         const prepared = new Map<string, PreparedCall>()
         let phase = ''
+        const windowCall = name === windowManagementTool || sharedWindow && windowElementTools.has(name)
         const progress = (next: 'preparing' | 'waiting' | 'executing') => {
           if (next !== phase) { phase = next; options.progress?.(callID, name, next) }
         }
@@ -70,7 +82,9 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             signal?.throwIfAborted()
             const output = body(result)
             // 中间查询尚未通过业务复验，不能提前替换默认目标；成功附着才确认新的观察身份。
-            observe({ ...context, name: next, desktop: next === 'termous.desktops.attach' ? context.desktop : undefined }, args, output)
+            if (!windowCall || !['termous.desktops.attach', 'termous.desktops.get'].includes(next)) {
+              observe({ ...context, name: next, desktop: next === 'termous.desktops.attach' ? context.desktop : undefined }, args, output)
+            }
             return output
           },
         }
@@ -85,7 +99,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           const properties = toolProperties(next)
           const mutating = mcp.readOnly?.(target) !== true
           if ('client_request_id' in properties && ![
-            'termous.desktops.operations.get', desktopElementReceiptTool,
+              desktopOperationTool, desktopElementReceiptTool,
             'termous.desktops.executions.get', 'termous.desktops.executions.cancel',
           ].includes(target)) args.client_request_id = requestIdentity(options.runID, options.generation, callID, step)
           if (mutating) {
@@ -116,11 +130,11 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             if (target === 'termous.desktops.execute') {
               const receipt = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, String(args.client_request_id), signal, update)
               if (receipt) return receipt
-            } else if (target === desktopElementActionTool) {
-              const receipt = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update)
+            } else if (target === desktopElementActionTool || target === windowManagementTool) {
+              const receipt = await reconcileDesktopAction(raw.get(receiptTool(target)), target, unifiedReceipt, callID, args, signal, update)
               if (receipt) return receipt
             }
-            return unconfirmedDispatch(target, callID, args)
+            return unconfirmedDispatch(target, callID, args, unifiedReceipt)
           }
         }
         try {
@@ -128,10 +142,12 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           if (!isRecord(input)) fail('AGENT_PARAMETER_INVALID', 'The tool request must be an object.')
           const args: Arguments = { ...input }
           const digest = argumentDigest(input)
+          let dispatchTool = name
           const previous = mcp.readOnly?.(name) !== true ? await lookup(callID, 'dispatch') : undefined
           if (previous) {
             if (previous.generation !== options.generation || previous.tool_name !== name || previous.arguments_sha256 !== digest) fail('AGENT_REQUEST_CONFLICT', 'This action was already prepared in another execution or with different arguments. Query its original result.', 'query_operation')
             restorePreparedValues(args, previous.values)
+            if (name === 'termous.desktops.attach' && args.target !== undefined) delete args.window_ref
             // 恢复记录已保存原批次标识；前端别名不能再次透传给 Core。
             if (adapter.adapter === 'desktop_execution') delete args.tool_call_id
           } else {
@@ -146,15 +162,15 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
                 break
               case 'operation': {
                 const original = await lookup(String(args.tool_call_id), 'dispatch')
-                if (!original || !original.tool_name.startsWith('termous.desktops.') || !original.values.grant_id) fail('AGENT_OPERATION_NOT_FOUND', 'No original desktop input is registered for this tool_call_id.', 'user_action')
-                if (original.operation_result && ['accepted', 'failed', 'uncertain'].includes(String(original.operation_result.state))) {
-                  const output = { operation: original.operation_result }
-                  const content = [{ type: 'text' as const, text: JSON.stringify(output) }]
-                  return projectManagedRecovery({ content, details: { kind: 'mcp', originalToolName: name, result: { content, structuredContent: output } } }, context, String(args.tool_call_id))
-                }
+                if (!original || !original.values.attachment_id || (!isDesktopInput(original.tool_name)
+                  && original.tool_name !== desktopElementActionTool)) fail('AGENT_OPERATION_NOT_FOUND', 'No original desktop action is registered for this tool_call_id.', 'user_action')
+                const stored = storedDesktopReceipt(name, original)
+                if (stored) return projectManagedRecovery(stored, context, String(args.tool_call_id))
                 if (original.generation !== options.generation) fail('AGENT_OPERATION_OUTCOME_UNAVAILABLE', 'The previous execution ended without a confirmed receipt. Its input authority cannot be restored. Observe the desktop without replaying the action.', 'user_action')
                 args.attachment_id = original.values.attachment_id
                 args.client_request_id = original.request_id
+                dispatchTool = receiptTool(original.tool_name)
+                if (original.tool_name === desktopElementActionTool && unifiedReceipt) args.operation_kind = 'element'
                 delete args.tool_call_id
                 break
               }
@@ -165,16 +181,25 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
           let result: AgentToolResult<unknown>
           if (previous && name === 'termous.desktops.execute') {
             result = await reconcileDesktopBatch(raw.get('termous.desktops.executions.get'), callID, previous.request_id, signal, update) ?? unconfirmedDispatch(name, callID, args)
-          } else if (previous && name === desktopElementActionTool) {
-            result = await reconcileDesktopElementAction(raw.get(desktopElementReceiptTool), callID, args, signal, update) ?? unconfirmedDispatch(name, callID, args)
+          } else if (previous && (name === desktopElementActionTool || name === windowManagementTool)) {
+            result = storedDesktopReceipt(name, previous)
+              ?? await reconcileDesktopAction(raw.get(receiptTool(name)), name, unifiedReceipt, callID, args, signal, update)
+              ?? unconfirmedDispatch(name, callID, args, unifiedReceipt)
           } else {
-            result = await invoke(name, args, 'dispatch', digest)
+            result = await invoke(dispatchTool, args, 'dispatch', digest)
           }
           signal?.throwIfAborted()
           if (isMCPToolDetails(result.details) && isRecord(result.details.result.structuredContent)
             && (name === 'termous.desktops.execute' || adapter.adapter === 'desktop_execution')) observeDesktopBatch(context, result.details.result.structuredContent)
           if (isMCPToolDetails(result.details) && !result.details.result.isError && isRecord(result.details.result.structuredContent) && !result.details.result.structuredContent.error) observe(context, args, result.details.result.structuredContent)
-          const projected = projectManagedRecovery(result, context, String(input.tool_call_id ?? callID))
+          if (windowCall && isMCPToolDetails(result.details)) {
+            const output = result.details.result.structuredContent
+            const error = isRecord(output) && (isRecord(output.error) ? output.error.code
+              : isRecord(output.operation) && output.operation.state === 'failed' ? output.operation.error_code : readDesktopElementReceipt(name, output)?.reason)
+            if (error === 'desktop_generation_stale'
+              && context.read('desktop:attachment')?.id === args.attachment_id) context.forget('desktop:attachment')
+          }
+          const projected = projectManagedRecovery(result, context, String(input.tool_call_id ?? callID), args)
           return options.desktop && ['desktop', 'analysis', 'workflow'].includes(adapter.adapter) ? options.desktop.project(projected) : projected
         } catch (error) {
           if (!(error instanceof PreparationStopped)) throw error

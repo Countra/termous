@@ -54,6 +54,7 @@ export function bindRuntimeHostDesktopTools(mcp: AgentMCPConnection, binding: Ru
         const receipt = typeof args.attachment_id === 'string' ? attachments.get(args.attachment_id) : undefined
         const cleanup = ['termous.desktops.get', 'termous.desktops.detach', 'termous.desktops.control.release', 'termous.desktops.operations.get'].includes(name)
         const readElementReceipt = name === 'termous.desktops.elements.operations.get'
+          || name === 'termous.desktops.operations.get' && args.operation_kind === 'element'
         if (!receipt || !readElementReceipt && (receipt.detached || !cleanup && !receipt.usable)) reject(true)
       }
     }
