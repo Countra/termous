@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { lstat, open, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
+import { isPythonBytecodeCache } from '#common/agent-skills'
 import { decodeSkillRelease, skillReleaseFile, type AgentSkillsBundleStatus } from '#common/contracts'
 import { parse as parseYaml } from 'yaml'
 import {
@@ -191,6 +192,7 @@ async function listFilesBelow(root: string, relativeDirectory: string, extension
       if (entry.isSymbolicLink()) {
         throw new AgentSkillBundleError('symbolic_link_rejected')
       }
+      if (relativeDirectory === 'scripts' && isPythonBytecodeCache(entry)) continue
       if (entry.isDirectory()) {
         await assertCanonicalDirectory(absolutePath, 'resource_directory_invalid')
         await visit(absolutePath, relativePath)
