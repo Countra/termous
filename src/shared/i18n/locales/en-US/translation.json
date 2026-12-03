@@ -5954,7 +5954,8 @@
         "terminal": "Terminal",
         "completion": "Completion",
         "files": "Files",
-        "editor": "Editor"
+        "editor": "Editor",
+        "workflow": "Desktop workflows"
       },
       "actions": {
         "app_search_open": {
@@ -6036,6 +6037,10 @@
         "notes_editor_save": {
           "name": "Save note",
           "description": "Saves the note being edited in the notes library or workbench."
+        },
+        "workflow_preview_refresh": {
+          "name": "Refresh preview",
+          "description": "Refreshes the current workflow canvas and reanalyzes window controls for control steps."
         }
       },
       "scopes": {
@@ -6048,7 +6053,8 @@
         "files_standalone": "Standalone file list",
         "files_list": "File list",
         "files_editor": "Remote text editor",
-        "notes_editor": "Note editor"
+        "notes_editor": "Note editor",
+        "workflow_preview": "Workflow preview"
       },
       "status": {
         "default": "Default",

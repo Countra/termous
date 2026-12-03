@@ -1862,6 +1862,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           guided={productTourGuided}
                           active={page === 'remote-desktop'}
                           appearance={{ theme, language: data.settings.language }}
+                          workflowShortcuts={data.settings.shortcuts}
                           workflowResetKey={workflowResetKey}
                           onDetachedChange={setWorkflowDetached}
                           onReturnToPage={() => navigateToPage('remote-desktop')}

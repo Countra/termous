@@ -1,7 +1,7 @@
 import { isHostDesktopTarget, type HostDesktopTarget } from './desktop-target.ts'
 import { isAnalysisMediaRequest, type AnalysisMediaRequest } from './analysis-media.ts'
 import { isWorkflowOCRQuery, type WorkflowOCRQuery } from './workflow-ocr.ts'
-import { isWorkflowEditorPanels } from './workflow-layout.ts'
+import { isWorkflowCatalogWidth, isWorkflowEditorPanels } from './workflow-layout.ts'
 import { analysisPanelLimits } from './screen-analysis-records.ts'
 import { isWorkflowElementRequest, type WorkflowElementRequest } from './workflow-elements.ts'
 import { isWindowAnchor, isWindowResolveQuery, isWindowRule, isWorkflowWindowSelection, isWorkflowWindowTarget, type WindowAnchor, type WindowResolveQuery } from './workflow-windows.ts'
@@ -112,7 +112,8 @@ export function isWorkflowDetachedCommand(value: unknown): value is WorkflowDeta
       && (arg.takeover === undefined || typeof arg.takeover === 'boolean') && (arg.keep === undefined || typeof arg.keep === 'boolean')
       && (arg.parameters === undefined || record(arg.parameters) && Object.values(arg.parameters).every(value => ['string', 'number', 'boolean'].includes(typeof value)))
       && (arg.windowTargets === undefined || Array.isArray(arg.windowTargets) && arg.windowTargets.length <= 256 && arg.windowTargets.every(isWorkflowWindowTarget))
-    case 'presentation': return record(arg) && fields(arg, ['catalogCollapsed', 'propertiesVisible', 'chainCollapsed', 'editorPanels', 'foldedSteps', 'queries', 'runFilter', 'reportExpansion', 'analysis'])
+    case 'presentation': return record(arg) && fields(arg, ['catalogCollapsed', 'catalogWidth', 'propertiesVisible', 'chainCollapsed', 'editorPanels', 'foldedSteps', 'queries', 'runFilter', 'reportExpansion', 'analysis'])
+      && (arg.catalogWidth === undefined || isWorkflowCatalogWidth(arg.catalogWidth))
       && (arg.chainCollapsed === undefined || typeof arg.chainCollapsed === 'boolean')
       && (arg.editorPanels === undefined || isWorkflowEditorPanels(arg.editorPanels))
       && (arg.analysis === undefined || record(arg.analysis) && fields(arg.analysis, ['open', 'id', 'layer', 'filter', 'selected', 'history', 'view', 'panels', 'resultsVisible'])

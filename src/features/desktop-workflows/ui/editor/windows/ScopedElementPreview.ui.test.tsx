@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
-import { StrictMode } from 'react'
+import { StrictMode, useRef } from 'react'
 import { expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
 import type { ElementInspection, Step, WorkflowElementGateway } from '#entities/desktop-workflow'
 import { ScopedElementPreview } from './ScopedElementPreview'
+import { ShortcutTestApp } from '../../../../../test/ShortcutTestApp'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -21,6 +22,31 @@ function fixture(): WorkflowElementGateway {
     sources: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
   }
 }
+
+it('刷新快捷键复用控件预览附着，并让位于控件详情弹窗', async () => {
+  const gateway = fixture()
+  function Fixture() {
+    const scope = useRef<HTMLDivElement>(null)
+    return <ConfigProvider theme={{ token: { motion: false } }}><ShortcutTestApp><div ref={scope}>
+      <ScopedElementPreview target={target} step={step} gateway={gateway} shortcutScope={scope} />
+    </div></ShortcutTestApp></ConfigProvider>
+  }
+  render(<Fixture />)
+  await screen.findByText('desktopWorkflow.elements.noFrame')
+  const refresh = screen.getByRole('button', { name: 'desktopWorkflow.elements.reanalyze' })
+  const shortcut = { code: 'KeyR', key: 'r', ctrlKey: true }
+  expect(fireEvent.keyDown(refresh, shortcut)).toBe(false)
+  fireEvent.keyUp(refresh, shortcut)
+  await waitFor(() => expect(gateway.inspect).toHaveBeenCalledTimes(2))
+  expect(gateway.capture).toHaveBeenCalledTimes(2)
+  expect(gateway.open).toHaveBeenCalledOnce()
+
+  fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.windows.details' }))
+  const dialog = await screen.findByRole('dialog')
+  fireEvent.keyDown(dialog, shortcut)
+  fireEvent.keyUp(dialog, shortcut)
+  expect(gateway.inspect).toHaveBeenCalledTimes(2)
+})
 
 it('窗口分组和普通步骤按按钮分析，同一窗口内切换步骤可复用结果', async () => {
   const gateway = fixture()

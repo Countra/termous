@@ -55,6 +55,53 @@ function RunReport({ gateway, id, revision, active = true, onView }: { gateway: 
 }
 
 describe('桌面脚本手动管理', () => {
+  it('切换流程只标记目标条目，保留当前内容并忽略被替换的请求', async () => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    const scripts: Script[] = ['巡检流程', '对账流程', '归档流程'].map((name, index) => ({
+      id: String(index), name, description: '', tags: [], revision: 1, created_at: '', updated_at: '',
+    }))
+    const detail = (script: Script): Awaited<ReturnType<WorkflowGateway['get']>> => ({
+      script, version: { script_id: script.id, number: 1, created_at: '', definition: { schema_version: 1, parameters: [], steps: [] } },
+    })
+    let finishSecond!: () => void
+    let finishThird!: () => void
+    const second = new Promise<ReturnType<typeof detail>>(resolve => { finishSecond = () => resolve(detail(scripts[1])) })
+    const third = new Promise<ReturnType<typeof detail>>(resolve => { finishThird = () => resolve(detail(scripts[2])) })
+    vi.mocked(api.list).mockResolvedValue(scripts)
+    vi.mocked(api.get).mockResolvedValueOnce(detail(scripts[0])).mockReturnValueOnce(second).mockReturnValueOnce(third)
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      const firstRow = await screen.findByRole('button', { name: '巡检流程' })
+      fireEvent.click(firstRow)
+      const previousTitle = await screen.findByRole('heading', { name: '巡检流程' })
+      fireEvent.click(firstRow)
+      expect(api.get).toHaveBeenCalledTimes(1)
+      const save = screen.getByRole('button', { name: 'desktopWorkflow.save' })
+      const secondRow = screen.getByRole('button', { name: '对账流程' })
+      const thirdRow = screen.getByRole('button', { name: '归档流程' })
+      fireEvent.click(secondRow)
+      expect(secondRow).toHaveAttribute('aria-busy', 'true')
+      expect(firstRow).toHaveAttribute('aria-current', 'true')
+      expect(thirdRow).toBeEnabled()
+      expect(save.classList.contains('ant-btn-loading')).toBe(false)
+      fireEvent.click(secondRow)
+      expect(api.get).toHaveBeenCalledTimes(2)
+
+      fireEvent.click(thirdRow)
+      expect(vi.mocked(api.get).mock.calls[1][1]?.aborted).toBe(true)
+      expect(thirdRow).toHaveAttribute('aria-busy', 'true')
+      await act(async () => finishSecond())
+      expect(previousTitle).toBeInTheDocument()
+      expect(thirdRow).toHaveAttribute('aria-busy', 'true')
+
+      await act(async () => finishThird())
+      expect(await screen.findByRole('heading', { name: '归档流程' })).toBeInTheDocument()
+      expect(thirdRow).toHaveAttribute('aria-current', 'true')
+      expect(thirdRow).not.toHaveAttribute('aria-busy')
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
   it.each([1, 4] as const)('Schema v%i 只提供兼容的窗口分组升级', async schemaVersion => {
     vi.stubGlobal('WebSocket', SocketFixture)
     const api = gateway()
@@ -286,7 +333,7 @@ describe('桌面脚本手动管理', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' }), { target: { value: '新步骤名称' } })
       fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseProperties' }))
       expect(screen.queryByRole('textbox', { name: 'desktopWorkflow.stepName' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.properties' }))
+      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
       expect(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' })).toHaveValue('新步骤名称')
       expect(api.get).toHaveBeenCalledTimes(1)
     } finally { view.unmount(); vi.unstubAllGlobals() }

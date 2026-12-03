@@ -34,6 +34,7 @@ export {
 export {
   ShortcutRuntimeContextProvider,
   useShortcutRuntime,
+  useOptionalShortcutRuntime,
   useShortcutAvailability,
   type ShortcutRuntimeContextValue,
 } from './model/shortcutRuntimeContext.ts'

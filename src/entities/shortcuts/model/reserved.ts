@@ -93,10 +93,8 @@ export function getShortcutReservation(
     return reserve('file_selection')
   }
 
-  if (
-    (ariaNavigationCodes.has(resolved.code) || resolved.code === 'Enter')
-    && hasOnlyOptionalShift(resolved)
-  ) {
+  const previewControlActivation = action.scope === 'workflow.preview' && (resolved.code === 'Space' || resolved.code === 'NumpadEnter')
+  if ((ariaNavigationCodes.has(resolved.code) || resolved.code === 'Enter' || previewControlActivation) && hasOnlyOptionalShift(resolved)) {
     return reserve('aria_navigation')
   }
 

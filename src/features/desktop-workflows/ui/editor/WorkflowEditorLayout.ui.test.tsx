@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { ConfigProvider } from 'antd'
 import { useEffect, useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
@@ -34,23 +34,28 @@ describe('编辑器分栏', () => {
     function Fixture({ width }: { width: number }) {
       const [presentation, setPresentation] = useState<WorkflowPresentation>({ propertiesVisible: true, chainCollapsed: false, editorPanels: { chainWidth: 330, detailsWidth: 362 }, queries: { scripts: '', runs: '' }, runFilter: 'all' })
       return <ConfigProvider theme={{ token: { motion: false } }}><WorkflowEditorLayout width={width} busy={false} presentation={presentation} onPresentation={value => { patch(value); setPresentation(p => ({ ...p, ...value })) }}
-        chain={(close, select) => <div><button onClick={close}>collapse chain</button><button onClick={select}>choose step</button></div>}
-        properties={<input aria-label="property" defaultValue="step" />}><Canvas /></WorkflowEditorLayout></ConfigProvider>
+        chain={(close, select) => <section><header>{close}</header><button onClick={select}>choose step</button></section>}
+        properties={<input aria-label="property" defaultValue="step" />}>
+        {(_, canvas) => <section><header>{canvas.start}{canvas.end}</header><Canvas /></section>}
+      </WorkflowEditorLayout></ConfigProvider>
     }
     const view = render(<Fixture width={1400} />)
-    fireEvent.click(screen.getByRole('button', { name: 'collapse chain' }))
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseChain' }))
     fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseProperties' }))
     expect(screen.queryByRole('textbox', { name: 'property' })).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.executionChain' }))
-    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.properties' }))
+    const canvas = screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })
+    const expandDetails = within(canvas).getByRole('button', { name: 'desktopWorkflow.expandProperties' })
+    await waitFor(() => expect(expandDetails).toHaveFocus())
+    fireEvent.click(within(canvas).getByRole('button', { name: 'desktopWorkflow.expandChain' }))
+    fireEvent.click(expandDetails)
     expect(screen.getByRole('textbox', { name: 'property' })).toBeVisible()
     patch.mockClear()
     view.rerender(<Fixture width={500} />)
-    fireEvent.click(screen.getByRole('radio', { name: 'desktopWorkflow.executionChain' }))
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandChain' }))
     fireEvent.click(screen.getByRole('button', { name: 'choose step' }))
-    expect(screen.getByRole('radio', { name: 'desktopWorkflow.editorCanvas' })).toBeChecked()
+    expect(screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })).toBeVisible()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('radio', { name: 'desktopWorkflow.properties' }))
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
     expect(await screen.findByRole('textbox', { name: 'property' })).toBeVisible()
     view.rerender(<Fixture width={1400} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()

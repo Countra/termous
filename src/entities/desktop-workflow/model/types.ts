@@ -87,7 +87,7 @@ export interface Located { capture: { metadata: DesktopSnapshotMetadata }; resul
 export interface WorkflowGateway extends AnalysisGateway {
   elements?: WorkflowElementGateway
   list(signal?: AbortSignal): Promise<Script[]>
-  get(id: string): Promise<{ script: Script; version: Version }>
+  get(id: string, signal?: AbortSignal): Promise<{ script: Script; version: Version }>
   save(id: string | undefined, input: SaveInput): Promise<Script>
   remove(id: string, revision: number): Promise<void>
   versions(id: string): Promise<Version[]>

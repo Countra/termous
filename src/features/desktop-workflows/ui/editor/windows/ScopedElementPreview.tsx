@@ -1,6 +1,6 @@
 import { Alert, Button } from 'antd'
 import { AppWindow, ListTree, ScanLine } from 'lucide-react'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ElementSelector, HostDesktopTarget } from '#common/contracts'
 import type { Step, WorkflowElementGateway } from '#entities/desktop-workflow'
@@ -11,15 +11,18 @@ import { workflowError } from '../../../model/messages'
 import { ElementControlDetails } from '../../analysis/elements/ElementControlDetails'
 import { ElementControlTree } from '../../analysis/elements/ElementControlTree'
 import { ElementPreviewCanvas } from '../../analysis/elements/ElementPreviewCanvas'
+import { useWorkflowPreviewShortcut } from '../useWorkflowPreviewShortcut'
 import { WindowDialog } from './WindowDialog'
 import styles from './ScopedElementPreview.module.scss'
 
 type Selection = { revision: number; index?: number; step?: string }
 
-export function ScopedElementPreview({ gateway, target, step, refresh, onApply, renderScreenshot }: {
+export function ScopedElementPreview({ gateway, target, step, refresh, onApply, renderScreenshot, headerStart, headerEnd, shortcutScope }: {
   gateway: WorkflowElementGateway; target: HostDesktopTarget; step?: Step; refresh?: number
   onApply?: (selector: ElementSelector, enable?: boolean) => void | Promise<void>
   renderScreenshot?: (headerActions: ReactNode) => ReactNode
+  headerStart?: ReactNode; headerEnd?: ReactNode
+  shortcutScope?: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
   // 由父组件用窗口身份作为 key。标题变化仅更新显示，不重建同一窗口的预览。
@@ -33,6 +36,11 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
   const { result, analyzing, operating, reload, perform, clearOperationError } = preview
   const inspection = result?.inspection
   const busy = analyzing || operating
+  const reloadBindings = useWorkflowPreviewShortcut(renderScreenshot || modal ? undefined : shortcutScope, () => {
+    if (busy) return false
+    reload()
+    return true
+  })
   const selected = selection && selection.revision === result?.revision && selection.step === step?.id
     ? selection.index : selectedFromStep(inspection?.nodes, step)
   const node = selected === undefined ? undefined : inspection?.nodes[selected]
@@ -87,9 +95,14 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
   </Button>
   return <>
     {renderScreenshot ? renderScreenshot(details) : <section className={styles.editor} aria-label={t('desktopWorkflow.elements.preview')}>
-      <div className={styles.identity}><AppWindow size={15} aria-hidden /><strong title={title}>{title}</strong></div>
+      <header className={styles.identity}>
+        {headerStart || <AppWindow size={15} aria-hidden />}
+        <strong title={title}>{title}</strong>
+        {headerEnd}
+      </header>
       {!modal && errorNotice}
-      <ElementPreviewCanvas {...canvas} activation={activate} headerActions={(autoAnalyze || result || analyzing) && details} />
+      <ElementPreviewCanvas {...canvas} activation={activate} reloadShortcut={reloadBindings?.join(' / ')}
+        headerActions={(autoAnalyze || result || analyzing) && details} />
       {onApply && <div className={styles.selection}>
         <span title={selectionHint || selectedName}>{selectionHint || selectedName}</span>
         <Button size="small" type="primary" disabled={busy || !canApply} loading={!modal && operating}

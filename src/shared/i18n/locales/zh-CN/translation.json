@@ -5923,7 +5923,8 @@
         "terminal": "终端",
         "completion": "智能补全",
         "files": "文件",
-        "editor": "编辑器"
+        "editor": "编辑器",
+        "workflow": "桌面工作流"
       },
       "actions": {
         "app_search_open": {
@@ -6005,6 +6006,10 @@
         "notes_editor_save": {
           "name": "保存笔记",
           "description": "保存独立笔记页或工作台中正在编辑的笔记。"
+        },
+        "workflow_preview_refresh": {
+          "name": "刷新预览画面",
+          "description": "刷新当前工作流画布。控件步骤同时重新分析窗口控件。"
         }
       },
       "scopes": {
@@ -6017,7 +6022,8 @@
         "files_standalone": "独立文件列表",
         "files_list": "文件列表",
         "files_editor": "远程文本编辑器",
-        "notes_editor": "笔记编辑器"
+        "notes_editor": "笔记编辑器",
+        "workflow_preview": "工作流预览"
       },
       "status": {
         "default": "默认",

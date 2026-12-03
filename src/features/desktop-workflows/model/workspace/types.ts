@@ -16,6 +16,7 @@ export interface WorkflowReportExpansion { runID: string; allExpanded: boolean; 
 export interface WorkflowPresentation {
   analysis?: AnalysisPresentation
   catalogCollapsed?: boolean
+  catalogWidth?: number
   chainCollapsed?: boolean
   editorPanels?: WorkflowEditorPanels
   propertiesVisible: boolean
@@ -48,6 +49,7 @@ export interface WorkflowExecutionState { launch?: WorkflowLaunch; report: Workf
 export interface WorkflowState {
   exchange?: ExchangeState
   draft?: WorkflowDraft; dirty: boolean; view: 'scripts' | 'runs'; selected?: string; selectedRun?: string
+  loadingScriptID?: string
   notice?: WorkflowNotice; busy: boolean; versions?: Version[]; chosenTarget?: WorkflowTarget
   windowSelections?: { editingID: string; targets: Record<string, HostDesktopTarget> }
   presentation: WorkflowPresentation
@@ -56,7 +58,7 @@ export interface WorkflowEnvironment { hostSources?: HostDesktopSource[]; sessio
 export interface WorkflowActions {
   exchange?: (command: ExchangeCommand) => Promise<void>
   create: (name: string) => void
-  load: (id: string) => Promise<void>
+  load: (id: string) => Promise<boolean>
   change: (patch: Partial<Pick<WorkflowDraft, 'name' | 'description' | 'tags' | 'definition'>>) => void
   selectStep: (id?: string) => void
   target: (target: WorkflowTarget) => void

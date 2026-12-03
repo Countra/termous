@@ -60,7 +60,7 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
     return this.request<OCRReportPage>(`${runs}/${key(id)}/steps/${index}/ocr?offset=${offset}&limit=${limit}`, { signal })
   }
   list(signal?: AbortSignal) { return this.request<Script[]>(scripts, { signal }) }
-  get(id: string) { return this.request<{ script: Script; version: Version }>(`${scripts}/${key(id)}`) }
+  get(id: string, signal?: AbortSignal) { return this.request<{ script: Script; version: Version }>(`${scripts}/${key(id)}`, { signal }) }
   save(id: string | undefined, input: SaveInput) { return this.request<Script>(id ? `${scripts}/${key(id)}` : scripts, { method: id ? 'PUT' : 'POST', body: input }) }
   remove(id: string, revision: number) { return this.request<void>(`${scripts}/${key(id)}?revision=${revision}`, { method: 'DELETE' }) }
   versions(id: string) { return this.request<Version[]>(`${scripts}/${key(id)}/versions`) }

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App, ConfigProvider } from 'antd'
+import { useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { HostDesktopTarget } from '#common/contracts'
 import type { Step, WorkflowGateway } from '#entities/desktop-workflow'
@@ -8,12 +9,68 @@ import { TermousApiError } from '#shared/api'
 import { WorkflowController } from '../../model/workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../../model/workspace/types'
 import { ScreenshotEditor } from './ScreenshotEditor'
+import { ShortcutTestApp } from '../../../../test/ShortcutTestApp'
+import { createShortcutChord, type ShortcutSettings } from '#entities/shortcuts'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 const wrapper = ({ children }: { children: React.ReactNode }) => <ConfigProvider theme={{ token: { motion: false } }}><App>{children}</App></ConfigProvider>
 const step: Step = { id: 'image', kind: 'image.assert', name: '', action: {}, image: { asset_id: 'original', offset: { x: 4, y: 6 }, threshold: .95, anchor: { x: 2, y: 3 } } }
 const gateway = (): WorkflowMediaGateway => ({ ocrDefaults: vi.fn().mockResolvedValue({text_confidence:.5,ocr_max_side:1600}), previewOCR: vi.fn(), ocrReport: vi.fn(), openPreview: vi.fn().mockResolvedValue({ id: 'preview', state: 'ready' }), closePreview: vi.fn().mockResolvedValue(undefined), capture: vi.fn(), match: vi.fn(), validateAnalysisAction: vi.fn(), analysisFull: vi.fn(), renderAnalysisImage: vi.fn(), submitAnalysis: vi.fn(), getAnalysis: vi.fn(), listAnalyses: vi.fn(), cancelAnalysis: vi.fn(), clearAnalyses: vi.fn(), analysisElements: vi.fn(), analysisElement: vi.fn(), analysisSpans: vi.fn(), analysisSpan: vi.fn(), analysisGeometry: vi.fn(), analysisDiagnostics: vi.fn(), exportAnalysis: vi.fn(), analysisStorage: vi.fn(), analysisImage: vi.fn(), deleteAnalysis: vi.fn().mockResolvedValue(undefined), upload: vi.fn(), asset: vi.fn().mockResolvedValue(new Blob(['image'], { type: 'image/png' })) })
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+it('按设置刷新当前预览，编辑字段和其他面板保留各自的按键', async () => {
+  const api = gateway()
+  const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '窗口' } }
+  vi.mocked(api.openPreview).mockRejectedValueOnce(new Error('首次连接失败'))
+  vi.mocked(api.capture).mockResolvedValue({ blob: new Blob(['截图'], { type: 'image/png' }), metadata: {
+    width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 0, display_epoch: 1,
+    frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '',
+  } })
+  function Fixture({ settings, active = true }: { settings?: ShortcutSettings; active?: boolean }) {
+    const scope = useRef<HTMLDivElement>(null)
+    return <ShortcutTestApp settings={settings}>
+      <div ref={scope}>
+        <input aria-label="步骤名称" />
+        <button aria-haspopup="menu" aria-expanded="true">已展开的菜单</button>
+        <ScreenshotEditor gateway={api} target={{ mode: 'host', host: target }} onTargetChange={vi.fn()} onChange={vi.fn()}
+          sessions={[]} fixedWindow shortcutScope={active ? scope : undefined} />
+      </div>
+      <button>其他工作区</button>
+    </ShortcutTestApp>
+  }
+  const view = render(<Fixture />)
+  const retry = within(await screen.findByRole('alert')).getByRole('button', { name: 'desktopWorkflow.refresh' })
+  const ctrlR = { code: 'KeyR', key: 'r', ctrlKey: true }
+  expect(fireEvent.keyDown(retry, ctrlR)).toBe(false)
+  fireEvent.keyUp(retry, ctrlR)
+  await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+  const button = screen.getByRole('button', { name: 'desktopWorkflow.refresh' })
+  expect(fireEvent.keyDown(button, ctrlR)).toBe(false)
+  fireEvent.keyUp(button, ctrlR)
+  await waitFor(() => expect(button).toBeEnabled())
+  expect(api.capture).toHaveBeenCalledTimes(2)
+  fireEvent.keyDown(screen.getByRole('textbox', { name: '步骤名称' }), ctrlR)
+  fireEvent.keyDown(screen.getByRole('button', { name: '已展开的菜单' }), ctrlR)
+  fireEvent.keyDown(screen.getByRole('button', { name: '其他工作区' }), ctrlR)
+  expect(api.capture).toHaveBeenCalledTimes(2)
+
+  const settings: ShortcutSettings = { schema_version: 1, overrides: {
+    'workflow.preview.refresh': { bindings: [createShortcutChord('KeyR', 'r', ['alt'])] },
+  } }
+  view.rerender(<Fixture settings={settings} />)
+  fireEvent.keyDown(button, ctrlR)
+  expect(api.capture).toHaveBeenCalledTimes(2)
+  const custom = { code: 'KeyR', key: 'r', altKey: true }
+  expect(fireEvent.keyDown(button, custom)).toBe(false)
+  fireEvent.keyUp(button, custom)
+  await waitFor(() => expect(button).toBeEnabled())
+  expect(api.capture).toHaveBeenCalledTimes(3)
+
+  view.rerender(<Fixture settings={settings} active={false} />)
+  fireEvent.keyDown(button, custom)
+  expect(api.capture).toHaveBeenCalledTimes(3)
+  expect(api.openPreview).toHaveBeenCalledTimes(2)
+})
 
 describe('模板预览与选区应用', () => {
   it('旧固定点打开主窗截图，已保存的场景固定点随新截图回显', async () => {

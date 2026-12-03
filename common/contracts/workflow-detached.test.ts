@@ -5,6 +5,9 @@ import { isWorkflowDetachedCommand, isWorkflowDetachedMedia, isWorkflowDetachedN
 test('分栏偏好仅接受有界尺寸与明确折叠状态，旧展示状态仍兼容', () => {
   const valid = (value: unknown) => isWorkflowDetachedCommand({ name: 'presentation', inputSequence: 1, args: [value] })
   assert(valid({ propertiesVisible: true }))
+  assert(valid({ catalogCollapsed: false, catalogWidth: 220 }))
+  assert(valid({ catalogWidth: 420 }))
+  for (const catalogWidth of [null, '248', 219, 248.5, 421, Infinity]) assert(!valid({ catalogWidth }))
   assert(valid({ chainCollapsed: false, editorPanels: { chainWidth: 220, detailsWidth: 480 } }))
   assert(valid({ editorPanels: { chainWidth: 420, detailsWidth: 260 } }))
   for (const editorPanels of [null, {}, { chainWidth: 0, detailsWidth: 300 }, { chainWidth: 268, detailsWidth: Infinity }, { chainWidth: 421, detailsWidth: 300 }, { chainWidth: 268, detailsWidth: 300, extra: true }]) assert(!valid({ editorPanels }))

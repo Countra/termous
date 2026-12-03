@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
-import type { useRafResizablePanelWidth } from '#shared/hooks'
+import type { useResizablePanelWidth } from '#shared/hooks'
 import styles from './SidebarResizeHandle.module.scss'
 
 export function SidebarResizeHandle({ controls, resize, className }: {
   controls: string
-  resize: ReturnType<typeof useRafResizablePanelWidth>
+  resize: ReturnType<typeof useResizablePanelWidth>
   className?: string
 }) {
   const { t } = useTranslation()

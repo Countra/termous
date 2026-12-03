@@ -11,12 +11,12 @@
 
 .panel-header {
   display: flex;
-  min-height: 46px;
+  min-height: var(--workflow-panel-header-height, 46px);
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }

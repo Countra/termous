@@ -44,6 +44,7 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
       ['files.delete_selection', 'files.standalone', ['|Delete']],
       ['files.editor.save', 'files.editor', ['primary|KeyS']],
       ['notes.editor.save', 'notes.editor', ['primary|KeyS']],
+      ['workflow.preview.refresh', 'workflow.preview', ['control|KeyR']],
     ],
   )
   assert.ok(SHORTCUT_ACTIONS.every((action) => (
@@ -71,6 +72,15 @@ test('全局搜索默认键为已有的同平台自定义绑定让位', () => {
     assert.deepEqual(active.find(entry => entry.actionId === 'terminal.search.open')?.bindings, [binding])
     assert.deepEqual(findShortcutConflicts(existing, platform), [])
   }
+})
+
+test('工作流刷新默认键为已配置的全局绑定让位，保留按钮的键盘激活', () => {
+  const refresh = 'workflow.preview.refresh'
+  const existing = setShortcutBindingOverride({}, 'app.host_launcher.open', [createShortcutChord('KeyR', 'r', ['control'])])
+  assert.deepEqual(resolveEffectiveShortcutBindings(existing, 'win32').find(entry => entry.actionId === refresh)?.bindings, [])
+  assert.deepEqual(findShortcutConflicts(existing, 'win32'), [])
+  assert.equal(getShortcutReservation(refresh, createShortcutChord('Space', ' '), 'win32')?.id, 'aria_navigation')
+  assert.equal(getShortcutReservation(refresh, createShortcutChord('NumpadEnter', 'Enter'), 'win32')?.id, 'aria_navigation')
 })
 
 test('Primary 按平台映射并使用对应平台格式', () => {

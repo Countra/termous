@@ -19,6 +19,7 @@ export class WorkflowController {
   private snapshot: WorkflowSurfaceModel
   private serial = 0
   private edits = 0
+  private scriptRequest?: AbortController
   private mediaTasks = new Set<Promise<unknown>>()
   readonly execution: WorkflowExecution
   readonly media: WorkflowMediaGateway
@@ -61,7 +62,7 @@ export class WorkflowController {
         return task
       },
     }
-    this.execution = new WorkflowExecution(gateway, run => { this.update({ selectedRun: run.id, view: 'runs' }); this.reload() })
+    this.execution = new WorkflowExecution(gateway, run => { this.showRun(run.id); this.reload() })
     this.execution.subscribe(() => this.publish())
     this.snapshot = this.project()
   }
@@ -87,6 +88,18 @@ export class WorkflowController {
     try { await action() } catch (reason) { this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } }) }
     finally { this.update({ busy: false }) }
   }
+
+  private showRun(selectedRun = this.state.selectedRun) {
+    const request = this.scriptRequest
+    if (request) {
+      this.scriptRequest = undefined
+      request.abort()
+      this.update({ selectedRun, view: 'runs', busy: false, loadingScriptID: undefined })
+    } else {
+      this.update({ selectedRun, view: 'runs' })
+    }
+  }
+
   readonly actions: WorkflowActions = {
     exchange: command => this.exchange.dispatch(command),
     create: name => {
@@ -96,14 +109,32 @@ export class WorkflowController {
         dirty: true, selected: undefined, versions: undefined, presentation: { ...this.state.presentation, foldedSteps: [] } })
     },
     load: async id => {
-      if (this.state.busy) return
-      const serial = ++this.serial
-      await this.work(async () => {
-        const value = await this.gateway.get(id)
-        if (serial === this.serial) this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
-          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined, versions: undefined,
+      const { busy, loadingScriptID } = this.state
+      if ((busy && !loadingScriptID) || loadingScriptID === id) return false
+      this.scriptRequest?.abort()
+      const request = new AbortController()
+      this.scriptRequest = request
+      this.serial++
+      this.update({ busy: true, loadingScriptID: id })
+      try {
+        const value = await this.gateway.get(id, request.signal)
+        if (request.signal.aborted) return false
+        const draft = { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
+          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }
+        this.scriptRequest = undefined
+        this.update({ view: 'scripts', draft,
+          busy: false, loadingScriptID: undefined, dirty: false, selected: undefined, versions: undefined,
           presentation: { ...this.state.presentation, foldedSteps: [] } })
-      })
+        return true
+      } catch (reason) {
+        if (!request.signal.aborted) this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } })
+        return false
+      } finally {
+        if (this.scriptRequest === request) {
+          this.scriptRequest = undefined
+          this.update({ busy: false, loadingScriptID: undefined })
+        }
+      }
     },
     change: patch => {
       if (!this.state.draft) return
@@ -117,8 +148,8 @@ export class WorkflowController {
       if (patch.draft) this.edits++
       this.update(patch)
     },
-    view: view => this.update({ view }),
-    showRun: selectedRun => this.update({ selectedRun, view: 'runs' }),
+    view: view => { if (view === 'runs') this.showRun(); else this.update({ view }) },
+    showRun: selectedRun => this.showRun(selectedRun),
     save: async () => {
       const draft = this.state.draft
       if (!draft) return
@@ -183,5 +214,5 @@ export class WorkflowController {
     },
   }
   activate() { this.exchange.activate() }
-  dispose() { this.serial++; this.exchange.dispose(); this.execution.dispose() }
+  dispose() { this.serial++; this.scriptRequest?.abort(); this.exchange.dispose(); this.execution.dispose() }
 }

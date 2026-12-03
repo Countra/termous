@@ -188,7 +188,7 @@
   min-width: 0;
   min-height: 0;
   flex: 1;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: var(--workspace-sidebar-width, 248px) minmax(0, 1fr);
 }
 
 .body[data-collapsed], .body[data-overlay] {
@@ -199,7 +199,7 @@
   position: absolute;
   inset: 0 auto 0 0;
   z-index: 5;
-  width: min(260px, calc(100% - 24px));
+  width: min(var(--workspace-sidebar-width, 248px), calc(100% - 24px));
   background: rgb(from var(--surface) r g b / 100%);
   box-shadow: var(--shadow-soft);
 }
@@ -210,6 +210,10 @@
   z-index: 4;
   border: 0;
   background: color-mix(in srgb, var(--app-bg) 55%, transparent);
+}
+
+.body[data-overlay] > .catalog-resize {
+  z-index: 6;
 }
 
 .main {

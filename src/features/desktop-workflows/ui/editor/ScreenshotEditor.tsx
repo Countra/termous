@@ -1,7 +1,7 @@
 import { hostDesktopTargetKey, type HostDesktopSource } from '#common/contracts'
 import { Alert, Button, ConfigProvider, Select, Spin, Tooltip } from 'antd'
 import { ImagePlus, Monitor, RefreshCw, Scaling, ScanSearch } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Located, OCRObservation, OCRSpan, Point, Preview, Region, Snapshot, Step } from '#entities/desktop-workflow'
 import type { WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
@@ -19,12 +19,25 @@ import { useOCRPreview } from './useOCRPreview'
 import { OCRPreviewPanel } from './OCRPreviewPanel'
 import { OCROverlay } from './OCROverlay'
 import { OCRScopeControl } from './OCRScopeControl'
+import { useWorkflowPreviewShortcut } from './useWorkflowPreviewShortcut'
 
-interface Props { hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void; analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void; enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean; target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void; gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step; onChange: (id: string, edit: (step: Step) => Step) => void; onMediaTask?: (task: Promise<unknown>) => void; headerActions?: ReactNode }
+interface Props {
+  hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void
+  analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void
+  enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean
+  target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void
+  gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step
+  onChange: (id: string, edit: (step: Step) => Step) => void
+  onMediaTask?: (task: Promise<unknown>) => void
+  headerActions?: ReactNode; headerStart?: ReactNode; headerEnd?: ReactNode
+  shortcutScope?: RefObject<HTMLDivElement | null>
+}
 
 const windowMinimizedCode = 'desktop_capture_window_minimized'
 
-export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget, onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow, headerActions }: Props) {
+export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
+  onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
+  headerActions, headerStart, headerEnd, shortcutScope }: Props) {
   const { t } = useTranslation()
   const session = desktopTarget.mode === 'session' ? desktopTarget.id : undefined
   const [attachment, setPreview] = useState<Preview>()
@@ -67,6 +80,8 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
   const currentHost = useRef(host)
   currentHost.current = host
   const generation = isTargetAvailable(desktopTarget, sessions) ? desktopTarget.connectionGeneration : undefined
+  const canRefresh = enabled && !busy && !!(host || session && generation)
+  const errorCode = error != null ? workflowFailure(error).code : undefined
   const activeSlot: ImageSlot = step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? slot : 'target'
   const target = step && stepImage(step, activeSlot)
   const ocrQuery = step && stepOCR(step,activeSlot)
@@ -166,8 +181,15 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     onMediaTask?.(task)
     return task
   }
+  const reopenPreview = () => {
+    if (!canRefresh || working.current) return false
+    setPreviewRevision(value => value + 1)
+    return true
+  }
   const refreshScreenshot = (restore?: NonNullable<WorkflowMediaGateway['restorePreviewWindow']>) => {
-    if (!preview) return
+    if (!canRefresh || working.current) return false
+    if (!restore && (!preview || errorCode === 'desktop_workflow_not_found')) return reopenPreview()
+    if (!preview) return false
     void perform(async signal => {
       if (restore) {
         await restore(preview, signal)
@@ -180,7 +202,9 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
         setMatched(undefined)
       }
     })
+    return true
   }
+  const refreshBindings = useWorkflowPreviewShortcut(shortcutScope, refreshScreenshot)
   const upload = (blob: Blob) => {
     if (!step || !selectable) return
     const savedStep = step; const savedSlot = activeSlot; const version = epoch.current
@@ -270,17 +294,18 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     ? scenePoint.point : undefined
   const point = picked ?? (pointTarget?.kind === 'point' && !pointAnchor && !displayScene && referenceMatches(pointTarget) ? { x: pointX, y: pointY } : undefined)
   const staleOCRScope = !!(snapshot && ocrQuery?.region && !validRegion)
-  const errorCode = error != null ? workflowFailure(error).code : undefined
   const restoreWindow = minimized && attachment?.can_restore_window && errorCode !== 'desktop_workflow_not_found'
     ? gateway.restorePreviewWindow : undefined
   const restoreLabel = t('desktopWorkflow.kinds.window_restore')
   const canvasKey = [url, step?.id, activeSlot, selectionMode, ocrEditing].join(':')
   return <section data-tour="automation-preview" data-analysis={!!currentOCR} className={styles['screen-panel']} aria-label={t('desktopWorkflow.screen')}>
     <header className={styles['screen-toolbar']}>
-      <Monitor size={16} className={styles['screen-icon']} />
+      {headerStart || <Monitor size={16} className={styles['screen-icon']} aria-hidden />}
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
         : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
-      <Tooltip title={t('desktopWorkflow.refresh')}><Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!preview || busy} onClick={() => refreshScreenshot()} /></Tooltip>
+      <Tooltip title={<>{t('desktopWorkflow.refresh')}{!!refreshBindings?.length && <kbd className={styles['refresh-shortcut']}>{refreshBindings.join(' / ')}</kbd>}</>}>
+        <Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!canRefresh} onClick={() => refreshScreenshot()} />
+      </Tooltip>
       {sceneWindow && <Button size="small" type={displayScene ? 'primary' : 'default'} aria-pressed={displayScene}
         disabled={busy || !preview} onClick={() => {
           setSceneView({ context: viewContext, active: !displayScene })
@@ -290,6 +315,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       </Button>}
       {ocrQuery && <Button size="small" disabled={!preview || busy || ocrBound || ocrEditing || staleOCRScope} onClick={() => {void perform(ocr.test)}}>{t('desktopWorkflow.ocr.test')}</Button>}
       {headerActions && <ConfigProvider componentDisabled={busy}>{headerActions}</ConfigProvider>}
+      {headerEnd}
     </header>
     {session && !generation && <Alert type="warning" title={t('desktopWorkflow.targetUnavailable')} />}
     {(minimized || error != null) && <Alert type={minimized ? 'info' : 'error'}
@@ -299,7 +325,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
       action={restoreWindow ? <Button size="small" type="primary" icon={<Scaling size={14} />} aria-label={restoreLabel}
         disabled={busy} loading={busy} onClick={() => refreshScreenshot(restoreWindow)}>
         {restoreLabel}
-      </Button> : <Button size="small" disabled={busy || !session && !host} onClick={() => setPreviewRevision(v => v + 1)}>{t('desktopWorkflow.refresh')}</Button>} />}
+      </Button> : <Button size="small" disabled={!canRefresh} onClick={reopenPreview}>{t('desktopWorkflow.refresh')}</Button>} />}
     {showEditingTools && <div className={styles['screen-tools']}>
       {step?.kind === 'pointer.drag' && <Select aria-label={t('desktopWorkflow.target')} value={slot} options={['target', 'end_target'].map((value) => ({ value, label: t(`desktopWorkflow.${value === 'target' ? 'target' : 'endTarget'}`) }))} onChange={setSlot} />}
       {ocrQuery ? <OCRScopeControl region={ocrQuery.region} editing={ocrEditing} stale={staleOCRScope} disabled={busy} canEdit={!!snapshot}

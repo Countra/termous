@@ -15,15 +15,14 @@ export async function checkOCRSelection(window: BrowserWindow, { js, click, unti
   await js(window, `document.querySelectorAll('[aria-label="OCR 匹配结果"] button')[1].click()`)
   await until(async () => !!await js(window, `document.querySelector('[data-ocr-id="1"]')?.getAttribute('aria-pressed')==='true'`), '列表选择未同步到画面')
   assert.equal(await js(window, `document.querySelectorAll('[data-ocr-id]').length`), 4, '反复选择不应清空本次结果')
-  // 标签切换不销毁截图；选中画面需以约束保证占满空间，不能依赖一次异步 setLayout。
+  // 切换面板时保留截图和文字选择，重新打开画面时恢复可用宽度。
   window.setSize(780, 900)
   await until(async () => !!await js(window, `!!document.querySelector('[data-workflow-editor-layout][data-compact="true"]')`), '窄窗口布局未启用')
-  for (const label of ['步骤属性', '画面', '执行链', '画面']) {
-    await js(window, `(()=>{const node=[...document.querySelectorAll('.ant-segmented-item')].find(node=>node.textContent==='${label}');if(!node)throw Error('标签不存在');node.click()})()`)
-    const panel = label === '画面' ? 'canvas' : label === '步骤属性' ? 'details' : 'chain'
-    await until(async () => !!await js(window, `document.getElementById('${panel}')?.getBoundingClientRect().width>300`), `窄窗${label}没有展开`)
+  for (const [label, panel] of [['展开步骤属性', 'details'], ['返回画面', 'canvas'], ['展开执行链', 'chain'], ['返回画面', 'canvas']]) {
+    await click(window, label)
+    await until(async () => !!await js(window, `document.getElementById('${panel}')?.getBoundingClientRect().width>300`), `窄窗操作未生效：${label}`)
   }
-  assert.equal(await js(window, `document.querySelector('[data-ocr-id="1"]')?.getAttribute('aria-pressed')`), 'true', '标签切换丢失 OCR 选择')
+  assert.equal(await js(window, `document.querySelector('[data-ocr-id="1"]')?.getAttribute('aria-pressed')`), 'true', '面板切换丢失 OCR 选择')
   window.setSize(width, height)
   await until(async () => !!await js(window, `!document.querySelector('[data-workflow-editor-layout][data-compact="true"]')&&document.getElementById('canvas')?.getBoundingClientRect().width>300`), '宽窗口画面未恢复')
 }

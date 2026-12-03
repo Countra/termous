@@ -50,10 +50,10 @@ export function resolveEffectiveShortcutBindings(
     }
   })
   if (!platform) return effective
-  // 新增的全局搜索默认键让位于升级前已保存的有效绑定。
+  // 新增的默认键让位于升级前已保存且会同时生效的自定义绑定。
   const customized = effective.filter(entry => entry.source === 'override')
   return effective.map(entry => {
-    if (entry.actionId !== 'app.search.open' || entry.source !== 'default') return entry
+    if (entry.source !== 'default' || (entry.actionId !== 'app.search.open' && entry.actionId !== 'workflow.preview.refresh')) return entry
     const bindings = entry.bindings.filter(chord => !customized.some(other => shortcutScopesOverlap(entry.scope, other.scope)
       && other.bindings.some(value => !getShortcutReservation(other.actionId, value, platform)
         && shortcutChordsEqual(chord, value, platform))))

@@ -25,6 +25,7 @@ export const shortcutGroupOrder = [
   'completion',
   'files',
   'editor',
+  'workflow',
 ] as const satisfies readonly ShortcutActionGroup[]
 
 export type ShortcutRowStatus = 'default' | 'custom' | 'unbound'

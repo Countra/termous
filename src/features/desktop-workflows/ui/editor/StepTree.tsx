@@ -1,6 +1,6 @@
 import { Button, Dropdown, Tooltip } from 'antd'
 import { ArrowDown, ArrowUp, CircleDashed, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
-import { DisclosureIcon, PanelToggleButton } from '#shared/ui'
+import { DisclosureIcon } from '#shared/ui'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Step, StepKind } from '#entities/desktop-workflow'
@@ -17,7 +17,7 @@ interface Props {
   onMove: (id: string, delta: number) => void; onCopy: (id: string) => void
   onRemove: (id: string) => void; onToggle: (id: string, disabled: boolean) => void
   foldedSteps?: string[]; onFoldChange?: (ids: string[]) => void
-  onCollapse?: () => void
+  headerAction?: ReactNode
   allows?: (kind: StepKind, parent?: string) => boolean
   mixedWindows?: boolean
   windowHeader?: (step: Step) => ReactNode
@@ -83,7 +83,10 @@ export function StepTree(props: Props) {
     })}
   </ol>
   return <section className={styles['step-panel']} aria-label={t('desktopWorkflow.steps')}>
-    <header className={styles['panel-header']}><div><Workflow size={15} /><strong>{t('desktopWorkflow.executionChain')}</strong><span>{props.steps.length}</span></div><div><AddStepMenu compact={!!props.onCollapse} allows={kind => props.allows?.(kind) ?? true} onAdd={(kind) => props.onAdd(kind)} />{props.onCollapse && <Tooltip title={t('desktopWorkflow.collapseChain')}><PanelToggleButton side="left" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseChain')} onClick={props.onCollapse} /></Tooltip>}</div></header>
+    <header className={styles['panel-header']}>
+      <div><Workflow size={15} aria-hidden /><strong>{t('desktopWorkflow.executionChain')}</strong><span>{props.steps.length}</span></div>
+      <div><AddStepMenu compact={!!props.headerAction} allows={kind => props.allows?.(kind) ?? true} onAdd={(kind) => props.onAdd(kind)} />{props.headerAction}</div>
+    </header>
     {props.legacyHeader}
     <div className={styles.scroll}>{props.steps.length ? list(props.steps, 1) : <div className={styles.empty}><Workflow size={28} strokeWidth={1.3} /><strong>{t('desktopWorkflow.addFirstStep')}</strong><p>{t('desktopWorkflow.chainHint')}</p></div>}</div>
     <Tooltip title={t('desktopWorkflow.chainHint')}><footer className={styles.footer}>{t('desktopWorkflow.chainFooter')}</footer></Tooltip>

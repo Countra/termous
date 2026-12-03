@@ -3,8 +3,7 @@ import { usePersistentJsonState } from './usePersistentJsonState'
 
 type ResizablePanelSide = 'left' | 'right'
 
-interface UseRafResizablePanelWidthOptions {
-  storageKey: string
+interface UseResizablePanelWidthOptions {
   defaultWidth: number
   minWidth: number
   maxWidth: number
@@ -17,6 +16,13 @@ interface UseRafResizablePanelWidthOptions {
 
 export function useRafResizablePanelWidth({
   storageKey,
+  ...options
+}: UseResizablePanelWidthOptions & { storageKey: string }) {
+  const [preferredWidth, setPreferredWidth] = usePersistentJsonState<number | null>(storageKey, null, parsePanelWidth)
+  return useResizablePanelWidth({ ...options, preferredWidth, onWidthChange: setPreferredWidth })
+}
+
+export function useResizablePanelWidth({
   defaultWidth,
   minWidth,
   maxWidth,
@@ -25,8 +31,9 @@ export function useRafResizablePanelWidth({
   cssVariableName,
   onExpand,
   enabled = true,
-}: UseRafResizablePanelWidthOptions) {
-  const [preferredWidth, setPreferredWidth] = usePersistentJsonState<number | null>(storageKey, null, parsePanelWidth)
+  preferredWidth,
+  onWidthChange,
+}: UseResizablePanelWidthOptions & { preferredWidth?: number | null; onWidthChange: (value: number | null) => void }) {
   const width = clamp(preferredWidth ?? defaultWidth, minWidth, maxWidth)
   const [resizing, setResizing] = useState(false)
   const widthRef = useRef(width)
@@ -113,7 +120,7 @@ export function useRafResizablePanelWidth({
         stopListening()
         applyWidth()
         cleanupRef.current = null
-        if (committedWidth !== originWidth) setPreferredWidth(committedWidth)
+        if (committedWidth !== originWidth) onWidthChange(committedWidth)
         setResizing(false)
       }
 
@@ -129,7 +136,7 @@ export function useRafResizablePanelWidth({
       window.addEventListener('pointercancel', handlePointerEnd)
       window.addEventListener('blur', finishAndCommit)
     },
-    [cssVariableName, enabled, maxWidth, minWidth, onExpand, setPreferredWidth, side, targetRef],
+    [cssVariableName, enabled, maxWidth, minWidth, onExpand, onWidthChange, side, targetRef],
   )
 
   return {
@@ -139,8 +146,8 @@ export function useRafResizablePanelWidth({
     resizing,
     beginResize,
     cancelResize,
-    setWidth: (value: number) => setPreferredWidth(clamp(value, minWidth, maxWidth)),
-    resetWidth: () => setPreferredWidth(null),
+    setWidth: (value: number) => onWidthChange(clamp(value, minWidth, maxWidth)),
+    resetWidth: () => onWidthChange(null),
   }
 }
 

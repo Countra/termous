@@ -1,8 +1,9 @@
 import { Alert, Button } from 'antd'
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DetachedAppearance } from '#common/contracts'
+import type { DetachedAppearance, ShortcutSettings } from '#common/contracts'
 import type { WorkflowGateway, WorkflowExchangeGateway } from '#entities/desktop-workflow'
+import { defaultShortcutSettings, normalizeShortcutPlatform, resolveEffectiveShortcutBindings } from '#entities/shortcuts'
 import { getTermousBridge } from '#shared/bridge'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
@@ -15,6 +16,7 @@ import { useWorkflowData } from '../model/useWorkflowData'
 import { WorkflowSurfaceAdapter } from '../model/window/WorkflowSurfaceAdapter'
 import { useWorkflowComposition } from '../model/window/useWorkflowComposition'
 import { WorkflowWorkspaceView } from './WorkflowWorkspaceView'
+import { workflowPreviewRefreshAction } from './editor/useWorkflowPreviewShortcut'
 
 const identity = { module: 'desktop-workflow', instance: 'workspace' }
 export interface WorkflowWorkspaceProps {
@@ -22,13 +24,14 @@ export interface WorkflowWorkspaceProps {
   aiRuntimeGateway?: AIRuntimeGateway; onOpenAnalysisSettings?: () => Promise<void>
   gateway: WorkflowGateway; sessions: RemoteDesktopSession[]; profiles: RemoteDesktopAccessProfile[]
   activeSessionId?: string; headerActions?: ReactNode; appearance?: DetachedAppearance
+  shortcutSettings?: ShortcutSettings
   onDirtyChange: (dirty: boolean) => void; onViewDesktop: (session: string) => void | Promise<void>
   onReturnToPage?: () => Promise<boolean>; onDetachedChange?: (detached: boolean) => void
   active?: boolean; guided?: boolean
   guideView?: { key: number; workflowView?: 'scripts' | 'runs' }
 }
 
-export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, onOpenAnalysisSettings, sessions, activeSessionId, profiles, headerActions, appearance,
+export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, onOpenAnalysisSettings, sessions, activeSessionId, profiles, headerActions, appearance, shortcutSettings,
   onDirtyChange, onViewDesktop, onReturnToPage, onDetachedChange, active = true, guided, guideView }: WorkflowWorkspaceProps) {
   const { t, i18n } = useTranslation()
   const root = useRef<HTMLDivElement>(null)
@@ -40,6 +43,13 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
   const model = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const adapter = useMemo(() => new WorkflowSurfaceAdapter(controller), [controller])
   const publisher = useMemo(() => new DetachedStatePublisher(), [])
+  const detachedShortcuts = useMemo<ShortcutSettings>(() => {
+    const platform = normalizeShortcutPlatform(getTermousBridge()?.platform)
+    const refresh = resolveEffectiveShortcutBindings(shortcutSettings ?? defaultShortcutSettings, platform)
+      .find(binding => binding.actionId === workflowPreviewRefreshAction)
+    // 独立窗口沿用主窗口解析后的绑定，包括与已有全局快捷键冲突时的让位结果。
+    return { ...defaultShortcutSettings, overrides: { [workflowPreviewRefreshAction]: { bindings: [...(refresh?.bindings ?? [])] } } }
+  }, [shortcutSettings])
   const waitComposition = useWorkflowComposition()
   const environment = useMemo<DetachedAppearance>(() => appearance ?? {
     theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark',
@@ -86,7 +96,8 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
   useLayoutEffect(() => {
     if (!background) { publisher.clear(); return }
     const update = publisher.update({ state: model.state, execution: model.execution, environment: model.environment,
-      scripts: model.scripts, runs: model.runs, loading: model.loading, dataError: model.dataError, target: model.target, inputSequence: adapter.inputSequence })
+      scripts: model.scripts, runs: model.runs, loading: model.loading, dataError: model.dataError, target: model.target,
+      shortcuts: detachedShortcuts, inputSequence: adapter.inputSequence })
     if (update) windowState.publish(update)
   })
   useEffect(() => {

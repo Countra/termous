@@ -57,6 +57,7 @@ export function shortcutScopePriority(scope: ShortcutScope) {
       return 300
     case 'terminal.active':
     case 'files.list':
+    case 'workflow.preview':
       return 200
     case 'app.global':
       return 100

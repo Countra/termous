@@ -97,7 +97,15 @@ span.session-select {
 }
 
 .screen-toolbar {
+  min-height: var(--workflow-panel-header-height, 46px);
+  padding-block: 6px;
   border-bottom: 1px solid var(--border);
+}
+
+.refresh-shortcut {
+  margin-inline-start: 8px;
+  font: inherit;
+  opacity: 0.75;
 }
 
 .screen-tools {

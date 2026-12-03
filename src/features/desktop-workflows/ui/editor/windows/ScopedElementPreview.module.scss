@@ -30,9 +30,16 @@
 }
 
 .identity strong {
+  min-width: 0;
+  flex: 1;
   color: var(--text-primary);
   font-size: 13px;
   font-weight: 600;
+}
+
+.identity {
+  min-height: var(--workflow-panel-header-height, 46px);
+  padding-inline: 10px;
 }
 
 .selection {
@@ -126,6 +133,7 @@
 }
 
 .empty {
+  position: relative;
   display: grid;
   min-height: 180px;
   place-content: center;
@@ -136,4 +144,16 @@
   background: var(--surface);
   color: var(--text-secondary);
   text-align: center;
+}
+
+.empty-actions {
+  position: absolute;
+  inset: 8px 10px auto;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.empty-actions > span {
+  pointer-events: auto;
 }

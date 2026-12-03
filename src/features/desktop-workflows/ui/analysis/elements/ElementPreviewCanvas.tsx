@@ -205,16 +205,18 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
   </>
 }
 
-export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect, initialAnalysisLabel, headerActions, activation }: {
+export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, analyzing, onReload, onSelect, initialAnalysisLabel, headerActions, activation, reloadShortcut }: {
   snapshot?: ElementSnapshot; inspection?: ElementInspection; selected?: number
   busy: boolean; analyzing: boolean; onReload: () => void; onSelect: (index?: number) => void
   initialAnalysisLabel?: string
   headerActions?: ReactNode
   activation?: ImageProps['activation']
+  reloadShortcut?: string
 }) {
   const { t } = useTranslation()
   const [showBounds, setShowBounds] = useState(true)
   const start = !inspection && initialAnalysisLabel
+  const reloadLabel = start || t('desktopWorkflow.elements.reanalyze')
   return <section className={styles.surface} aria-label={t('desktopWorkflow.elements.preview')} aria-busy={analyzing}>
     <header className={styles.heading}>
       <div className={styles.title}>
@@ -222,10 +224,12 @@ export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, ana
         {snapshot && <small>{snapshot.metadata.width} × {snapshot.metadata.height}</small>}
       </div>
       <div className={styles['header-actions']}>
-        <Button size="small" type={start ? 'primary' : 'default'} icon={start ? <ScanLine size={14} /> : <RotateCw size={14} />}
-          loading={analyzing} disabled={busy} onClick={onReload}>
-          {start || t('desktopWorkflow.elements.reanalyze')}
-        </Button>
+        <Tooltip title={reloadShortcut}>
+          <Button size="small" type={start ? 'primary' : 'default'} icon={start ? <ScanLine size={14} /> : <RotateCw size={14} />}
+            aria-label={reloadLabel} aria-busy={analyzing || undefined} loading={analyzing} disabled={busy} onClick={onReload}>
+            {reloadLabel}
+          </Button>
+        </Tooltip>
         {headerActions}
       </div>
     </header>
