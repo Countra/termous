@@ -648,6 +648,8 @@
     "desktop_element_option_not_found": "未找到选项，请核对选项的精确名称。",
     "desktop_element_option_ambiguous": "多个选项同名，请在目标窗口中核对。",
     "desktop_element_sdk_unavailable": "窗口控件 SDK 暂不可用。",
+    "desktop_element_window_unverified": "无法唯一核验此窗口的控件归属。",
+    "desktop_element_permission_required": "请检查系统辅助功能权限后重试。",
     "desktop_workflow_window_required": "请选择本机窗口。",
     "workflow_editor_changed": "当前步骤已变化，请重新选取控件。",
     "workflow_exchange_source_changed": "读取期间源文件发生变化，请重试。",

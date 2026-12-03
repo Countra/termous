@@ -651,6 +651,8 @@
     "desktop_element_option_not_found": "Option missing. Check its exact name.",
     "desktop_element_option_ambiguous": "Multiple options share this name. Check the target window.",
     "desktop_element_sdk_unavailable": "The window controls SDK is unavailable.",
+    "desktop_element_window_unverified": "The controls could not be matched to this window with certainty.",
+    "desktop_element_permission_required": "Check the system accessibility permissions and try again.",
     "desktop_workflow_window_required": "Select a local window.",
     "workflow_editor_changed": "The current step changed. Select a control again.",
     "workflow_exchange_source_changed": "The source file changed while being read. Try again.",

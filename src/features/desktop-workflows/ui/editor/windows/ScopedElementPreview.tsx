@@ -31,11 +31,12 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
   const detailsButton = useRef<HTMLButtonElement>(null)
   const [selection, setSelection] = useState<Selection>()
   const { result, analyzing, operating, reload, perform, clearOperationError } = preview
+  const inspection = result?.inspection
   const busy = analyzing || operating
   const selected = selection && selection.revision === result?.revision && selection.step === step?.id
-    ? selection.index : selectedFromStep(result?.inspection.nodes, step)
-  const node = selected === undefined ? undefined : result?.inspection.nodes[selected]
-  const selector = selectorForControl(node, result?.inspection.preview_only)
+    ? selection.index : selectedFromStep(inspection?.nodes, step)
+  const node = selected === undefined ? undefined : inspection?.nodes[selected]
+  const selector = selectorForControl(node, inspection?.preview_only)
   const textOnly = !!step && elementStepRequiresText(step)
   const canApply = !!onApply && !!selector && (!textOnly || selector.role === 'textfield')
   const treeReveal = useMemo(() => !result || selected === undefined ? undefined : { index: selected, source: 'image' as const },
@@ -45,13 +46,13 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
     setModal(false)
   }
   const select = (index?: number) => {
-    if (!result || busy) return
+    if (!result?.inspection || busy) return
     setSelection({ revision: result.revision, index, step: step?.id })
     clearOperationError()
   }
   const apply = (index: number | undefined, enable: boolean, fromDetails: boolean) => {
-    if (!onApply || !result || index === undefined || busy) return
-    const candidate = selectorForControl(result.inspection.nodes[index], result.inspection.preview_only)
+    if (!onApply || !inspection || index === undefined || busy) return
+    const candidate = selectorForControl(inspection.nodes[index], inspection.preview_only)
     if (!candidate || textOnly && candidate.role !== 'textfield') return
     const dialog = modalSession.current
     void perform(async (id, signal) => {
@@ -63,7 +64,7 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
     })
   }
   const canvas = {
-    snapshot: result?.snapshot, inspection: result?.inspection, selected, busy, analyzing, onReload: reload, onSelect: select,
+    snapshot: result?.snapshot, inspection, selected, busy, analyzing, onReload: reload, onSelect: select,
     initialAnalysisLabel: t(preview.analysisError ? 'app.retry' : 'desktopWorkflow.windows.analyzeControls'),
   }
   const error = preview.analysisError ?? preview.operationError
@@ -73,7 +74,7 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
     ? t('desktopWorkflow.windows.textControlRequired') : !selector && t('desktopWorkflow.windows.controlUnavailable'))
   const activate = onApply && step ? { key: step.id, onActivate: (index: number) => apply(index, true, false) } : undefined
   const errorNotice = error && <Alert showIcon type="error" title={workflowError(error, t)} />
-  const needsAnalysis = !!renderScreenshot && !result && !analyzing
+  const needsAnalysis = !!renderScreenshot && !inspection && !analyzing
   const details = <Button ref={detailsButton} size="small" type={renderScreenshot ? 'default' : 'text'}
     icon={needsAnalysis ? <ScanLine size={15} /> : <ListTree size={15} />} aria-haspopup="dialog" aria-expanded={modal}
     onClick={() => {
@@ -109,13 +110,13 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
       {errorNotice && <div className={styles.notice}>{errorNotice}</div>}
       <div className={styles.workspace}>
         <aside className={styles.tree}>
-          {result ? <ElementControlTree inspection={result.inspection} selected={selected} reveal={treeReveal} onSelect={select} busy={busy} />
+          {inspection ? <ElementControlTree inspection={inspection} selected={selected} reveal={treeReveal} onSelect={select} busy={busy} />
             : <div className={styles['tree-empty']} role="status">{t(analyzing ? 'desktopWorkflow.elements.analyzing' : 'desktopWorkflow.elements.noControls')}</div>}
         </aside>
         <div className={styles.preview}><ElementPreviewCanvas {...canvas}
           activation={activate && { ...activate, onActivate: index => apply(index, true, true) }} /></div>
         <div className={styles.details}><ElementControlDetails key={`${result?.revision}:${selected}`}
-          node={node} gateway={gateway} busy={busy} previewOnly={result?.inspection.preview_only} perform={perform} /></div>
+          node={node} gateway={gateway} busy={busy} previewOnly={inspection?.preview_only} perform={perform} /></div>
       </div>
     </WindowDialog>
   </>

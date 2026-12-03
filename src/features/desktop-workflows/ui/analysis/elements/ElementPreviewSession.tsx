@@ -34,16 +34,17 @@ export function ElementPreviewSession({ gateway, target }: {
     maxWidth: Math.min(560, Math.max(inspectorMinWidth, Math.floor(width - previewMinWidth - paneGap))),
     side: 'left', targetRef: panes, cssVariableName: '--workspace-sidebar-width', enabled: canResize,
   })
-  const { result, analysisError, operationError, clearOperationError, analyzing, operating, reload, perform } = useElementPreview(gateway, target)
+  const { previewID, result, analysisError, operationError, clearOperationError, analyzing, operating, reload, perform } = useElementPreview(gateway, target)
+  const inspection = result?.inspection
   const [selection, setSelection] = useState<Selection>()
   const [write, setWrite] = useState<{ previewID: string; operation: ElementOperation }>()
   const active = selection && selection.revision === result?.revision ? selection : undefined
-  const operation = result && write?.operation.pending && write.previewID !== result.previewID
+  const operation = write?.operation.pending && write.previewID !== previewID
     ? { ...write.operation, pending: false, delivery: 'uncertain' as const }
     : write?.operation
   const busy = analyzing || operating
   const select = (index: number | undefined, source?: Selection['source']) => {
-    if (!result || busy) return
+    if (!result?.inspection || busy) return
     setSelection(index === undefined ? undefined : { revision: result.revision, index, source })
     clearOperationError()
   }
@@ -70,18 +71,18 @@ export function ElementPreviewSession({ gateway, target }: {
     <div className={styles.workspace}>
       <div ref={panes} className={styles.panes} data-stacked={!canResize || undefined}>
         <aside id={inspectorID} className={styles.inspector}>
-          {result ? <ElementControlTree key={result.revision} inspection={result.inspection} busy={busy}
+          {result && inspection ? <ElementControlTree key={result.revision} inspection={inspection} busy={busy}
             selected={active?.index} onSelect={select} reveal={active?.source ? active : undefined} />
             : <header className={styles.heading}><ListTree size={16} aria-hidden /><strong>{t('desktopWorkflow.elements.tree')}</strong></header>}
         </aside>
         {canResize && <SidebarResizeHandle controls={inspectorID} resize={resize} className={styles['resize-handle']} />}
         <div className={styles.preview}>
-          <ElementPreviewCanvas snapshot={result?.snapshot} inspection={result?.inspection} selected={active?.index}
+          <ElementPreviewCanvas snapshot={result?.snapshot} inspection={inspection} selected={active?.index}
             busy={busy} analyzing={analyzing} onReload={reload} onSelect={index => select(index, 'image')} />
         </div>
-        {(result || operation) && <div className={styles['inspector-details']}>
-          {result && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && result.inspection.nodes[active.index]}
-            gateway={gateway} busy={busy} previewOnly={result.inspection.preview_only} pending={operation?.pending}
+        {(inspection || operation) && <div className={styles['inspector-details']}>
+          {result && inspection && <ElementControlDetails key={`${result.revision}:${active?.index}`} node={active && inspection.nodes[active.index]}
+            gateway={gateway} busy={busy} previewOnly={inspection.preview_only} pending={operation?.pending}
             onOperation={receipt => setWrite({ previewID: result.previewID, operation: receipt })} perform={perform} />}
           {operation && <div className={styles.receipt} role="status">
             <span>{t(`desktopWorkflow.elements.delivery.${operation.pending ? 'pending' : operation.delivery ?? 'uncertain'}`)}</span>

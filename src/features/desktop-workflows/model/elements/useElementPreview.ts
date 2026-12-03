@@ -5,8 +5,13 @@ import { workflowFailure, type WorkflowFailure } from '../failure'
 
 type PreviewScope = {
   lifetime: AbortController; id?: string; hasResult?: boolean; busy?: boolean; refresh?: boolean; lastRefresh?: number
+  invalidated?: boolean
 }
-type PreviewResult = { revision: number; previewID: string; inspection: ElementInspection; snapshot?: ElementSnapshot }
+type PreviewResult = { revision: number; previewID: string; inspection?: ElementInspection; snapshot?: ElementSnapshot }
+const screenshotOnlyFailures = new Set([
+  'desktop_element_sdk_unavailable', 'desktop_element_window_unverified', 'desktop_element_permission_required',
+  'desktop_capability_unsupported',
+])
 export type ElementOperationRunner = (work: (id: string, signal: AbortSignal) => Promise<void>) => Promise<void>
 
 export function useElementPreview(gateway: WorkflowElementGateway, target: HostDesktopTarget, { autoAnalyze = true, refresh }: {
@@ -14,6 +19,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
 } = {}) {
   const scope = useRef<PreviewScope>(undefined)
   const revision = useRef(0)
+  const [previewID, setPreviewID] = useState<string>()
   const [result, setResult] = useState<PreviewResult>()
   const [analysisError, setAnalysisError] = useState<WorkflowFailure>()
   const [operationError, setOperationError] = useState<WorkflowFailure>()
@@ -35,13 +41,25 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
     setAnalyzing(true)
     setAnalysisError(undefined)
     setOperationError(undefined)
+    let captured: { previewID: string; snapshot: ElementSnapshot } | undefined
     const inspect = async () => {
+      captured = undefined
       let id = current.id
+      if (id && current.invalidated) {
+        // 下次分析前释放失效附着，期间仍可用原 ID 查询已派发动作的回执。
+        current.id = undefined
+        current.invalidated = false
+        setPreviewID(undefined)
+        await close(id)
+        signal.throwIfAborted()
+        id = undefined
+      }
       if (!id) {
         const attached = await gateway.open(target)
         if (signal.aborted) await close(attached.id)
         signal.throwIfAborted()
         current.id = id = attached.id
+        setPreviewID(id)
       }
       let snapshot: ElementSnapshot | undefined
       try {
@@ -51,6 +69,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
         signal.throwIfAborted()
       }
       signal.throwIfAborted()
+      if (snapshot) captured = { previewID: id, snapshot }
       const inspection = await gateway.inspect(id, snapshot?.screenshotID, signal)
       signal.throwIfAborted()
       return { previewID: id, inspection, snapshot }
@@ -64,6 +83,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
         // 附着到期只重建一次，随后仍以新截图和对应的树成对交付。
         const previousID = current.id
         current.id = undefined
+        setPreviewID(undefined)
         await close(previousID)
         signal.throwIfAborted()
         observation = await inspect()
@@ -72,9 +92,16 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
       setResult({ ...observation, revision: ++revision.current })
     } catch (reason) {
       if (!signal.aborted) {
+        const failure = workflowFailure(reason)
         current.hasResult = false
-        setResult(undefined)
-        setAnalysisError(workflowFailure(reason))
+        if (failure.code === 'desktop_generation_stale' && current.id) {
+          current.invalidated = true
+          current.refresh = false
+        }
+        // 语义能力不可用时保留本次已授权的截图，失效附着或撤权则丢弃结果。
+        setResult(captured && failure.code && screenshotOnlyFailures.has(failure.code)
+          ? { ...captured, revision: ++revision.current } : undefined)
+        setAnalysisError(failure)
       }
     } finally {
       current.busy = false
@@ -88,6 +115,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
   useEffect(() => {
     const current: PreviewScope = { lifetime: new AbortController() }
     scope.current = current
+    setPreviewID(undefined)
     setResult(undefined)
     setAnalysisError(undefined)
     setOperationError(undefined)
@@ -148,7 +176,7 @@ export function useElementPreview(gateway: WorkflowElementGateway, target: HostD
   }
 
   return {
-    result, analysisError, operationError, clearOperationError: () => setOperationError(undefined),
+    previewID, result, analysisError, operationError, clearOperationError: () => setOperationError(undefined),
     analyzing: analyzing || autoAnalyze && !result && !analysisError, operating, reload, perform,
   }
 }

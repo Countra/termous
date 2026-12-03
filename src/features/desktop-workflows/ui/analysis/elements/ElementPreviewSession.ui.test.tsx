@@ -31,6 +31,18 @@ function gatewayFixture(): WorkflowElementGateway {
 }
 
 describe('窗口控件预览', () => {
+  it('SDK 暂不可用时保留截图并显示失败原因', async () => {
+    const gateway = gatewayFixture()
+    vi.mocked(gateway.capture).mockResolvedValue(screenshot('current'))
+    vi.mocked(gateway.inspect).mockRejectedValue(Object.assign(new Error('SDK 暂不可用'), {
+      code: 'desktop_element_sdk_unavailable',
+    }))
+    render(<ElementPreviewSession gateway={gateway} target={target} />)
+    expect(await screen.findByText('desktopWorkflow.errors.desktop_element_sdk_unavailable')).toBeVisible()
+    expect(await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).toBeVisible()
+    expect(screen.queryByRole('treeitem')).not.toBeInTheDocument()
+  })
+
   it('左右分栏保留控件结果，窄窗自动堆叠并恢复已调整的宽度', async () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200)
     const storageKey = 'termous.ui.desktopWorkflow.elementSidebarWidth.v1'
@@ -299,8 +311,40 @@ describe('窗口控件预览', () => {
     fireEvent.click(screen.getByRole('button', { name: label('reanalyze') }))
     expect(await screen.findByText(label('delivery.uncertain'))).toBeVisible()
     expect(gateway.close).toHaveBeenCalledWith('preview')
-    expect(gateway.inspect).toHaveBeenLastCalledWith('new-preview', undefined, expect.any(AbortSignal))
+    await waitFor(() => expect(gateway.inspect).toHaveBeenLastCalledWith('new-preview', undefined, expect.any(AbortSignal)))
     expect(screen.queryByRole('button', { name: label('checkReceipt') })).not.toBeInTheDocument()
+  })
+
+  it('附着失效后显式重试会重新附着，失败时也结束旧回执的等待状态', async () => {
+    const gateway = gatewayFixture()
+    vi.mocked(gateway.capture).mockResolvedValue(screenshot('current'))
+    vi.mocked(gateway.write).mockImplementationOnce(async (_id, input) => ({ client_request_id: input.client_request_id, pending: true }))
+    render(<ElementPreviewSession gateway={gateway} target={target} />)
+    fireEvent.click(await screen.findByText('测试输入框'))
+    fireEvent.click(screen.getByRole('button', { name: label('testWrite') }))
+    fireEvent.change(screen.getByRole('textbox', { name: label('testInput') }), { target: { value: '待核对' } })
+    fireEvent.click(screen.getByRole('button', { name: label('submitValue') }))
+    await screen.findByText(label('delivery.pending'))
+
+    const reload = screen.getByRole('button', { name: label('reanalyze') })
+    vi.mocked(gateway.inspect).mockRejectedValueOnce(Object.assign(new Error('窗口附着失效'), { code: 'desktop_generation_stale' }))
+    fireEvent.click(reload)
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(screen.queryByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).not.toBeInTheDocument()
+    expect(gateway.open).toHaveBeenCalledTimes(1)
+    expect(gateway.close).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: label('checkReceipt') })).toBeEnabled()
+
+    vi.mocked(gateway.open).mockRejectedValueOnce(new Error('窗口暂不可用'))
+    fireEvent.click(reload)
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('窗口暂不可用'))
+    expect(gateway.close).toHaveBeenCalledExactlyOnceWith('preview')
+    expect(screen.getByText(label('delivery.uncertain'))).toBeVisible()
+    expect(screen.queryByRole('button', { name: label('checkReceipt') })).not.toBeInTheDocument()
+
+    vi.mocked(gateway.open).mockResolvedValueOnce({ id: 'new-preview', state: 'ready' })
+    fireEvent.click(reload)
+    await waitFor(() => expect(gateway.inspect).toHaveBeenLastCalledWith('new-preview', 'current', expect.any(AbortSignal)))
   })
 
   it('查询回执遇到临时错误时保留查询，原记录已丢失时以待确认结束', async () => {

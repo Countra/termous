@@ -8,7 +8,7 @@ import styles from './ElementPreviewCanvas.module.scss'
 
 interface ImageProps {
   snapshot: ElementSnapshot
-  inspection: ElementInspection
+  inspection?: ElementInspection
   selected?: number
   disabled: boolean
   showBounds: boolean
@@ -63,17 +63,17 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
   const size = snapshot.metadata
   const ready = status === 'ready'
   const view = useImageViewport(size, ready)
-  const regions = useMemo(() => inspection.nodes.flatMap((node, index) => {
-    const bounds = inspection.highlights?.[index]
+  const regions = useMemo(() => (inspection?.nodes ?? []).flatMap((node, index) => {
+    const bounds = inspection?.highlights?.[index]
     // 窗口根节点通常覆盖整张截图，仍可从树中选中它以查看完整边界。
     return bounds && (node.parent >= 0 || node.role !== 'window') ? [{ index, bounds }] : []
   }).sort((a, b) => a.bounds.width * a.bounds.height - b.bounds.width * b.bounds.height || b.index - a.index), [inspection])
-  const selectedBounds = selected === undefined ? undefined : inspection.highlights?.[selected]
+  const selectedBounds = selected === undefined ? undefined : inspection?.highlights?.[selected]
   const canMark = ready && !!(regions.length || selectedBounds)
   const canPick = ready && showBounds && regions.length > 0 && !disabled
   const activeHover = canPick && hovered !== selected && !view.dragging ? hovered : undefined
-  const hoveredBounds = activeHover === undefined ? undefined : inspection.highlights?.[activeHover]
-  const hoveredNode = activeHover === undefined ? undefined : inspection.nodes[activeHover]
+  const hoveredBounds = activeHover === undefined ? undefined : inspection?.highlights?.[activeHover]
+  const hoveredNode = activeHover === undefined ? undefined : inspection?.nodes[activeHover]
 
   useEffect(() => {
     const value = URL.createObjectURL(snapshot.blob)
@@ -197,7 +197,7 @@ function ElementSnapshotView({ snapshot, inspection, selected, disabled, showBou
         disabled={!canMark} aria-pressed={showBounds} onClick={() => onShowBounds(!showBounds)}>
         {t('desktopWorkflow.elements.showBounds')}
       </Button>
-      {ready && showBounds && <small className={styles['tool-hint']}>
+      {ready && inspection && showBounds && <small className={styles['tool-hint']}>
         {t(!regions.length ? 'desktopWorkflow.elements.noMappedControls'
           : activation ? 'desktopWorkflow.windows.pickOnImage' : 'desktopWorkflow.elements.pickOnImage')}
       </small>}
@@ -229,7 +229,7 @@ export function ElementPreviewCanvas({ snapshot, inspection, selected, busy, ana
         {headerActions}
       </div>
     </header>
-    {snapshot && inspection ? <ElementSnapshotView key={snapshot.screenshotID} snapshot={snapshot} inspection={inspection}
+    {snapshot ? <ElementSnapshotView key={snapshot.screenshotID} snapshot={snapshot} inspection={inspection}
       selected={selected} disabled={busy || analyzing} onSelect={onSelect} showBounds={showBounds} onShowBounds={setShowBounds} activation={activation} />
       : <div className={styles.stage}>
         <div className={styles['image-status']} role="status">
