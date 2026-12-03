@@ -11,7 +11,7 @@ import { progressData } from './runtimeToolEvidence.ts'
 import { runtimeFailureKind } from './runtimeToolRecovery.ts'
 import { desktopAttachment, desktopGrantCurrent } from './runtimeDesktopObservation.ts'
 import { executionRecovery } from './recovery/execution.ts'
-import { desktopObservationNavigation } from './recovery/desktop.ts'
+import { desktopObservationNavigation, minimizedWindowNavigation } from './recovery/desktop.ts'
 import { revisionConflictNavigation } from './recovery/revisions.ts'
 import type { ToolNavigation } from './recovery/contracts.ts'
 export type { ToolNavigation } from './recovery/contracts.ts'
@@ -30,8 +30,9 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
   const response = isMCPToolDetails(result.details) ? result.details.result : undefined
   let data = response ? isRecord(response.structuredContent) ? response.structuredContent : {} : isError ? progressData(result) : {}
   const attachment = name.startsWith('termous.desktops.') ? desktopAttachment(data) : undefined
+  const grantCurrent = Boolean(attachment && desktopGrantCurrent(attachment, Date.now()))
   // 导航只提示最近确认的有效授权；不修改原始回执或增加执行门禁。
-  if (attachment && !desktopGrantCurrent(attachment, Date.now())) {
+  if (attachment && !grantCurrent) {
     const observed = { ...attachment, grant: undefined }
     data = isRecord(data.control) ? { ...data, control: { ...data.control, attachment: observed } } : { ...data, attachment: observed }
   }
@@ -81,6 +82,10 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
   }
   const desktopRecovery = response ? desktopObservationNavigation(name, data, bindings) : undefined
   if (desktopRecovery) return desktopRecovery
+  if (response && outcome === 'settled' && (name === 'termous.desktops.attach' || name === 'termous.desktops.get')) {
+    const minimized = minimizedWindowNavigation(attachment, grantCurrent)
+    if (minimized) return { ...minimized, skill: capability?.skill }
+  }
   const revisionRecovery = response && failed && (!structured || structured.dispatch === 'not_started')
     ? revisionConflictNavigation(name, isRecord(data.error) ? data.error.code : undefined, args) : undefined
   if (revisionRecovery) return { ...revisionRecovery, guidance: [isRecord(data.error) && typeof data.error.message === 'string' ? data.error.message : '', revisionRecovery.guidance].filter(Boolean).join(' ') }

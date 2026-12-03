@@ -36,6 +36,22 @@ test('本机桌面审批不会阻断同一快照里的其他待审批请求', ()
   assert.deepEqual(result.items.map(item => item.id), ['command-approval', 'desktop-approval'])
 })
 
+test('审批显示来源在快照、事件和决定回执中一致，旧字段缺失时保持可审批', () => {
+  for (const [resource_kind, host_source, expected] of [
+    ['host_desktop', { kind: 'window' }, { kind: 'window' }],
+    ['host_desktop', { kind: 'screen' }, { kind: 'screen' }],
+    ['host_desktop', undefined, undefined],
+    ['host_desktop', { kind: 'unknown' }, undefined],
+    ['rdp', { kind: 'window' }, undefined],
+  ] as const) {
+    const approval = approvalFixture('desktop', { resource_kind, host_source })
+    const snapshot = { instance_id: 'core-1', revision: 1, items: [approval] }
+    assert.deepEqual(decodeMcpApprovalSnapshot(snapshot).items[0]?.operation?.host_source, expected)
+    assert.deepEqual(decodeMcpApprovalEvent({ type: 'mcp_approval_update', snapshot }).snapshot.items[0]?.operation?.host_source, expected)
+    assert.deepEqual(decodeMcpApprovalDecisionResult({ approval: { ...approval, state: 'dispatching' } }).approval.operation?.host_source, expected)
+  }
+})
+
 test('窗口语义动作使用单窗口审批，保留原键鼠控制审批合同', () => {
   for (const action of elementActionKinds) {
     const direct = approvalFixture('desktop', {

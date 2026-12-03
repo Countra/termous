@@ -1,10 +1,18 @@
 {
   "hostDesktop": {
     "approvalTitle": "本机桌面控制",
+    "windowApprovalTitle": "本机窗口控制",
+    "targetApprovalTitle": "本机控制",
     "targetType": "目标类型",
     "sourceID": "来源标识",
     "controlApproval": "允许在本机桌面执行鼠标和键盘操作",
+    "windowControlApproval": "允许管理选定窗口和发送定向键鼠输入",
+    "targetControlApproval": "允许控制选定的本机目标",
+    "windowTakeoverApproval": "允许接管选定窗口的控制权",
+    "targetTakeoverApproval": "允许接管选定本机目标的控制权",
     "controlHint": "键盘输入影响当前系统焦点；选择显示器不会隔离应用。你可以随时收回控制。",
+    "windowControlHint": "定向键鼠和窗口管理操作作用于选定窗口。切到前台可能改变系统焦点。你可以随时收回控制。",
+    "targetControlHint": "控制范围以选定的本机目标为准。控制显示器时，键盘输入影响当前系统焦点。你可以随时收回控制。",
     "activeAccesses": "正在访问",
     "accessFailed": "无法确认访问状态或清理结果，请刷新后重试。",
     "noAccesses": "当前没有设备访问本机桌面",
@@ -13,6 +21,8 @@
     "observing": "正在观看",
     "stopAccess": "停止本次访问",
     "localDesktop": "本机桌面",
+    "localWindow": "本机窗口",
+    "localTarget": "本机目标",
     "inputHint": "键盘输入影响当前焦点应用，选择显示器不会隔离应用。"
   },
   "analysisCenter": {

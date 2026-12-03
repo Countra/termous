@@ -36,6 +36,32 @@ for (const kind of ['desktop', 'desktop_workflow']) {
   }
 }
 
+it.each([
+  ['snapshot', 'observe_to_control', '允许管理选定窗口和发送定向键鼠输入', 'approve'],
+  ['event', 'takeover', '允许接管选定窗口的控制权', 'reject'],
+] as const)('窗口审批经 %s 显示真实控制范围并支持决定', async (delivery, mode, notice, decision) => {
+  const fixture = setup('desktop', delivery, 'window', mode)
+  await fixture.show()
+  const dialog = within(await screen.findByRole('dialog'))
+  await waitFor(() => expect(dialog.getByText('本机窗口控制')).toBeVisible())
+  expect(dialog.getByText('本机窗口', { exact: true })).toBeVisible()
+  expect(dialog.getByText('display:fixture')).toBeVisible()
+  expect(dialog.getByText(notice)).toBeVisible()
+  expect(dialog.getByText(/定向键鼠和窗口管理操作作用于选定窗口/)).toBeVisible()
+  expect(dialog.queryByText('本机桌面', { exact: true })).toBeNull()
+  fireEvent.click(dialog.getByRole('button', { name: decision === 'approve' ? '仅本次允许' : '拒绝' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(fixture.decisions).toEqual([{ decision, expected_revision: 7 }])
+})
+
+it('旧 Core 缺少显示来源时用中性类型展示控制请求', async () => {
+  const fixture = setup('desktop', 'event', 'legacy')
+  await fixture.show()
+  const dialog = within(await screen.findByRole('dialog'))
+  await waitFor(() => expect(dialog.getByText('本机目标')).toBeVisible())
+  expect(dialog.getByRole('button', { name: '仅本次允许' })).toBeEnabled()
+})
+
 it.each(['cancelled', 'expired'])('本机请求进入 %s 时移除弹窗，不替用户作出审批决定', async state => {
   const fixture = setup('desktop', 'event')
   await fixture.show()
@@ -47,7 +73,8 @@ it.each(['cancelled', 'expired'])('本机请求进入 %s 时移除弹窗，不�
   expect(fixture.decisions).toEqual([])
 })
 
-function setup(kind: string, delivery: 'snapshot' | 'event') {
+function setup(kind: string, delivery: 'snapshot' | 'event', source: 'screen' | 'window' | 'legacy' = 'screen',
+  mode: 'observe_to_control' | 'takeover' = 'observe_to_control') {
   const now = new Date().toISOString()
   const approval = {
     id: 'approval-local', revision: 7, kind, state: 'pending', client_id: 'builtin-agent',
@@ -55,7 +82,8 @@ function setup(kind: string, delivery: 'snapshot' | 'event') {
     expires_at: new Date(Date.now() + 120_000).toISOString(),
     operation: {
       domain: kind, action: kind === 'desktop' ? 'control.acquire' : 'run', resource_kind: 'host_desktop',
-      resource_id: 'display-0', resource_name: '本机桌面：显示器 1', mode: 'observe_to_control', timeout_seconds: 1800,
+      resource_id: 'display:fixture', resource_name: source === 'window' ? '本机窗口：测试窗口' : '本机桌面：显示器 1',
+      mode, timeout_seconds: 1800, ...(source === 'legacy' ? {} : { host_source: { kind: source } }),
       ...(kind === 'desktop_workflow' ? { script_id: 'script-1', script_version: 2, run_id: 'run-1',
         lifecycle: 'binding_only', target_resource_name: '打开设置', item_count: 2 } : {}),
     },

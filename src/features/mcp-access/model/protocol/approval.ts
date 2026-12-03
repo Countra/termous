@@ -15,6 +15,7 @@ import {
   optionalArray,
   optionalBoolean,
   optionalNonNegativeInteger,
+  optionalRecord,
   optionalString,
   optionalStringArray,
   requireArray,
@@ -208,6 +209,7 @@ function decodeMcpApprovalOperation(
   if (resourceKind && !(['desktop', 'desktop_workflow'].includes(kind) ? ['rdp', 'vnc', 'host_desktop'] : ['images', 'volumes', 'networks']).includes(resourceKind)) {
     throw new McpAccessProtocolError('MCP 审批资源类型无效')
   }
+  const hostKind = resourceKind === 'host_desktop' ? optionalRecord(operation.host_source)?.kind : undefined
   if (kind === 'desktop') {
     requireString(operation.resource_id, 'MCP 桌面审批目标缺失')
     const elementWrite = elementActionKinds.some(kind => action === `elements.${kind}`) && resourceKind === 'host_desktop' &&
@@ -315,6 +317,7 @@ function decodeMcpApprovalOperation(
     resource_id: optionalString(operation.resource_id),
     resource_name: optionalString(operation.resource_name),
     resource_kind: resourceKind as McpApprovalOperation['resource_kind'],
+    ...(hostKind === 'screen' || hostKind === 'window' ? { host_source: { kind: hostKind } } : {}),
     target_resource_id: optionalString(operation.target_resource_id),
     target_resource_name: optionalString(operation.target_resource_name),
     image_tag: optionalString(operation.image_tag),

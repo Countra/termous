@@ -60,6 +60,17 @@ test('滚动的中英文用途召回准确入口，仍遵守来源和可用性�
   assert.ok(!restricted.publish().some(entry => entry.name === name))
 })
 
+test('发现窗口状态操作时优先返回窗口管理工具', async () => {
+  const action = 'termous.desktops.windows.action'
+  const names = [action, 'termous.desktops.sources', 'termous.desktops.elements.action', 'termous.local.commands.execute']
+  const discovery = new RuntimeToolDiscovery(names.map(tool), value => value, [])
+  for (const query of ['恢复窗口', '取消最小化', '退出最大化', '切到前台', 'restore a minimized window', 'bring window to front']) {
+    const result = await discovery.tool.execute('find', { query, limit: 1 })
+    const response = JSON.parse(result.content.find(part => part.type === 'text')!.text)
+    assert.equal(response.tools[0]?.original_name, action, query)
+  }
+})
+
 test('说明投影与目录重建幂等，受管模式不重新加入手动授权参数', () => {
   const name = 'termous.desktops.pointer.click'
   const managed = withToolDescription(tool(name), '运行时准备参数', 'managed')

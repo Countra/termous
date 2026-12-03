@@ -1,10 +1,18 @@
 {
   "hostDesktop": {
     "approvalTitle": "Local desktop control",
+    "windowApprovalTitle": "Local window control",
+    "targetApprovalTitle": "Local control",
     "targetType": "Target type",
     "sourceID": "Source ID",
     "controlApproval": "Allow mouse and keyboard input on this computer",
+    "windowControlApproval": "Allow window management and targeted input for the selected window",
+    "targetControlApproval": "Allow control of the selected local target",
+    "windowTakeoverApproval": "Allow takeover of the selected window",
+    "targetTakeoverApproval": "Allow takeover of the selected local target",
     "controlHint": "Keyboard input affects the currently focused application. Selecting a display does not isolate applications. You can reclaim control at any time.",
+    "windowControlHint": "Window management and targeted input apply to the selected window. Bringing it to the foreground may change system focus. You can reclaim control at any time.",
+    "targetControlHint": "Control applies to the selected local target. On a display, keyboard input affects the currently focused application. You can reclaim control at any time.",
     "activeAccesses": "Active access",
     "accessFailed": "Could not confirm access or cleanup. Refresh and retry.",
     "noAccesses": "No devices are accessing this desktop",
@@ -13,6 +21,8 @@
     "observing": "Viewing",
     "stopAccess": "Stop access",
     "localDesktop": "Local desktop",
+    "localWindow": "Local window",
+    "localTarget": "Local target",
     "inputHint": "Keyboard input affects the focused app. Selecting a display does not isolate apps."
   },
   "analysisCenter": {

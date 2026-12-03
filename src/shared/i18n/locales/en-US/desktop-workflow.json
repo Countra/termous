@@ -432,6 +432,8 @@
   "loadLatest": "Load latest",
   "initiator": "Started by: {{name}}",
   "approval": {
+    "hostWindowRunHint": "Approve to run this version on the selected window. Targeted input applies to that window. Bringing it to the foreground may change system focus. You can reclaim control at any time.",
+    "hostTargetRunHint": "Approve to run this version on the selected local target. On a display, keyboard input affects the currently focused application. You can reclaim control at any time.",
     "exchange": {
       "import": "Import workflow configuration",
       "export": "Export workflow",

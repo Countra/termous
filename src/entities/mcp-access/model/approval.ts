@@ -29,6 +29,7 @@ export interface McpApprovalOperation {
   resource_id?: string
   resource_name?: string
   resource_kind?: 'images' | 'volumes' | 'networks' | 'rdp' | 'vnc' | 'host_desktop'
+  host_source?: { kind: 'window' | 'screen' }
   target_resource_id?: string
   target_resource_name?: string
   image_tag?: string

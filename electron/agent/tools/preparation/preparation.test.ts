@@ -378,6 +378,38 @@ test('绑定 Agent 用目录短引用选窗，共用附着读写控件并核查�
   assert.equal(h.calls.length, before)
 })
 
+test('最小化窗口先在原附着取得授权并还原，随后可用同一附着截图', async () => {
+  const { sources, attach, management } = windowTools
+  const view = { id: 'attached-window', target: {
+    ...localWindow, host: { ...localWindow.host, window_state: 'minimized' },
+  }, state: 'ready', capabilities: { window_restore_minimized: true } }
+  const observation = new DesktopObservationContext('chat', 'core')
+  const h = harness([get, control, capture, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: view.target }] }
+    if (name === attach.name) return { attachment: view }
+    assert.equal(args.attachment_id, view.id)
+    if (name === get.name) return { attachment: view }
+    if (name === control.name) return { control: { attachment: { grant: { id: 'grant' } } } }
+    if (name === management.name) {
+      assert.equal(args.action, 'restore_minimized')
+      assert.equal(args.grant_id, 'grant')
+      view.target.host.window_state = 'normal'
+      return { operation: { state: 'accepted', client_request_id: args.client_request_id,
+        window: { status: 'confirmed', after: { state: 'normal' } } } }
+    }
+    assert.equal(name, capture.name)
+    assert.equal(view.target.host.window_state, 'normal')
+    return { capture: { screenshot_id: 'fresh' } }
+  }, [], false, observation)
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  const restored = output(await h.run(management.name, 'restore', { attachment_id: view.id, action: 'restore_minimized' }))
+  assert.equal((restored.operation as { state: string }).state, 'accepted')
+  assert.deepEqual(output(await h.run(capture.name, 'capture', { attachment_id: view.id })).capture, { screenshot_id: 'fresh' })
+  assert.deepEqual(h.calls.filter(call => call.name !== get.name).map(call => call.name),
+    [sources.name, attach.name, control.name, management.name, capture.name])
+})
+
 test('窗口管理先核对能力，失败的准备保留原窗口', async () => {
   const { sources, attach, inspect, management, receipt } = windowTools
   const view = { id: 'attached-window', target: localWindow, state: 'ready', capabilities: { window_management: true } }

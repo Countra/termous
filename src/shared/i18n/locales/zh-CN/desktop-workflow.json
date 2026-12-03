@@ -429,6 +429,8 @@
   "loadLatest": "加载新版本",
   "initiator": "发起者：{{name}}",
   "approval": {
+    "hostWindowRunHint": "批准后在选定窗口执行固定版本。定向输入作用于该窗口，切到前台可能改变系统焦点。你可以随时收回控制。",
+    "hostTargetRunHint": "批准后在选定的本机目标上执行固定版本。控制显示器时，键盘输入影响当前系统焦点。你可以随时收回控制。",
     "exchange": {
       "import": "导入工作流配置",
       "export": "导出工作流",

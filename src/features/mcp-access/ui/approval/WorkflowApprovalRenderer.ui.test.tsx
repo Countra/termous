@@ -5,6 +5,17 @@ import { WorkflowApprovalRenderer } from './WorkflowApprovalRenderer'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 describe('桌面脚本审批摘要', () => {
+  it('混合流程显示整屏主目标及独立窗口分组', () => {
+    render(<WorkflowApprovalRenderer operation={{ remote_paths: [], local_paths: [], rename_mappings: [], action: 'run',
+      script_id: 'script', script_version: 7, resource_kind: 'host_desktop', host_source: { kind: 'screen' },
+      mode: 'mixed_desktop', lifecycle: 'binding_only', resource_id: 'display:screen', resource_name: '测试显示器',
+      workflow_windows: [{ scope_id: 'edit', title: '编辑器', mode: 'window_control' }] }} />)
+    expect(screen.getByText('hostDesktop.localDesktop')).toBeVisible()
+    expect(screen.getByText('测试显示器')).toBeVisible()
+    expect(screen.getByText('编辑器 · desktopWorkflow.windows.readWrite')).toBeVisible()
+    expect(screen.getByText('desktopWorkflow.windows.mixedConsent')).toBeVisible()
+  })
+
   it('按组展示无标题窗口与该组的读写权限', () => {
     render(<WorkflowApprovalRenderer operation={{ remote_paths: [], local_paths: [], rename_mappings: [], action: 'run',
       script_id: 'script', script_version: 5, resource_kind: 'host_desktop', mode: 'window_write', lifecycle: 'binding_only',

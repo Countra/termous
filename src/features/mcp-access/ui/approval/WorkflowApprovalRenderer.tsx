@@ -14,6 +14,8 @@ export function WorkflowApprovalRenderer({ operation }: { operation: McpApproval
   const host = operation.resource_kind === 'host_desktop'
   const mixed = operation.mode === 'mixed_desktop'
   const windowMode = operation.mode === 'window_read' || operation.mode === 'window_write'
+  const hostRunHint = operation.host_source?.kind === 'window' ? 'desktopWorkflow.approval.hostWindowRunHint'
+    : operation.host_source?.kind === 'screen' ? 'desktopWorkflow.approval.hostRunHint' : 'desktopWorkflow.approval.hostTargetRunHint'
   const items = [
     { key: 'script', label: t('desktopWorkflow.scriptName'), children: running ? operation.target_resource_name : operation.resource_name },
     { key: 'version', label: t('desktopWorkflow.approval.version'), children: `v${operation.script_version}` },
@@ -36,6 +38,6 @@ export function WorkflowApprovalRenderer({ operation }: { operation: McpApproval
     <ApprovalNotice warning={!running || operation.mode === 'takeover'}
       title={t(running ? operation.mode === 'takeover' ? 'desktopWorkflow.approval.takeover' : 'desktopWorkflow.approval.run' : 'desktopWorkflow.deleteScript')}
       description={t(running ? mixed ? 'desktopWorkflow.windows.mixedConsent' : windowMode ? operation.mode === 'window_write' ? 'desktopWorkflow.elements.runWrite' : 'desktopWorkflow.elements.runRead'
-        : host ? 'desktopWorkflow.approval.hostRunHint' : 'desktopWorkflow.approval.runHint' : 'desktopWorkflow.deleteHint')} />
+        : host ? hostRunHint : 'desktopWorkflow.approval.runHint' : 'desktopWorkflow.deleteHint')} />
   </>
 }
