@@ -24,7 +24,7 @@ export function bindDesktopInput(target: HTMLVideoElement, session: RemoteDeskto
   }
   const point = (event: PointerEvent | WheelEvent) => {
     const box = target.getBoundingClientRect(), size = session.dimensions
-    const rect = desktopVideoRect(box, size, target.videoWidth, target.videoHeight)
+    const rect = desktopVideoRect(box, size, target.videoWidth, target.videoHeight, target.style.objectFit === 'fill')
     if (!rect) return
     const x = (event.clientX - box.left - rect.left) / rect.scaleX
     const y = (event.clientY - box.top - rect.top) / rect.scaleY

@@ -43,6 +43,17 @@ it('点击以解码画面的实际留白和已呈现画布计算', () => {
   f.dispose()
 })
 
+it('窗口主动填满已呈现画布时命中边缘，不重复扣除解码留白', () => {
+  const f = fixture(true)
+  f.target.style.objectFit = 'fill'
+  f.session.dimensions = { width: 300, height: 100 }
+  Object.defineProperties(f.target, { videoWidth: { value: 298 }, videoHeight: { value: 98 } })
+  f.pointer('pointerdown', 100, 0)
+  f.pointer('pointerup', 100, 99)
+  expect(f.input.mock.calls.map(([v]) => [v.x, v.y])).toEqual([[150, 0], [150, 99]])
+  f.dispose()
+})
+
 it('releases a captured button outside the video at the last valid coordinate', () => {
   const f = fixture()
   f.pointer('pointerdown', 30, 40)
