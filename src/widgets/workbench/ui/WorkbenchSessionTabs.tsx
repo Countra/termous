@@ -17,11 +17,13 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from 'react'
-import { SessionQuickConnect } from '#features/hosts'
+import { SessionProfileQuickConnect } from '#features/hosts'
 import { SessionTabButton, SessionTabStrip } from '#shared/ui'
 import { HostAvatar, type Host } from '#entities/host'
+import type { HostAsset } from '#entities/host-asset'
 import { connectionReferenceMenuProps, type AgentConnectionReferenceProps } from '#entities/agent'
 import type { Session } from '#entities/session'
+import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import {
   buildSessionTabAppearanceItems,
   SessionTabMenuItem as TerminalTabMenuItem,
@@ -43,20 +45,19 @@ export type SessionTabMenuAction =
 interface WorkbenchSessionTabsProps extends AgentConnectionReferenceProps {
   sessions: Session[]
   hosts: Host[]
+  hostAssets: HostAsset[]
+  sshAccessProfiles: SSHAccessProfile[]
+  active: boolean
   activeSessionId?: string
   actionBusy: boolean
   preferences: SessionTabPreferenceMap
   closingSessionIds: ReadonlySet<string>
   colorSessionId: string | null
   draggingSessionId: string | null
-  quickConnectOpen: boolean
-  quickConnectQuery: string
   suppressNextClickRef: RefObject<boolean>
   getHostIconUrl: (iconId: string) => string
   resolveTitle: (session: Session) => string
-  onQuickConnectOpenChange: (open: boolean) => void
-  onQuickConnectQueryChange: (query: string) => void
-  onQuickConnect: (hostId: string) => Promise<void>
+  onQuickConnect: (profileId: string) => Promise<unknown>
   onOpenConnectionLauncher: () => void
   onMenuAction: (action: SessionTabMenuAction, session: Session) => void
   onColorPopoverOpenChange: (sessionId: string, open: boolean) => void
@@ -71,19 +72,18 @@ interface WorkbenchSessionTabsProps extends AgentConnectionReferenceProps {
 export function WorkbenchSessionTabs({
   sessions,
   hosts,
+  hostAssets,
+  sshAccessProfiles,
+  active,
   activeSessionId,
   actionBusy,
   preferences,
   closingSessionIds,
   colorSessionId,
   draggingSessionId,
-  quickConnectOpen,
-  quickConnectQuery,
   suppressNextClickRef,
   getHostIconUrl,
   resolveTitle,
-  onQuickConnectOpenChange,
-  onQuickConnectQueryChange,
   onQuickConnect,
   onOpenConnectionLauncher,
   onMenuAction,
@@ -112,14 +112,13 @@ export function WorkbenchSessionTabs({
       scrollRightLabel={t('workbench.scrollTabsRight')}
       tabsClassName={`${styles['terminal-tabs']} terminal-tabs`}
       trailing={(
-        <SessionQuickConnect
-          hosts={hosts}
+        <SessionProfileQuickConnect
+          intent="terminal"
+          hosts={hostAssets}
+          sshAccessProfiles={sshAccessProfiles}
+          active={active}
           actionBusy={actionBusy}
           triggerLabel={t('workbench.quickConnect.trigger')}
-          open={quickConnectOpen}
-          query={quickConnectQuery}
-          onOpenChange={onQuickConnectOpenChange}
-          onQueryChange={onQuickConnectQueryChange}
           onConnect={onQuickConnect}
           onOpenLauncher={onOpenConnectionLauncher}
           getHostIconUrl={getHostIconUrl}

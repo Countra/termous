@@ -2634,18 +2634,13 @@
     },
     "quickConnect": {
       "trigger": "New session",
-      "title": "Quick connect",
-      "search": "Search hosts",
-      "hostList": "Quick connect host list",
-      "empty": "No hosts available",
-      "noResults": "No matching hosts",
-      "count": "{{count}} hosts",
       "moreConnections": "More connections",
       "details": {
         "host": "Host",
         "standalone": "Standalone file connection"
       },
       "profiles": {
+        "terminal": "Quick SSH connection",
         "files": "Quick file connection",
         "remoteDesktop": "Quick desktop connection",
         "search": "Search profiles, hosts or addresses",

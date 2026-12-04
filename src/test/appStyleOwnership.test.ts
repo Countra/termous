@@ -394,7 +394,7 @@ test('主机表单与启动入口显式挂载共享控件 Module', () => {
   const hostLauncherSource = source('../features/hosts/ui/HostLauncherModal.tsx')
   const hostLauncherFiltersSource = source('../features/hosts/ui/HostLauncherAdvancedFilters.tsx')
   const proxyManagerSource = source('../features/hosts/ui/ProxyManagerModal.tsx')
-  const quickConnectSource = source('../features/hosts/ui/SessionQuickConnect.tsx')
+  const quickConnectSource = source('../features/hosts/ui/SessionProfileQuickConnectPanel.tsx')
   const hostManagementStyles = source('../features/hosts/ui/HostManagement.module.scss')
   const hostLauncherStyles = source('../features/hosts/ui/HostLauncherModal.module.scss')
 

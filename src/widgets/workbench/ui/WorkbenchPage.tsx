@@ -158,7 +158,7 @@ export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConne
   activeSession: Session | null
   actionBusy: boolean
   onOpenConnectionLauncher: () => void
-  onConnect: (hostId: string) => Promise<void>
+  onQuickConnectSSHProfile: (profileId: string) => Promise<unknown>
   onConnectSSHProfile: (sshProfileId: string) => Promise<void>
   onSelectSession: (sessionId: string) => void
   onDisconnect: (sessionId: string) => Promise<boolean>
@@ -203,7 +203,7 @@ export function WorkbenchPage({
   activeSession,
   actionBusy,
   onOpenConnectionLauncher,
-  onConnect,
+  onQuickConnectSSHProfile,
   onConnectSSHProfile,
   onSelectSession,
   onDisconnect,
@@ -309,8 +309,6 @@ export function WorkbenchPage({
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [colorSessionId, setColorSessionId] = useState<string | null>(null)
-  const [quickConnectOpen, setQuickConnectOpen] = useState(false)
-  const [quickConnectQuery, setQuickConnectQuery] = useState('')
   const [inventoryRequestView, setInventoryRequestView] = useState<SessionInventoryRequestView>({
     sessionId: '',
     loading: false,
@@ -322,13 +320,6 @@ export function WorkbenchPage({
   const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, detailsCollapsed)
   const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, detailsCollapsed)
 
-  useEffect(() => {
-    if (active) {
-      return
-    }
-    setQuickConnectOpen(false)
-    setQuickConnectQuery('')
-  }, [active])
   const activeInventorySignature = sessionInventoryViewSignature(activeSession)
   inventoryVisibleSessionIdRef.current = inventoryVisibleSessionId
   inventoryVisibleSignatureRef.current = activeInventorySignature
@@ -661,17 +652,6 @@ export function WorkbenchPage({
       await onConnectSSHProfile(session.ssh_profile_id)
     },
     [actionBusy, onConnectSSHProfile],
-  )
-  const connectQuickHost = useCallback(
-    async (hostId: string) => {
-      if (actionBusy) {
-        return
-      }
-      setQuickConnectOpen(false)
-      setQuickConnectQuery('')
-      await onConnect(hostId)
-    },
-    [actionBusy, onConnect],
   )
   useEffect(() => {
     const sessionIds = sessionView.sessions.map((session) => session.id)
@@ -1318,20 +1298,19 @@ export function WorkbenchPage({
               onReferenceAgentConnection={onReferenceAgentConnection}
               sessions={visibleSessions}
               hosts={hostView.hosts}
+              hostAssets={hostView.hostAssets}
+              sshAccessProfiles={hostView.sshAccessProfiles}
+              active={active}
               activeSessionId={activeSession?.id}
               actionBusy={actionBusy}
               preferences={sessionTabPreferences}
               closingSessionIds={closingSessionIds}
               colorSessionId={colorSessionId}
               draggingSessionId={terminalTabDrag?.dragging ? terminalTabDrag.sessionId : null}
-              quickConnectOpen={quickConnectOpen}
-              quickConnectQuery={quickConnectQuery}
               suppressNextClickRef={suppressNextTabClickRef}
               getHostIconUrl={getHostIconUrl}
               resolveTitle={resolveSessionTitle}
-              onQuickConnectOpenChange={setQuickConnectOpen}
-              onQuickConnectQueryChange={setQuickConnectQuery}
-              onQuickConnect={connectQuickHost}
+              onQuickConnect={onQuickConnectSSHProfile}
               onOpenConnectionLauncher={onOpenConnectionLauncher}
               onMenuAction={handleSessionTabMenuAction}
               onColorPopoverOpenChange={(sessionId, open) => {

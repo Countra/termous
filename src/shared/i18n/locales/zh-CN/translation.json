@@ -2629,18 +2629,13 @@
     },
     "quickConnect": {
       "trigger": "新建会话",
-      "title": "快速连接",
-      "search": "搜索主机",
-      "hostList": "快速连接主机列表",
-      "empty": "暂无可连接主机",
-      "noResults": "没有匹配的主机",
-      "count": "{{count}} 台主机",
       "moreConnections": "更多连接",
       "details": {
         "host": "所属主机",
         "standalone": "独立文件连接"
       },
       "profiles": {
+        "terminal": "SSH 快捷连接",
         "files": "文件快捷连接",
         "remoteDesktop": "桌面快捷连接",
         "search": "搜索配置、主机或地址",

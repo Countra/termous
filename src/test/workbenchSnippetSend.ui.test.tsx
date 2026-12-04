@@ -64,7 +64,7 @@ vi.mock('antd', () => {
 })
 
 vi.mock('#entities/host', () => ({ HostAvatar: () => null }))
-vi.mock('#features/hosts', () => ({ SessionQuickConnect: () => null }))
+vi.mock('#features/hosts', () => ({ SessionProfileQuickConnect: () => null }))
 vi.mock('#shared/hooks', () => ({
   usePersistentBooleanState: () => [false, vi.fn()],
   usePersistentJsonState: (key: string, fallback: unknown) => [
@@ -225,6 +225,7 @@ function workbenchViews(snippets: CodeSnippet[]): WorkbenchViewProps {
   return {
     hostView: {
       hosts: [],
+      hostAssets: [],
       groups: [],
       proxies: [],
       credentials: [],
@@ -272,7 +273,7 @@ function renderWorkbench(
     activeSession,
     actionBusy: false,
     onOpenConnectionLauncher: vi.fn(),
-    onConnect: vi.fn(async () => undefined),
+    onQuickConnectSSHProfile: vi.fn(async () => undefined),
     onConnectSSHProfile: vi.fn(async () => undefined),
     onSelectSession: vi.fn(),
     onDisconnect: vi.fn(async () => true),
@@ -311,20 +312,20 @@ describe('工作台命令片段发送门禁', () => {
 
   it('复制和重连严格复用会话的 SSH Profile', async () => {
     const user = userEvent.setup()
-    const onConnect = vi.fn(async () => undefined)
+    const onQuickConnectSSHProfile = vi.fn(async () => undefined)
     const onConnectSSHProfile = vi.fn(async () => undefined)
     const onDisconnect = vi.fn(async () => true)
-    renderWorkbench([], { onConnect, onConnectSSHProfile, onDisconnect })
+    renderWorkbench([], { onQuickConnectSSHProfile, onConnectSSHProfile, onDisconnect })
 
     await user.click(screen.getByRole('button', { name: 'duplicate-session' }))
     await waitFor(() => expect(onConnectSSHProfile).toHaveBeenCalledWith('ssh-profile-a'))
-    expect(onConnect).not.toHaveBeenCalled()
+    expect(onQuickConnectSSHProfile).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole('button', { name: 'restart-session' }))
     await waitFor(() => expect(onDisconnect).toHaveBeenCalledWith('session-a'))
     await waitFor(() => expect(onConnectSSHProfile).toHaveBeenCalledTimes(2))
     expect(onConnectSSHProfile).toHaveBeenLastCalledWith('ssh-profile-a')
-    expect(onConnect).not.toHaveBeenCalled()
+    expect(onQuickConnectSSHProfile).not.toHaveBeenCalled()
   })
 
   it('插入高风险命令不会请求确认，并且不会执行命令', async () => {

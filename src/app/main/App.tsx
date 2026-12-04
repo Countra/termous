@@ -816,12 +816,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   )
   const workbenchHostView = useMemo<WorkbenchPageProps['hostView']>(() => ({
     hosts: data.hosts,
+    hostAssets: data.hostAssets,
     groups: data.groups,
     proxies: data.proxies,
     credentials: data.credentials,
     hostReachability: data.hostReachability,
     sshAccessProfiles: data.sshAccessProfiles,
-  }), [data.credentials, data.groups, data.hostReachability, data.hosts, data.proxies, data.sshAccessProfiles])
+  }), [data.credentials, data.groups, data.hostAssets, data.hostReachability, data.hosts, data.proxies, data.sshAccessProfiles])
   const hostLauncherData = useMemo<HostLauncherData>(() => ({
     hostAssets: data.hostAssets,
     groups: data.groups,
@@ -1634,7 +1635,14 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           activeSession={activeSession}
                           actionBusy={actionBusy}
                           onOpenConnectionLauncher={openTerminalSessionLauncher}
-                          onConnect={(hostId) => runAction(() => actions.connect(hostId).then(() => undefined))}
+                          onQuickConnectSSHProfile={async (profileId) => {
+                            setActionBusy(true)
+                            try {
+                              await actions.connectSSHProfile(profileId)
+                            } finally {
+                              setActionBusy(false)
+                            }
+                          }}
                           onConnectSSHProfile={(sshProfileId) => runAction(
                             () => actions.connectSSHProfile(sshProfileId).then(() => undefined),
                           ).then(() => undefined)}

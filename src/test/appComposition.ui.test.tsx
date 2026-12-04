@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const testState = vi.hoisted(() => {
-  const action = vi.fn(async () => undefined)
+  const action = vi.fn<(...args: unknown[]) => Promise<undefined>>(async () => undefined)
   return {
     cloud: {
       getStatus: vi.fn<() => import('#common/contracts').CloudStatus | undefined>(() => undefined),
@@ -15,6 +15,7 @@ const testState = vi.hoisted(() => {
     runtime: { storageStatus: vi.fn(async () => ({ databases: [{ domain: 'core', status: 'ready', version: 51 }] })) },
     settingsGateway: { getModule: () => undefined, readModule: vi.fn(), updateModule: vi.fn(), subscribeSettings: () => () => {} },
     action,
+    connectSSHProfile: vi.fn((profileId: string) => action(profileId)),
     notifications: {
       open: vi.fn(),
       destroy: vi.fn(),
@@ -35,6 +36,7 @@ const testState = vi.hoisted(() => {
     agentLaunchIntent: null as import('#entities/agent').AgentLaunchIntent | null,
     onAgentLaunchIntentHandled: null as ((key: number) => void) | null,
     onWorkbenchReferenceAgentConnection: null as import('#entities/agent').AgentConnectionReferenceProps['onReferenceAgentConnection'] | null,
+    onWorkbenchQuickConnectSSHProfile: null as ((profileId: string) => Promise<unknown>) | null,
     forwardErrorEvent: null as import('#entities/forward').ForwardEvent | null,
     filesPageMounts: 0,
     filesPageUnmounts: 0,
@@ -329,6 +331,7 @@ vi.mock('#widgets/workbench', () => ({
     snippetView: Record<string, unknown>
     data?: unknown
     getHostIconUrl: (iconId: string) => string
+    onQuickConnectSSHProfile: (profileId: string) => Promise<unknown>
     onSnippetUsed?: (snippetId: string) => Promise<void>
     onReferenceAgentConnection?: import('#entities/agent').AgentConnectionReferenceProps['onReferenceAgentConnection']
   }) => {
@@ -357,6 +360,7 @@ vi.mock('#widgets/workbench', () => ({
     testState.workbenchForwardsIsArray = Array.isArray(forwards)
     testState.workbenchHostIconURL = getHostIconUrl('icon-a')
     testState.onWorkbenchReferenceAgentConnection = props.onReferenceAgentConnection ?? null
+    testState.onWorkbenchQuickConnectSSHProfile = props.onQuickConnectSSHProfile
     const [snippetUsageState, setSnippetUsageState] = useState('idle')
     useEffect(() => {
       testState.workbenchMounts += 1
@@ -805,7 +809,7 @@ vi.mock('#app/data-runtime', () => ({
     activeSession: null,
     forwardErrorEvent: testState.forwardErrorEvent,
     fileSessionClosures: {},
-    actions: new Proxy({}, { get: () => testState.action }),
+    actions: new Proxy({}, { get: (_, key) => key === 'connectSSHProfile' ? testState.connectSSHProfile : testState.action }),
   }),
 }))
 
@@ -838,6 +842,7 @@ describe('应用运行时组合合同', () => {
     testState.agentLaunchIntent = null
     testState.onAgentLaunchIntentHandled = null
     testState.onWorkbenchReferenceAgentConnection = null
+    testState.onWorkbenchQuickConnectSSHProfile = null
     testState.forwardErrorEvent = null
     testState.initializing = false
     testState.apiReady = false
@@ -871,6 +876,7 @@ describe('应用运行时组合合同', () => {
     Object.values(testState.projectionKeys).forEach((keys) => keys.splice(0))
     testState.action.mockReset()
     testState.action.mockResolvedValue(undefined)
+    testState.connectSSHProfile.mockReset()
     testState.notifications.error.mockReset()
     testState.notifications.success.mockReset()
     testState.notifications.warning.mockReset()
@@ -1023,6 +1029,7 @@ describe('应用运行时组合合同', () => {
     expect(testState.projectionKeys.workbenchHostView).toEqual([
       'credentials',
       'groups',
+      'hostAssets',
       'hostReachability',
       'hosts',
       'proxies',
@@ -1594,6 +1601,19 @@ describe('应用运行时组合合同', () => {
 
     expect(testState.launcherOpen).toBe(true)
     expect(testState.notifications.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('工作站快捷连接按 Profile 创建 SSH 会话，并将创建失败交给菜单', async () => {
+    const connectError = new Error('profile unavailable')
+    testState.connectSSHProfile.mockRejectedValueOnce(connectError)
+    render(<App />)
+
+    await act(async () => {
+      await expect(testState.onWorkbenchQuickConnectSSHProfile?.('ssh-secondary')).rejects.toBe(connectError)
+    })
+
+    expect(testState.connectSSHProfile).toHaveBeenCalledExactlyOnceWith('ssh-secondary')
+    expect(testState.notifications.error).not.toHaveBeenCalled()
   })
 
   it('Launcher 端口转发意图完整保留当前 SSH Profile', async () => {

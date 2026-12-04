@@ -1,28 +1,35 @@
 import { App as AntdApp, Popover, type InputRef } from 'antd'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { FileAccessProfile } from '#entities/file-access-profile'
+import type { RemoteDesktopAccessProfile } from '#entities/remote-desktop'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import { SessionNewTabButton, termousNotificationClassName } from '#shared/ui'
 import {
   buildSessionProfileQuickConnectItems,
   filterSessionProfileQuickConnectItems,
   type SessionProfileQuickConnectHost,
-  type SessionProfileQuickConnectSource,
 } from '../model/sessionProfileQuickConnect.ts'
 import { SessionProfileQuickConnectPanel } from './SessionProfileQuickConnectPanel.tsx'
 import styles from './SessionQuickConnect.module.scss'
 
-export type SessionProfileQuickConnectProps = SessionProfileQuickConnectSource & {
+export type SessionProfileQuickConnectProps = (
+  | { intent: 'terminal'; profiles?: never }
+  | { intent: 'files'; profiles: FileAccessProfile[] }
+  | { intent: 'remote_desktop'; profiles: RemoteDesktopAccessProfile[] }
+) & {
   hosts: readonly SessionProfileQuickConnectHost[]
   sshAccessProfiles: SSHAccessProfile[]
   triggerLabel: string
+  active?: boolean
+  actionBusy?: boolean
   getHostIconUrl?: (iconId: string) => string
   onConnect: (profileId: string) => Promise<unknown>
   onOpenLauncher?: () => void
 }
 
 export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProps) {
-  const { hosts, sshAccessProfiles, triggerLabel, getHostIconUrl, onConnect, onOpenLauncher } = props
+  const { hosts, sshAccessProfiles, triggerLabel, active = true, actionBusy = false, getHostIconUrl, onConnect, onOpenLauncher } = props
   const { t } = useTranslation()
   const { notification } = AntdApp.useApp()
   const [open, setOpen] = useState(false)
@@ -34,15 +41,27 @@ export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProp
   const inputRef = useRef<InputRef>(null)
   const panelRef = useRef<HTMLElement>(null)
   const { intent, profiles } = props
+  const visible = active && open
+  const busy = actionBusy || pendingId !== null
   const items = useMemo(() => buildSessionProfileQuickConnectItems(
-    intent === 'files' ? { intent, profiles } : { intent, profiles },
-    hosts, sshAccessProfiles,
+    {
+      sshAccessProfiles,
+      fileAccessProfiles: intent === 'files' ? profiles : [],
+      remoteDesktopProfiles: intent === 'remote_desktop' ? profiles : [],
+    }, intent, hosts,
   ), [intent, profiles, hosts, sshAccessProfiles])
   const filteredItems = useMemo(() => filterSessionProfileQuickConnectItems(items, query), [items, query])
 
+  useEffect(() => {
+    if (active) return
+    openCycle.current += 1
+    setOpen(false)
+    setQuery('')
+  }, [active])
+
   const changeOpen = (next: boolean) => {
     openCycle.current += 1
-    setOpen(next)
+    setOpen(active && next)
     if (!next) setQuery('')
   }
   const closeAndFocus = () => {
@@ -50,7 +69,8 @@ export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProp
     triggerRef.current?.focus({ preventScroll: true })
   }
   const connect = async (profileId: string) => {
-    if (pendingRef.current || !items.some((item) => item.profile.profileId === profileId && !item.unavailableReason)) return
+    if (!visible || actionBusy || pendingRef.current) return
+    if (!items.some((item) => item.profile.profileId === profileId && !item.unavailableReason)) return
     pendingRef.current = true
     setPendingId(profileId)
     const cycle = openCycle.current
@@ -70,6 +90,9 @@ export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProp
         description: error instanceof Error ? error.message : t('app.error'),
         className: termousNotificationClassName,
       })
+      if (openCycle.current === cycle && document.activeElement === document.body) {
+        inputRef.current?.focus({ preventScroll: true })
+      }
     } finally {
       pendingRef.current = false
       setPendingId(null)
@@ -77,19 +100,29 @@ export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProp
   }
 
   return (
-    <Popover open={open} trigger="click" placement="bottomLeft" arrow={false} destroyOnHidden
+    <Popover open={visible} trigger="click" placement="bottomLeft" arrow={false} destroyOnHidden
       classNames={{ root: styles.popover }} onOpenChange={changeOpen}
-      afterOpenChange={(visible) => { if (visible) inputRef.current?.focus({ preventScroll: true }) }}
+      afterOpenChange={(shown) => {
+        if (!shown) return
+        queueMicrotask(() => {
+          const trigger = triggerRef.current
+          if (trigger?.getAttribute('aria-expanded') !== 'true') return
+          const focused = trigger.ownerDocument.activeElement
+          if (focused === trigger || focused === trigger.ownerDocument.body) {
+            inputRef.current?.focus({ preventScroll: true })
+          }
+        })
+      }}
       content={(
-        <SessionProfileQuickConnectPanel intent={intent} active={open} inputRef={inputRef} panelRef={panelRef} items={filteredItems} totalCount={items.length}
-          query={query} pendingId={pendingId} getHostIconUrl={getHostIconUrl}
+        <SessionProfileQuickConnectPanel intent={intent} active={visible} inputRef={inputRef} panelRef={panelRef} items={filteredItems} totalCount={items.length}
+          query={query} busy={busy} pendingId={pendingId} getHostIconUrl={getHostIconUrl}
           onQueryChange={setQuery} onConnect={(id) => { void connect(id) }} onClose={closeAndFocus}
           onOpenLauncher={onOpenLauncher ? () => { changeOpen(false); onOpenLauncher() } : undefined}
         />
       )}
     >
-      <SessionNewTabButton ref={triggerRef} label={triggerLabel} active={open} busy={pendingId !== null}
-        aria-haspopup="dialog" aria-expanded={open}
+      <SessionNewTabButton ref={triggerRef} label={triggerLabel} active={visible} busy={pendingId !== null}
+        aria-haspopup="dialog" aria-expanded={visible}
       />
     </Popover>
   )
