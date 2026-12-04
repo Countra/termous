@@ -4,17 +4,18 @@ import { isWorkflowOCRQuery, type WorkflowOCRQuery } from './workflow-ocr.ts'
 import { isWorkflowCatalogWidth, isWorkflowEditorPanels } from './workflow-layout.ts'
 import { analysisPanelLimits } from './screen-analysis-records.ts'
 import { isWorkflowElementRequest, type WorkflowElementRequest } from './workflow-elements.ts'
+import { isWorkflowHistoryCommand } from './workflow-history.ts'
 import { isWindowAnchor, isWindowResolveQuery, isWindowRule, isWorkflowWindowSelection, isWorkflowWindowTarget, type WindowAnchor, type WindowResolveQuery } from './workflow-windows.ts'
 
 export const workflowDetachedActions = [
   'exchange',
   'create', 'load', 'change', 'selectStep', 'target', 'windowSelection', 'view', 'showRun', 'save', 'validate',
-  'history', 'closeHistory', 'restore', 'remove', 'copy', 'openRun', 'closeRun', 'changeRun',
+  'history', 'historyCommand', 'remove', 'copy', 'openRun', 'closeRun', 'changeRun',
   'start', 'control', 'refresh', 'refreshReport', 'viewDesktop', 'dismissNotice', 'presentation',
 ] as const
 export type WorkflowDetachedAction = typeof workflowDetachedActions[number]
 const noArgumentActions = new Set<WorkflowDetachedAction>([
-  'save', 'validate', 'history', 'closeHistory', 'remove', 'closeRun', 'start', 'refresh', 'refreshReport',
+  'save', 'validate', 'history', 'remove', 'closeRun', 'start', 'refresh', 'refreshReport',
 ])
 export function isWorkflowDetachedNoArgumentAction(name: WorkflowDetachedAction) {
   return noArgumentActions.has(name)
@@ -101,7 +102,7 @@ export function isWorkflowDetachedCommand(value: unknown): value is WorkflowDeta
     case 'view': return value.args.length === 1 && ['scripts', 'runs'].includes(String(arg))
     case 'control': return value.args.length === 1 && ['pause', 'resume', 'step', 'cancel'].includes(String(arg))
     case 'openRun': return value.args.length === 1 && typeof arg === 'boolean'
-    case 'restore': return value.args.length === 1 && Number.isSafeInteger(arg) && Number(arg) > 0
+    case 'historyCommand': return value.args.length === 1 && isWorkflowHistoryCommand(arg)
     case 'change': return record(arg) && fields(arg, ['name', 'description', 'tags', 'definition'])
       && (arg.name === undefined || typeof arg.name === 'string') && (arg.description === undefined || typeof arg.description === 'string')
       && (arg.tags === undefined || strings(arg.tags)) && (arg.definition === undefined || definition(arg.definition))

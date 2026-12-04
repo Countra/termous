@@ -240,22 +240,6 @@
   background: color-mix(in srgb, var(--app-bg) 24%, var(--surface));
 }
 
-.version-list > div {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.version-list span {
-  min-width: 0;
-  flex: 1;
-  color: var(--text-muted);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
 @container workflow (width <= 700px) {
   .workspace-header {
     gap: 0 8px;

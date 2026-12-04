@@ -2,6 +2,7 @@ import { bindAnalysisGateway } from '#entities/screen-analysis'
 import type { WorkflowGateway, WorkflowExchangeGateway } from '#entities/desktop-workflow'
 import type { WorkflowFileBridge } from '#common/contracts'
 import { WorkflowExchangeController } from '../exchange/WorkflowExchangeController'
+import { WorkflowHistoryController } from '../history/WorkflowHistoryController'
 import { newDefinition } from '../steps'
 import { applyWindowSelection, legacyWindowScope, rememberedWindows } from '../windows'
 import { sessionTarget } from '../target'
@@ -24,6 +25,7 @@ export class WorkflowController {
   readonly execution: WorkflowExecution
   readonly media: WorkflowMediaGateway
   readonly exchange: WorkflowExchangeController
+  private readonly history: WorkflowHistoryController
   reload = () => {}
   onViewDesktop: (id: string) => void | Promise<void> = () => {}
   runtimeStatus?: WorkflowMediaGateway['runtimeStatus']
@@ -31,6 +33,7 @@ export class WorkflowController {
   onRuntimeSettings?: () => Promise<void>
 
   constructor(private readonly gateway: WorkflowGateway, exchangeGateway?: WorkflowExchangeGateway, files?: WorkflowFileBridge) {
+    this.history = new WorkflowHistoryController(gateway, history => this.update({ history }))
     this.exchange = new WorkflowExchangeController(exchangeGateway, files, gateway, {
       context: () => ({ draft: this.state.draft, dirty: this.state.dirty, token: `${this.serial}:${this.edits}:${this.state.draft?.editingID}` }),
       changed: exchange => this.update({ exchange }),
@@ -41,7 +44,7 @@ export class WorkflowController {
         if (context.token !== `${this.serial}:${this.edits}:${this.state.draft?.editingID}`) return
         this.serial++
         this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
-          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined, versions: undefined })
+          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined })
       },
     })
     this.state.exchange = this.exchange.getSnapshot()
@@ -84,7 +87,15 @@ export class WorkflowController {
       target: this.state.chosenTarget ?? sessionTarget(this.environment.sessions, this.environment.activeSessionId), actions: this.actions }
   }
   private publish() { this.snapshot = this.project(); for (const listener of this.listeners) listener() }
-  private update(patch: Partial<WorkflowState>) { this.state = { ...this.state, ...patch }; this.publish() }
+  private update(patch: Partial<WorkflowState>) {
+    this.state = { ...this.state, ...patch }
+    const { history, draft, view, loadingScriptID } = this.state
+    if (history && (draft?.editingID !== history.editingID || view !== 'scripts' || (loadingScriptID && loadingScriptID !== history.scriptID))) {
+      this.history.close()
+      return
+    }
+    this.publish()
+  }
   configure(environment: WorkflowEnvironment, data: typeof this.data) {
     this.environment = environment; this.execution.environment = environment; this.data = data; this.publish()
   }
@@ -106,42 +117,44 @@ export class WorkflowController {
     }
   }
 
+  private async loadScript(id: string, canApply?: () => boolean) {
+    const { busy, loadingScriptID } = this.state
+    if ((busy && !loadingScriptID) || loadingScriptID === id || canApply?.() === false) return false
+    this.scriptRequest?.abort()
+    const request = new AbortController()
+    this.scriptRequest = request
+    this.serial++
+    this.update({ busy: true, loadingScriptID: id })
+    try {
+      const value = await this.gateway.get(id, request.signal)
+      if (request.signal.aborted || canApply?.() === false) return false
+      const draft = { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
+        description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }
+      this.scriptRequest = undefined
+      this.update({ view: 'scripts', draft,
+        busy: false, loadingScriptID: undefined, dirty: false, selected: undefined,
+        presentation: { ...this.state.presentation, foldedSteps: [] } })
+      return true
+    } catch (reason) {
+      if (!request.signal.aborted) this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } })
+      return false
+    } finally {
+      if (this.scriptRequest === request) {
+        this.scriptRequest = undefined
+        this.update({ busy: false, loadingScriptID: undefined })
+      }
+    }
+  }
+
   readonly actions: WorkflowActions = {
     exchange: command => this.exchange.dispatch(command),
     create: name => {
       if (this.state.busy) return
       this.serial++
       this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), name, description: '', tags: [], definition: newDefinition() },
-        dirty: true, selected: undefined, versions: undefined, presentation: { ...this.state.presentation, foldedSteps: [] } })
+        dirty: true, selected: undefined, presentation: { ...this.state.presentation, foldedSteps: [] } })
     },
-    load: async id => {
-      const { busy, loadingScriptID } = this.state
-      if ((busy && !loadingScriptID) || loadingScriptID === id) return false
-      this.scriptRequest?.abort()
-      const request = new AbortController()
-      this.scriptRequest = request
-      this.serial++
-      this.update({ busy: true, loadingScriptID: id })
-      try {
-        const value = await this.gateway.get(id, request.signal)
-        if (request.signal.aborted) return false
-        const draft = { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
-          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }
-        this.scriptRequest = undefined
-        this.update({ view: 'scripts', draft,
-          busy: false, loadingScriptID: undefined, dirty: false, selected: undefined, versions: undefined,
-          presentation: { ...this.state.presentation, foldedSteps: [] } })
-        return true
-      } catch (reason) {
-        if (!request.signal.aborted) this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } })
-        return false
-      } finally {
-        if (this.scriptRequest === request) {
-          this.scriptRequest = undefined
-          this.update({ busy: false, loadingScriptID: undefined })
-        }
-      }
-    },
+    load: id => this.loadScript(id),
     change: patch => {
       if (!this.state.draft) return
       this.edits++; this.update({ draft: { ...this.state.draft, ...patch }, dirty: true })
@@ -175,26 +188,32 @@ export class WorkflowController {
         this.update({ notice: { id: crypto.randomUUID(), kind: 'validation', editor: draft.editingID, diagnostics } })
       })
     },
-    history: async () => { if (this.state.draft?.script) await this.work(async () => this.update({ versions: await this.gateway.versions(this.state.draft!.script!.id) })) },
-    closeHistory: () => this.update({ versions: undefined }),
-    restore: async number => {
-      const script = this.state.draft?.script
-      if (!script) return
-      let restored = false
-      await this.work(async () => { await this.gateway.restore(script.id, number, script.revision); this.update({ versions: undefined }); this.reload(); restored = true })
-      if (restored) await this.actions.load(script.id)
+    history: async () => {
+      const { draft, busy, view } = this.state
+      if (draft?.script && !busy && view === 'scripts') await this.history.open(draft.editingID, draft.script)
+    },
+    historyCommand: async command => {
+      const { history, busy } = this.state
+      if (!history || busy && command.kind !== 'close') return
+      const edits = this.edits
+      await this.history.dispatch(command, async () => {
+        this.reload()
+        // 重载期间也可能有模板上传结果写回草稿，应用读取结果前再次确认归属和编辑次数。
+        return this.loadScript(history.scriptID, () => this.state.history?.id === history.id &&
+          this.state.draft?.editingID === history.editingID && this.edits === edits)
+      })
     },
     remove: async () => {
       const script = this.state.draft?.script
       if (!script) return
       if (this.state.busy) return
       this.update({ busy: true })
-      try { await this.gateway.remove(script.id, script.revision); this.update({ draft: undefined, dirty: false, versions: undefined }); this.reload() }
+      try { await this.gateway.remove(script.id, script.revision); this.update({ draft: undefined, dirty: false }); this.reload() }
       catch (reason) { this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } }); throw reason }
       finally { this.update({ busy: false }) }
     },
     copy: name => {
-      if (this.state.draft && !this.state.busy) this.update({ draft: { ...structuredClone(this.state.draft), editingID: crypto.randomUUID(), script: undefined, name }, dirty: true, versions: undefined })
+      if (this.state.draft && !this.state.busy) this.update({ draft: { ...structuredClone(this.state.draft), editingID: crypto.randomUUID(), script: undefined, name }, dirty: true })
     },
     openRun: debug => {
       const draft = this.state.draft
@@ -220,5 +239,5 @@ export class WorkflowController {
     },
   }
   activate() { this.exchange.activate() }
-  dispose() { this.serial++; this.scriptRequest?.abort(); this.exchange.dispose(); this.execution.dispose() }
+  dispose() { this.serial++; this.scriptRequest?.abort(); this.history.close(); this.exchange.dispose(); this.execution.dispose() }
 }

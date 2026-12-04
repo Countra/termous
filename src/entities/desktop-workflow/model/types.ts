@@ -51,6 +51,15 @@ export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7; paramet
 export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
 export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }
+export interface VersionSummary { number: number; author: Author; name: string; created_at: string; protected: boolean }
+export interface VersionHistory {
+  current: VersionSummary
+  items: VersionSummary[]
+  history_count: number
+  history_limit: number | null
+  protected_count: number | null
+  next_before?: number
+}
 export interface SaveInput { expected_revision: number; name: string; description: string; tags: string[]; definition: Definition }
 export interface Diagnostic { step_id?: string; field: string; code: string }
 export interface Asset { id: string; run_id?: string; sha256: string; width: number; height: number; size: number; created_at: string }
@@ -102,7 +111,9 @@ export interface WorkflowGateway extends AnalysisGateway {
   get(id: string, signal?: AbortSignal): Promise<{ script: Script; version: Version }>
   save(id: string | undefined, input: SaveInput): Promise<Script>
   remove(id: string, revision: number): Promise<void>
-  versions(id: string): Promise<Version[]>
+  versionHistory(id: string, before?: number, signal?: AbortSignal): Promise<VersionHistory>
+  version(id: string, number: number, signal?: AbortSignal): Promise<Version>
+  deleteVersions(id: string, expectedRevision: number, versions: number[]): Promise<{ deleted_versions: number[] }>
   restore(id: string, version: number, expectedRevision: number): Promise<Script>
   validate(definition: Definition): Promise<Diagnostic[]>
   upload(file: Blob): Promise<Asset>
@@ -120,6 +131,7 @@ export interface WorkflowGateway extends AnalysisGateway {
   ocrReport(id: string, index: number, offset?: number, limit?: number, signal?: AbortSignal): Promise<OCRReportPage>
   listRuns(signal?: AbortSignal): Promise<Run[]>
   run(id: string, signal?: AbortSignal): Promise<{ run: Run; steps: StepResult[] }>
+  runDefinition(id: string, signal?: AbortSignal): Promise<Definition>
   start(input: StartInput): Promise<Run>
   control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel'): Promise<Run>
   eventsURL(): string

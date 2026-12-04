@@ -202,6 +202,37 @@ it('子窗口草稿由唯一宿主持有，旧所有者不能覆盖新草稿，�
   expect(controller.getSnapshot().state.draft?.name).toBe('下一份草稿')
 })
 
+it('独立窗口删版绑定编辑者和当次历史弹窗，批量参数严格校验', async () => {
+  const { gateway, controller, adapter } = fixture()
+  const definition = controller.getSnapshot().state.draft!.definition
+  const script = { id: 'script', revision: 3, name: '已保存流程', description: '', tags: [], created_at: '', updated_at: '' }
+  const version = (number: number) => ({ number, script_id: script.id, definition, created_at: '' })
+  const summary = (number: number) => ({ number, author: { origin: 'app' }, name: script.name, created_at: '', protected: false })
+  gateway.get = vi.fn().mockResolvedValue({ script, version: version(3) })
+  gateway.versionHistory = vi.fn().mockResolvedValue({ current: summary(3), items: [summary(2), summary(1)], history_count: 2, history_limit: 50, protected_count: 0 })
+  gateway.version = vi.fn(async (_id, number) => version(number))
+  gateway.deleteVersions = vi.fn().mockResolvedValue({ deleted_versions: [2, 1] })
+  try {
+    await controller.actions.load(script.id)
+    const owner = controller.getSnapshot().state.draft!.editingID
+    const base = { connection, kind: 'request' as const, operation: 'command' as const }
+    await adapter.handle({ ...base, payload: { name: 'history', args: [], owner } })
+    const historyID = controller.getSnapshot().state.history!.id
+    const remove = { kind: 'delete', id: historyID, revision: 3, versions: [2, 1] }
+    const packet = { ...base, payload: { name: 'historyCommand', args: [remove], owner } }
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, owner: 'old-editor' } })).toMatchObject({ ok: false })
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, args: [{ ...remove, versions: [2, 2] }] } })).toMatchObject({ ok: false })
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, args: [{ ...remove, versions: new Array<number>(1) }] } })).toMatchObject({ ok: false })
+    expect(gateway.deleteVersions).not.toHaveBeenCalled()
+    expect(await adapter.handle(packet)).toMatchObject({ ok: true })
+    expect(gateway.deleteVersions).toHaveBeenCalledExactlyOnceWith(script.id, 3, [2, 1])
+    await controller.actions.historyCommand({ kind: 'close', id: historyID })
+    await controller.actions.history()
+    await adapter.handle(packet)
+    expect(gateway.deleteVersions).toHaveBeenCalledOnce()
+  } finally { controller.dispose() }
+})
+
 it('启动响应丢失后跨视图保留原始参数、会话代次和请求标识', async () => {
   const { gateway, controller } = fixture()
   const definition = controller.getSnapshot().state.draft!.definition
@@ -252,12 +283,15 @@ it('独立窗口仅能读取当前执行固定版本的模板，切换报告后�
   const media = new WorkflowMediaHost(gateway, controller)
   const definition: Definition = { schema_version: 1, parameters: [], steps: [{ id: 'image', name: '', kind: 'image.assert', action: {}, image: { asset_id: 'historical-template', offset: { x: 0, y: 0 } } }] }
   const run = { id: 'run', script_id: 'script', version: 1 } as Run
-  gateway.versions = vi.fn().mockResolvedValue([{ script_id: 'script', number: 1, definition, created_at: '' }])
+  gateway.runDefinition = vi.fn(async id => {
+    if (id === 'next') throw Object.assign(new Error('固定版本不存在'), { status: 404 })
+    return definition
+  })
   vi.mocked(gateway.run).mockResolvedValue({ run, steps: [] })
   vi.mocked(gateway.asset).mockResolvedValue(new Blob(['image'], { type: 'image/png' }))
   controller.execution.selectReport(run.id, true)
   await waitFor(() => expect(controller.getSnapshot().execution.report.definition?.status).toBe('ready'))
-  expect(controller.getSnapshot().state.versions).toBeUndefined()
+  expect(controller.getSnapshot().state.history).toBeUndefined()
   await expect(media.handle({ kind: 'asset', id: 'historical-template' })).resolves.toMatchObject({ type: 'image/png' })
   await expect(media.handle({ kind: 'asset', id: 'foreign-template' })).rejects.toThrow('workflow_asset_unavailable')
   vi.mocked(gateway.run).mockResolvedValue({ run: { ...run, id: 'next', version: 2 }, steps: [] })

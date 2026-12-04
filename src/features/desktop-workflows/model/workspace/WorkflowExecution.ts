@@ -12,7 +12,7 @@ export class WorkflowExecution {
   private listeners = new Set<() => void>()
   private pending = new Map<string, string>()
   private request?: AbortController
-  private definitionRequest?: { id: string; script: string; version: number }
+  private definitionRequest?: { id: string; script: string; version: number; controller: AbortController }
   private reportID?: string
   private reportActive = false
   private controlling = false
@@ -79,8 +79,12 @@ export class WorkflowExecution {
     }
   }
   selectReport(id: string | undefined, active: boolean) {
-    if (this.reportID !== id) {
+    const changed = id !== this.reportID
+    if (changed || (!active && this.state.report.definition?.status === 'loading')) {
+      this.definitionRequest?.controller.abort()
       this.definitionRequest = undefined
+    }
+    if (changed) {
       this.update({ report: { busy: this.controlling, loading: false } })
     }
     this.reportID = id; this.reportActive = active
@@ -88,11 +92,12 @@ export class WorkflowExecution {
   }
   readonly refreshReport = async (retryDefinition = false) => {
     this.request?.abort()
-    const controller = new AbortController(); this.request = controller
     const id = this.reportID
     if (!id || !this.reportActive) {
+      this.request = undefined
       this.update({ report: { ...this.state.report, loading: false, ...(!id ? { value: undefined } : {}) } }); return
     }
+    const controller = new AbortController(); this.request = controller
     this.update({ report: { ...this.state.report, loading: true, error: undefined } })
     try {
       const value = await this.gateway.run(id, controller.signal)
@@ -107,18 +112,18 @@ export class WorkflowExecution {
     const status = this.state.report.definition?.status
     if (previous?.id === run.id && previous.script === run.script_id && previous.version === run.version
       && !(retry && (status === 'failed' || status === 'unavailable'))) return
-    const request = { id: run.id, script: run.script_id, version: run.version }
+    previous?.controller.abort()
+    const request = { id: run.id, script: run.script_id, version: run.version, controller: new AbortController() }
     this.definitionRequest = request
     this.update({ report: { ...this.state.report, definition: { runID: run.id, status: 'loading' } } })
     try {
-      // 历史详情只读取本次执行的固定版本，不能回退到当前草稿或最新版本。
-      const versions = await this.gateway.versions(run.script_id)
-      const definition = versions.find(item => item.script_id === run.script_id && item.number === run.version)?.definition
+      // 通过运行记录读取固定定义，即使该版本已从流程历史移除。
+      const definition = await this.gateway.runDefinition(run.id, request.controller.signal)
       if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report,
         definition: { runID: run.id, status: definition ? 'ready' : 'unavailable', value: definition } } })
-    } catch {
-      // 流程可能已删除，或者版本请求失败；报告与运行控制仍保持可用，允许手动重试。
-      if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status: 'failed' } } })
+    } catch (reason) {
+      const status = workflowFailure(reason).status === 404 ? 'unavailable' : 'failed'
+      if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status } } })
     }
   }
   control = async (action: 'pause' | 'resume' | 'step' | 'cancel') => {
@@ -139,7 +144,7 @@ export class WorkflowExecution {
     } finally { this.controlling = false; this.update({ report: { ...this.state.report, busy: false } }) }
   }
   reportError(reason: unknown) { this.update({ report: { ...this.state.report, error: workflowFailure(reason) } }) }
-  dispose() { this.request?.abort(); this.definitionRequest = undefined }
+  dispose() { this.request?.abort(); this.definitionRequest?.controller.abort(); this.definitionRequest = undefined }
 }
 
 export async function prepareWorkflowForeground() {

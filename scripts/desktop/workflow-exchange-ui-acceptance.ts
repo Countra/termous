@@ -21,8 +21,21 @@ async function main() {
     window.webContents.on('console-message', event => { if (event.level === 'error') errors.push(event.message) })
   })
   const host = new BrowserWindow({ width: 1440, height: 1000, show: false, webPreferences: {
-    preload: path.join(output, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false,
+    preload: path.join(output, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false, offscreen: true,
   } })
+  const captureHistory = async (filename: string, selector = '[data-workflow-history]') => {
+    const waitForPaint = () => js(host, 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))')
+    await waitForPaint()
+    await until(() => js(host, `(() => {
+      const modal = document.querySelector(${JSON.stringify(selector)})?.closest('[role="dialog"]')
+      return modal?.offsetWidth > 0 && Math.abs(modal.getBoundingClientRect().width - modal.offsetWidth) <= 1 &&
+        getComputedStyle(modal).opacity === '1' && modal.getAnimations({ subtree: true }).every(animation => animation.playState !== 'running')
+    })()`), '版本历史弹窗未完成绘制')
+    await waitForPaint()
+    const screenshot = await host.webContents.capturePage(undefined, { stayHidden: true })
+    assert(!screenshot.isEmpty(), '版本历史截图为空')
+    await writeFile(path.join(directory, filename), screenshot.toPNG())
+  }
   const page = new URL('scripts/desktop/workflow-exchange-preview.html', baseURL).href
   const trusted = (event: Electron.IpcMainInvokeEvent) => event.sender === host.webContents && event.senderFrame === host.webContents.mainFrame && event.senderFrame.url === page
   const manager = new DetachedWindows({ host: () => host, trusted, reveal: () => {}, appearance: () => ({ theme: 'dark', language: 'zh-CN' }),
@@ -128,16 +141,110 @@ async function main() {
 
     // 更新源脚本后从历史面板导出 v1，核对快照仍含 v1 的元数据。
     const old = await request(`/${script.id}`)
-    await request(`/${script.id}`, { method: 'PUT', body: JSON.stringify({ expected_revision: 1, name: '更新后的流程', description: '', tags: [], definition: old.version.definition }) })
+    const revise = (revision: number, name: string) => request(`/${script.id}`, { method: 'PUT', body: JSON.stringify({
+      expected_revision: revision, name, description: '', tags: [], definition: old.version.definition,
+    }) })
+    await revise(1, '首次修订')
+    await revise(2, '更新后的流程')
     await until(() => js(host, `document.body.textContent.includes('更新后的流程')`), '版本事件没有刷新库')
-    await js(host, `[...document.querySelectorAll('button')].find(node=>node.textContent.includes('更新后的流程')).click()`)
+    await js(host, `[...document.querySelectorAll('button[data-workflow-entry]')].find(node=>node.textContent.includes('更新后的流程')).click()`)
+    await until(() => js(host, `document.querySelector('button[aria-label="编辑流程名称"]')?.textContent.trim()==='更新后的流程'`), '新版本编辑器未载入')
     await click(host, '更多操作'); await click(host, '版本历史', '[role="menuitem"]')
-    await until(() => js(host, `!![...document.querySelectorAll('[role="dialog"] strong')].find(node=>node.textContent==='v1')`), '历史版本未加载')
-    await js(host, `[...document.querySelectorAll('[role="dialog"] strong')].find(node=>node.textContent==='v1').parentElement.querySelector('button').click()`)
+    await until(() => js(host, `!!document.querySelector('[role="dialog"] button[data-version="1"]')`), '历史版本未加载')
+    assert(await js(host, `(() => {
+      const current = document.querySelector('[data-history-list] button[aria-current="true"]')
+      current.focus()
+      current.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      return document.activeElement?.dataset.version === '2'
+    })()`), '方向键未将焦点移到历史版本')
+    await js(host, `document.querySelector('[role="dialog"] button[data-version="1"]').click()`)
+    await until(() => js(host, `document.querySelector('[data-history-detail] h3')?.textContent===${JSON.stringify(manifest.name)}`), '历史版本详情未载入')
+    const listPosition = '[document.querySelector("[data-history-list]").clientWidth, document.querySelector("[data-history-scroll]").scrollTop]'
+    const beforeSelection = await js(host, listPosition)
+    await js(host, `document.querySelector('[data-history-list] input[aria-label="选择 v2"]').click()`)
+    await until(() => js(host, `document.querySelector('[role="dialog"] strong[role="status"]')?.textContent==='已选 1 个版本'`), '勾选后没有显示已选数量')
+    assert.deepEqual(await js(host, listPosition), beforeSelection, '勾选后列表宽度或滚动位置变化')
+    assert(await js(host, `(() => {
+      const detail = document.querySelector('[data-history-detail]')
+      return detail.clientWidth > 0 && detail.querySelector('h3').textContent === ${JSON.stringify(manifest.name)} &&
+        document.querySelector('[data-history-list] button[data-version="1"]').getAttribute('aria-current') === 'true'
+    })()`), '勾选另一版本后当前详情发生变化')
+    await captureHistory('history-dark.png')
+    await click(host, '取消勾选', '[role="dialog"] button')
+    await until(() => js(host, `!document.querySelector('[data-history-list] input:checked') &&
+      document.activeElement === document.querySelector('[data-history-select-page] input')`), '清空勾选没有恢复选择入口焦点')
+    const deleteTargets = '[data-history-delete-targets]'
+    const deleteButtons = `.ant-modal-confirm:has(${deleteTargets}) button`
+    await js(host, `Array.from(document.querySelectorAll('[data-history-detail] button')).find(button=>button.textContent==='删除版本').focus()`)
+    await click(host, '删除版本', '[data-history-detail] button')
+    await until(() => js(host, `document.activeElement?.matches(${JSON.stringify(deleteButtons)}) &&
+      document.activeElement.textContent.replaceAll(' ','')==='取消'`), '删除确认未将焦点置于取消')
+    assert.deepEqual(await js(host, `[...document.querySelectorAll('${deleteTargets} li')].map(row=>[row.querySelector('strong').textContent,row.querySelector('span').textContent])`), [['v1', manifest.name]])
+    await captureHistory('history-delete-dark.png', deleteTargets)
+    await click(host, '取消', deleteButtons)
+    await until(() => js(host, `!document.querySelector('${deleteTargets}') &&
+      document.activeElement?.closest('[data-history-detail]') && document.activeElement.textContent==='删除版本'`), '取消删除后未返回原操作')
+    assert.equal((await request(`/${script.id}/history`)).history_count, 2)
+    await click(host, '导出流程', '[data-history-detail] button')
     const history = path.join(directory, '历史版本.json')
     queue('save', history); await exportWorkflow(host, 'json', true)
     assert.equal(JSON.parse(await readFile(history, 'utf8')).name, manifest.name)
     cases.push('历史版本导出保持原元数据')
+    await js(host, `document.querySelector('[data-history-list] button[data-version="2"]').click()`)
+    await until(() => js(host, `document.querySelector('[data-history-detail] h3')?.textContent==='首次修订'`), '恢复目标版本未载入')
+    await click(host, '恢复为新版本', '[data-history-detail] button')
+    await click(host, '恢复为新版本', '.ant-modal-confirm button')
+    await until(async () => (await request(`/${script.id}`)).script.revision === 4, '恢复未生成新版本')
+    await until(() => js(host, `!document.querySelector('[data-history-detail]')`), '恢复后历史弹窗未关闭')
+    await host.loadURL(`${page}?theme=light`)
+    await until(() => js(host, `document.documentElement.dataset.theme==='light' &&
+      !!document.querySelector('button[data-workflow-entry][aria-label="首次修订"]')`), '浅色流程列表未加载')
+    await js(host, `document.querySelector('button[data-workflow-entry][aria-label="首次修订"]').click()`)
+    await until(() => js(host, `document.querySelector('button[aria-label="编辑流程名称"]')?.textContent.trim()==='首次修订'`), '浅色流程编辑器未加载')
+    host.setSize(580, 710)
+    await click(host, '更多操作'); await click(host, '版本历史', '[role="menuitem"]')
+    await until(() => js(host, `!!document.querySelector('[role="dialog"] button[data-version="1"]')`), '窄窗版本列表未显示')
+    assert(await js(host, `getComputedStyle(document.querySelector('[data-history-detail]')).display==='none'`), '窄窗应先显示列表')
+    await js(host, `document.querySelector('[role="dialog"] button[data-version="1"]').click()`)
+    await until(() => js(host, `!![...document.querySelectorAll('[data-history-detail] h3')].find(node=>node.textContent===${JSON.stringify(manifest.name)})`), '窄窗未显示所选版本详情')
+    assert(await js(host, `(()=>{const modal=document.querySelector('[role="dialog"] .ant-modal-container').getBoundingClientRect();return modal.top>=0&&modal.bottom<=innerHeight})()`), '版本历史溢出视口')
+    await click(host, '返回版本列表', '[data-history-detail] button')
+    await until(() => js(host, `document.activeElement?.getAttribute('data-version')==='1'`), '返回窄窗列表后未恢复所选行焦点')
+    await js(host, `document.querySelector('[data-history-select-page] input').click()`)
+    await until(() => js(host, `document.querySelectorAll('[data-history-scroll] input:checked').length===3`), '全选应只勾选本页历史版本')
+    await js(host, `document.querySelector('[data-history-list] input[aria-label="选择 v3"]').click()`)
+    await until(() => js(host, `document.querySelector('[role="dialog"] strong[role="status"]')?.textContent==='已选 2 个版本'`), '逐项取消后已选数量错误')
+    await js(host, `document.querySelector('[data-history-list] button[data-version="2"]').click()`)
+    await until(() => js(host, `document.querySelector('[data-history-detail] h3')?.textContent==='首次修订'`), '批量勾选时无法浏览详情')
+    await click(host, '返回版本列表', '[data-history-detail] button')
+    assert.equal(await js(host, `document.querySelectorAll('[data-history-scroll] input:checked').length`), 2, '窄窗查看详情后丢失勾选')
+    await captureHistory('history-light-compact.png')
+    await click(host, '删除所选', '[role="dialog"] button')
+    await until(() => js(host, `document.querySelectorAll('${deleteTargets} li').length===2`), '批量删除未展示所选版本')
+    assert.deepEqual(await js(host, `[...document.querySelectorAll('${deleteTargets} strong')].map(node=>node.textContent)`), ['v2', 'v1'])
+    await captureHistory('history-delete-light.png', deleteTargets)
+    await click(host, '删除版本', deleteButtons)
+    await until(async () => (await request(`/${script.id}/history`)).items.map((item: { number: number }) => item.number).join(',') === '3', '批量删除未移除勾选的两个历史版本')
+    await until(() => js(host, `!document.querySelector('${deleteTargets}') && document.activeElement?.dataset.version==='3'`), '删除后未将焦点交回剩余版本')
+    assert.equal((await request(`/${script.id}`)).script.revision, 4)
+    cases.push('历史列表原地批量管理，深浅主题、键盘导航和窄窗详情保留勾选')
+    cases.push('删除确认列出单个和多个目标，取消恢复焦点，批量删除仅移除勾选项')
+    const historySettingsURL = `${api}/api/v1/settings/desktop_workflow_history`
+    const historySettings = await fetch(historySettingsURL, { headers })
+    assert(historySettings.ok)
+    const policy = await historySettings.json()
+    assert.equal(policy.value.max_history_versions, 50)
+    const changed = await fetch(historySettingsURL, { headers, method: 'PATCH', body: JSON.stringify({
+      expected_revision: policy.revision, patch: { max_history_versions: 0 },
+    }) })
+    assert.equal(changed.status, 200, await changed.text())
+    assert.equal((await request(`/${script.id}/history`)).history_count, 1)
+    await revise(4, '应用历史上限')
+    const retained = await request(`/${script.id}/history`)
+    assert.equal(retained.current.number, 5)
+    assert.equal(retained.history_limit, 0)
+    assert.equal(retained.history_count, 0)
+    cases.push('统一设置保存零上限，现有历史到下次保存时清理')
     assert.equal(choices.length, 0)
     assert.deepEqual(errors, [])
     assert(!(await readdir(directory)).some(name => name.startsWith('.workflow-export-')))

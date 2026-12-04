@@ -1,10 +1,11 @@
-import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels, WorkflowWindowSelection, WorkflowWindowTarget } from '#common/contracts'
-import type { Definition, Diagnostic, Run, Script, StartInput, StepResult, Version, WorkflowGateway } from '#entities/desktop-workflow'
+import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels, WorkflowHistoryCommand, WorkflowWindowSelection, WorkflowWindowTarget } from '#common/contracts'
+import type { Definition, Diagnostic, Run, Script, StartInput, StepResult, WorkflowGateway } from '#entities/desktop-workflow'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import type { WorkflowTarget } from '../target'
 import type { AIRuntimeStatus } from '#entities/ai-runtime'
 import type { ExchangeCommand, ExchangeState } from '../exchange/types'
 import type { WorkflowFailure } from '../failure'
+import type { WorkflowHistoryState } from '../history/WorkflowHistoryController'
 export { workflowFailure, type WorkflowFailure } from '../failure'
 
 export interface WorkflowDraft { editingID: string; script?: Script; name: string; description: string; tags: string[]; definition: Definition }
@@ -50,7 +51,7 @@ export interface WorkflowState {
   exchange?: ExchangeState
   draft?: WorkflowDraft; dirty: boolean; view: 'scripts' | 'runs'; selected?: string; selectedRun?: string
   loadingScriptID?: string
-  notice?: WorkflowNotice; busy: boolean; versions?: Version[]; chosenTarget?: WorkflowTarget
+  notice?: WorkflowNotice; busy: boolean; history?: WorkflowHistoryState; chosenTarget?: WorkflowTarget
   windowSelections?: { editingID: string; targets: Record<string, HostDesktopTarget> }
   presentation: WorkflowPresentation
 }
@@ -68,8 +69,7 @@ export interface WorkflowActions {
   save: () => Promise<void>
   validate: () => Promise<void>
   history: () => Promise<void>
-  closeHistory: () => void
-  restore: (version: number) => Promise<void>
+  historyCommand: (command: WorkflowHistoryCommand) => Promise<void>
   remove: () => Promise<void>
   copy: (name: string) => void
   openRun: (debug: boolean) => void

@@ -21,7 +21,7 @@ export async function importWorkflow(window: BrowserWindow, images = false) {
   if (images) await until(() => js(window, `!!document.querySelector('[data-workflow-exchange="transfer"] img')?.naturalWidth`), '模板图片未经过预览媒体通道显示')
   await click(window, '确认新建')
   await until(() => js(window, `document.body.textContent.includes('已导入「')`), '导入没有提交成功')
-  await click(window, '关闭'); await exchangeClosed(window)
+  await click(window, '关闭', '[role="dialog"] .ant-modal-footer button'); await exchangeClosed(window)
 }
 export async function exportWorkflow(window: BrowserWindow, layout: 'zip' | 'json' | 'directory', history = false, afterExport?: () => Promise<void>) {
   if (!history) { await click(window, '更多操作'); await click(window, '导出流程', '[role="menuitem"]') }
@@ -30,5 +30,5 @@ export async function exportWorkflow(window: BrowserWindow, layout: 'zip' | 'jso
   await click(window, '选择保存位置', '[role="dialog"] .ant-modal-footer button')
   await until(() => js(window, `document.body.textContent.includes('已导出：')`), '导出没有保存成功')
   await afterExport?.()
-  await click(window, '关闭'); await exchangeClosed(window)
+  await click(window, '关闭', '[role="dialog"] .ant-modal-footer button'); await exchangeClosed(window)
 }

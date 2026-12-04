@@ -1,4 +1,4 @@
-import type { Asset, Definition, Diagnostic, ImageTarget, Located, Preview, Run, SaveInput, Script, Snapshot, StartInput, StepResult, Target, Point, Version, WorkflowGateway } from '#entities/desktop-workflow'
+import type { Asset, Definition, Diagnostic, ImageTarget, Located, Preview, Run, SaveInput, Script, Snapshot, StartInput, StepResult, Target, Point, Version, VersionHistory, WorkflowGateway } from '#entities/desktop-workflow'
 import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import { TermousApiError } from '#shared/api'
 import { ScreenAnalysisClient } from '#entities/screen-analysis'
@@ -63,7 +63,18 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   get(id: string, signal?: AbortSignal) { return this.request<{ script: Script; version: Version }>(`${scripts}/${key(id)}`, { signal }) }
   save(id: string | undefined, input: SaveInput) { return this.request<Script>(id ? `${scripts}/${key(id)}` : scripts, { method: id ? 'PUT' : 'POST', body: input }) }
   remove(id: string, revision: number) { return this.request<void>(`${scripts}/${key(id)}?revision=${revision}`, { method: 'DELETE' }) }
-  versions(id: string) { return this.request<Version[]>(`${scripts}/${key(id)}/versions`) }
+  versionHistory(id: string, before?: number, signal?: AbortSignal) {
+    const path = `${scripts}/${key(id)}/history`
+    return this.request<VersionHistory>(before ? `${path}?before=${before}` : path, { signal })
+  }
+  version(id: string, number: number, signal?: AbortSignal) {
+    return this.request<Version>(`${scripts}/${key(id)}/versions/${number}`, { signal })
+  }
+  deleteVersions(id: string, expectedRevision: number, versions: number[]) {
+    return this.request<{ deleted_versions: number[] }>(`${scripts}/${key(id)}/history/delete`, {
+      method: 'POST', body: { expected_revision: expectedRevision, versions },
+    })
+  }
   restore(id: string, version: number, expectedRevision: number) { return this.request<Script>(`${scripts}/${key(id)}/restore`, { method: 'POST', body: { version, expected_revision: expectedRevision } }) }
   validate(definition: Definition) { return this.request<Diagnostic[]>(`${scripts}/validate`, { method: 'POST', body: definition }) }
   upload(file: Blob) { const body = new FormData(); body.append('file', file, 'template.png'); return this.request<Asset>(assets, { method: 'POST', body }) }
@@ -102,6 +113,7 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   }
   listRuns(signal?: AbortSignal) { return this.request<Run[]>(runs, { signal }) }
   run(id: string, signal?: AbortSignal) { return this.request<{ run: Run; steps: StepResult[] }>(`${runs}/${key(id)}`, { signal }) }
+  runDefinition(id: string, signal?: AbortSignal) { return this.request<Definition>(`${runs}/${key(id)}/definition`, { signal }) }
   start(input: StartInput) { return this.request<Run>(runs, { method: 'POST', body: input }) }
   control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel') { return this.request<Run>(`${runs}/${key(id)}/control`, { method: 'POST', body: { request_id: requestID, action } }) }
   eventsURL() { return this.websocketUrl(`${scripts}/events`) }

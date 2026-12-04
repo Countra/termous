@@ -23,7 +23,7 @@ export class WorkflowMediaHost {
     const report = model.execution.report
     const definition = report.definition
     // 仅允许已发布草稿、版本、执行证据及当前报告的固定版本资源，不开放任意文件读取。
-    const values = [model.state.draft?.definition, model.state.versions, report.value?.steps,
+    const values = [model.state.draft?.definition, model.state.history?.detail?.definition, report.value?.steps,
       definition?.status === 'ready' && definition.runID === report.value?.run.id ? definition.value : undefined]
     const contains = (value: unknown): boolean => !!value && typeof value === 'object' && Object.entries(value).some(([key, item]) =>
       key === 'asset_id' ? item === id : typeof item === 'object' && contains(item))

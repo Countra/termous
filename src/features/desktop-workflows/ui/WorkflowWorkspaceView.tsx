@@ -1,8 +1,8 @@
-import { Alert, App, Button, ConfigProvider, Modal, Segmented } from 'antd'
+import { Alert, App, Button, ConfigProvider, Segmented } from 'antd'
 import { AppWindow, Workflow } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
+import type { Definition, Step, StepKind, Version } from '#entities/desktop-workflow'
 import { hostDesktopTargetKey, workflowCatalogWidthLimits, type ElementSelector, type WindowRule } from '#common/contracts'
 import { useElementWidth, useResizablePanelWidth } from '#shared/hooks'
 import { SidebarResizeHandle } from '#shared/ui'
@@ -20,7 +20,7 @@ import { editorCompactWidth } from '../model/editorLayout'
 import { WorkflowEditorLayout, type WorkflowCanvasControls } from './editor/WorkflowEditorLayout'
 import { WorkflowEditorToolbar } from './editor/WorkflowEditorToolbar'
 import { WorkflowOverview } from './catalog/WorkflowOverview'
-import { workflowAuthor } from '../model/author'
+import { WorkflowHistoryDialog } from './history/WorkflowHistoryDialog'
 import styles from './WorkflowWorkspace.module.scss'
 import overlays from './shared/WorkflowOverlays.module.scss'
 import { useWorkflowFeedback } from './shared/useWorkflowFeedback'
@@ -58,10 +58,12 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   }
   const { state, actions, target } = model
   const current = useRef(model); current.current = model
-  const { draft, dirty, view, selected, selectedRun, busy, loadingScriptID, versions, presentation } = state
+  const { draft, dirty, view, selected, selectedRun, busy, loadingScriptID, presentation } = state
   const editorBusy = busy && loadingScriptID === undefined
   const { sessions } = model.environment
   const root = useRef<HTMLDivElement>(null)
+  const historyTrigger = useRef<'menu' | 'settings'>('menu')
+  const openedHistoryScript = useRef<string | undefined>(undefined)
   const body = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
   const mainWidth = useElementWidth(main)
@@ -71,6 +73,13 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const [analysisSlot, setAnalysisSlot] = useState<ImageSlot>('target')
   const [analysisTransfer, setAnalysisTransfer] = useState<AnalysisTransfer>()
   const [windowRefresh, setWindowRefresh] = useState<{ editingID: string; scope: string; count: number }>()
+  useEffect(() => {
+    const previous = openedHistoryScript.current
+    openedHistoryScript.current = active ? state.history?.scriptID : undefined
+    if (active && !state.history && previous && draft?.script?.id === previous && view === 'scripts') {
+      root.current?.querySelector<HTMLElement>(`[data-history-trigger="${historyTrigger.current}"]`)?.focus()
+    }
+  }, [active, draft?.script?.id, state.history, view])
   const catalogCollapsed = presentation.catalogCollapsed ?? width < 1100
   const setCatalogPreference = (catalogCollapsed: boolean) => actions.presentation({ catalogCollapsed })
   const compact = width < 700
@@ -189,17 +198,15 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const save = actions.save
   const validate = actions.validate
   const history = actions.history
-  const restore = (version: number) => guard(() => { void actions.restore(version) })
   const openRun = actions.openRun
   const openImport = state.exchange?.available ? () => { void actions.exchange?.({ kind: 'import' }) } : undefined
-  const openExport = (number?: number) => {
+  const openExport = (version?: Version) => {
     if (!draft?.script) return
-    if (number === undefined && dirty) { void message.warning(t('desktopWorkflow.exchange.saveFirst')); return }
-    const version = number === undefined ? undefined : versions?.find(version => version.script_id === draft.script!.id && version.number === number)
-    const definition = number === undefined ? draft.definition : version?.definition
-    if (!definition) return
+    if (version && version.script_id !== draft.script.id) return
+    if (!version && dirty) { void message.warning(t('desktopWorkflow.exchange.saveFirst')); return }
+    const definition = version?.definition ?? draft.definition
     // 弹窗展示与最终导出绑定同一已保存版本，避免等待用户选择时草稿刷新改变目标。
-    setExportVersion({ number: number ?? draft.script.revision, editingID: draft.editingID, name: version?.name ?? draft.script.name, definition })
+    setExportVersion({ number: version?.number ?? draft.script.revision, editingID: draft.editingID, name: version?.name ?? draft.script.name, definition })
   }
   const remove = () => confirm({ title: t('desktopWorkflow.deleteScript'), content: t('desktopWorkflow.deleteHint'), okButtonProps: { danger: true }, onOk: actions.remove })
   const showRun = actions.showRun
@@ -291,7 +298,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
           {externallyUpdated && <Alert type="info" title={t('desktopWorkflow.externalUpdate')} description={t('desktopWorkflow.externalUpdateHint')} action={<Button size="small" disabled={busy} onClick={() => guard(() => void load(draft!.script!.id))}>{t('desktopWorkflow.loadLatest')}</Button>} />}
           {!mixed && scoped && <Alert type="info" title={t('desktopWorkflow.windows.upgradeHint')} action={<Button size="small" disabled={busy}
             onClick={() => change({ definition: { ...draft.definition, schema_version: 6 } })}>{t('desktopWorkflow.windows.upgrade')}</Button>} />}
-          <WorkflowEditorToolbar key={draft.editingID} name={draft.name} description={draft.description} tags={draft.tags} revision={draft.script?.revision} parameterCount={draft.definition.parameters.length} dirty={dirty} busy={editorBusy} onChange={change} onSave={() => void save()} onValidate={() => void validate()} onRun={openRun} onParameters={() => setParametersOpen(true)} onHistory={() => void history()} onImport={openImport} onExport={state.exchange?.available ? () => openExport() : undefined} exchangeBusy={state.exchange?.busy} onCopy={() => guard(() => actions.copy(t('desktopWorkflow.copyName', { name: draft.name })))} onRemove={remove} />
+          <WorkflowEditorToolbar key={draft.editingID} name={draft.name} description={draft.description} tags={draft.tags} revision={draft.script?.revision} parameterCount={draft.definition.parameters.length} dirty={dirty} busy={editorBusy} onChange={change} onSave={() => void save()} onValidate={() => void validate()} onRun={openRun} onParameters={() => setParametersOpen(true)} onHistory={source => { historyTrigger.current = source; void history() }} onImport={openImport} onExport={state.exchange?.available ? () => openExport() : undefined} exchangeBusy={state.exchange?.busy} onCopy={() => guard(() => actions.copy(t('desktopWorkflow.copyName', { name: draft.name })))} onRemove={remove} />
           <WorkflowEditorLayout width={editorWidth} busy={busy} presentation={presentation} onPresentation={actions.presentation} properties={properties}
             chain={(collapseControl, onSelected) => <StepTree steps={draft.definition.steps} selected={selected} headerAction={collapseControl} onSelect={id => { actions.selectStep(id); onSelected() }}
               foldedSteps={presentation.foldedSteps ?? []} onFoldChange={foldedSteps => actions.presentation({ foldedSteps })}
@@ -325,8 +332,9 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
       </main>
     </div>
     <WorkflowExchangeDialog model={model} gateway={gateway} guard={guard} />
+    {active && state.history && <WorkflowHistoryDialog key={state.history.id} state={state.history} dirty={dirty} busy={busy}
+      onCommand={actions.historyCommand} onExport={state.exchange?.available ? openExport : undefined} exportBusy={state.exchange?.busy} />}
     {exportVersion && exportVersion.editingID === draft?.editingID && <WorkflowExportDialog name={exportVersion.name} revision={exportVersion.number} definition={exportVersion.definition}
       onClose={() => setExportVersion(undefined)} onExport={layout => { void actions.exchange?.({ kind: 'export', version: exportVersion.number, layout }); setExportVersion(undefined) }} />}
-    <Modal open={!!versions} title={t('desktopWorkflow.history')} footer={null} onCancel={actions.closeHistory}><div className={styles['version-list']}>{versions?.map((version) => <div key={version.number}><strong>v{version.number}</strong>{state.exchange?.available && <Button disabled={busy || state.exchange.busy} onClick={() => openExport(version.number)}>{t('desktopWorkflow.exchange.export')}</Button>}<span>{workflowAuthor(version.author, t)} · {new Date(version.created_at).toLocaleString()}</span><Button disabled={busy || version.number === draft?.script?.revision} onClick={() => restore(version.number)}>{t('desktopWorkflow.restore')}</Button></div>)}</div></Modal>
   </div></ConfigProvider>
 }

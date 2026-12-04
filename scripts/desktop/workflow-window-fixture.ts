@@ -63,7 +63,16 @@ export function createWorkflowWindowFixture({ history = false } = {}) {
     list: async () => [structuredClone(script)], listRuns: async () => structuredClone(runs),
     get: async () => ({ script: structuredClone(script), version: { script_id: script.id, number: script.revision, definition: structuredClone(definition), created_at: now } }),
     save: async (_id, value) => { definition = structuredClone(value.definition); script = { ...script, ...value, revision: script.revision + 1 }; versions.unshift({ script_id: script.id, number: script.revision, definition: structuredClone(definition), created_at: now }); return structuredClone(script) },
-    remove: missing, restore: missing, versions: async () => structuredClone(versions),
+    remove: missing, restore: missing, deleteVersions: missing,
+    versionHistory: async () => {
+      const summarize = ({ number, created_at, name }: Version) => ({ number, created_at, name: name || script.name, author: { origin: 'app' as const }, protected: false })
+      return { current: summarize(versions[0]), items: versions.slice(1).map(summarize), history_count: versions.length - 1, history_limit: 50, protected_count: 0 }
+    },
+    version: async (_id, number) => {
+      const version = versions.find(item => item.number === number)
+      if (!version) throw new Error('版本不存在')
+      return structuredClone(version)
+    },
     // 夹具只模拟空流程诊断，正式结构校验始终由 Core 提供。
     validate: async value => value.steps.some(step => !step.disabled) ? [] : [{ field: 'steps', code: 'steps_required' }],
     openPreview: async () => ({ id: crypto.randomUUID(), state: 'ready' }), closePreview: async () => {},
@@ -89,6 +98,12 @@ export function createWorkflowWindowFixture({ history = false } = {}) {
         run_id: id, index: index + 1, step_id: step.id, occurrence: String(index + 1), kind: step.kind, state: 'completed', started_at: now, finished_at: now,
       })) ?? []
       return { run: structuredClone(run), steps: structuredClone(steps) }
+    },
+    runDefinition: async id => {
+      const run = runs.find(item => item.id === id)
+      const version = versions.find(item => item.number === run?.version)
+      if (!version) throw new Error('执行定义不存在')
+      return structuredClone(version.definition)
     },
     control: async (id, request, action) => {
       if (controls.has(request)) return structuredClone(controls.get(request)!)

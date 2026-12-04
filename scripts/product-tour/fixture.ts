@@ -38,7 +38,7 @@ export function createTourFixture(unready: boolean, empty: boolean) {
   const settings = { getModule: store.snapshot.bind(store), readModule: store.read.bind(store), updateModule: store.update.bind(store), subscribeSettings: store.subscribe, testWebSearch: unavailable }
   const workflow: WorkflowGateway = {
     list: async () => [], listRuns: async () => [], ocrDefaults: async () => ({ text_confidence: .5, ocr_max_side: 1600 }),
-    get: unavailable, save: unavailable, remove: unavailable, versions: unavailable, restore: unavailable, validate: unavailable,
+    get: unavailable, save: unavailable, remove: unavailable, versionHistory: unavailable, version: unavailable, deleteVersions: unavailable, runDefinition: unavailable, restore: unavailable, validate: unavailable,
     upload: unavailable, asset: unavailable, openPreview: unavailable, closePreview: unavailable, capture: unavailable, match: unavailable,
     previewOCR: unavailable, ocrReport: unavailable, validateAnalysisAction: unavailable, analysisFull: unavailable, renderAnalysisImage: unavailable,
     submitAnalysis: unavailable, getAnalysis: unavailable, listAnalyses: unavailable, cancelAnalysis: unavailable, clearAnalyses: unavailable,

@@ -11,10 +11,12 @@ const config = { apiBaseUrl: location.origin, apiToken: 'workflow-exchange-accep
 const gateway = new WorkflowClient(config)
 gateway.hostSources = async () => []
 const exchange = new WorkflowExchangeClient(config)
-const detached = new URLSearchParams(location.search).get('surface') === 'detached'
+const params = new URLSearchParams(location.search)
+const detached = params.get('surface') === 'detached'
+const theme = params.get('theme') === 'light' ? 'light' : 'dark'
 createRoot(document.getElementById('root')!).render(<StrictMode>{detached ? <DetachedSurfaceRoot /> :
-  <TermousUiProvider theme="dark" language="zh-CN">
+  <TermousUiProvider theme={theme} language="zh-CN">
     <div style={{ height: '100dvh' }}><WorkflowWorkspace gateway={gateway} exchangeGateway={exchange} sessions={[]} profiles={[]}
-      onDirtyChange={() => {}} onViewDesktop={() => {}} appearance={{ theme: 'dark', language: 'zh-CN' }} /></div>
+      onDirtyChange={() => {}} onViewDesktop={() => {}} appearance={{ theme, language: 'zh-CN' }} /></div>
   </TermousUiProvider>}
 </StrictMode>)
