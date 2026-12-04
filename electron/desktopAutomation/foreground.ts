@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { AppConfig } from '#common/contracts'
-import { fetchCoreRuntimeProbe } from '../coreRuntimeProbe'
+import { fetchCoreRuntimeProbe } from '../coreRuntimeProbe.ts'
 
 const execute = promisify(execFile)
 

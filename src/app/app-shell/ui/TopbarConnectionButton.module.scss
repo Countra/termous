@@ -1,0 +1,152 @@
+.group {
+  display: inline-grid;
+  min-height: 38px;
+  flex: none;
+  grid-template-columns: auto 38px;
+  border: 1px solid color-mix(in srgb, var(--accent) 19%, var(--border-strong));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--surface-strong) 95%, var(--accent));
+  box-shadow: var(--inner-highlight);
+  -webkit-app-region: no-drag;
+}
+
+.group[data-disabled="true"] {
+  opacity: 0.5;
+}
+
+.button {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.primary {
+  min-width: 104px;
+  gap: 9px;
+  border-start-start-radius: 10px;
+  border-end-start-radius: 10px;
+  color: var(--text-primary);
+  padding-inline: 5px 14px;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 18px;
+  transition: background-color 120ms ease;
+  white-space: nowrap;
+
+  &:enabled:hover {
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+
+  &:enabled:active {
+    background: color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+}
+
+.glyph {
+  display: inline-grid;
+  width: 28px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 19%, var(--surface-strong));
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 21%, transparent);
+}
+
+.label {
+  flex: 1;
+  text-align: center;
+}
+
+.options {
+  position: relative;
+  border-start-end-radius: 10px;
+  border-end-end-radius: 10px;
+
+  &::before {
+    position: absolute;
+    inset-block: 9px;
+    inset-inline-start: 0;
+    width: 1px;
+    background: var(--border-strong);
+    content: "";
+    pointer-events: none;
+  }
+
+  &:enabled:hover .menu-glyph,
+  &[aria-expanded="true"] .menu-glyph {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  &:enabled:active .menu-glyph {
+    background: color-mix(in srgb, var(--accent) 23%, transparent);
+  }
+}
+
+.menu-glyph {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.popup:global(.ant-dropdown) {
+  z-index: 3400 !important;
+  width: min(212px, calc(100vw - 24px));
+
+  // 淡入只改变透明度，菜单定位和边界计算始终使用完整尺寸。
+  @media (prefers-reduced-motion: no-preference) {
+    animation: menu-reveal 120ms ease-out both;
+  }
+}
+
+.menu-group-label {
+  color: var(--text-secondary);
+}
+
+@keyframes menu-reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (width <= 480px) {
+  .group {
+    grid-template-columns: 40px 36px;
+  }
+
+  .primary {
+    min-width: 0;
+    padding-inline: 0;
+  }
+
+  .label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .primary,
+  .menu-glyph {
+    transition: none;
+  }
+}

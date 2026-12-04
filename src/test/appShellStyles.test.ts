@@ -8,6 +8,7 @@ function readSource(relativePath: string) {
 }
 
 const appShellSource = readSource('../app/app-shell/ui/AppShell.tsx')
+const topbarConnectionSource = readSource('../app/app-shell/ui/TopbarConnectionButton.tsx')
 const windowControlsSource = readSource('../app/app-shell/ui/WindowControls.tsx')
 const appSource = readSource('../app/main/App.tsx')
 const coreFatalSource = readSource('../app/main/CoreFatalDialog.tsx')
@@ -19,7 +20,9 @@ test('应用壳层使用共置样式，窗口控制复用共享 SCSS Modules', (
   assert.match(appShellSource, /import styles from '\.\/AppShell\.module\.scss'/)
   assert.match(appShellSource, /import\s*\{[^}]*\bcontextActionMenuPopupClassName\b[^}]*\}\s*from '#shared\/ui'/)
   assert.match(appShellSource, /styles\['app-shell'\]/)
-  assert.match(appShellSource, /classNames=\{\{ root: styles\['topbar-connect-dropdown'\] \}\}/)
+  assert.match(appShellSource, /<TopbarConnectionButton\b/)
+  assert.match(topbarConnectionSource, /import styles from '\.\/TopbarConnectionButton\.module\.scss'/)
+  assert.match(topbarConnectionSource, /<ActionDropdown\b/)
   assert.match(windowControlsSource, /windowControlStyles as styles/)
   assert.match(windowControlsSource, /styles\['window-controls'\]/)
   assert.match(appSource, /styles\['app-keepalive-page'\]/)
@@ -33,7 +36,6 @@ test('应用壳层模块保留布局、Portal 和窄窗口合同', () => {
     appShellStyles,
     /\.app-shell\s*\{[\s\S]*grid-template-columns:\s*var\(--sidebar-width\) minmax\(0, 1fr\);/,
   )
-  assert.match(appShellStyles, /\.topbar-connect-dropdown:global\(\.ant-dropdown\)/)
   assert.match(
     appShellStyles,
     /\.app-help-dropdown:global\(\.ant-dropdown\)[^{]*\{[^}]*z-index:\s*3400\s*!important;/,

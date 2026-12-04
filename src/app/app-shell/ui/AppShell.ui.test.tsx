@@ -1,9 +1,13 @@
-import { App as AntdApp } from 'antd'
+import { App as AntdApp, Modal } from 'antd'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
+import { ShortcutRuntimeProvider, ShortcutWindowAdapter } from '#app/shortcut-runtime'
+import { createShortcutChord, defaultShortcutSettings, setShortcutBindingOverride, type ShortcutSettings } from '#entities/shortcuts'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import { AppShell } from './AppShell'
+import { TopbarConnectionButton } from './TopbarConnectionButton'
 
 const openAbout = vi.hoisted(() => vi.fn(async () => undefined))
 
@@ -41,13 +45,139 @@ test('远程桌面页主连接按钮与主机连接菜单共用主机入口', as
     </AntdApp>,
   )
 
-  const connectButtons = screen.getAllByRole('button', { name: 'app.connect' })
-  await user.click(connectButtons[0])
+  await user.click(screen.getByRole('button', { name: 'app.connect' }))
   expect(onOpenConnectionLauncher).toHaveBeenCalledTimes(1)
 
-  await user.click(connectButtons[1])
-  await user.click(await screen.findByText('workbench.hostLauncher.kicker'))
+  const optionsButton = screen.getByRole('button', { name: 'app.connectionOptions' })
+  await user.click(optionsButton)
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'true')
+  await user.click(await screen.findByRole('menuitem', { name: 'workbench.hostLauncher.kicker' }))
   expect(onOpenConnectionLauncher).toHaveBeenCalledTimes(2)
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('连接选项支持键盘选择、焦点返回和忙碌时收起', async () => {
+  const user = userEvent.setup()
+  const onOpenLauncher = vi.fn()
+  const onOpenLocalTerminal = vi.fn()
+  const renderButton = (disabled: boolean) => (
+    <TopbarConnectionButton
+      disabled={disabled}
+      onOpenLauncher={onOpenLauncher}
+      onOpenLocalTerminal={onOpenLocalTerminal}
+    />
+  )
+  const { rerender } = render(renderButton(false))
+  const optionsButton = screen.getByRole('button', { name: 'app.connectionOptions' })
+  const connectButton = screen.getByRole('button', { name: 'app.connect' })
+
+  optionsButton.focus()
+  await user.keyboard('{ArrowDown}')
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'true')
+  const menu = await screen.findByRole('menu')
+  await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true))
+  await user.keyboard('{Escape}')
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+  await waitFor(() => expect(optionsButton).toHaveFocus())
+
+  await user.keyboard('{Enter}')
+  const firstItem = await screen.findByRole('menuitem', { name: 'workbench.hostLauncher.kicker' })
+  await waitFor(() => expect(firstItem).toHaveFocus())
+  expect(fireEvent.keyDown(firstItem, { key: 'Enter', code: 'Enter', keyCode: 13, which: 13 })).toBe(false)
+  expect(onOpenLauncher).toHaveBeenCalledTimes(1)
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+  expect(optionsButton).toHaveFocus()
+
+  await user.click(optionsButton)
+  await user.click(await screen.findByRole('menuitem', { name: 'workbench.openPowerShell' }))
+  expect(onOpenLocalTerminal).toHaveBeenCalledExactlyOnceWith('powershell')
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+
+  await user.click(optionsButton)
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'true')
+  rerender(renderButton(true))
+  expect(connectButton).toBeDisabled()
+  expect(optionsButton).toBeDisabled()
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+  await user.click(connectButton)
+  expect(onOpenLauncher).toHaveBeenCalledTimes(1)
+  rerender(renderButton(false))
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('连接悬停提示跟随快捷键设置，在展开连接入口时收起', async () => {
+  const user = userEvent.setup()
+  const onOpenLauncher = vi.fn()
+  const onOpenLocalTerminal = vi.fn()
+  const tree = (settings: ShortcutSettings, launcherOpen = false) => (
+    <ShortcutRuntimeProvider settings={settings}>
+      <TopbarConnectionButton
+        disabled={false}
+        launcherOpen={launcherOpen}
+        onOpenLauncher={onOpenLauncher}
+        onOpenLocalTerminal={onOpenLocalTerminal}
+      />
+    </ShortcutRuntimeProvider>
+  )
+  const { rerender } = render(tree(defaultShortcutSettings))
+  const connectButton = screen.getByRole('button', { name: 'app.connect' })
+  await user.hover(connectButton)
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('app.connect · Ctrl+Shift+H')
+
+  const actionId = 'app.host_launcher.open'
+  const customSettings = {
+    ...defaultShortcutSettings,
+    overrides: setShortcutBindingOverride(defaultShortcutSettings, actionId, [createShortcutChord('KeyJ', 'j', ['alt'])]),
+  }
+  rerender(tree(customSettings))
+  expect(connectButton).toHaveAttribute('aria-description', 'Alt+J')
+  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('app.connect · Alt+J'))
+
+  const unboundSettings = { ...defaultShortcutSettings, overrides: setShortcutBindingOverride(customSettings, actionId, []) }
+  rerender(tree(unboundSettings))
+  expect(connectButton).not.toHaveAttribute('aria-description')
+  await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent(/^app\.connect$/))
+
+  rerender(tree(unboundSettings, true))
+  expect(connectButton).toHaveAttribute('aria-expanded', 'true')
+  await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument(), { timeout: 1800 })
+})
+
+test('在连接菜单内用全局快捷键打开弹窗后，关闭弹窗回到连接选项', async () => {
+  const user = userEvent.setup()
+  function Fixture() {
+    const [launcherOpen, setLauncherOpen] = useState(false)
+    const openLauncher = () => setLauncherOpen(true)
+    return (
+      <ShortcutRuntimeProvider settings={defaultShortcutSettings}>
+        <ShortcutWindowAdapter handlers={{
+          'app.host_launcher.open': () => {
+            openLauncher()
+            return 'handled'
+          },
+        }} />
+        <TopbarConnectionButton disabled={false} launcherOpen={launcherOpen}
+          onOpenLauncher={openLauncher} onOpenLocalTerminal={() => undefined} />
+        <Modal open={launcherOpen} title="host-launcher" footer={null} transitionName=""
+          onCancel={() => setLauncherOpen(false)} />
+      </ShortcutRuntimeProvider>
+    )
+  }
+
+  render(<Fixture />)
+  const optionsButton = screen.getByRole('button', { name: 'app.connectionOptions' })
+  await user.click(optionsButton)
+  const menu = await screen.findByRole('menu')
+  expect(optionsButton).toHaveAttribute('aria-controls', menu.id)
+  const firstItem = within(menu).getByRole('menuitem', { name: 'workbench.hostLauncher.kicker' })
+  await waitFor(() => expect(firstItem).toHaveFocus())
+
+  fireEvent.keyDown(firstItem, { key: 'H', code: 'KeyH', ctrlKey: true, shiftKey: true })
+  const dialog = await screen.findByRole('dialog', { name: 'host-launcher' })
+  expect(optionsButton).toHaveAttribute('aria-expanded', 'false')
+  expect(optionsButton).not.toHaveAttribute('aria-controls')
+  await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+  await waitFor(() => expect(optionsButton).toHaveFocus())
 })
 
 test('帮助菜单提供向导与关于窗口入口，并保留可访问名称', async () => {

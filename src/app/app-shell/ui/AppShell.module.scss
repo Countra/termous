@@ -309,7 +309,7 @@
   background: var(--chrome-bg);
   backdrop-filter: blur(22px) saturate(1.18);
   box-shadow: none;
-  padding: 0 0 0 12px;
+  padding: 0 12px;
   -webkit-app-region: drag;
 }
 
@@ -359,184 +359,6 @@
 
   flex-shrink: 0;
   gap: 10px;
-  padding-right: 0;
-}
-
-.topbar-connect-group {
-  display: inline-flex;
-  align-items: center;
-  -webkit-app-region: no-drag;
-}
-
-.topbar-connect-dropdown-button {
-  --topbar-connect-color: var(--text-primary);
-  --topbar-connect-bg: color-mix(in srgb, var(--surface-strong) 93%, #fff 7%);
-  --topbar-connect-bg-emphasis: color-mix(in srgb, var(--surface-strong) 87%, #fff 13%);
-  --topbar-connect-border: color-mix(in srgb, var(--border-strong) 78%, transparent);
-  --topbar-connect-border-emphasis: color-mix(in srgb, var(--border-strong) 94%, #fff 6%);
-  --topbar-connect-divider: color-mix(in srgb, var(--border-strong) 72%, transparent);
-  --topbar-connect-ring: color-mix(in srgb, var(--accent) 42%, transparent);
-  --ant-button-group-border-color: transparent;
-
-  border-radius: 8px;
-  box-shadow:
-    0 2px 7px rgb(0 0 0 / 22%),
-    inset 0 1px 0 rgb(255 255 255 / 7%);
-  transition: box-shadow 0.16s ease;
-
-  :global(:root[data-theme="light"]) & {
-    --topbar-connect-color: #1c2430;
-    --topbar-connect-bg: #fff;
-    --topbar-connect-bg-emphasis: #f3f5f8;
-    --topbar-connect-border: rgb(30 42 58 / 18%);
-    --topbar-connect-border-emphasis: rgb(30 42 58 / 28%);
-    --topbar-connect-divider: rgb(30 42 58 / 14%);
-    --topbar-connect-ring: color-mix(in srgb, var(--accent) 36%, transparent);
-
-    box-shadow:
-      0 2px 7px rgb(30 44 64 / 12%),
-      inset 0 1px 0 rgb(255 255 255 / 88%);
-  }
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn) {
-  --ant-button-group-border-color: transparent !important;
-  --ant-btn-compact-connect-border-color: transparent !important;
-
-  height: 36px;
-  min-height: 36px;
-  border-color: var(--topbar-connect-border);
-  background: var(--topbar-connect-bg);
-  color: var(--topbar-connect-color);
-  box-shadow: none;
-  transform: none;
-  transition:
-    background 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    color 0.16s ease,
-    opacity 0.16s ease;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):first-child {
-  position: relative;
-  min-width: 102px;
-  border-radius: 8px 0 0 8px;
-  padding-inline: 13px 14px;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):first-child::after {
-  position: absolute;
-  inset-block: 9px;
-  inset-inline-start: 0;
-  width: 2px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-  content: "";
-  opacity: 0.82;
-  transition: opacity 0.16s ease;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):last-child {
-  position: relative;
-  width: 34px;
-  min-width: 34px;
-  border-radius: 0 8px 8px 0;
-  padding: 0;
-}
-
-.topbar-connect-dropdown-button:global(:not(:has(.ant-btn:disabled))):hover :global(.ant-btn),
-.topbar-connect-dropdown-button:global(:has(.ant-btn:not(:disabled):active)) :global(.ant-btn) {
-  border-color: var(--topbar-connect-border-emphasis);
-  background: var(--topbar-connect-bg-emphasis);
-  color: var(--topbar-connect-color);
-}
-
-.topbar-connect-dropdown-button:global(:not(:has(.ant-btn:disabled))):hover,
-.topbar-connect-dropdown-button:global(:has(.ant-btn:not(:disabled):active)) {
-  box-shadow:
-    0 4px 11px rgb(0 0 0 / 25%),
-    inset 0 1px 0 rgb(255 255 255 / 9%);
-}
-
-.topbar-connect-dropdown-button:global(:not(:has(.ant-btn:disabled))):hover :global(.ant-btn):first-child::after,
-.topbar-connect-dropdown-button:global(:has(.ant-btn:not(:disabled):active)) :global(.ant-btn):first-child::after {
-  opacity: 1;
-}
-
-.topbar-connect-dropdown-button:global(:has(.ant-btn:focus-visible)) {
-  outline: 2px solid var(--topbar-connect-ring);
-  outline-offset: 2px;
-  box-shadow:
-    0 2px 7px rgb(0 0 0 / 22%),
-    inset 0 1px 0 rgb(255 255 255 / 7%);
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn:disabled),
-.topbar-connect-dropdown-button :global(.ant-btn.ant-btn-disabled) {
-  border-color: color-mix(in srgb, var(--border) 74%, transparent);
-  background: color-mix(in srgb, var(--surface-subtle) 74%, transparent);
-  color: var(--text-muted);
-  box-shadow: none;
-}
-
-.topbar-connect-dropdown-button:global(:has(.ant-btn:disabled)) {
-  box-shadow: none;
-}
-
-.topbar-connect-dropdown-button:global(:has(.ant-btn:disabled)) :global(.ant-btn):first-child::after {
-  background: var(--text-muted);
-  opacity: 0.35;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):first-child:not(:last-child) {
-  border-right-color: transparent !important;
-  border-inline-end-color: transparent !important;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn) + :global(.ant-btn) {
-  border-left-color: transparent !important;
-  border-inline-start-color: transparent !important;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):last-child::before {
-  position: absolute !important;
-  inset-block: 8px !important;
-  inset-inline-start: 0 !important;
-  width: 1px !important;
-  height: auto !important;
-  background: var(--topbar-connect-divider) !important;
-  content: "" !important;
-  opacity: 1 !important;
-}
-
-.topbar-connect-content {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-.topbar-connect-mark {
-  display: inline-flex;
-  width: 18px;
-  height: 18px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent);
-  filter: saturate(0.94);
-  transition: color 0.16s ease;
-}
-
-.topbar-connect-label {
-  font-size: 13px;
-  font-weight: 760;
-}
-
-.topbar-connect-dropdown-button :global(.ant-btn):last-child svg {
-  color: color-mix(in srgb, var(--topbar-connect-color) 74%, var(--text-muted) 26%);
 }
 
 .topbar-action-divider {
@@ -552,10 +374,6 @@
   flex-shrink: 0;
   align-items: center;
   gap: 4px;
-}
-
-.topbar-utilities:last-child {
-  margin-inline-end: 12px;
 }
 
 .topbar-notifications {
@@ -609,22 +427,6 @@
   padding: 12px;
 }
 
-.topbar-connect-dropdown:global(.ant-dropdown) {
-  z-index: 3400;
-  border: 1px solid color-mix(in srgb, var(--border-strong) 74%, transparent);
-  border-radius: 10px;
-  background: #20242c !important;
-  box-shadow:
-    0 16px 36px rgb(0 0 0 / 30%),
-    0 1px 0 rgb(255 255 255 / 5%) inset;
-
-  :global(:root[data-theme="light"]) & {
-    border-color: #d8dde7;
-    background: #fff !important;
-    box-shadow: 0 18px 38px rgb(31 45 62 / 16%);
-  }
-}
-
 .app-help-dropdown:global(.ant-dropdown) {
   z-index: 3400 !important;
 }
@@ -635,75 +437,18 @@
   max-width: calc(100vw - 24px);
 }
 
-.topbar-connect-dropdown {
-  :global(.ant-dropdown-menu) {
-    min-width: 164px;
-    border: 0;
-    border-radius: 10px;
-    background: #20242c !important;
-    padding: 5px;
-    box-shadow: none;
-  }
-
-  :global(.ant-dropdown-menu-item) {
-    min-height: 36px;
-    border-radius: 7px;
-    color: var(--text-secondary);
-    padding: 5px 7px !important;
-  }
-
-  :global(.ant-dropdown-menu-item:hover),
-  :global(.ant-dropdown-menu-item-active),
-  :global(.ant-dropdown-menu-item-selected) {
-    background: #2b3039 !important;
-    color: var(--text-primary);
-  }
-
-  :global(.ant-dropdown-menu-title-content) {
-    min-width: 0;
-  }
-
-  :global(:root[data-theme="light"]) & {
-    :global(.ant-dropdown-menu) {
-      background: #fff !important;
-    }
-
-    :global(.ant-dropdown-menu-item:hover),
-    :global(.ant-dropdown-menu-item-active),
-    :global(.ant-dropdown-menu-item-selected) {
-      background: #f1f4f8 !important;
-    }
-  }
-}
-
-.topbar-connect-menu-item {
-  display: inline-flex;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.topbar-connect-menu-icon {
-  display: inline-grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--accent) 11%, var(--surface-strong) 89%);
-  color: var(--accent);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .nav-item:global(.ant-btn),
   .nav-item:global(.ant-btn)::after,
   .nav-item:global(.ant-btn)::before,
   .nav-item:global(.ant-btn) > :global(.ant-btn-icon) {
     transition: none;
+  }
+}
+
+@media (width > 760px) {
+  .window-chrome.has-window-controls {
+    padding-inline-end: 0;
   }
 }
 
@@ -724,5 +469,11 @@
   .window-chrome {
     gap: 8px;
     padding-inline-start: 10px;
+  }
+}
+
+@media (width <= 480px) {
+  .chrome-title-icon {
+    display: none;
   }
 }

@@ -1071,6 +1071,7 @@
     "apiOnline": "本地 API 可用",
     "reload": "刷新",
     "connect": "连接",
+    "connectionOptions": "连接选项",
     "disconnect": "断开",
     "save": "保存",
     "create": "新建",

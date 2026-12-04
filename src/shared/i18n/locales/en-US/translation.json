@@ -1071,6 +1071,7 @@
     "apiOnline": "Local API ready",
     "reload": "Refresh",
     "connect": "Connect",
+    "connectionOptions": "Connection options",
     "disconnect": "Disconnect",
     "save": "Save",
     "create": "Create",

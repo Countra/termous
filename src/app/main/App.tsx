@@ -1602,6 +1602,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
                       actionBusy={actionBusy || hostSaving}
+                      connectionLauncherOpen={hostLauncherState.open}
                       onNavigate={target => { void navigateToPage(target) }}
                       onOpenConnectionLauncher={openPageConnectionLauncher}
                       onOpenLocalTerminal={openLocalTerminalFromTopbar}

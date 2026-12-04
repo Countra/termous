@@ -2,25 +2,21 @@ import {
   Bot,
   ClipboardList,
   CodeXml,
-  ChevronDown,
   CircleHelp,
   DatabaseZap,
   FileCode2,
   FolderTree,
   HardDrive,
   Info,
-  Monitor,
   MonitorCog,
   MonitorPlay,
   NotebookPen,
-  PlugZap,
   Route,
   Server,
-  Shell,
   TerminalSquare,
   UserRound,
 } from 'lucide-react'
-import { Button, Dropdown, Space, Tooltip, type MenuProps } from 'antd'
+import { Button, Dropdown, Tooltip, type MenuProps } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
@@ -31,6 +27,7 @@ import { contextActionMenuPopupClassName, PanelToggleButton } from '#shared/ui'
 import { BrandVersionControl, useOpenUpdateWindow } from '#features/update'
 import { WindowControls } from './WindowControls'
 import { SidebarAccountMenu, type SidebarAccountIdentity } from './SidebarAccountMenu'
+import { TopbarConnectionButton } from './TopbarConnectionButton'
 import styles from './AppShell.module.scss'
 
 export interface AppShellProps {
@@ -44,6 +41,7 @@ export interface AppShellProps {
   sidebarCollapsed: boolean
   contentInert?: boolean
   actionBusy: boolean
+  connectionLauncherOpen?: boolean
   onNavigate: (target: NavigationTarget) => void
   onOpenConnectionLauncher: () => void
   onOpenLocalTerminal: (shell: LocalShell) => void
@@ -89,6 +87,7 @@ export function AppShell({
   sidebarCollapsed,
   contentInert = false,
   actionBusy,
+  connectionLauncherOpen = false,
   onNavigate,
   onOpenConnectionLauncher,
   onOpenLocalTerminal,
@@ -119,20 +118,6 @@ export function AppShell({
   const showWindowControls = Boolean(bridge?.windowControls) && platform !== 'darwin'
   const pageTitle = t(`nav.${page}`)
   const PageIcon = topbarPageIcons[page] ?? navItems.find((item) => item.key === page)?.icon ?? TerminalSquare
-  const connectionMenuItems: MenuProps['items'] = [
-    {
-      key: 'host',
-      label: <TopbarConnectionMenuItem icon={<PlugZap size={15} />} title={t('workbench.hostLauncher.kicker')} />,
-    },
-    {
-      key: 'powershell',
-      label: <TopbarConnectionMenuItem icon={<Shell size={15} />} title={t('workbench.openPowerShell')} />,
-    },
-    {
-      key: 'cmd',
-      label: <TopbarConnectionMenuItem icon={<Monitor size={15} />} title={t('workbench.openCmd')} />,
-    },
-  ]
   const helpMenuItems: MenuProps['items'] = [
     {
       key: 'product-tour',
@@ -146,16 +131,6 @@ export function AppShell({
       disabled: openingAbout,
     },
   ]
-
-  const handleConnectionMenuClick: MenuProps['onClick'] = ({ key }) => {
-    if (key === 'host') {
-      onOpenConnectionLauncher()
-      return
-    }
-    if (key === 'powershell' || key === 'cmd') {
-      onOpenLocalTerminal(key)
-    }
-  }
 
   const handleHelpMenuClick: MenuProps['onClick'] = ({ key }) => {
     setSidebarHelpOpen(false)
@@ -244,7 +219,7 @@ export function AppShell({
       </aside>
 
       <div className={styles['main-frame']}>
-        <header className={styles['window-chrome']}>
+        <header className={`${styles['window-chrome']} ${showWindowControls ? styles['has-window-controls'] : ''}`}>
           <div className={styles['chrome-drag-region']}>
             <Tooltip title={sidebarCollapsed ? t('app.expand') : t('app.collapse')}>
               <PanelToggleButton
@@ -298,27 +273,12 @@ export function AppShell({
                 </Dropdown>
               </Tooltip>
             </span>
-            <div className={styles['topbar-connect-group']} aria-label={t('app.connect')} data-tour="topbar-connect">
-              <Space.Compact className={styles['topbar-connect-dropdown-button']}>
-                <Button type="primary" disabled={actionBusy} onClick={onOpenConnectionLauncher}>
-                  <span className={styles['topbar-connect-content']}>
-                    <span className={styles['topbar-connect-mark']} aria-hidden="true">
-                      <PlugZap size={18} strokeWidth={2.15} />
-                    </span>
-                    <span className={styles['topbar-connect-label']}>{t('app.connect')}</span>
-                  </span>
-                </Button>
-                <Dropdown
-                  trigger={['click']}
-                  placement="bottomRight"
-                  disabled={actionBusy}
-                  classNames={{ root: styles['topbar-connect-dropdown'] }}
-                  menu={{ items: connectionMenuItems, onClick: handleConnectionMenuClick }}
-                >
-                  <Button type="primary" disabled={actionBusy} aria-label={t('app.connect')} icon={<ChevronDown size={15} aria-hidden="true" />} />
-                </Dropdown>
-              </Space.Compact>
-            </div>
+            <TopbarConnectionButton
+              disabled={actionBusy}
+              launcherOpen={connectionLauncherOpen}
+              onOpenLauncher={onOpenConnectionLauncher}
+              onOpenLocalTerminal={onOpenLocalTerminal}
+            />
             {(searchControl || remoteConnectionControl || notificationControl) && <>
               <span className={styles['topbar-action-divider']} aria-hidden="true" />
               <div className={styles['topbar-utilities']}>
@@ -333,14 +293,5 @@ export function AppShell({
         <main className={styles['content-frame']} inert={contentInert}>{children}</main>
       </div>
     </div>
-  )
-}
-
-function TopbarConnectionMenuItem({ icon, title }: { icon: ReactNode; title: string }) {
-  return (
-    <span className={styles['topbar-connect-menu-item']}>
-      <span className={styles['topbar-connect-menu-icon']}>{icon}</span>
-      <span>{title}</span>
-    </span>
   )
 }
