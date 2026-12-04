@@ -1,221 +1,211 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { LinuxMonitorSnapshot, LinuxMonitorStatus } from '#entities/observability'
-import type { ObservabilityGateway, ObservabilitySessionContext } from './contracts'
+import type { ObservabilityGateway } from './contracts'
 
 type MonitorMessage =
-  | {
-      type: 'status' | 'error'
-      status?: LinuxMonitorStatus
-      message?: string
-      code?: string
-    }
-  | {
-      type: 'sample'
-      status?: LinuxMonitorStatus
-      sample?: LinuxMonitorSnapshot
-    }
-  | {
-      type: 'pong'
-    }
+  | { type: 'status' | 'error'; status?: LinuxMonitorStatus; message?: string; code?: string }
+  | { type: 'sample'; sample?: LinuxMonitorSnapshot }
+  | { type: 'pong' }
 
-interface UseSessionMonitorOptions {
-  api: ObservabilityGateway
-  session: ObservabilitySessionContext | null
-  enabled: boolean
+export interface MonitorTrendSample {
+  time: number
   intervalSeconds: number
+  cpuPercent: number | null
+  networks: { name: string; rxRate: number; txRate: number }[]
+  devices: { name: string; readRate: number; writeRate: number }[]
 }
 
-interface MonitorSessionState {
-  connected: boolean
+interface NetworkTotals {
+  rxBytes: number
+  txBytes: number
+}
+
+interface MonitorState {
+  connection: 'connecting' | 'open' | 'reconnecting' | 'closed'
   status: LinuxMonitorStatus
   message: string
   sample: LinuxMonitorSnapshot | null
-  history: LinuxMonitorSnapshot[]
-  paused: boolean
+  history: MonitorTrendSample[]
+  networkTotals: ReadonlyMap<string, NetworkTotals>
 }
 
-const emptyMonitorState: MonitorSessionState = {
-  connected: false,
+const historyLimit = 120
+const reconnectDelays = [1_000, 2_000, 4_000, 8_000, 15_000]
+const stableConnectionMs = 30_000
+const initialState: MonitorState = {
+  connection: 'connecting',
   status: 'warming',
   message: '',
   sample: null,
   history: [],
-  paused: false,
+  networkTotals: new Map(),
 }
 
-function createMonitorState(): MonitorSessionState {
-  return { ...emptyMonitorState, history: [] }
-}
-
-export function useSessionMonitor({ api, session, enabled, intervalSeconds }: UseSessionMonitorOptions) {
-  const wsRef = useRef<WebSocket | null>(null)
+export function useSessionMonitor(
+  api: ObservabilityGateway,
+  sessionId: string,
+  intervalSeconds: number,
+) {
+  const socketRef = useRef<WebSocket | null>(null)
   const intervalRef = useRef(intervalSeconds)
-  const statesRef = useRef<Record<string, MonitorSessionState>>({})
-  const [states, setStates] = useState<Record<string, MonitorSessionState>>({})
-  const sessionId = session?.id ?? ''
-  const monitorable = Boolean(sessionId && session?.kind === 'ssh' && session.status === 'connected')
-  const currentState = monitorable ? states[sessionId] ?? emptyMonitorState : emptyMonitorState
-
-  const updateSessionState = useCallback((id: string, updater: (current: MonitorSessionState) => MonitorSessionState) => {
-    if (!id) {
-      return
-    }
-    setStates((current) => {
-      const previous = current[id] ?? createMonitorState()
-      const next = updater(previous)
-      if (next === previous) {
-        return current
-      }
-      return { ...current, [id]: next }
-    })
-  }, [])
-
-  const deleteSessionState = useCallback((id: string) => {
-    if (!id) {
-      return
-    }
-    setStates((current) => {
-      if (!current[id]) {
-        return current
-      }
-      const next = { ...current }
-      delete next[id]
-      return next
-    })
-  }, [])
+  const pausedRef = useRef<boolean | null>(null)
+  const pauseConfirmedRef = useRef(false)
+  const latestSampleAtRef = useRef<string | null>(null)
+  const [paused, setPaused] = useState(false)
+  const [state, setState] = useState(initialState)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     intervalRef.current = intervalSeconds
+    sendMonitorCommand(socketRef.current, { type: 'configure', interval_seconds: intervalSeconds })
   }, [intervalSeconds])
 
   useEffect(() => {
-    statesRef.current = states
-  }, [states])
-
-  useEffect(() => {
-    if (!sessionId) {
-      wsRef.current?.close()
-      wsRef.current = null
-      return undefined
-    }
-    if (!monitorable) {
-      wsRef.current?.close()
-      wsRef.current = null
-      deleteSessionState(sessionId)
-      return undefined
-    }
-    if (!enabled) {
-      wsRef.current?.close()
-      wsRef.current = null
-      updateSessionState(sessionId, (current) => ({ ...current, connected: false }))
-      return undefined
-    }
-    const ws = new WebSocket(api.sessionMonitorUrl(sessionId))
-    wsRef.current = ws
     let disposed = false
-    updateSessionState(sessionId, (current) => ({ ...current, connected: false, status: 'warming', message: '' }))
-    ws.addEventListener('open', () => {
-      if (disposed) {
+    let reconnectCount = 0
+    let timer: number | undefined
+    setState((current) => ({ ...current, connection: 'connecting', status: 'warming', message: '' }))
+
+    function confirmResume() {
+      pauseConfirmedRef.current = false
+      if (pausedRef.current) {
+        pausedRef.current = null
+        setPaused(false)
+      }
+    }
+
+    function scheduleReconnect() {
+      const delay = reconnectDelays[reconnectCount]
+      if (delay === undefined) {
+        setState((current) => ({ ...current, connection: 'closed' }))
         return
       }
-      updateSessionState(sessionId, (current) => ({ ...current, connected: true }))
-      ws.send(JSON.stringify({ type: 'configure', interval_seconds: intervalRef.current }))
-      if (statesRef.current[sessionId]?.paused) {
-        ws.send(JSON.stringify({ type: 'pause' }))
-      }
-    })
-    ws.addEventListener('message', (event) => {
-      if (disposed) {
+      reconnectCount += 1
+      setState((current) => ({ ...current, connection: 'reconnecting' }))
+      timer = window.setTimeout(connect, delay)
+    }
+
+    function connect() {
+      if (disposed) return
+      let socket: WebSocket
+      try {
+        socket = new WebSocket(api.sessionMonitorUrl(sessionId))
+      } catch {
+        scheduleReconnect()
         return
       }
-      const msg = parseMonitorMessage(event.data)
-      if (!msg) {
-        return
-      }
-      if (msg.type === 'sample' && msg.sample) {
-        const sample = normalizeMonitorSnapshot(msg.sample)
-        updateSessionState(sessionId, (current) => ({
-          ...current,
-          sample,
-          status: sample.status ?? current.status,
-          message: '',
-          history: [...current.history, createMonitorHistorySample(sample)].slice(-120),
-        }))
-        return
-      }
-      if (msg.type === 'status' || msg.type === 'error') {
-        updateSessionState(sessionId, (current) => ({
-          ...current,
-          status: msg.status ?? current.status,
-          message: msg.message ?? current.message,
-        }))
-      }
-    })
-    ws.addEventListener('close', () => {
-      if (disposed) {
-        return
-      }
-      updateSessionState(sessionId, (current) => ({ ...current, connected: false }))
-      if (wsRef.current === ws) {
-        wsRef.current = null
-      }
-    })
-    ws.addEventListener('error', () => {
-      if (disposed) {
-        return
-      }
-      updateSessionState(sessionId, (current) => ({ ...current, connected: false, status: 'failed', message: '' }))
-    })
+      socketRef.current = socket
+      const isCurrent = () => !disposed && socketRef.current === socket
+      let openedAt: number | undefined
+
+      socket.addEventListener('open', () => {
+        if (!isCurrent()) return
+        openedAt = performance.now()
+        pauseConfirmedRef.current = false
+        setState((current) => ({ ...current, connection: 'open', status: 'warming', message: '' }))
+        sendMonitorCommand(socket, { type: 'configure', interval_seconds: intervalRef.current })
+        // 仅恢复本面板明确设置过的采样状态，避免挂载时改变共享任务的暂停状态。
+        if (pausedRef.current !== null) {
+          sendMonitorCommand(socket, { type: pausedRef.current ? 'pause' : 'resume' })
+        }
+      })
+      socket.addEventListener('message', (event) => {
+        if (!isCurrent()) return
+        const message = parseMonitorMessage(event.data)
+        if (message?.type === 'sample' && message.sample) {
+          // 忽略暂停确认前仍在传输的采样。确认后收到新采样，表示共享任务已恢复。
+          if (pausedRef.current && !pauseConfirmedRef.current) return
+          const sample = normalizeSnapshot(message.sample)
+          if (!sample) return
+          if (pauseConfirmedRef.current) confirmResume()
+          // 重连可能收到 Core 缓存的同一份快照，只有新数据才能重置退避。
+          if (sample.collected_at !== latestSampleAtRef.current) {
+            latestSampleAtRef.current = sample.collected_at
+            reconnectCount = 0
+          }
+          setState((current) => appendSample(current, sample))
+        } else if (message?.type === 'status' || message?.type === 'error') {
+          if (message.type === 'status' && message.status === 'paused') {
+            pauseConfirmedRef.current = true
+          } else if (message.type === 'status' && message.status === 'warming' && pauseConfirmedRef.current) {
+            confirmResume()
+          }
+          const terminal = message.status === 'unsupported' ||
+            message.code === 'SESSION_NOT_FOUND' || message.code === 'SSH_CONNECT_FAILED'
+          setState((current) => ({
+            ...current,
+            connection: terminal ? 'closed' : current.connection,
+            status: message.status ?? current.status,
+            message: message.message ?? '',
+          }))
+          if (terminal) {
+            socketRef.current = null
+            socket.close()
+          }
+        }
+      })
+      socket.addEventListener('close', () => {
+        if (!isCurrent()) return
+        socketRef.current = null
+        if (openedAt !== undefined && performance.now() - openedAt >= stableConnectionMs) {
+          reconnectCount = 0
+        }
+        scheduleReconnect()
+      })
+    }
+
+    connect()
     return () => {
       disposed = true
-      ws.close()
-      if (wsRef.current === ws) {
-        wsRef.current = null
-      }
-      updateSessionState(sessionId, (current) => ({ ...current, connected: false }))
+      window.clearTimeout(timer)
+      const socket = socketRef.current
+      socketRef.current = null
+      socket?.close()
     }
-  }, [api, deleteSessionState, enabled, monitorable, sessionId, updateSessionState])
+  }, [api, attempt, sessionId])
 
-  useEffect(() => {
-    const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'configure', interval_seconds: intervalSeconds }))
+  function setSamplingPaused(value: boolean) {
+    pausedRef.current = value
+    pauseConfirmedRef.current = false
+    setPaused(value)
+    if (!value) {
+      setState((current) => ({ ...current, status: 'warming', message: '' }))
     }
-  }, [intervalSeconds])
+    sendMonitorCommand(socketRef.current, { type: value ? 'pause' : 'resume' })
+  }
 
-  const pause = useCallback(() => {
-    if (!sessionId) {
-      return
-    }
-    updateSessionState(sessionId, (current) => ({ ...current, paused: true, status: 'paused' }))
-    const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'pause' }))
-    }
-  }, [sessionId, updateSessionState])
-
-  const resume = useCallback(() => {
-    if (!sessionId) {
-      return
-    }
-    updateSessionState(sessionId, (current) => ({ ...current, paused: false, status: 'ready' }))
-    const ws = wsRef.current
-    if (ws?.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: 'resume' }))
-    }
-  }, [sessionId, updateSessionState])
-
-  return { ...currentState, pause, resume }
+  return {
+    ...state,
+    paused,
+    setSamplingPaused,
+    retry: () => setAttempt((current) => current + 1),
+  }
 }
 
-function normalizeMonitorSnapshot(sample: LinuxMonitorSnapshot): LinuxMonitorSnapshot {
+function sendMonitorCommand(
+  socket: WebSocket | null,
+  command: { type: 'pause' | 'resume' } | { type: 'configure'; interval_seconds: number },
+) {
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify(command))
+  }
+}
+
+function parseMonitorMessage(data: unknown): MonitorMessage | null {
+  if (typeof data !== 'string') return null
+  try {
+    return JSON.parse(data) as MonitorMessage
+  } catch {
+    return null
+  }
+}
+
+function normalizeSnapshot(sample: LinuxMonitorSnapshot): LinuxMonitorSnapshot | null {
+  if (!sample.cpu || !sample.memory || !Number.isFinite(Date.parse(sample.collected_at))) return null
   const diskIO = sample.disk_io
   return {
     ...sample,
-    cpu: {
-      ...sample.cpu,
-      cores: Array.isArray(sample.cpu?.cores) ? sample.cpu.cores : [],
-    },
+    cpu: { ...sample.cpu, cores: Array.isArray(sample.cpu.cores) ? sample.cpu.cores : [] },
     networks: Array.isArray(sample.networks) ? sample.networks : [],
     disks: Array.isArray(sample.disks) ? sample.disks : [],
     disk_io: {
@@ -225,26 +215,49 @@ function normalizeMonitorSnapshot(sample: LinuxMonitorSnapshot): LinuxMonitorSna
   }
 }
 
-function createMonitorHistorySample(sample: LinuxMonitorSnapshot): LinuxMonitorSnapshot {
-  if (sample.cpu.cores.length === 0) {
-    return sample
+function appendSample(current: MonitorState, sample: LinuxMonitorSnapshot): MonitorState {
+  const time = Date.parse(sample.collected_at)
+  if (current.sample?.collected_at === sample.collected_at) {
+    return { ...current, status: sample.status, message: '' }
+  }
+  const previousTime = current.history[current.history.length - 1]?.time
+  const point: MonitorTrendSample = {
+    time,
+    intervalSeconds: sample.interval_seconds,
+    cpuPercent: sample.status === 'ready' ? sample.cpu.usage_percent : null,
+    networks: sample.status === 'ready' ? sample.networks.map((network) => ({
+      name: network.name,
+      rxRate: network.rx_bytes_per_sec,
+      txRate: network.tx_bytes_per_sec,
+    })) : [],
+    devices: sample.disk_io.status === 'ready' ? sample.disk_io.devices.map((device) => ({
+      name: device.name,
+      readRate: device.read_bytes_per_sec,
+      writeRate: device.write_bytes_per_sec,
+    })) : [],
+  }
+  const previousNetworks = new Map(current.sample?.networks.map((network) => [network.name, network]))
+  const networkTotals = new Map<string, NetworkTotals>()
+  for (const network of sample.networks) {
+    const previous = previousNetworks.get(network.name)
+    const total = current.networkTotals.get(network.name)
+    networkTotals.set(network.name, {
+      rxBytes: (total?.rxBytes ?? 0) + counterDelta(previous?.rx_bytes, network.rx_bytes),
+      txBytes: (total?.txBytes ?? 0) + counterDelta(previous?.tx_bytes, network.tx_bytes),
+    })
   }
   return {
-    ...sample,
-    cpu: {
-      ...sample.cpu,
-      cores: [],
-    },
+    ...current,
+    status: sample.status,
+    message: '',
+    sample,
+    // Core 时钟回拨后重建趋势，避免将时间更早的采样连到旧曲线上。
+    history: previousTime !== undefined && time < previousTime ? [point] : [...current.history, point].slice(-historyLimit),
+    networkTotals,
   }
 }
 
-function parseMonitorMessage(data: unknown): MonitorMessage | null {
-  if (typeof data !== 'string') {
-    return null
-  }
-  try {
-    return JSON.parse(data) as MonitorMessage
-  } catch {
-    return null
-  }
+function counterDelta(previous: number | undefined, value: number): number {
+  if (previous === undefined || !Number.isFinite(previous) || !Number.isFinite(value)) return 0
+  return Math.max(0, value - previous)
 }

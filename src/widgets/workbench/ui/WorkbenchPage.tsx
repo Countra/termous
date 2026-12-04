@@ -1443,8 +1443,9 @@ export function WorkbenchPage({
           monitor: (
               <SystemMonitorPanel
                 api={observabilityGateway}
-                session={activeSession}
-                enabled={active && detailsActiveTab === 'monitor' && !detailsCollapsed}
+                sessions={sessionView.sessions}
+                activeSessionId={activeSessionId}
+                visible={active && detailsActiveTab === 'monitor' && !detailsCollapsed}
                 theme={theme}
                 inventoryRequesting={currentInventoryRequestView.loading}
                 inventoryRequestError={currentInventoryRequestView.error}

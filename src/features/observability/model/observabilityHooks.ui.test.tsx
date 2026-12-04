@@ -62,7 +62,7 @@ const connectedSession = {
 function monitorSample(index: number): LinuxMonitorSnapshot {
   return {
     status: 'ready',
-    collected_at: `2026-01-01T00:00:${String(index % 60).padStart(2, '0')}Z`,
+    collected_at: new Date(Date.UTC(2026, 0, 1, 0, 0, index * 5)).toISOString(),
     interval_seconds: 5,
     cpu: {
       usage_percent: index,
@@ -120,6 +120,7 @@ describe('会话监控运行时合同', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -127,12 +128,7 @@ describe('会话监控运行时合同', () => {
     const api = {
       sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
     } as unknown as ObservabilityGateway
-    const view = renderHook(({ enabled }) => useSessionMonitor({
-      api,
-      session: connectedSession,
-      enabled,
-      intervalSeconds: 5,
-    }), { initialProps: { enabled: true } })
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     const socket = FakeWebSocket.instances[0]
 
     act(() => {
@@ -162,45 +158,135 @@ describe('会话监控运行时合同', () => {
     })
 
     expect(view.result.current.history).toHaveLength(120)
-    expect(view.result.current.history[0].cpu.usage_percent).toBe(2)
-    expect(view.result.current.history.every((sample) => sample.cpu.cores.length === 0)).toBe(true)
+    expect(view.result.current.history[0].cpuPercent).toBe(2)
+    expect(view.result.current.history[0]).not.toHaveProperty('cpu')
     expect(view.result.current.sample?.cpu.cores).toEqual([{ name: 'cpu0', usage_percent: 121 }])
   })
 
-  it('禁用时关闭连接并保留快照，重连后恢复暂停状态', () => {
+  it('更改间隔复用通道，监控通道重连时保留暂停与快照', () => {
+    vi.useFakeTimers()
     const api = {
       sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
     } as unknown as ObservabilityGateway
-    const view = renderHook(({ enabled }) => useSessionMonitor({
-      api,
-      session: connectedSession,
-      enabled,
-      intervalSeconds: 10,
-    }), { initialProps: { enabled: true } })
+    const view = renderHook(({ interval }) => useSessionMonitor(api, 'session-a', interval), { initialProps: { interval: 5 } })
     const firstSocket = FakeWebSocket.instances[0]
 
     act(() => {
       firstSocket.open()
       firstSocket.emit({ type: 'sample', sample: monitorSample(3) })
-      view.result.current.pause()
+      view.result.current.setSamplingPaused(true)
     })
+    view.rerender({ interval: 10 })
+    expect(FakeWebSocket.instances).toHaveLength(1)
     expect(firstSocket.sent.map((message) => JSON.parse(message))).toEqual([
-      { type: 'configure', interval_seconds: 10 },
+      { type: 'configure', interval_seconds: 5 },
       { type: 'pause' },
+      { type: 'configure', interval_seconds: 10 },
     ])
 
-    view.rerender({ enabled: false })
-    expect(firstSocket.closeCalls).toBe(1)
+    act(() => firstSocket.close())
+    expect(view.result.current.connection).toBe('reconnecting')
     expect(view.result.current.sample?.cpu.usage_percent).toBe(3)
 
-    view.rerender({ enabled: true })
+    act(() => vi.advanceTimersByTime(1000))
     const secondSocket = FakeWebSocket.instances[1]
-    act(() => secondSocket.open())
+    act(() => {
+      secondSocket.open()
+      secondSocket.emit({ type: 'sample', sample: monitorSample(4) })
+    })
 
+    expect(view.result.current.sample?.cpu.usage_percent).toBe(3)
     expect(secondSocket.sent.map((message) => JSON.parse(message))).toEqual([
       { type: 'configure', interval_seconds: 10 },
       { type: 'pause' },
     ])
+    act(() => {
+      view.result.current.setSamplingPaused(false)
+      secondSocket.emit({ type: 'sample', sample: monitorSample(3) })
+      secondSocket.emit({ type: 'sample', sample: monitorSample(4) })
+    })
+    expect(secondSocket.sent[secondSocket.sent.length - 1]).toBe('{"type":"resume"}')
+    expect(view.result.current.history.map((point) => point.cpuPercent)).toEqual([3, 4])
+    view.unmount()
+    expect(secondSocket.closeCalls).toBe(1)
+  })
+
+  it('在 Core 判定不支持后停止监控重连', () => {
+    vi.useFakeTimers()
+    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
+    act(() => {
+      const socket = FakeWebSocket.instances[0]
+      socket.open()
+      socket.emit({ type: 'error', status: 'unsupported' })
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    expect(view.result.current.connection).toBe('closed')
+    expect(view.result.current.status).toBe('unsupported')
+    expect(FakeWebSocket.instances[0].closeCalls).toBe(1)
+  })
+
+  it('暂停确认前保留快照，其他观察者恢复采样后同步监控状态', () => {
+    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
+    const socket = FakeWebSocket.instances[0]
+    act(() => {
+      socket.open()
+      socket.emit({ type: 'sample', sample: monitorSample(1) })
+      view.result.current.setSamplingPaused(true)
+      socket.emit({ type: 'sample', sample: monitorSample(2) })
+      socket.emit({ type: 'status', status: 'paused' })
+    })
+    expect(view.result.current.paused).toBe(true)
+    expect(view.result.current.history.map((point) => point.cpuPercent)).toEqual([1])
+
+    act(() => socket.emit({ type: 'status', status: 'warming' }))
+    expect(view.result.current.paused).toBe(false)
+    expect(view.result.current.status).toBe('warming')
+    act(() => socket.emit({ type: 'sample', sample: monitorSample(3) }))
+    expect(view.result.current.history.map((point) => point.cpuPercent)).toEqual([1, 3])
+  })
+
+  it('收到终止通知后即使对端未关闭也释放监控通道', () => {
+    vi.useFakeTimers()
+    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
+    const socket = FakeWebSocket.instances[0]
+    act(() => {
+      socket.open()
+      socket.emit({ type: 'error', status: 'failed', code: 'SSH_CONNECT_FAILED' })
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(socket.closeCalls).toBe(1)
+    expect(FakeWebSocket.instances).toHaveLength(1)
+    expect(view.result.current.connection).toBe('closed')
+  })
+
+  it('重放同一快照仍按退避上限停止自动重连', () => {
+    vi.useFakeTimers()
+    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
+    const snapshot = monitorSample(1)
+    const connectAndDrop = (socket: FakeWebSocket) => {
+      socket.open()
+      socket.emit({ type: 'sample', sample: snapshot })
+      socket.close()
+    }
+
+    act(() => connectAndDrop(FakeWebSocket.instances[0]))
+    for (const [index, delay] of [1_000, 2_000, 4_000, 8_000, 15_000].entries()) {
+      act(() => vi.advanceTimersByTime(delay - 1))
+      expect(FakeWebSocket.instances).toHaveLength(index + 1)
+      act(() => {
+        vi.advanceTimersByTime(1)
+        connectAndDrop(FakeWebSocket.instances[index + 1])
+      })
+    }
+    act(() => vi.advanceTimersByTime(60_000))
+    expect(FakeWebSocket.instances).toHaveLength(6)
+    expect(view.result.current.history).toHaveLength(1)
+    expect(view.result.current.connection).toBe('closed')
   })
 })
 

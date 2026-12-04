@@ -17,35 +17,45 @@ interface EChartViewProps {
 export function EChartView({ option, className = '', theme = 'dark' }: EChartViewProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<EChartsType | null>(null)
-  const resizeFrameRef = useRef<number | undefined>(undefined)
+  const optionRef = useRef(option)
+
+  useEffect(() => {
+    optionRef.current = option
+    chartRef.current?.setOption(option, { notMerge: false, lazyUpdate: true })
+  }, [option])
 
   useEffect(() => {
     const container = containerRef.current
     if (!container) {
       return undefined
     }
-    const chart = echarts.init(container, theme)
-    chartRef.current = chart
-    const observer = new ResizeObserver(() => {
-      if (resizeFrameRef.current) {
-        window.cancelAnimationFrame(resizeFrameRef.current)
+    let resizeFrame: number | undefined
+    function syncLayout() {
+      resizeFrame = undefined
+      // 标签切换和侧栏展开期间容器可能暂时没有布局尺寸。
+      if (!container?.clientWidth || !container.clientHeight) return
+      if (chartRef.current) {
+        chartRef.current.resize()
+        return
       }
-      resizeFrameRef.current = window.requestAnimationFrame(() => chart.resize())
+      const chart = echarts.init(container, theme)
+      chartRef.current = chart
+      chart.setOption(optionRef.current, { notMerge: false, lazyUpdate: true })
+    }
+    const observer = new ResizeObserver(() => {
+      resizeFrame ??= window.requestAnimationFrame(syncLayout)
     })
     observer.observe(container)
+    syncLayout()
     return () => {
-      if (resizeFrameRef.current) {
-        window.cancelAnimationFrame(resizeFrameRef.current)
+      if (resizeFrame !== undefined) {
+        window.cancelAnimationFrame(resizeFrame)
       }
       observer.disconnect()
-      chart.dispose()
+      chartRef.current?.dispose()
       chartRef.current = null
     }
   }, [theme])
-
-  useEffect(() => {
-    chartRef.current?.setOption(option, { notMerge: false, lazyUpdate: true })
-  }, [option, theme])
 
   return <div ref={containerRef} className={`echart-view ${styles.root} ${className}`.trim()} />
 }

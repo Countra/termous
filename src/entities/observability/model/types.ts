@@ -74,6 +74,7 @@ export interface LinuxMonitorSnapshot {
   interval_seconds: number
   cpu: LinuxMonitorCPU
   memory: LinuxMonitorMemory
+  default_route_interface?: string
   networks: LinuxMonitorNetwork[]
   disk_io: LinuxMonitorDiskIO
   disks: LinuxMonitorDisk[]

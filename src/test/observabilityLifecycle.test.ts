@@ -8,10 +8,10 @@ const workbenchSource = readFileSync(
   'utf8',
 )
 
-test('工作台隐藏时停止系统监控与进程刷新', () => {
+test('监控按 SSH 会话采样，进程刷新仍随标签可见性启停', () => {
   assert.match(
     workbenchSource,
-    /enabled=\{active && detailsActiveTab === 'monitor' && !detailsCollapsed\}/,
+    /sessions=\{sessionView\.sessions\}\s*activeSessionId=\{activeSessionId\}\s*visible=\{active && detailsActiveTab === 'monitor' && !detailsCollapsed\}/,
   )
   assert.match(
     workbenchSource,

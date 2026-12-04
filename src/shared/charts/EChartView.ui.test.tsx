@@ -42,8 +42,13 @@ class FakeResizeObserver {
 import { EChartView } from './EChartView'
 
 describe('共享 EChart 视图合同', () => {
+  let chartWidth: number
+
   beforeEach(() => {
     vi.clearAllMocks()
+    chartWidth = 280
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => chartWidth)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(112)
     FakeResizeObserver.instances = []
     chartMocks.init.mockReturnValue({
       dispose: chartMocks.dispose,
@@ -54,6 +59,7 @@ describe('共享 EChart 视图合同', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 
@@ -96,5 +102,26 @@ describe('共享 EChart 视图合同', () => {
     expect(FakeResizeObserver.instances[1].disconnect).toHaveBeenCalledTimes(1)
     expect(chartMocks.dispose).toHaveBeenCalledTimes(2)
     expect(cancelAnimationFrame).not.toHaveBeenCalled()
+  })
+
+  it('隐藏容器进入布局后才创建图表，并使用等待期间的最新配置', () => {
+    chartWidth = 0
+    let frameCallback: FrameRequestCallback | undefined
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frameCallback = callback
+      return 17
+    })
+    const view = render(<EChartView option={{ series: [] }} />)
+    expect(chartMocks.init).not.toHaveBeenCalled()
+
+    const latest = { series: [{ data: [1, 2] }] }
+    view.rerender(<EChartView option={latest} />)
+    chartWidth = 280
+    act(() => {
+      FakeResizeObserver.instances[0].notify()
+      frameCallback?.(0)
+    })
+    expect(chartMocks.init).toHaveBeenCalledTimes(1)
+    expect(chartMocks.setOption).toHaveBeenCalledExactlyOnceWith(latest, { notMerge: false, lazyUpdate: true })
   })
 })

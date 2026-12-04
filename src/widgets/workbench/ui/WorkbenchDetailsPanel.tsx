@@ -82,6 +82,7 @@ export function WorkbenchDetailsPanel({
           label: t('workbench.detailsTabs.systemMonitor'),
           icon: <Monitor size={17} aria-hidden="true" />,
           children: panels.monitor,
+          forceRender: true,
         },
         {
           key: 'processes',
