@@ -68,6 +68,30 @@ export interface CloudSession {
   revoked: boolean
 }
 
+export interface CloudSessionEntry {
+  id: string
+  kind: 'client' | 'browser'
+  device_id: string
+  device_name?: string
+  client_version?: string
+  platform: DevicePlatform | 'ios'
+  login_ip?: string
+  created_at: string
+  expires_at: string
+  valid_until?: string
+  ended_at?: string
+  history_expires_at?: string
+  state: 'active' | 'revoked' | 'expired'
+  current: boolean
+}
+
+export interface CloudSessionPage {
+  items: CloudSessionEntry[]
+  next: string
+  has_more: boolean
+  server_time: string
+}
+
 export const cloudAccountAreas = ['profile', 'devices', 'sessions', 'security', 'mfa', 'recovery', 'authorizations', 'workspaces', 'rekey', 'coding_workbench'] as const
 export type CloudAccountArea = typeof cloudAccountAreas[number]
 export interface CloudAccountChange { generation: string; changes: CloudAccountArea[]; operations: string[] }

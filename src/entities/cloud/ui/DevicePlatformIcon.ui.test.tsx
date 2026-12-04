@@ -13,8 +13,8 @@ test('平台标识统一显示，未知及旧缓存使用通用设备图标', ()
   }
   expect(decodeCloudDevice(device).platform).toBe('unknown')
   expect(decodeCloudDevice({ ...device, platform: 'future-os' }).platform).toBe('unknown')
-  render(<>{['windows', 'linux', 'darwin', 'android', 'future-os'].map(platform => <DevicePlatformIcon key={platform} platform={platform} />)}</>)
-  for (const name of ['Windows', 'Linux', 'macOS', 'Android', '未知系统']) {
+  render(<>{['windows', 'linux', 'darwin', 'android', 'ios', 'future-os'].map(platform => <DevicePlatformIcon key={platform} platform={platform} />)}</>)
+  for (const name of ['Windows', 'Linux', 'macOS', 'Android', 'iOS', '未知系统']) {
     expect(screen.getByRole('img', { name })).toBeVisible()
   }
 })

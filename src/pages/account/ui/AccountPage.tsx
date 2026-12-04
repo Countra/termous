@@ -93,7 +93,7 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
       { key: 'profile', label: label('profile', <UserRound size={15} />), children: panel('profile', <AccountProfile {...profile} email={status.email} />) },
       { key: 'sync', label: label('sync', <Cloud size={15} />), children: panel('sync', <SettingsGatewayContext value={settingsGateway}><AccountSync api={api} status={status} busy={busy} run={run} onOpenSecurity={() => onTabChange('security')} /></SettingsGatewayContext>) },
       { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'} accessCatalogVersion={accessCatalogVersion} location={remoteLocation}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} focusDevice={remoteLocation?.desktopAccess ? undefined : remoteLocation} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
-      { key: 'security', label: label('security', <ShieldCheck size={15} />), children: panel('security', <AccountSecurity api={api} status={status} busy={busy} run={run} />) },
+      { key: 'security', label: label('security', <ShieldCheck size={15} />), children: panel('security', <AccountSecurity api={api} status={status} active={activeTab === 'security'} busy={busy} run={run} />) },
     ]} />
   </div></FeedbackMessageScope>
 }

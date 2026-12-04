@@ -22,7 +22,7 @@ function gateway(mfa = inactive, overrides: Partial<CloudGateway> = {}) {
     mfaStatus: vi.fn(async () => mfa), mfaSetup: vi.fn(async () => ({ ...setup, revision: mfa.revision })), mfaConfirm: vi.fn(async () => ({ status: active, backup_codes: codes })),
     mfaCancel: vi.fn(async () => mfa), mfaDisable: vi.fn(async () => ({ ...inactive, revision: '2' })), mfaRegenerate: vi.fn(async () => ({ status: { ...active, revision: '2' }, backup_codes: codes })),
     reauthenticate: vi.fn(async () => ({ server_time: new Date().toISOString(), verified_until: new Date(Date.now() + 300_000).toISOString() })),
-    sessions: vi.fn(async () => []), rekeyStatus: vi.fn(async () => ({ status: '', completed: 0, total: 0 })),
+    sessionPage: vi.fn(async () => ({ items: [], next: '', has_more: false, server_time: new Date().toISOString() })), rekeyStatus: vi.fn(async () => ({ status: '', completed: 0, total: 0 })),
     ...overrides,
   } as CloudGateway }
 }

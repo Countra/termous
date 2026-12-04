@@ -14,6 +14,25 @@ test('本机改名接口携带账号代次和名称版本，不允许指定其�
   expect(fetch.mock.calls[0]?.[1]).toMatchObject({ method: 'PATCH', body: JSON.stringify({ generation: 'account', name: '我的电脑', expected_revision: '0' }) })
 })
 
+test('登录会话分页原样传递游标，并解码来源和云端期限', async () => {
+  const serverTime = '2026-12-04T00:00:00Z'
+  const ends = '2026-12-05T00:00:00Z'
+  const row = { id: 'fixture', kind: 'browser', device_id: '', platform: 'ios', state: 'active', current: true,
+    login_ip: '2001:db8::2', created_at: serverTime, expires_at: ends, valid_until: ends }
+  const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => Response.json({
+    items: [row], next: '', has_more: false, server_time: serverTime,
+  }))
+  vi.stubGlobal('fetch', fetch)
+  const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
+  const controller = new AbortController()
+  const result = await api.sessionPage('fixture-generation', 'opaque+/=\u0026', controller.signal)
+  const target = new URL(String(fetch.mock.calls[0][0]))
+  expect(target.pathname).toBe('/api/v1/cloud/sessions/page')
+  expect(target.searchParams.get('generation')).toBe('fixture-generation')
+  expect(target.searchParams.get('after')).toBe('opaque+/=\u0026')
+  expect(result).toMatchObject({ items: [row], server_time: serverTime })
+})
+
 function securityResponse(contract: string) {
   return { account: { contract, managed_recovery: false, mfa_enabled: true, mfa_revision: '1' },
     recovery: { policy: { workspace_id: 'workspace_fixture', status: 'disabled', revision: '0', updated_at: '2026-10-02T00:00:00Z' }, available: false },

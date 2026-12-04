@@ -1,7 +1,7 @@
 import { renderWithFeedback as render } from '../../../test/renderWithFeedback'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import type { CloudAuthorization, CloudDevice, CloudDeviceManagementPage, CloudRekeyStatus, CloudSecurityOverview, CloudSession, CloudStatus } from '#common/contracts'
+import type { CloudAuthorization, CloudDevice, CloudDeviceManagementPage, CloudRekeyStatus, CloudSecurityOverview, CloudSessionPage, CloudStatus } from '#common/contracts'
 import { CloudState, type CloudGateway } from '#entities/cloud'
 import { changeLanguage } from '#shared/i18n'
 import { AccountDevices } from './AccountDevices'
@@ -9,11 +9,12 @@ import { AccountSecurity } from './AccountSecurity'
 
 beforeAll(async () => { await changeLanguage('zh-CN') })
 const status: CloudStatus = { revision: 1, generation: 'fixture', authenticated: true, configured: true, phase: 'ready', device_status: 'active', confirmed: false, auto_sync: false, pending: 0, conflicts: 0 }
+const emptySessions: CloudSessionPage = { items: [], next: '', has_more: false, server_time: '2026-09-30T00:00:00Z' }
 const run = async <T,>(action: () => Promise<T>) => action()
 function gateway(overrides: Partial<CloudGateway> = {}) {
   const state = new CloudState()
   state.accept(status)
-  return { getStatus: state.snapshot, subscribeStatus: state.subscribe, mfaStatus: vi.fn(async () => ({ server_time: new Date().toISOString(), enabled: false, revision: '0', backup_codes_remaining: 0 })), devices: vi.fn(async () => []), sessions: vi.fn(async () => []), rekeyStatus: vi.fn(async () => ({ status: '', completed: 0, total: 0 })), ...overrides } as CloudGateway
+  return { getStatus: state.snapshot, subscribeStatus: state.subscribe, mfaStatus: vi.fn(async () => ({ server_time: new Date().toISOString(), enabled: false, revision: '0', backup_codes_remaining: 0 })), devices: vi.fn(async () => []), sessionPage: vi.fn(async () => emptySessions), rekeyStatus: vi.fn(async () => ({ status: '', completed: 0, total: 0 })), ...overrides } as CloudGateway
 }
 
 test('二步验证状态尚未返回时不发读取失败消息，真正失败才提示', async () => {
@@ -31,14 +32,14 @@ test('二步验证状态尚未返回时不发读取失败消息，真正失败�
 
 test('设备、会话和轮换分别显示加载状态，完成读取后才显示空态', async () => {
   let devices!: (value: CloudDevice[]) => void
-  let sessions!: (value: CloudSession[]) => void
+  let sessions!: (value: CloudSessionPage) => void
   let rekey!: (value: CloudRekeyStatus) => void
-  const api = gateway({ devices: () => new Promise((done) => { devices = done }), sessions: () => new Promise((done) => { sessions = done }), rekeyStatus: () => new Promise((done) => { rekey = done }) })
+  const api = gateway({ devices: () => new Promise((done) => { devices = done }), sessionPage: () => new Promise((done) => { sessions = done }), rekeyStatus: () => new Promise((done) => { rekey = done }) })
   render(<><AccountDevices api={api} status={status} busy={false} run={run} /><AccountSecurity api={api} status={status} busy={false} run={run} /></>)
   expect(screen.getAllByRole('status', { name: '正在加载…' })).toHaveLength(3)
   expect(screen.queryByText('暂无设备')).not.toBeInTheDocument()
   expect(screen.queryByText('暂无登录会话')).not.toBeInTheDocument()
-  await act(async () => { devices([]); sessions([]); rekey({ status: '', completed: 0, total: 0 }) })
+  await act(async () => { devices([]); sessions(emptySessions); rekey({ status: '', completed: 0, total: 0 }) })
   expect(screen.queryByRole('status', { name: '正在加载…' })).not.toBeInTheDocument()
   expect(screen.getByText('暂无设备')).toBeInTheDocument()
   expect(screen.getByText('暂无登录会话')).toBeInTheDocument()
@@ -47,7 +48,7 @@ test('设备、会话和轮换分别显示加载状态，完成读取后才显�
 
 test('独立刷新读取失败不伪报空列表，重试只刷新目标数据且保留输入', async () => {
   const api = gateway()
-  vi.mocked(api.sessions).mockRejectedValueOnce(new Error('network_unavailable'))
+  vi.mocked(api.sessionPage).mockRejectedValueOnce(new Error('network_unavailable'))
   vi.mocked(api.rekeyStatus).mockRejectedValueOnce(new Error('network_unavailable'))
   render(<AccountSecurity api={api} status={status} busy={false} run={run} />)
   expect(await screen.findByText('登录会话加载失败，请刷新重试。')).toBeInTheDocument()
@@ -56,7 +57,7 @@ test('独立刷新读取失败不伪报空列表，重试只刷新目标数据�
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'synthetic-draft' } })
   fireEvent.click(screen.getByRole('button', { name: '刷新会话' }))
   await screen.findByText('暂无登录会话')
-  expect(api.sessions).toHaveBeenCalledTimes(2)
+  expect(api.sessionPage).toHaveBeenCalledTimes(2)
   expect(api.rekeyStatus).toHaveBeenCalledTimes(1)
   expect(screen.getByLabelText('密码')).toHaveValue('synthetic-draft')
   expect(screen.getByText('密钥轮换状态加载失败，请刷新重试。')).toBeInTheDocument()
