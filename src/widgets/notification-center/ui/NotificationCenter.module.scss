@@ -60,11 +60,6 @@
   -webkit-app-region: no-drag;
 }
 
-.root:global(.ant-drawer) .wrapper {
-  border-inline-start: 1px solid var(--border);
-  box-shadow: none;
-}
-
 .panel:global(.ant-drawer-section) {
   max-width: 100vw;
   background: var(--app-bg);
