@@ -1,16 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, Checkbox, Form, Modal, Table, Tag, Tooltip } from 'antd'
-import { Laptop, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button, Checkbox, Form, Modal, Tag } from 'antd'
+import { RefreshCw, ShieldCheck, ShieldMinus, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CloudAuthorization, CloudAuthorizationTarget, CloudDevice, CloudManagedDevice, CloudMFAProof, CloudStatus } from '#common/contracts'
 import { DevicePlatformIcon, type CloudGateway } from '#entities/cloud'
-import { WorkspaceEmptyState, FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
+import { FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
 import { useCloudReconnect } from '../model/useCloudReconnect'
 import { useCloudChanges } from '../model/useCloudChanges'
 import { useCloudAuthorization } from '../model/useCloudAuthorization'
 import { useCloudMFA } from '../model/useCloudMFA'
 import { AccountAuthorization } from './AccountAuthorization'
-import { AccountDeviceName } from './AccountDeviceName'
+import { AccountDeviceList } from './AccountDeviceList'
 import { AccountPersonalAuthorize } from './AccountPersonalAuthorize'
 import { AccountWorkspaceRestart } from './AccountWorkspaceRestart'
 import { AccountStepUpFields } from './AccountStepUpFields'
@@ -19,26 +19,32 @@ import { buildCloudStepUpProof } from '../model/stepUpProof'
 import { useCloudOperationFeedback } from '../model/useCloudOperationFeedback'
 import { AccountOperationError } from './AccountOperationError'
 import { AccountLoading, AccountSection } from './AccountSection'
-import { AccountRevokedDevices } from './AccountRevokedDevices'
 import styles from './CloudAccount.module.scss'
 
 interface Props { api: CloudGateway; status: CloudStatus; busy: boolean; target?: CloudAuthorizationTarget; focusDevice?: { deviceId: string }; onOpenAuthorization?: (value: CloudAuthorizationTarget) => void; renderDeviceActions?: (device: CloudDevice) => ReactNode; run: <T>(action: () => Promise<T>) => Promise<T | undefined> }
 
+interface DeviceRemoval {
+  device: CloudManagedDevice
+  action: 'revoke' | 'delete'
+  generation: string
+  localDeviceId?: string
+}
+
+function canManageRemoval(status: CloudStatus | undefined, removal: DeviceRemoval) {
+  return status?.authenticated && status.device_status === 'active'
+    && status.generation === removal.generation && status.device_id === removal.localDeviceId
+}
+
 export function AccountDevices({ api, status, busy, run, target, focusDevice, onOpenAuthorization, renderDeviceActions }: Props) {
   const { t, i18n } = useTranslation()
+  const generation = status.generation
   const [devices, setDevices] = useState<CloudDevice[]>([])
-  const deviceFocus = useRef<HTMLDivElement>(null)
-  const focused = useRef<Props['focusDevice']>(undefined)
-  useEffect(() => {
-    if (!focusDevice || focused.current === focusDevice || !deviceFocus.current) return
-    focused.current = focusDevice
-    deviceFocus.current.scrollIntoView?.({ block: 'nearest' })
-    deviceFocus.current.focus({ preventScroll: true })
-  }, [devices, focusDevice])
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [deviceListRevision, setDeviceListRevision] = useState(0)
-  const [removing, setRemoving] = useState<{ device: CloudManagedDevice; action: 'revoke' | 'delete' }>()
+  const [removal, setRemoval] = useState<DeviceRemoval>()
+  const removing = removal && canManageRemoval(status, removal) ? removal : undefined
+  const removalTrigger = useRef<HTMLElement>(null)
   const [selected, setSelected] = useState<CloudAuthorization>()
   const [switching, setSwitching] = useState<{ from: CloudAuthorization; kind: 'approval' | 'recovery' }>()
   const [initialize, setInitialize] = useState(false)
@@ -47,13 +53,22 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
   const [checked, setChecked] = useState<string[]>([])
   const [proof] = Form.useForm<CloudMFAProof>()
   const [targetError, setTargetError] = useState(false)
-  const generation = status.generation
   const mfa = useCloudMFA(api, generation)
   const initializeFeedback = useCloudOperationFeedback(api, generation, run)
   const initializeBusy = busy || initializeFeedback.working
   const authorization = useCloudAuthorization(api, generation)
   const policy = useRef({ enabled: authorization.security?.account.mfa_enabled, revision: authorization.security?.account.mfa_revision })
   useEffect(() => { policy.current = { enabled: authorization.security?.account.mfa_enabled, revision: authorization.security?.account.mfa_revision } }, [authorization.security?.account.mfa_enabled, authorization.security?.account.mfa_revision])
+  useEffect(() => {
+    if (removal && !removing) setRemoval(undefined)
+  }, [removal, removing])
+  useLayoutEffect(() => {
+    if (removing) return
+    const trigger = removalTrigger.current
+    removalTrigger.current = null
+    // 设备行可能已刷新，只有原按钮仍在页面且没有新的焦点时才恢复。
+    if (trigger?.isConnected && document.activeElement === document.body) trigger.focus({ preventScroll: true })
+  }, [removing])
   const select = (value: CloudAuthorization) => {
     if (onOpenAuthorization) onOpenAuthorization({ id: value.id, kind: value.kind })
     else setSelected(value)
@@ -73,10 +88,10 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
   useEffect(() => {
     const controller = new AbortController()
     lifetime.current = { controller, request: 0 }
-    setDevices([]); setError(false); setSelected(undefined); setRemoving(undefined); setSwitching(undefined); setInitialize(false)
+    setDevices([]); setError(false); setSelected(undefined); setRemoval(undefined); setSwitching(undefined); setInitialize(false)
     void load()
-    return () => { controller.abort(); proof.setFieldsValue({ password: undefined, code: undefined }) }
-  }, [load, proof])
+    return () => controller.abort()
+  }, [load])
   useCloudReconnect(api, generation, load)
   useCloudChanges(api, generation, ['devices'], load)
   useEffect(() => {
@@ -135,50 +150,14 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
       <Button disabled={initializeBusy || loading || error || authorization.error} onClick={() => { initializeFeedback.reset(); setChecked(devices.filter(d => d.status === 'active').map(d => d.id)); setInitialize(true) }}>{t('cloud.authorization.reviewMembers')}</Button>
     </AccountSection> : null}
     {prioritizeRequests ? requests : null}
-    <AccountSection title={t('cloud.deviceList')} icon={<Laptop size={18} />} description={t('cloud.deviceListHint')} extra={<Button icon={<RefreshCw size={15} />} loading={loading} disabled={busy || loading} onClick={() => void load()}>{t('cloud.refresh')}</Button>}>
-      {error ? <FeedbackMessage type="warning" title={t('cloud.devicesLoadFailed')} /> : null}
-      {devices.length ? <Table<CloudDevice> className={styles.table} size="small" rowKey="id" pagination={false} dataSource={devices} scroll={{ x: 980 }} columns={[
-        {
-          title: t('cloud.deviceColumns.name'), key: 'device', width: 280,
-          render: (_, device) => <div className={styles['list-identity']} ref={device.id === focusDevice?.deviceId ? deviceFocus : undefined} tabIndex={device.id === focusDevice?.deviceId ? -1 : undefined}>
-            <span className={styles['list-icon']}><DevicePlatformIcon platform={device.platform} /></span>
-            <div className={styles.identity}>
-              {device.id === status.device_id
-                ? <AccountDeviceName api={api} generation={generation} device={device} busy={busy} run={run} onChanged={() => void load()} />
-                : <Tooltip title={device.name}><strong>{device.name}</strong></Tooltip>}
-              <small><Tooltip title={device.id}><span className={styles.identifier}>{device.id}</span></Tooltip></small>
-            </div>
-          </div>,
-        },
-        {
-          title: t('cloud.deviceColumns.authorization'), key: 'status', width: 140,
-          render: (_, device) => <Tag className={styles['status-tag']} color={device.status === 'active' ? 'success' : device.status === 'pending' ? 'warning' : undefined}>{t(`cloud.deviceStates.${device.status}`)}</Tag>,
-        },
-        {
-          title: t('cloud.deviceColumns.created'), key: 'created', width: 170,
-          render: (_, device) => {
-            const date = new Date(device.created_at)
-            return <span className={styles['table-date']}>{Number.isNaN(date.getTime()) ? '—' : date.toLocaleString(i18n.resolvedLanguage)}</span>
-          },
-        },
-        {
-          title: t('cloud.deviceColumns.lastActive'), key: 'lastActive', width: 175,
-          render: (_, device) => <span className={styles['table-date']}>{device.last_active_at ? new Date(device.last_active_at).toLocaleString(i18n.resolvedLanguage) : '—'}</span>,
-        },
-        {
-          title: t('cloud.deviceColumns.actions'), key: 'actions',
-          render: (_, device) => <div className={styles['device-actions']}>
-            {renderDeviceActions?.(device)}
-            {device.id === status.device_id ? <Tag className={styles['status-tag']}>{t('cloud.currentDevice')}</Tag>
-              : <>
-                <Button size="small" type="text" danger disabled={busy || device.status !== 'active' || !authorization.security?.membership_initialized || status.device_status !== 'active'} onClick={() => setRemoving({ device, action: 'revoke' })}>{t('cloud.revoke')}</Button>
-                {status.device_status === 'active' ? <Button size="small" type="text" danger disabled={busy} onClick={() => setRemoving({ device, action: 'delete' })}>{t('cloud.deleteDevice')}</Button> : null}
-              </>}
-          </div>,
-        },
-      ]} /> : loading ? <AccountLoading /> : !error ? <WorkspaceEmptyState className={styles.empty} icon={<Laptop size={20} />} title={t('cloud.noDevices')} /> : null}
-    </AccountSection>
-    {status.device_status === 'active' ? <AccountRevokedDevices key={generation} api={api} generation={generation} refreshRevision={deviceListRevision} busy={busy || Boolean(removing)} onDelete={device => setRemoving({ device, action: 'delete' })} /> : null}
+    <AccountDeviceList key={`${generation}:${status.device_id ?? ''}:${status.device_status}`} api={api} status={status}
+      registered={{ items: devices, loading, error, load }} refreshRevision={deviceListRevision}
+      membershipInitialized={authorization.security?.membership_initialized === true} busy={busy || Boolean(removing)}
+      focusDevice={focusDevice} renderDeviceActions={renderDeviceActions} run={run}
+      onRemove={(device, action, trigger) => {
+        removalTrigger.current = trigger
+        setRemoval({ device, action, generation, localDeviceId: status.device_id })
+      }} />
     {!prioritizeRequests ? requests : null}
     {selected ? <AccountAuthorization key={selected.id} api={api} generation={generation} value={selected} mfaEnabled={authorization.security?.account.mfa_enabled} mfaRevision={authorization.security?.account.mfa_revision} busy={busy} run={run} onClose={() => setSelected(undefined)} onChanged={changed} /> : null}
     <Modal open={Boolean(switching)} title={t('cloud.authorization.switchTitle')} closable={!busy} mask={{ closable: !busy }} confirmLoading={busy} onCancel={() => setSwitching(undefined)} onOk={async () => {
@@ -194,7 +173,7 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
     <Modal open={initialize} title={t('cloud.authorization.initialize')} footer={null} destroyOnHidden closable={!initializeBusy} mask={{ closable: !initializeBusy }} keyboard={!initializeBusy} onCancel={() => { initializeFeedback.reset(); setInitialize(false); proof.resetFields() }}><FeedbackMessageScope active={initialize}>
       <p>{t('cloud.authorization.initializeHint')}</p><Checkbox.Group disabled={initializeBusy} value={checked} onChange={values => setChecked(values as string[])} options={devices.filter(d => d.status === 'active').map(d => ({ label: `${d.name} · ${d.id}`, value: d.id, disabled: d.id === status.device_id }))} />
       <AccountOperationError code={initializeFeedback.errorCode} />
-      <Form form={proof} layout="vertical" onFinish={evidence => void initializeFeedback.perform(async current => {
+      <Form form={proof} clearOnDestroy layout="vertical" onFinish={evidence => void initializeFeedback.perform(async current => {
         if (busy || authorization.error || authorization.security?.account.mfa_enabled === undefined || !checked.includes(status.device_id ?? '')) return
         const scope = lifetime.current
         const startedPolicy = policy.current
@@ -210,12 +189,33 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
         <Button type="primary" htmlType="submit" loading={initializeBusy} disabled={!checked.includes(status.device_id ?? '') || authorization.error || authorization.security?.account.mfa_enabled === undefined}>{t('cloud.mfa.confirm')}</Button>
       </Form>
     </FeedbackMessageScope></Modal>
-    {removing ? <AccountStepUpDialog key={`${generation}:${removing.device.id}:${removing.action}`} api={api} generation={generation} title={t(removing.action === 'delete' ? 'cloud.deleteDevice' : 'cloud.revoke')} description={t(removing.action === 'delete' ? 'cloud.deleteDeviceHint' : 'cloud.revokeHint')} danger busy={busy} run={run}
-      mfa={mfa.value} unavailable={mfa.loading || mfa.error || !mfa.value} accept={mfa.accept} reload={mfa.reload} onUncertain={changed} onClose={() => setRemoving(undefined)}
+    {removing ? <AccountStepUpDialog key={`${generation}:${removing.device.id}:${removing.action}`} api={api} generation={generation} danger busy={busy} run={run}
+      title={t(removing.action === 'delete' ? 'cloud.deleteDevice' : 'cloud.deviceActions.revoke.title')}
+      description={t(removing.action === 'delete' && removing.device.status === 'revoked'
+        ? 'cloud.deviceActions.delete.revokedHint'
+        : `cloud.deviceActions.${removing.action}.hint`)}
+      confirmation={{
+        icon: removing.action === 'delete' ? <Trash2 size={18} /> : <ShieldMinus size={18} />,
+        subject: <div className={styles['device-target']}>
+          <span className={styles['list-icon']}><DevicePlatformIcon platform={removing.device.platform} /></span>
+          <div className={styles.identity}>
+            <strong>{removing.device.name}</strong>
+            <small><code className={styles.mono}>{removing.device.id}</code></small>
+          </div>
+          <Tag className={styles['status-tag']} color={removing.device.status === 'active' ? 'success' : removing.device.status === 'pending' ? 'warning' : undefined}>
+            {t(`cloud.deviceStates.${removing.device.status}`)}
+          </Tag>
+        </div>,
+        label: t(`cloud.deviceActions.${removing.action}.confirm`),
+        verifyLabel: t(`cloud.deviceActions.${removing.action}.verify`),
+      }}
+      mfa={mfa.value} loading={mfa.loading} unavailable={mfa.error} accept={mfa.accept} reload={mfa.reload} onUncertain={changed} onClose={() => setRemoval(undefined)}
       action={async () => {
+        // 验证期间本机授权可能变化，提交前从账号状态重新确认。
+        if (!canManageRemoval(api.getStatus(), removing)) throw new Error('CLOUD_STALE')
         if (removing.action === 'delete') await api.deleteDevice(generation, removing.device.id)
         else await api.revokeDevice(generation, removing.device.id)
-        changed()
+        if (canManageRemoval(api.getStatus(), removing)) changed()
       }} /> : null}
   </div>
 }

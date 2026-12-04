@@ -76,7 +76,13 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, access
     catch (reason) { if (scope === lifetime.current) setConnectionError(reason) }
   }
   return <>
-    {api && trusted ? <section className={styles.settings} data-tour="remote-permissions"><div><h2><Monitor size={18} />{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div><Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button></section> : null}
+    {api && trusted ? <section className={styles.settings} data-tour="remote-permissions">
+      <div className={styles.heading}>
+        <span className={styles.icon} aria-hidden="true"><Monitor size={18} /></span>
+        <div><h2>{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div>
+      </div>
+      <Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button>
+    </section> : null}
     {children(device => {
       const deviceState = devices.find(item => item.id === device.id)
       if (device.id === currentDevice) {

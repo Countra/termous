@@ -660,11 +660,30 @@
       "protocol_unsupported": "Cloud protocol mismatch. Update the app or service.",
       "revision_conflict": "Cloud data changed. Sync again and resolve any conflicts."
     },
-    "deviceList": "Registered devices",
+    "deviceList": "Device list",
+    "deviceFilter": "Device list scope",
+    "deviceViews": { "registered": "Registered", "revoked": "Revoked" },
     "unknownPlatform": "Unknown system",
-    "revokedDevices": "Revoked devices",
     "deleteDevice": "Delete device",
-    "deleteDeviceHint": "The device will lose cloud access immediately. The web account keeps the deletion record. Data already downloaded remains on the device.",
+    "deviceActions": {
+      "revoke": {
+        "title": "Revoke device access",
+        "hint": "This device’s cloud access and sign-in sessions will end. Its entry moves to the Revoked list. Data stored on the device is kept.",
+        "confirm": "Confirm revocation",
+        "verify": "Verify and revoke"
+      },
+      "delete": {
+        "hint": "This device will be removed from the list and its cloud access and sign-in sessions will end. The web account center keeps the deletion record. Data stored on the device is kept.",
+        "revokedHint": "This device will be removed from the Revoked list. The web account center keeps the deletion record. Data stored on the device is kept.",
+        "confirm": "Confirm deletion",
+        "verify": "Verify and delete"
+      }
+    },
+    "stepUp": {
+      "loading": "Checking verification method…",
+      "unavailable": "Could not determine the verification method.",
+      "verified": "Identity verified recently"
+    },
     "devicePrevious": "Previous",
     "deviceNext": "Next",
     "deviceColumns": {
@@ -672,9 +691,8 @@
       "name": "Device name",
       "authorization": "Authorization",
       "created": "Registered",
-      "actions": "Remote access & management"
+      "actions": "Actions"
     },
-    "deviceListHint": "Manage devices with access to your cloud configuration.",
     "deviceName": {
       "edit": "Edit name",
       "title": "Rename device",
@@ -686,12 +704,14 @@
     },
     "devicesLoadFailed": "Could not load devices. Refresh to try again.",
     "authorizeDevice": "Authorize this device",
-    "noDevices": "No registered devices",
+    "noDevices": "No devices",
+    "noRevokedDevices": "No revoked devices",
+    "noDevicesOnPage": "No devices on this page",
+    "localDevice": "This device",
     "currentDevice": "This device",
     "currentSession": "Current sign-in",
     "revoke": "Revoke",
     "copy": "Copy",
-    "revokeHint": "Revocation removes this device from the list and ends its cloud authorization and associated sessions. Downloaded data is kept. Sign in again on that device to request authorization through the same flow as a first sign-in. Recent identity verification is required.",
     "reauthenticateHint": "Use your authenticator or a backup code for sensitive actions, or your password if 2FA is off. Some actions can reuse verification for 5 minutes; device approval and recovery always verify separately.",
     "securityVerification": "Verify sensitive actions",
     "verified": "Identity verified",

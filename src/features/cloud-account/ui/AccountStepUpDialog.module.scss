@@ -1,0 +1,113 @@
+.dialog {
+  .container {
+    display: flex;
+    max-height: calc(100dvh - 32px);
+    overflow: hidden;
+    flex-direction: column;
+    padding: 0;
+  }
+
+  .header {
+    flex-shrink: 0;
+    margin: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 16px 52px 16px 20px;
+  }
+
+  .body {
+    display: grid;
+    min-height: 0;
+    overflow: auto;
+    align-content: start;
+    gap: 14px;
+    padding: 16px 20px 18px;
+    overscroll-behavior: contain;
+  }
+
+  .footer {
+    flex-shrink: 0;
+    margin: 0;
+    border-top: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface-subtle) 58%, transparent);
+    padding: 12px 20px;
+  }
+
+  .close {
+    top: 18px;
+    inset-inline-end: 16px;
+  }
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.glyph {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent);
+
+  &[data-danger] {
+    background: color-mix(in srgb, var(--danger) 11%, transparent);
+    color: var(--danger);
+  }
+}
+
+.description {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.form {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+
+  :global(.ant-form-item) {
+    margin-bottom: 0;
+  }
+
+  :global(.ant-btn-link) {
+    margin-top: 4px;
+    padding-inline: 0;
+  }
+}
+
+.status {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+
+  .warning {
+    color: var(--warning);
+  }
+
+  .verified {
+    color: var(--success);
+  }
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}

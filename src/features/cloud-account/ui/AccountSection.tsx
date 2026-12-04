@@ -14,7 +14,7 @@ interface Props {
 export function AccountSection({ title, icon, description, extra, children }: Props) {
   return <section className={styles.surface} aria-label={title}>
     <header className={styles['section-header']}>
-      <div className={styles['section-heading']}>
+      <div className={styles['section-heading']} data-title-only={!description || undefined}>
         <span className={styles['section-icon']} aria-hidden="true">{icon}</span>
         <div><h2>{title}</h2>{description ? <p className={styles.hint}>{description}</p> : null}</div>
       </div>

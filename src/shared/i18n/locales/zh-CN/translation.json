@@ -660,21 +660,39 @@
       "protocol_unsupported": "云服务协议不兼容，请更新客户端或服务。",
       "revision_conflict": "云端出现新修改，请重新同步并处理冲突。"
     },
-    "deviceList": "已登记设备",
+    "deviceList": "设备列表",
+    "deviceFilter": "设备列表范围",
+    "deviceViews": { "registered": "已登记", "revoked": "已撤销" },
     "unknownPlatform": "未知系统",
-    "revokedDevices": "已撤销设备",
     "deleteDevice": "删除设备",
-    "deleteDeviceHint": "设备将立即失去云端访问权限。删除记录会保留在网页版用户中心，设备上已下载的数据仍会保留。",
+    "deviceActions": {
+      "revoke": {
+        "title": "撤销设备授权",
+        "hint": "设备的云端访问权限和登录会话将失效，记录会移到「已撤销」。设备上的本地数据会保留。",
+        "confirm": "确认撤销",
+        "verify": "验证并撤销"
+      },
+      "delete": {
+        "hint": "设备将从列表移除，现有云端访问权限和登录会话将失效。删除记录可在网页版用户中心查看，设备上的本地数据会保留。",
+        "revokedHint": "设备将从「已撤销」列表移除。删除记录可在网页版用户中心查看，设备上的本地数据会保留。",
+        "confirm": "确认删除",
+        "verify": "验证并删除"
+      }
+    },
+    "stepUp": {
+      "loading": "正在读取身份验证方式…",
+      "unavailable": "暂时无法确认身份验证方式。",
+      "verified": "近期已验证身份"
+    },
     "devicePrevious": "上一页",
     "deviceNext": "下一页",
     "deviceColumns": {
-      "lastActive": "最后活跃",
+      "lastActive": "最近活跃",
       "name": "设备名称",
       "authorization": "授权状态",
       "created": "登记时间",
-      "actions": "远控与管理"
+      "actions": "操作"
     },
-    "deviceListHint": "管理可访问云端配置的设备。",
     "deviceName": {
       "edit": "编辑名称",
       "title": "重命名设备",
@@ -686,12 +704,14 @@
     },
     "devicesLoadFailed": "设备列表加载失败，请刷新重试。",
     "authorizeDevice": "授权当前设备",
-    "noDevices": "暂无已登记设备",
+    "noDevices": "暂无设备",
+    "noRevokedDevices": "暂无已撤销设备",
+    "noDevicesOnPage": "当前页暂无设备",
+    "localDevice": "本机",
     "currentDevice": "当前设备",
     "currentSession": "当前登录",
     "revoke": "撤销",
     "copy": "复制",
-    "revokeHint": "撤销后该设备将从列表移除，云端授权和关联登录会话失效，已下载的数据保留。在该设备重新登录后，可按首次登录流程申请可信授权。此操作需要近期身份验证。",
     "reauthenticateHint": "敏感操作使用验证器或备用码验证；未开启二步验证时使用密码。部分操作可复用 5 分钟内的身份验证，设备批准和恢复每次单独验证。",
     "securityVerification": "敏感操作验证",
     "verified": "身份已验证",

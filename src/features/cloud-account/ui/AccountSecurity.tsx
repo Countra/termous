@@ -105,7 +105,7 @@ export function AccountSecurity({ api, status, busy, run }: Props) {
       </div>
     </AccountSection>
     <p className={styles.hint}>{t('cloud.keySafetyHint')}</p>
-    {operation ? <AccountStepUpDialog key={`${generation}:${operation.kind}:${operation.kind === 'session' ? operation.id : operation.action}`} api={api} generation={generation} mfa={mfa.value} unavailable={mfa.loading || mfa.error || !mfa.value} busy={busy} run={run} accept={mfa.accept} reload={mfa.reload} onUncertain={refresh} onClose={() => setOperation(undefined)}
+    {operation ? <AccountStepUpDialog key={`${generation}:${operation.kind}:${operation.kind === 'session' ? operation.id : operation.action}`} api={api} generation={generation} mfa={mfa.value} loading={mfa.loading} unavailable={mfa.error} busy={busy} run={run} accept={mfa.accept} reload={mfa.reload} onUncertain={refresh} onClose={() => setOperation(undefined)}
       title={t(operation.kind === 'session' ? 'cloud.revokeSession' : operation.action === 'start' ? 'cloud.rekeyStart' : operation.action === 'cancel' ? 'cloud.rekeyCancel' : 'cloud.rekeyResume')}
       description={t(operation.kind === 'session' ? 'cloud.revokeSessionHint' : operation.action === 'cancel' ? 'cloud.rekeyCancelHint' : 'cloud.rekeyConfirm')}
       danger={operation.kind === 'session' || operation.action === 'cancel'} action={async () => {

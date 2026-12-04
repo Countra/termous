@@ -1,7 +1,7 @@
 import { renderWithFeedback as render } from '../../../test/renderWithFeedback'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeAll, expect, onTestFinished, test, vi } from 'vitest'
-import type { CloudAuthorization, CloudDevice, CloudRekeyStatus, CloudSecurityOverview, CloudSession, CloudStatus } from '#common/contracts'
+import type { CloudAuthorization, CloudDevice, CloudDeviceManagementPage, CloudRekeyStatus, CloudSecurityOverview, CloudSession, CloudStatus } from '#common/contracts'
 import { CloudState, type CloudGateway } from '#entities/cloud'
 import { changeLanguage } from '#shared/i18n'
 import { AccountDevices } from './AccountDevices'
@@ -36,11 +36,11 @@ test('设备、会话和轮换分别显示加载状态，完成读取后才显�
   const api = gateway({ devices: () => new Promise((done) => { devices = done }), sessions: () => new Promise((done) => { sessions = done }), rekeyStatus: () => new Promise((done) => { rekey = done }) })
   render(<><AccountDevices api={api} status={status} busy={false} run={run} /><AccountSecurity api={api} status={status} busy={false} run={run} /></>)
   expect(screen.getAllByRole('status', { name: '正在加载…' })).toHaveLength(3)
-  expect(screen.queryByText('暂无已登记设备')).not.toBeInTheDocument()
+  expect(screen.queryByText('暂无设备')).not.toBeInTheDocument()
   expect(screen.queryByText('暂无登录会话')).not.toBeInTheDocument()
   await act(async () => { devices([]); sessions([]); rekey({ status: '', completed: 0, total: 0 }) })
   expect(screen.queryByRole('status', { name: '正在加载…' })).not.toBeInTheDocument()
-  expect(screen.getByText('暂无已登记设备')).toBeInTheDocument()
+  expect(screen.getByText('暂无设备')).toBeInTheDocument()
   expect(screen.getByText('暂无登录会话')).toBeInTheDocument()
   expect(screen.getByText('当前没有进行中的密钥轮换。')).toBeInTheDocument()
 })
@@ -67,13 +67,14 @@ test('独立刷新读取失败不伪报空列表，重试只刷新目标数据�
 test('已撤销设备可查看列表，不提供批准新设备的操作', async () => {
   const api = gateway()
   render(<AccountDevices api={api} status={{ ...status, device_status: 'revoked' }} busy={false} run={run} />)
-  const list = within(screen.getByRole('region', { name: '已登记设备' }))
-  expect(await list.findByText('暂无已登记设备')).toBeInTheDocument()
+  const list = within(screen.getByRole('region', { name: '设备列表' }))
+  expect(await list.findByText('暂无设备')).toBeInTheDocument()
+  expect(list.queryByRole('tab', { name: '已撤销' })).not.toBeInTheDocument()
   expect(screen.queryByRole('region', { name: '批准新设备' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '核对设备' })).not.toBeInTheDocument()
 })
 
-test('设备表格保留撤销权限和验证步骤，读取失败时保留已有设备', async () => {
+test('设备表格置顶并标识本机，保留撤销验证及读取失败前的数据', async () => {
   // @rc-component/util 在 test 环境将所有标题 ID 固定为 test-id，隐藏的重命名弹窗会抢占撤销标题。
   // 此用例使用真实 React useId 路径，仍校验撤销弹窗的可访问名称和密码验证。
   vi.stubEnv('NODE_ENV', 'development')
@@ -84,32 +85,105 @@ test('设备表格保留撤销权限和验证步骤，读取失败时保留已�
     keys_verified: true, membership_initialized: true,
     recovery: { available: false, reason: 'not_enabled', policy: { workspace_id: 'workspace', status: 'disabled', revision: '0', updated_at: '2026-10-07T00:00:00Z' } },
   }
-  const devices: CloudDevice[] = ['current', 'active', 'pending', 'revoked'].map(id => ({
-    id, platform: 'unknown', user_id: 'fixture-user', name: `合成设备 ${id}`, status: id === 'pending' ? 'pending' : id === 'revoked' ? 'revoked' : 'active', created_at: id === 'revoked' ? '' : '2026-10-07T00:00:00Z', signing_key: '', recipient: '',
+  const inputOrder = ['pending', 'current', 'active']
+  const devices: CloudDevice[] = inputOrder.map(id => ({
+    id, platform: 'unknown', user_id: 'fixture-user', name: `合成设备 ${id}`, status: id === 'pending' ? 'pending' : 'active', created_at: '2026-10-07T00:00:00Z', signing_key: '', recipient: '',
   }))
   const api = gateway({ getStatus: () => current, security: vi.fn(async () => overview), deviceRequests: vi.fn(async () => []), recoveryOperations: vi.fn(async () => []), devices: vi.fn(async () => devices), revokeDevice: vi.fn(async () => {}) })
   render(<AccountDevices api={api} status={current} busy={false} run={run} />)
-  const list = within(screen.getByRole('region', { name: '已登记设备' }))
+  const list = within(screen.getByRole('region', { name: '设备列表' }))
   const table = within(await list.findByRole('table'))
   const rows = table.getAllByRole('row')
   const row = (id: string) => within(rows.find(item => item.textContent?.includes(`合成设备 ${id}`))!)
   expect(table.getByRole('columnheader', { name: '授权状态' })).toBeInTheDocument()
-  expect(row('current').queryByRole('button', { name: '撤销' })).not.toBeInTheDocument()
-  const revoke = row('active').getByRole('button', { name: '撤销' })
+  expect(rows.filter(item => item.hasAttribute('data-row-key')).map(item => item.getAttribute('data-row-key'))).toEqual(['current', 'pending', 'active'])
+  expect(devices.map(device => device.id)).toEqual(inputOrder)
+  expect(row('current').getByText('本机')).toBeVisible()
+  expect(table.getAllByText('本机')).toHaveLength(1)
+  expect(row('current').queryByRole('button', { name: /^撤\s*销$/ })).not.toBeInTheDocument()
+  expect(row('current').queryByRole('button', { name: /^删\s*除$/ })).not.toBeInTheDocument()
+  const revoke = row('active').getByRole('button', { name: /^撤\s*销$/ })
   await waitFor(() => expect(revoke).toBeEnabled())
-  expect(row('pending').getByRole('button', { name: '撤销' })).toBeDisabled()
-  expect(row('revoked').getByRole('button', { name: '撤销' })).toBeDisabled()
-  expect(row('revoked').getAllByText('—')).toHaveLength(2)
+  expect(row('pending').getByRole('button', { name: /^撤\s*销$/ })).toBeDisabled()
+  expect(row('pending').getByText('—')).toBeInTheDocument()
   fireEvent.click(revoke)
-  const dialog = await screen.findByRole('dialog', { name: '撤销' })
+  const dialog = await screen.findByRole('dialog', { name: '撤销设备授权' })
   expect(within(dialog).getByLabelText('密码')).toBeInTheDocument()
   expect(api.revokeDevice).not.toHaveBeenCalled()
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  fireEvent.click(within(dialog).getByRole('button', { name: /^取\s*消$/ }))
+  expect(revoke).toHaveFocus()
   vi.mocked(api.devices).mockRejectedValueOnce(new Error('network_unavailable'))
   fireEvent.click(list.getByRole('button', { name: '刷新' }))
   expect(await screen.findByText('设备列表加载失败，请刷新重试。')).toBeInTheDocument()
   expect(list.getByText('合成设备 active')).toBeInTheDocument()
-  expect(list.queryByText('暂无已登记设备')).not.toBeInTheDocument()
+  expect(list.queryByText('暂无设备')).not.toBeInTheDocument()
+})
+
+test('设备列表切换按需读取已撤销设备，隔离翻页请求并支持定位已登记设备', async () => {
+  const registered: CloudDevice = { id: 'registered', platform: 'windows', user_id: 'fixture', name: '已登记工作站', status: 'active',
+    created_at: '2026-10-07T00:00:00Z', signing_key: '', recipient: '' }
+  const firstPage: CloudDeviceManagementPage = { items: [{ id: 'old', name: '已撤销工作站', platform: 'darwin', status: 'revoked', created_at: '' }],
+    next: 'old', has_more: true }
+  const secondPage: CloudDeviceManagementPage = { items: [{ id: 'older', name: '上一台工作站', platform: 'linux', status: 'revoked', created_at: '' }],
+    next: '', has_more: false }
+  let resolveOldPage!: (value: CloudDeviceManagementPage) => void
+  let oldSignal: AbortSignal | undefined
+  const managedDevices = vi.fn<CloudGateway['managedDevices']>(async (_generation, _view, after) => after ? secondPage : firstPage)
+    .mockResolvedValueOnce(firstPage)
+    .mockImplementationOnce(async (_generation, _view, _after, signal) => {
+      oldSignal = signal
+      return new Promise(resolve => { resolveOldPage = resolve })
+    })
+  const api = gateway({ devices: vi.fn(async () => [registered]), managedDevices })
+  const props = { api, status, busy: false, run }
+  const { rerender } = render(<AccountDevices {...props} />)
+  const list = within(screen.getByRole('region', { name: '设备列表' }))
+  await list.findByText(registered.name)
+  expect(managedDevices).not.toHaveBeenCalled()
+  const revoked = list.getByRole('tab', { name: '已撤销' })
+  fireEvent.click(revoked)
+  const table = within(await list.findByRole('table'))
+  expect(await table.findByText('已撤销工作站')).toBeInTheDocument()
+  expect(table.getByRole('button', { name: /^删\s*除$/ })).toBeEnabled()
+  expect(table.queryByRole('button', { name: /^撤\s*销$/ })).not.toBeInTheDocument()
+  expect(list.getAllByRole('table')).toHaveLength(1)
+  fireEvent.click(list.getByRole('button', { name: '下一页' }))
+  await waitFor(() => expect(managedDevices).toHaveBeenLastCalledWith(status.generation, 'revoked', 'old', expect.any(AbortSignal)))
+  fireEvent.click(list.getByRole('tab', { name: '已登记' }))
+  expect(oldSignal?.aborted).toBe(true)
+  await act(async () => { resolveOldPage(secondPage) })
+  expect(list.getByText(registered.name)).toBeInTheDocument()
+  expect(list.queryByText('上一台工作站')).not.toBeInTheDocument()
+
+  fireEvent.click(revoked)
+  await list.findByText('上一台工作站')
+  const registeredRequests = vi.mocked(api.devices).mock.calls.length
+  fireEvent.click(list.getByRole('button', { name: '刷新' }))
+  expect(managedDevices).toHaveBeenCalledTimes(4)
+  expect(api.devices).toHaveBeenCalledTimes(registeredRequests)
+  await waitFor(() => expect(list.getByRole('button', { name: '上一页' })).toBeEnabled())
+  fireEvent.click(list.getByRole('button', { name: '上一页' }))
+  await list.findByText('已撤销工作站')
+  expect(managedDevices).toHaveBeenLastCalledWith(status.generation, 'revoked', '', expect.any(AbortSignal))
+
+  managedDevices.mockImplementationOnce(async (_generation, _view, _after, signal) => {
+    oldSignal = signal
+    return new Promise(resolve => { resolveOldPage = resolve })
+  })
+  fireEvent.click(list.getByRole('button', { name: '下一页' }))
+  await waitFor(() => expect(managedDevices).toHaveBeenLastCalledWith(status.generation, 'revoked', 'old', expect.any(AbortSignal)))
+  const previous = list.getByRole('button', { name: '上一页' })
+  expect(previous).toBeEnabled()
+  fireEvent.click(previous)
+  expect(oldSignal?.aborted).toBe(true)
+  await list.findByText('已撤销工作站')
+  await act(async () => { resolveOldPage(secondPage) })
+  expect(list.queryByText('上一台工作站')).not.toBeInTheDocument()
+
+  rerender(<AccountDevices {...props} focusDevice={{ deviceId: registered.id }} />)
+  const registeredName = await list.findByText(registered.name)
+  expect(list.getByRole('tab', { name: '已登记' })).toHaveAttribute('aria-selected', 'true')
+  expect(registeredName.closest('[tabindex="-1"]')).toHaveFocus()
 })
 
 test('授权申请读取失败时显示重试提示，不伪报暂无待处理申请', async () => {

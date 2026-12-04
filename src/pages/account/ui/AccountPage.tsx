@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Avatar, Button, Tabs, Tag, Tooltip } from 'antd'
-import { Cloud, Ellipsis, KeyRound, Laptop, LogOut, ShieldCheck, ShieldX, UserRound } from 'lucide-react'
+import { Avatar, Button, Tabs, Tooltip } from 'antd'
+import { Cloud, Ellipsis, KeyRound, Laptop, LogOut, ShieldCheck, ShieldEllipsis, ShieldX, UserRound } from 'lucide-react'
 import type { CloudTab, CloudAuthorizationTarget, RemoteAccessLocation } from '#common/contracts'
 import { useTranslation } from 'react-i18next'
 import type { CloudGateway } from '#entities/cloud'
@@ -24,6 +24,12 @@ interface Props {
   authorizationTarget?: CloudAuthorizationTarget
   onOpenAuthorization?: (value: CloudAuthorizationTarget) => void
 }
+
+const deviceTrust = {
+  active: { icon: ShieldCheck, label: 'cloud.trusted' },
+  pending: { icon: ShieldEllipsis, label: 'cloud.pendingApproval' },
+  revoked: { icon: ShieldX, label: 'cloud.deviceStates.revoked' },
+} as const
 
 export function AccountPage(props: Props) {
   const status = useSyncExternalStore(props.api.subscribeStatus, props.api.getStatus)
@@ -49,7 +55,8 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
 
   const name = profile.profile?.name || status.email || t('nav.account')
   const remoteLocation = remoteAccessLocation?.generation === status.generation && activeTab === 'devices' ? remoteAccessLocation : undefined
-  const deviceLabel = t(status.device_status === 'active' ? 'cloud.trusted' : status.device_status === 'revoked' ? 'cloud.deviceStates.revoked' : 'cloud.pendingApproval')
+  const deviceStatus = status.device_status ?? 'pending'
+  const { icon: DeviceTrustIcon, label: deviceLabel } = deviceTrust[deviceStatus]
   const label = (tab: CloudTab, icon: ReactNode) => <span className={styles['tab-label']}><span aria-hidden="true">{icon}</span>{t(`cloud.tabs.${tab}`)}</span>
   const panel = (tab: CloudTab, content: ReactNode) => <FeedbackMessageScope active={activeTab === tab}><div className={styles['tab-scroll']} data-tour={`account-${tab}`}><div className={styles['tab-content']}>{content}</div></div></FeedbackMessageScope>
 
@@ -57,12 +64,22 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
     <header className={styles.header}>
       <div className={styles.identity}>
         <Avatar className={styles.avatar} size={48} src={profile.profile?.avatar || undefined} icon={<UserRound size={24} />} />
-        <div className={styles['identity-text']}><Tooltip title={name}><h1>{name}</h1></Tooltip><p title={status.email}>{profile.profile?.name && status.email ? status.email : t('cloud.accountConnected')}</p></div>
+        <div className={styles['identity-text']}>
+          <div className={styles['identity-title']}>
+            <Tooltip title={name}><h1>{name}</h1></Tooltip>
+            <span className={styles.trust} data-device-status={deviceStatus}>
+              <DeviceTrustIcon size={14} aria-hidden="true" />
+              {t(deviceLabel)}
+            </span>
+          </div>
+          <p title={status.email}>{profile.profile?.name && status.email ? status.email : t('cloud.accountConnected')}</p>
+        </div>
       </div>
       <div className={styles['header-actions']}>
-        <Tag className={styles.trust} icon={status.device_status === 'revoked' ? <ShieldX size={13} /> : <ShieldCheck size={13} />}>{deviceLabel}</Tag>
         {needsVerification ? <Button icon={<KeyRound size={15} />} disabled={busy} onClick={() => setReauthGeneration(status.generation)}>{t('cloud.reconnectAccount')}</Button> : null}
-        <Button type="text" icon={<LogOut size={15} />} loading={busy} onClick={() => void run(() => api.logout(status.generation))}>{t('cloud.logout')}</Button>
+        <Button className={styles.logout} icon={<LogOut size={15} aria-hidden="true" />} loading={busy} aria-busy={busy} onClick={() => void run(() => api.logout(status.generation))}>
+          {t('cloud.logout')}
+        </Button>
         {emergencyAvailable ? <AccountEmergencyRecovery key={status.generation} api={api} generation={status.generation} busy={busy} run={run}>
           <Button type="text" icon={<Ellipsis size={18} />} disabled={busy} aria-label={t('cloud.authorization.moreActions')} aria-haspopup="menu" />
         </AccountEmergencyRecovery> : null}
