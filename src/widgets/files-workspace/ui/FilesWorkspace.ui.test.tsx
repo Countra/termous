@@ -2,6 +2,7 @@ import { App as AntdApp, ConfigProvider } from 'antd'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileSession, LocalPathMapping, RemoteFileEntry } from '#entities/file'
+import { NoteNavigation, type NoteReference } from '#entities/note'
 import { defaultTerminalSettings } from '#entities/settings'
 import { compileShortcutIndex, ShortcutRuntime, ShortcutRuntimeContextProvider } from '#entities/shortcuts'
 import { TermousApiError } from '#shared/api'
@@ -103,6 +104,7 @@ function renderWorkspace(
     entries?: RemoteFileEntry[]
     automaticRemoteRequestsEnabled?: boolean
     hostAssets?: FilesWorkspaceProps['data']['hostAssets']
+    onOpenNotes?: (target: NoteReference) => void
   } = {},
 ) {
   const activeSession = options.activeSession ?? session
@@ -168,7 +170,9 @@ function renderWorkspace(
         <TransferRuntimeContext.Provider value={transfers}>
           <GlobalFileSearchRuntimeProvider api={api} fileSessions={currentProps.data.fileSessions}>
             <FilesWorkspaceRuntimeProvider>
-              <FilesWorkspace {...currentProps} />
+              <NoteNavigation.Provider value={options.onOpenNotes ?? null}>
+                <FilesWorkspace {...currentProps} />
+              </NoteNavigation.Provider>
             </FilesWorkspaceRuntimeProvider>
           </GlobalFileSearchRuntimeProvider>
         </TransferRuntimeContext.Provider>
@@ -198,6 +202,22 @@ afterEach(() => {
   } else {
     Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
   }
+})
+
+it('文件路径栏从当前文件 Profile 打开笔记，缺少 Profile 时收起该入口', () => {
+  const onOpenNotes = vi.fn()
+  const view = renderWorkspace(true, {
+    activeSession: { ...session, file_access_profile_id: 'profile-files' },
+    onOpenNotes,
+  })
+  const navigation = within(screen.getByRole('toolbar', { name: 'files.pathNavigation' }))
+  const button = navigation.getByRole('button', { name: 'notes.related' })
+  expect(button.parentElement).toContainElement(navigation.getByRole('button', { name: /files\.(expand|collapse)BookmarkRail/ }))
+  fireEvent.click(button)
+  expect(onOpenNotes).toHaveBeenCalledExactlyOnceWith({ kind: 'file_profile', id: 'profile-files' })
+
+  view.rerenderWorkspace({ ...view.props, activeFileSession: session, data: { ...view.props.data, fileSessions: [session] } })
+  expect(navigation.queryByRole('button', { name: 'notes.related' })).not.toBeInTheDocument()
 })
 
 describe('文件工作区系统粘贴', () => {

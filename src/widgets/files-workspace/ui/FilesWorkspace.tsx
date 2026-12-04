@@ -3288,8 +3288,6 @@ function FilesWorkspaceContent({
 
         <div className={styles['files-location-bar']} role="toolbar" aria-label={t('files.pathNavigation')}>
           <div className={styles['files-navigation-cluster']}>
-            {activeFileSession && <RelatedNotesButton target={activeFileSession.file_access_profile_id
-              ? {kind: 'file_profile', id: activeFileSession.file_access_profile_id} : {kind: 'host', id: activeFileSession.host_id}} />}
             <div className={styles['files-history-actions']}>
               <Tooltip title={t('files.back')}>
                 <Button
@@ -3497,6 +3495,12 @@ function FilesWorkspaceContent({
                 </>
               )}
               <span className={styles['files-path-action-divider']} aria-hidden="true" />
+              {activeFileSession?.file_access_profile_id ? (
+                <RelatedNotesButton
+                  target={{ kind: 'file_profile', id: activeFileSession.file_access_profile_id }}
+                  className={styles['files-path-action']}
+                />
+              ) : null}
               <Tooltip title={t(
                 bookmarkRailExpanded
                   ? 'files.collapseBookmarkRail'

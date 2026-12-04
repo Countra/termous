@@ -44,7 +44,7 @@ export function NotesLibrary({api, resources, resourceIntent, searchIntent, onBu
   const [query, setQuery] = useState('')
   const [tag, setTag] = useState('')
   const [target, setTarget] = useState(resourceIntent?.target)
-  const handledResourceIntent = useRef(resourceIntent?.editor ? undefined : resourceIntent)
+  const handledResourceIntent = useRef<NoteLibraryIntent>(undefined)
   const resourceKey = target && noteResourceKey(target)
   const [id, setId] = useState('')
   const [editing, setEditing] = useState<NoteEditState & {key: number}>()
@@ -71,7 +71,7 @@ export function NotesLibrary({api, resources, resourceIntent, searchIntent, onBu
   const busy = noteSave.controls.saving || operation !== undefined
   const confirmingExit = Boolean(noteSave.exitDialog)
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.notes.sidebar-collapsed.v1', false)
-  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(Boolean(resourceIntent))
+  const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
   const [manualScopes, setManualScopes] = usePersistentJsonState<string[]>('termous.notes.manual-order.v1', [],
     stored => Array.isArray(stored) ? stored.filter((scope): scope is string => typeof scope === 'string') : [])
   const sidebarId = useId()
@@ -134,11 +134,12 @@ export function NotesLibrary({api, resources, resourceIntent, searchIntent, onBu
       setId(original?.id ?? '')
       startEditing({original, draft, dirty}, saveAsCopy)
       setSidebarDrawerOpen(false)
-    } else if (!editing) {
-      setId('')
-      if (sidebarInDrawer) setSidebarDrawerOpen(true)
+    } else {
+      if (!editing) setId('')
+      setSidebarCollapsed(false)
+      setSidebarDrawerOpen(!sidebarDocked)
     }
-  }, [editing, message, sidebarInDrawer, startEditing, t])
+  }, [editing, message, setSidebarCollapsed, sidebarDocked, startEditing, t])
   useEffect(() => {
     if (sidebarDocked) setSidebarDrawerOpen(false)
   }, [sidebarDocked])

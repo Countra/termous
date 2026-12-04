@@ -583,7 +583,8 @@ function ForwardProfileRow({
   useEffect(() => {
     if (focused) row.current?.focus({preventScroll: false})
   }, [focused])
-  const startHint = running ? t(`forwards.status.${running.status}`) : t('forwards.start')
+  const startLabel = t('forwards.start')
+  const startHint = running ? t(`forwards.status.${running.status}`) : startLabel
   const secondary = [host?.name ?? t('fields.none'), profile.description].filter(Boolean).join(' · ')
 
   return (
@@ -600,8 +601,6 @@ function ForwardProfileRow({
           </Tooltip>
         </div>
         <div className={scopedClassName('forwarding-row-actions')}>
-          <RelatedNotesButton target={{kind: 'forward_profile', id: profile.id}} />
-          {running ? <StatusBadge status={runtimeStatus} label={t(`forwards.status.${running.status}`)} /> : null}
           <Tooltip
             title={startHint}
             mouseEnterDelay={0.3}
@@ -611,13 +610,17 @@ function ForwardProfileRow({
               <Button
                 type="text"
                 className={scopedClassName('forwarding-row-action', 'is-start')}
-                aria-label={startHint}
+                aria-label={startLabel}
                 disabled={actionBusy || Boolean(running)}
                 icon={<Play size={14} />}
                 onClick={onStart}
               />
             </span>
           </Tooltip>
+          <RelatedNotesButton
+            target={{ kind: 'forward_profile', id: profile.id }}
+            className={scopedClassName('forwarding-row-action')}
+          />
           <Tooltip
             title={t('app.update')}
             mouseEnterDelay={0.3}
@@ -660,6 +663,7 @@ function ForwardProfileRow({
       </div>
       <div className={scopedClassName('forwarding-row-mode')}>
         <ForwardModeBadge compact mode={profile.mode} />
+        {running ? <StatusBadge status={runtimeStatus} label={startHint} /> : null}
         {!running && startupFailure ? (
           <ForwardAutoStartFailure
             key={startupFailure.id}

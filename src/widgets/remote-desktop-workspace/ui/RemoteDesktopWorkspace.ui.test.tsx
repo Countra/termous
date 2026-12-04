@@ -3,6 +3,7 @@ import { act, fireEvent, render as renderUI, screen, waitFor, within } from '@te
 import type { ReactNode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, expect, test, vi } from 'vitest'
+import { NoteNavigation } from '#entities/note'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import type { DesktopFilesGateway } from '#features/remote-desktop'
 import { readClipboardText } from '#shared/clipboard'
@@ -154,6 +155,20 @@ test('VNC 交接只显示当前场景，取消或收回时保留恢复反馈', a
   expect(runtimeMock.value.reclaimRemoteViewer).toHaveBeenCalledExactlyOnceWith({ ...session, remote_viewer: { ...reservation, phase: 'viewing' } })
   expect(screen.queryByText('remoteDesktop.vncHandoff.viewing.title')).not.toBeInTheDocument()
   expect(screen.getByText('remoteDesktop.preparingViewer')).toBeVisible()
+})
+
+test('桌面工具栏从当前会话的 Profile 打开笔记', () => {
+  const session = remoteDesktopSession('notes-desktop')
+  const openNotes = vi.fn()
+  runtimeMock.value.sessions = [session]
+  runtimeMock.value.activeSessionId = session.id
+  runtimeMock.value.viewerStates = { [session.id]: { connection: 'connected', credentialFields: [] } }
+  render(<AntdApp><NoteNavigation.Provider value={openNotes}><RemoteDesktopWorkspace /></NoteNavigation.Provider></AntdApp>)
+
+  const button = screen.getByRole('button', { name: 'notes.related' })
+  expect(button.nextElementSibling).toBe(screen.getByRole('button', { name: 'remoteDesktop.reconnect' }))
+  fireEvent.click(button)
+  expect(openNotes).toHaveBeenCalledExactlyOnceWith({ kind: 'desktop_profile', id: session.profile_id })
 })
 
 test('工具栏发送文本等待远端确认后才提示成功', async () => {

@@ -360,7 +360,6 @@ function RemoteDesktopToolbar({
         <Button size="small" onClick={() => onViewOnly(false)}>{t('remoteDesktop.reclaimControl')}</Button>
       ) : null}
       <div className={styles['toolbar-spacer']} />
-      <RelatedNotesButton target={{kind: 'desktop_profile', id: session.profile_id}} />
       {fullscreen ? (
         <ToolbarButton
           title={t(fullscreenPinned ? 'remoteDesktop.unpinToolbar' : 'remoteDesktop.pinToolbar')}
@@ -392,6 +391,10 @@ function RemoteDesktopToolbar({
           icon={<MoreHorizontal size={16} />}
         />
       </Dropdown>
+      <RelatedNotesButton
+        target={{ kind: 'desktop_profile', id: session.profile_id }}
+        className={styles['tool-button']}
+      />
       <ToolbarButton
         title={t('remoteDesktop.reconnect')}
         icon={<RefreshCw size={16} />}

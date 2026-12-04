@@ -5,10 +5,26 @@ import { useTranslation } from 'react-i18next'
 import { NoteNavigation } from '../model/noteNavigation'
 import type { NoteReference } from '../model/types'
 
-export function RelatedNotesButton({ target, disabled }: {target: NoteReference; disabled?: boolean}) {
+export function RelatedNotesButton({ target, disabled, className }: {
+  target: NoteReference
+  disabled?: boolean
+  className?: string
+}) {
   const open = useContext(NoteNavigation)
   const { t } = useTranslation()
   if (!open || !target.id) return null
-  return <Tooltip title={t('notes.related')}><Button type="text" size="small" disabled={disabled}
-    aria-label={t('notes.related')} icon={<NotebookPen size={15} />} onClick={() => open(target)} /></Tooltip>
+  const label = t('notes.related')
+  return (
+    <Tooltip title={label} trigger={['hover', 'focus']}>
+      <Button
+        type="text"
+        size="small"
+        className={className}
+        disabled={disabled}
+        aria-label={label}
+        icon={<NotebookPen size={14} aria-hidden="true" />}
+        onClick={() => open(target)}
+      />
+    </Tooltip>
+  )
 }

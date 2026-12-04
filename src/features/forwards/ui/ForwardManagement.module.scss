@@ -1387,10 +1387,18 @@
   gap: 8px;
 }
 
+.forwarding-profile-row .forwarding-row-heading {
+  flex-wrap: wrap;
+}
+
 .forwarding-row-title {
   display: grid;
   min-width: 0;
   gap: 1px;
+}
+
+.forwarding-profile-row .forwarding-row-title {
+  flex: 1 1 96px;
 }
 
 .forwarding-row-title strong,
@@ -1417,6 +1425,10 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
+}
+
+.forwarding-profile-row .forwarding-row-actions {
+  margin-inline-start: auto;
 }
 
 .forwarding-row-action:global(.ant-btn) {

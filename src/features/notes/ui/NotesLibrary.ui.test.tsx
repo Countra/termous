@@ -378,6 +378,21 @@ it('未选笔记时可在同一入口折叠或展开侧栏，重新进入后恢�
   expect(localStorage.getItem(widthKey)).toBe('380')
 })
 
+it('从关联入口首次进入时展开已折叠的笔记列表', async () => {
+  localStorage.setItem(collapsedKey, 'true')
+  const resource = { kind: 'ssh_profile' as const, id: 'profile', hostId: 'host', label: 'Deployment' }
+  const note: Note = { id: 'note', title: 'Deployment checklist', body: '', group_id: '', tags: [],
+    references: [{ kind: resource.kind, id: resource.id }], revision: 1, updated_at: '2026-11-21T12:00:00Z' }
+  const api: NoteGateway = { list: vi.fn(async () => ({ items: [note] })), groups: vi.fn(async () => []),
+    get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn() }
+
+  render(<App><NotesLibrary api={api} resources={[resource]} resourceIntent={{ target: resource }} syncEpoch={0} /></App>)
+
+  const sidebar = within(await screen.findByRole('complementary', { name: 'notes.sidebar' }))
+  expect(await sidebar.findByRole('button', { name: note.title })).toBeVisible()
+  expect(api.list).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ssh_profile', resource_id: 'profile', host_id: 'host' }), expect.anything())
+})
+
 it('收起与展开侧栏时保留正文草稿和保存入口', async () => {
   const note: Note = {
     id: 'n1', revision: 3, group_id: '', title: 'Service runbook', body: 'Original', tags: [],

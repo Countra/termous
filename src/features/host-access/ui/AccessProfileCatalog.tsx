@@ -75,7 +75,6 @@ export function AccessProfileCatalog({
 
   return (
     <div className={styles.catalog}>
-      <RelatedNotesButton target={{kind: 'host', id: catalog.host.id}} disabled={busy} />
       <AccessProfileSection
         icon={<FileKey2 size={16} />}
         title={t('hosts.access.ssh.title')}
@@ -301,7 +300,6 @@ function AccessProfileRow({
           {showReachability ? <ProfileReachability state={reachability} /> : null}
         </span>
         <span className={styles['row-actions']}>
-          <RelatedNotesButton target={noteTarget} disabled={busy} />
           {!isDefault ? (
             <Tooltip title={setDefaultLabel}>
               <Button
@@ -314,6 +312,7 @@ function AccessProfileRow({
               />
             </Tooltip>
           ) : null}
+          <RelatedNotesButton target={noteTarget} disabled={busy} />
           <Tooltip title={t('app.edit')}>
             <Button
               type="text"

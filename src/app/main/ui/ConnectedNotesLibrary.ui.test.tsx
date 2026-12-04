@@ -1,13 +1,15 @@
 import { EditorView } from '@codemirror/view'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { NoteNavigation, type Note, type NoteGateway, type NoteLibraryIntent } from '#entities/note'
 import { RelatedNotes } from '#features/notes'
 import { ShortcutTestApp as App } from '../../../test/ShortcutTestApp'
 import { ConnectedNotesLibrary } from './ConnectedNotesLibrary'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
+
+afterEach(() => localStorage.removeItem('termous.notes.sidebar-collapsed.v1'))
 
 it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源', async () => {
   const note: Note = {
@@ -36,6 +38,8 @@ it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源'
   const source = () => EditorView.findFromDOM(screen.getByRole('textbox', {name: 'notes.body'}).closest('.cm-editor') as HTMLElement)!
   const viewSource = source()
   act(() => viewSource.dispatch({changes: {from: 0, to: viewSource.state.doc.length, insert: 'Unsaved text'}}))
+  fireEvent.click(screen.getByRole('button', { name: 'notes.hideSidebar' }))
+  expect(screen.queryByRole('complementary', { name: 'notes.sidebar' })).not.toBeInTheDocument()
 
   const reads = get.mock.calls.length
   view.rerender(tree(false, 1))
@@ -46,6 +50,7 @@ it('切换主页面保留笔记与草稿，回到笔记页后重新读取资源'
   view.rerender(tree(true, 1, {target}))
   expect(screen.getByRole('textbox', {name: 'notes.name'})).toHaveValue('Draft title')
   expect(source().state.doc.toString()).toBe('Unsaved text')
+  expect(screen.getByRole('complementary', { name: 'notes.sidebar' })).toBeVisible()
   await waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({resource_id: target.id}), expect.anything()))
   expect(get.mock.calls.length).toBeGreaterThan(reads)
   fireEvent.click(screen.getByRole('button', {name: 'notes.save'}))
