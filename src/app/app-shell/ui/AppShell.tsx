@@ -38,6 +38,7 @@ export interface AppShellProps {
   onOpenAccount?: (tab: CloudTab) => void
   notificationControl?: ReactNode
   searchControl?: ReactNode
+  remoteConnectionControl?: ReactNode
   page: PageKey
   appVersion: string
   sidebarCollapsed: boolean
@@ -82,6 +83,7 @@ export function AppShell({
   onOpenAccount,
   notificationControl,
   searchControl,
+  remoteConnectionControl,
   page,
   appVersion,
   sidebarCollapsed,
@@ -317,10 +319,11 @@ export function AppShell({
                 </Dropdown>
               </Space.Compact>
             </div>
-            {(searchControl || notificationControl) && <>
+            {(searchControl || remoteConnectionControl || notificationControl) && <>
               <span className={styles['topbar-action-divider']} aria-hidden="true" />
               <div className={styles['topbar-utilities']}>
                 {searchControl}
+                {remoteConnectionControl}
                 {notificationControl && <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>}
               </div>
             </>}

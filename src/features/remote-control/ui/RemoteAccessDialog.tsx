@@ -15,18 +15,22 @@ import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './Remot
 import { useTranslation } from 'react-i18next'
 
 interface Props {
+  focusDesktopAccess?: object
   hostDesktopAccesses?: ReactNode; copy: RemoteCopy; state: PolicyEditorState
   change(value: PolicyEditorChange): void
   onClose(): void; onRefresh(): void; onDirectory(write: boolean): void
 }
 
-export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, onClose, onRefresh, onDirectory }: Props) {
+export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, copy, state, change, onClose, onRefresh, onDirectory }: Props) {
   const { t } = useTranslation()
   const screens = Grid.useBreakpoint()
   const [confirmation, setConfirmation] = useState<RemotePolicyChange>()
   const [activeTab, setActiveTab] = useState('hosts')
   const { view, pending, loading, blocked, picking, open } = state
   useEffect(() => { if (!open) setConfirmation(undefined) }, [open])
+  useEffect(() => {
+    if (open && focusDesktopAccess) setActiveTab('host-desktop')
+  }, [open, focusDesktopAccess])
   const policy = view?.policy
   const full = policy?.access_mode === 'full'
   const inactive = loading || blocked || !policy

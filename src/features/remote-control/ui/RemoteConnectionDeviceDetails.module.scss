@@ -1,0 +1,146 @@
+.device {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+}
+
+.platform-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+}
+
+.identity {
+  display: grid;
+  min-width: 0;
+
+  strong {
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 630;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.popup:global(.ant-popover) {
+  max-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.surface:global(.ant-popover-container) {
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 11px;
+  background: var(--termous-dropdown-bg);
+  color: var(--text-primary);
+}
+
+.card {
+  max-height: min(282px, 65dvh);
+  overflow: auto;
+  padding: 11px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+
+  div {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+
+  div > span {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 16px;
+  }
+}
+
+.identifier {
+  display: grid;
+  gap: 4px;
+  margin-block-start: 10px;
+  padding: 6px 8px 8px;
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+
+  code {
+    color: var(--text-primary);
+    font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    font-size: 11.5px;
+    line-height: 17px;
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+}
+
+.identifier-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.copy {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 5px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+
+  &:hover { background: var(--accent-soft); }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+  }
+}
+
+.copy-error { color: var(--danger); }

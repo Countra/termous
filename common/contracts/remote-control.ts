@@ -5,10 +5,12 @@ import type { AppLanguage, AppTheme } from './application'
 import type { NotificationTarget } from './notification'
 import type { RemoteDisconnectPromptBridge } from './remote-disconnect'
 import type { SettingsSnapshot } from './settings-center'
-import type { HostDesktopTarget } from './desktop-target'
+import type { DesktopControlTarget } from './desktop-controls'
+import type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusState, RemoteDeviceIdentity } from './remote-connection-status'
 
 export interface HostDesktopAccess {
-  id: string; device_id: string; target: HostDesktopTarget; title: string
+  id: string; device_id: string; target: DesktopControlTarget; title: string
+  connection_id?: string; remote_device?: RemoteDeviceIdentity
   controlling: boolean; stopping: boolean
 }
 
@@ -64,6 +66,9 @@ export interface RemoteLocalSelection {
   directory?: boolean
 }
 export interface RemoteLauncher {
+  connectionStatus?(receive: (state: RemoteConnectionStatusState) => void): () => void
+  viewConnection?(target: RemoteConnectionSelection): Promise<RemoteResult<RemoteAccessLocation | null>>
+  stopConnection?(target: RemoteConnectionSelection): Promise<RemoteResult<RemoteConnectionCloseReceipt | null>>
   editPolicy?(generation: string, editor: string): Promise<RemoteResult<RemotePolicyEditor>>
   closePolicyEditor?(editor: string): Promise<RemoteResult<boolean>>
   changePolicy?(generation: string, editor: string, revision: number, change: RemotePolicyChange): Promise<RemoteResult<RemotePolicyReceipt>>
@@ -155,4 +160,6 @@ export interface RemoteWindowBridge {
   disconnect(): Promise<RemoteResult<boolean>>
   close(): Promise<void>
   onAppearance(callback: (value: RemoteBootstrap) => void): () => void
+  reportDesktopActivity?(connectionId: string, generation: string, value: RemoteConnectionDesktopActivity): void
+  onConnectionEnded?(receive: (connectionId: string) => void): () => void
 }

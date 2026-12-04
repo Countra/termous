@@ -16,6 +16,12 @@ const bridge: RemoteWindowBridge = {
   desktopQualityDefaults: id => ipcRenderer.invoke('remote:desktop-quality-defaults', id),
   desktopICE: id => ipcRenderer.invoke('remote:desktop-ice', id),
   desktopDiagnostic: (id, value) => ipcRenderer.send('remote:desktop-diagnostic', id, value),
+  reportDesktopActivity: (id, generation, value) => ipcRenderer.send('remote:desktop-activity', id, generation, value),
+  onConnectionEnded: receive => {
+    const listener = (_event: IpcRendererEvent, id: string) => receive(id)
+    ipcRenderer.on('remote:connection-ended', listener)
+    return () => ipcRenderer.removeListener('remote:connection-ended', listener)
+  },
   onDesktopAudioAvailable: callback => {
     let active = true, observed = false
     const listener = (_event: IpcRendererEvent, available: boolean) => {

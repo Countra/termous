@@ -173,6 +173,8 @@ export { agentToolImageReference, isAgentToolImageReference, isAgentDisplayImage
 export { isImageResourceReference, isTextResourceReference, type ContentResourceReference, type ImageResourceReference, type TextResourceReference } from './content-resources.ts'
 
 export type { HostDesktopAccess } from './remote-control'
+export { remoteConnectionKey } from './remote-connection-status.ts'
+export type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDeviceIdentity } from './remote-connection-status'
 export * from './desktop-controls.ts'
 
 export type * from './agent-integrations.ts'

@@ -1,0 +1,124 @@
+.row {
+  display: grid;
+  min-height: 52px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  margin-block: 2px;
+  padding: 3px 6px;
+  border-radius: 8px;
+
+  &:hover,
+  &[data-confirming] {
+    background: var(--row-hover-bg);
+  }
+}
+
+.caption {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 7px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+}
+
+.commands,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.commands { gap: 6px; }
+
+.phase {
+  display: inline-flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 6px;
+  border-radius: 5px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 16px;
+  white-space: nowrap;
+
+  &::before {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: currentcolor;
+    content: '';
+  }
+
+  &[data-live='true'][data-phase='connected'] {
+    background: color-mix(in srgb, var(--success) 10%, transparent);
+    color: var(--success);
+  }
+
+  &[data-live='true']:is([data-phase='connecting'], [data-phase='recovering']) {
+    background: color-mix(in srgb, var(--warning) 10%, transparent);
+    color: var(--warning);
+  }
+}
+
+.action {
+  display: grid;
+  width: 28px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+
+  &:enabled:hover { color: var(--text-primary); }
+
+  &[data-danger]:enabled:is(:hover, [aria-expanded='true']) {
+    color: var(--danger);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.confirmation:global(.ant-popconfirm) {
+  width: min(266px, calc(100vw - 24px));
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
+
+.confirmation-icon { color: var(--danger); }
+
+.spinner { animation: spin 0.9s linear infinite; }
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

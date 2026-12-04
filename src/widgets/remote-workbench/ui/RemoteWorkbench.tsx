@@ -76,6 +76,22 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const refreshAbort = useRef<AbortController | undefined>(undefined)
   const content = useRef<HTMLDivElement>(null)
   const sidebarToggle = useRef<GetRef<typeof Button>>(null)
+  const connectionId = connection?.id
+  const connectionGeneration = connection?.scope.generation
+  const desktops = Object.values(mediaDetails).filter(detail => detail.connectionId === connectionId)
+  const desktopViewing = !closed && desktops.some(detail => detail.phase === 'viewing')
+  const desktopControlling = !closed && desktops.some(detail => detail.controlling)
+
+  useEffect(() => {
+    if (!connectionId) return
+    return bridge.onConnectionEnded?.(id => {
+      if (id === connectionId) setClosed(true)
+    })
+  }, [bridge, connectionId])
+
+  useEffect(() => {
+    if (connectionId && connectionGeneration) bridge.reportDesktopActivity?.(connectionId, connectionGeneration, { viewing: desktopViewing, controlling: desktopControlling })
+  }, [bridge, connectionId, connectionGeneration, desktopViewing, desktopControlling])
 
   const refresh = useCallback(async (scope: 'all' | 'inventory' = 'all') => {
     const current = liveClient.current
@@ -125,10 +141,21 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           // 恢复快照会省略已协商能力，复用同一连接的上一份快照以保留打开的工作区。
           setConnection(previous => value.state === 'recovering' && !value.capabilities
             ? { ...value, capabilities: previous?.capabilities } : value)
-          if (value.state === 'disconnected' || value.state === 'permission_expired') setClosed(true)
+          if (value.state === 'disconnected' || value.state === 'permission_expired') {
+            setClosed(true)
+            return
+          }
           if (value.state === 'connected' && ++polls % 3 === 0) await refresh()
         }
-      } catch (reason) { if (active) setReadError(reason) }
+      } catch (reason) {
+        if (active) {
+          if (reason instanceof RemoteError && ['remote_connection_unavailable', 'remote_disconnected', 'remote_connection_closed'].includes(reason.code)) {
+            setClosed(true)
+            return
+          }
+          setReadError(reason)
+        }
+      }
       if (active) timer = setTimeout(() => void poll(), 2000)
     }
     void (async () => {

@@ -2,7 +2,8 @@ import { desktopUpdateBridge, localSettingsGateway } from '#app/data-runtime'
 import { useSettingsModule } from '#entities/settings'
 import { NotificationControl } from '#app/notification-runtime'
 import type { NotificationTarget } from '#entities/notification'
-import type { CloudTab, CloudAuthorizationTarget } from '#common/contracts'
+import type { CloudTab, CloudAuthorizationTarget, RemoteAccessLocation } from '#common/contracts'
+import { RemoteConnectionDropdown } from '#features/remote-control'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { App as AntdApp, Button } from 'antd'
@@ -421,12 +422,16 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
 
   const notificationNavigationBlocked = useRef(false)
   const [accountTab, setAccountTab] = useState<CloudTab>('sync')
+  const [remoteAccessLocation, setRemoteAccessLocation] = useState<RemoteAccessLocation>()
   const [codingAgentTarget, setCodingAgentTarget] = useState<{ engine_id?: string; source_id: string; session_id: string }>()
   const [inboxIntent, setInboxIntent] = useState<InboxTarget & { generation: string }>()
   const handleInboxIntent = useCallback((target: InboxTarget) => {
     setInboxIntent(current => current === target ? undefined : current)
   }, [])
   const inboxGeneration = apiReady && cloudStatus?.authenticated && cloudStatus.device_status === 'active' ? cloudStatus.generation : undefined
+  useEffect(() => {
+    if (page !== 'account' || accountTab !== 'devices' || remoteAccessLocation?.generation !== inboxGeneration) setRemoteAccessLocation(undefined)
+  }, [page, accountTab, remoteAccessLocation, inboxGeneration])
   const inbox = useCodingWorkbenchInbox(gateways.codingWorkbench, gateways.cloud, inboxGeneration)
   const inboxSeen = useRef<{ generation: string; keys: Set<string> }>(undefined)
   useEffect(() => {
@@ -1585,6 +1590,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
                       notificationControl={<NotificationControl api={gateways.notifications} enabled={runtimeConfigReady && !coreFatal} navigate={navigateNotification} />}
                       searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
+                      remoteConnectionControl={<RemoteConnectionDropdown key={inboxGeneration} generation={inboxGeneration} onView={target => {
+                        if (target.generation !== gateways.cloud.getStatus()?.generation) return
+                        void navigateToPage('account', { accountTab: 'devices' }).then(opened => {
+                          if (opened && target.generation === gateways.cloud.getStatus()?.generation) setRemoteAccessLocation(target)
+                        })
+                      }} />}
                       page={page}
                       appVersion={appVersion}
                       sidebarCollapsed={sidebarCollapsed}
@@ -1850,7 +1861,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         onOpenSettings={() => { void navigateToPage('settings', { settingsTab: 'coding-agent' }) }}
                         integrationActive={!settingsOpen}
                         onOpenMCPSettings={() => { void navigateToPage('settings', { settingsTab: 'mcp' }) }} /> : null}
-                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization}
+                      {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} remoteAccessLocation={remoteAccessLocation}
                         accessCatalogVersion={accessCatalogVersion} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div

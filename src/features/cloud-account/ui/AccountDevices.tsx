@@ -22,11 +22,19 @@ import { AccountLoading, AccountSection } from './AccountSection'
 import { AccountRevokedDevices } from './AccountRevokedDevices'
 import styles from './CloudAccount.module.scss'
 
-interface Props { api: CloudGateway; status: CloudStatus; busy: boolean; target?: CloudAuthorizationTarget; onOpenAuthorization?: (value: CloudAuthorizationTarget) => void; renderDeviceActions?: (device: CloudDevice) => ReactNode; run: <T>(action: () => Promise<T>) => Promise<T | undefined> }
+interface Props { api: CloudGateway; status: CloudStatus; busy: boolean; target?: CloudAuthorizationTarget; focusDevice?: { deviceId: string }; onOpenAuthorization?: (value: CloudAuthorizationTarget) => void; renderDeviceActions?: (device: CloudDevice) => ReactNode; run: <T>(action: () => Promise<T>) => Promise<T | undefined> }
 
-export function AccountDevices({ api, status, busy, run, target, onOpenAuthorization, renderDeviceActions }: Props) {
+export function AccountDevices({ api, status, busy, run, target, focusDevice, onOpenAuthorization, renderDeviceActions }: Props) {
   const { t, i18n } = useTranslation()
   const [devices, setDevices] = useState<CloudDevice[]>([])
+  const deviceFocus = useRef<HTMLDivElement>(null)
+  const focused = useRef<Props['focusDevice']>(undefined)
+  useEffect(() => {
+    if (!focusDevice || focused.current === focusDevice || !deviceFocus.current) return
+    focused.current = focusDevice
+    deviceFocus.current.scrollIntoView?.({ block: 'nearest' })
+    deviceFocus.current.focus({ preventScroll: true })
+  }, [devices, focusDevice])
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [deviceListRevision, setDeviceListRevision] = useState(0)
@@ -132,7 +140,7 @@ export function AccountDevices({ api, status, busy, run, target, onOpenAuthoriza
       {devices.length ? <Table<CloudDevice> className={styles.table} size="small" rowKey="id" pagination={false} dataSource={devices} scroll={{ x: 980 }} columns={[
         {
           title: t('cloud.deviceColumns.name'), key: 'device', width: 280,
-          render: (_, device) => <div className={styles['list-identity']}>
+          render: (_, device) => <div className={styles['list-identity']} ref={device.id === focusDevice?.deviceId ? deviceFocus : undefined} tabIndex={device.id === focusDevice?.deviceId ? -1 : undefined}>
             <span className={styles['list-icon']}><DevicePlatformIcon platform={device.platform} /></span>
             <div className={styles.identity}>
               {device.id === status.device_id

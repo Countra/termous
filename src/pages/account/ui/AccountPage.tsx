@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Avatar, Button, Tabs, Tag, Tooltip } from 'antd'
 import { Cloud, Ellipsis, KeyRound, Laptop, LogOut, ShieldCheck, ShieldX, UserRound } from 'lucide-react'
-import type { CloudTab, CloudAuthorizationTarget } from '#common/contracts'
+import type { CloudTab, CloudAuthorizationTarget, RemoteAccessLocation } from '#common/contracts'
 import { useTranslation } from 'react-i18next'
 import type { CloudGateway } from '#entities/cloud'
 import { isCloudConnectionError } from '#entities/cloud'
@@ -17,6 +17,7 @@ interface Props {
   settingsGateway: SettingsGateway
   profile: CloudProfileController
   accessCatalogVersion?: string
+  remoteAccessLocation?: RemoteAccessLocation
   onUseOffline: () => void
   activeTab: CloudTab
   onTabChange: (tab: CloudTab) => void
@@ -29,7 +30,7 @@ export function AccountPage(props: Props) {
   return status?.authenticated ? <AccountWorkspace {...props} /> : <AccountAuthDialog api={props.api} onClose={props.onUseOffline} />
 }
 
-function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion, activeTab, onTabChange, authorizationTarget, onOpenAuthorization }: Props) {
+function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion, activeTab, onTabChange, authorizationTarget, onOpenAuthorization, remoteAccessLocation }: Props) {
   const { t } = useTranslation()
   const { status, busy, error, run } = useCloudAccount(api)
   const [reauthGeneration, setReauthGeneration] = useState<string>()
@@ -47,6 +48,7 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
   if (!status || !loggedIn) return null
 
   const name = profile.profile?.name || status.email || t('nav.account')
+  const remoteLocation = remoteAccessLocation?.generation === status.generation && activeTab === 'devices' ? remoteAccessLocation : undefined
   const deviceLabel = t(status.device_status === 'active' ? 'cloud.trusted' : status.device_status === 'revoked' ? 'cloud.deviceStates.revoked' : 'cloud.pendingApproval')
   const label = (tab: CloudTab, icon: ReactNode) => <span className={styles['tab-label']}><span aria-hidden="true">{icon}</span>{t(`cloud.tabs.${tab}`)}</span>
   const panel = (tab: CloudTab, content: ReactNode) => <FeedbackMessageScope active={activeTab === tab}><div className={styles['tab-scroll']} data-tour={`account-${tab}`}><div className={styles['tab-content']}>{content}</div></div></FeedbackMessageScope>
@@ -73,7 +75,7 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
     }} items={[
       { key: 'profile', label: label('profile', <UserRound size={15} />), children: panel('profile', <AccountProfile {...profile} email={status.email} />) },
       { key: 'sync', label: label('sync', <Cloud size={15} />), children: panel('sync', <SettingsGatewayContext value={settingsGateway}><AccountSync api={api} status={status} busy={busy} run={run} onOpenSecurity={() => onTabChange('security')} /></SettingsGatewayContext>) },
-      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'} accessCatalogVersion={accessCatalogVersion}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
+      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'} accessCatalogVersion={accessCatalogVersion} location={remoteLocation}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} focusDevice={remoteLocation?.desktopAccess ? undefined : remoteLocation} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
       { key: 'security', label: label('security', <ShieldCheck size={15} />), children: panel('security', <AccountSecurity api={api} status={status} busy={busy} run={run} />) },
     ]} />
   </div></FeedbackMessageScope>

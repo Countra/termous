@@ -12,8 +12,12 @@ export function DesktopIndicator({ state, bridge }: { state: DesktopIndicatorSta
   if (state.role === 'cursor') return state.windowPointer ? <WindowControlPointer point={state.windowPointer} /> : null
   if (!control) return null
   const label = t(desktopControlLabel(control.source, control.active))
+  const device = control.source === 'remote' ? control.remote_device : undefined
+  const deviceLabel = device ? [device.name, device.id].filter(Boolean).join(' · ') : ''
   const badge = <div className={`${desktopControlStyles.accent} ${styles.badge}`}>
-    <DesktopControlMark source={control.source} size={15} /><span>{t(desktopControlBadgeLabel(control.source))}</span>
+    <DesktopControlMark source={control.source} size={15} />
+    <span>{device?.name || t(desktopControlBadgeLabel(control.source))}</span>
+    {device && <span className={styles['badge-id']}>{device.id.slice(-6)}</span>}
   </div>
   if (state.role === 'badge') return badge
   if (state.role === 'window') return <div className={styles['window-overlay']} aria-hidden="true">
@@ -22,7 +26,7 @@ export function DesktopIndicator({ state, bridge }: { state: DesktopIndicatorSta
   </div>
   const target = control.target.kind === 'host_desktop'
     ? control.target.host.title || t('hostDesktop.localDesktop') : ''
-  const detail = [control.source === 'agent' && control.target.kind === 'host_desktop' ? t('hostDesktop.localDesktop') : control.name, target]
+  const detail = [deviceLabel || (control.source === 'agent' && control.target.kind === 'host_desktop' ? t('hostDesktop.localDesktop') : control.name), target]
     .filter((value, index, values) => value && values.indexOf(value) === index).join(' · ')
   const reclaim = async () => {
     if (busy) return

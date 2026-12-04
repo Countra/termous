@@ -23,6 +23,12 @@
   }
 }
 
+.badge-id {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
 .bar {
   width: calc(100% - 16px);
   max-width: 376px;

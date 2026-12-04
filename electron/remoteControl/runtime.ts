@@ -14,6 +14,7 @@ import { RemoteDisconnectPrompt } from './disconnectPrompt'
 import { DesktopDiagnosticLog } from './desktopDiagnostics'
 import { DesktopAudioLifecycle } from './desktopAudioLifecycle'
 import { desktopDiagnosticLevel } from '@termous/remote-protocol/desktop-diagnostics'
+import { RemoteConnectionPresentation, type RemoteConnectionWindow } from './connectionPresentation'
 
 interface Options {
   core: RemoteCore
@@ -23,9 +24,8 @@ interface Options {
   warn(code: string): void
   diagnostic(fields: Record<string, unknown>, level: 'debug' | 'info' | 'warn'): void
 }
-interface Entry {
-  window: BrowserWindow; bootstrap: RemoteBootstrap
-  opening: Promise<RemoteConnection>; connection?: RemoteConnection
+interface Entry extends RemoteConnectionWindow {
+  opening: Promise<RemoteConnection>
   stream?: RemoteTerminalStream
   streamOpening?: Promise<void>
   reconnecting?: Promise<RemoteConnection>
@@ -41,8 +41,10 @@ export class RemoteControlRuntime {
   private timer: ReturnType<typeof setInterval>
   private checking = false
   private readonly audioLifecycle: DesktopAudioLifecycle
+  private readonly connectionPresentation: RemoteConnectionPresentation
   constructor(private options: Options) {
     this.agentContent = new RemoteAgentContent(options.core)
+    this.connectionPresentation = new RemoteConnectionPresentation(options.core, () => this.entries.values())
     this.audioLifecycle = new DesktopAudioLifecycle(powerMonitor, available => {
       for (const { window } of this.entries.values()) {
         if (!window.isDestroyed()) window.webContents.send('remote:desktop-audio-available', available)
@@ -75,7 +77,7 @@ export class RemoteControlRuntime {
     const entry = this.own(event)
     const opening = entry.opening
     const connection = await opening
-    if (entry.window.isDestroyed() || entry.opening !== opening) throw new RemoteCoreError('remote_disconnected')
+    if (entry.window.isDestroyed() || entry.opening !== opening || entry.endedConnection === connection.id) throw new RemoteCoreError('remote_disconnected')
     return { entry, connection, opening, base: `/remote-control/connections/${encodeURIComponent(connection.id)}` }
   }
   private async active(event: IpcMainInvokeEvent, expected: unknown) {
@@ -95,6 +97,22 @@ export class RemoteControlRuntime {
   }
 
   private register() {
+    ipcMain.handle('remote:connection-status', event => {
+      this.main(event)
+      return this.connectionPresentation.subscribe(event.sender)
+    })
+    ipcMain.handle('remote:view-connection-status', (event, target: unknown) => result(async () => {
+      this.main(event)
+      return this.connectionPresentation.view(target)
+    }))
+    ipcMain.handle('remote:stop-connection-status', (event, target: unknown) => result(async () => {
+      this.main(event)
+      return this.connectionPresentation.stop(target)
+    }))
+    ipcMain.on('remote:desktop-activity', (event, id: unknown, generation: unknown, value: unknown) => {
+      try { this.connectionPresentation.report(this.own(event), id, generation, value) }
+      catch { this.options.warn('remote_ipc_forbidden') }
+    })
     ipcMain.handle('remote:desktop-audio-available', event => {
       this.own(event)
       return this.audioLifecycle.check()
@@ -334,14 +352,19 @@ export class RemoteControlRuntime {
     const appearance = this.options.appearance()
     const isMac = process.platform === 'darwin'
     const window = new BrowserWindow({ width: 1220, height: 800, minWidth: 860, minHeight: 560, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : 'default', show: false, title: `Termous · ${name}`, icon: this.options.icon, autoHideMenuBar: true, backgroundColor: appearance.theme === 'dark' ? '#0f1116' : '#f4f5f7', webPreferences: { preload: this.options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, additionalArguments: this.options.debugMode ? [appDebugModeArgument] : [] } })
-    const opening = this.options.core.request<RemoteConnection>('/remote-control/connections', { generation, device_id: deviceId, operation_id: randomUUID() })
+    const operationId = randomUUID()
+    const opening = this.options.core.request<RemoteConnection>('/remote-control/connections', { generation, device_id: deviceId, operation_id: operationId })
     const entry: Entry = {
-      window, bootstrap: { generation, accountScope: status.scope_id, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening,
+      window, bootstrap: { generation, accountScope: status.scope_id, deviceId, deviceName: name, agentTarget, platform: process.platform, ...appearance }, opening, operationId,
       files: new RemoteLocalTransfers(this.options.core, this.options.warn),
       disconnectPrompt: new RemoteDisconnectPrompt(window),
     }
     this.entries.set(key, entry)
-    void opening.then(async connection => { entry.connection = connection; if (window.isDestroyed()) await this.disconnect(entry) }).catch(() => this.options.warn('remote_connection_failed'))
+    void opening.then(async connection => {
+      entry.connection = connection
+      this.connectionPresentation.changed()
+      if (window.isDestroyed()) await this.disconnect(entry)
+    }).catch(() => this.options.warn('remote_connection_failed'))
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', event => event.preventDefault())
     window.webContents.on('will-redirect', event => event.preventDefault())
@@ -354,7 +377,11 @@ export class RemoteControlRuntime {
       event.preventDefault()
       void this.requestDeparture(entry, 'close').catch(() => this.options.warn('remote_close_check_failed'))
     })
-    window.once('closed', () => { this.entries.delete(key); void this.disconnect(entry).catch(() => this.options.warn('remote_disconnect_failed')) })
+    window.once('closed', () => {
+      if (this.entries.get(key) === entry) this.entries.delete(key)
+      this.connectionPresentation.changed()
+      void this.disconnect(entry).catch(() => this.options.warn('remote_disconnect_failed'))
+    })
     try {
       if (this.options.devURL) { const url = new URL(this.options.devURL); url.searchParams.set('surface', 'remote'); await window.loadURL(url.toString()) }
       else await window.loadFile(this.options.renderer, { query: { surface: 'remote' } })
@@ -366,11 +393,14 @@ export class RemoteControlRuntime {
     entry.stream = undefined
     stream?.close()
     if (stream && entry.connection && !entry.window.isDestroyed()) entry.window.webContents.send('remote:stream-closed', entry.connection.id)
-    if (entry.connection) {
-      try { await this.options.core.request(`/remote-control/connections/${encodeURIComponent(entry.connection.id)}/close`, { generation: entry.bootstrap.generation }) }
-      catch (error) {
-        if (!(error instanceof RemoteCoreError) || error.code !== 'remote_connection_unavailable') throw error
-      }
+    const connection = entry.connection
+    // 状态流已确认本机进入关闭流程，重新连接无需等待旧连接的云端通知。
+    if (!connection || entry.endedConnection === connection.id) return
+    try {
+      await this.options.core.request(`/remote-control/connections/${encodeURIComponent(connection.id)}/close`, { generation: entry.bootstrap.generation })
+    } catch (error) {
+      if (entry.endedConnection === connection.id || error instanceof RemoteCoreError && error.code === 'remote_connection_unavailable') return
+      throw error
     }
   }
 
@@ -386,8 +416,11 @@ export class RemoteControlRuntime {
       const status = await this.options.core.request<{ generation: string; available: boolean }>('/remote-control/status')
       if (!status.available || status.generation !== entry.bootstrap.generation) throw new RemoteCoreError('remote_account_unavailable')
       if (entry.window.isDestroyed()) throw new RemoteCoreError('remote_disconnected')
-      const connection = await this.options.core.request<RemoteConnection>('/remote-control/connections', { generation: entry.bootstrap.generation, device_id: entry.bootstrap.deviceId, operation_id: randomUUID() })
+      entry.operationId = randomUUID()
+      const connection = await this.options.core.request<RemoteConnection>('/remote-control/connections', { generation: entry.bootstrap.generation, device_id: entry.bootstrap.deviceId, operation_id: entry.operationId })
       entry.connection = connection
+      entry.activity = undefined
+      this.connectionPresentation.changed()
       if (entry.window.isDestroyed()) {
         await this.disconnect(entry)
         throw new RemoteCoreError('remote_disconnected')
@@ -426,7 +459,7 @@ export class RemoteControlRuntime {
   }
 
   private async activeTransferCount(entry: Entry): Promise<number | null | undefined> {
-    if (!entry.connection) return undefined
+    if (!entry.connection || entry.endedConnection === entry.connection.id) return undefined
     try {
       const base = `/remote-control/connections/${encodeURIComponent(entry.connection.id)}`
       const { tasks } = await this.options.core.request<{ tasks: RemoteLocalTask[] }>(`${base}/local-transfers?generation=${encodeURIComponent(entry.bootstrap.generation)}`)
@@ -448,6 +481,7 @@ export class RemoteControlRuntime {
   }
   close() {
     clearInterval(this.timer)
+    this.connectionPresentation.close()
     this.audioLifecycle.close()
     for (const entry of this.entries.values()) {
       entry.allowClose = true

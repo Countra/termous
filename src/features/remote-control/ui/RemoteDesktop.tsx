@@ -84,9 +84,6 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const running = targetReady && (active || keepViewing)
   useEffect(() => () => mediaCallback.current?.(mediaKey), [mediaKey])
   useEffect(() => {
-    mediaCallback.current?.(mediaKey, running && active ? { connectionId: client.connection.id, title: title || session?.name || hostTarget?.sourceId || id, transport: engine === 'vnc' ? 'rfb' : 'h264', phase, presentation, receiver, sample: phase === 'viewing' ? sample : undefined } : undefined)
-  }, [mediaKey, client, title, session?.name, hostTarget?.sourceId, id, engine, phase, presentation, receiver, sample, running, active])
-  useEffect(() => {
     setTool(undefined); setText(''); setRemoteClipboard('')
     setAudio(undefined); restoredAudio.current = false
     // 接替只用于确认时的会话。已经隐藏或换代时丢弃这次操作。
@@ -199,6 +196,9 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const windowManagement = runtime.current?.windowManagement === true
   const windowManagementAvailable = active && running && runtime.current?.windowManagementAvailable === true
   const holdsControl = running && (phase === 'viewing' || windowManagement) && runtime.current?.holdsControl === true
+  useEffect(() => {
+    mediaCallback.current?.(mediaKey, running && active && visible ? { connectionId: client.connection.id, title: title || session?.name || hostTarget?.sourceId || id, transport: engine === 'vnc' ? 'rfb' : 'h264', phase, controlling: holdsControl, presentation, receiver, sample: phase === 'viewing' ? sample : undefined } : undefined)
+  }, [mediaKey, client, title, session?.name, hostTarget?.sourceId, id, engine, phase, holdsControl, presentation, receiver, sample, running, active, visible])
   useEffect(() => {
     if (!owned) { setTool(undefined); setText('') }
   }, [owned])

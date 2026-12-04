@@ -11,13 +11,13 @@ import styles from './DevicePlatformIcon.module.scss'
 
 const icons = { windows, linux, darwin: apple, android }
 
-export function DevicePlatformIcon({ platform, size = 18 }: { platform?: string; size?: number }) {
+export function DevicePlatformIcon({ platform, size = 18, decorative }: { platform?: string; size?: number; decorative?: boolean }) {
   const { t } = useTranslation()
   const value = normalizeDevicePlatform(platform)
   const label = value === 'unknown' ? t('cloud.unknownPlatform') : devicePlatformNames[value]
-  return <Tooltip title={label}>
-    <span className={styles.icon} role="img" aria-label={label} style={{ width: size, height: size }}>
-      {value === 'unknown' ? <MonitorSmartphone size={size} aria-hidden="true" /> : <span className={styles.glyph} aria-hidden="true" style={{ '--platform-icon': `url("${icons[value]}")` } as CSSProperties} />}
-    </span>
-  </Tooltip>
+  const glyph = <span className={styles.icon} role={decorative ? undefined : 'img'} aria-label={decorative ? undefined : label}
+    aria-hidden={decorative || undefined} style={{ width: size, height: size }}>
+    {value === 'unknown' ? <MonitorSmartphone size={size} aria-hidden="true" /> : <span className={styles.glyph} aria-hidden="true" style={{ '--platform-icon': `url("${icons[value]}")` } as CSSProperties} />}
+  </span>
+  return decorative ? glyph : <Tooltip title={label}>{glyph}</Tooltip>
 }

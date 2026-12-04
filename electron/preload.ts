@@ -17,6 +17,7 @@ import type {
   CoreStartupSnapshot,
   DataPortabilityProgress,
   ExternalUrlOpenResult,
+  RemoteConnectionStatusState,
   FilePickerOptions,
   TermousBridge,
   TerminalAICompletionRequest,
@@ -127,6 +128,17 @@ const bridge = {
   },
   desktopFiles: createDesktopFileBridge(),
   remoteControl: {
+    connectionStatus: receive => {
+      let active = true, observed = false
+      const listener = (_event: unknown, state: RemoteConnectionStatusState) => { observed = true; receive(state) }
+      ipcRenderer.on('remote:connection-status-changed', listener)
+      void ipcRenderer.invoke('remote:connection-status').then(state => {
+        if (active && !observed) receive(state)
+      }).catch(() => { if (active && !observed) receive({ snapshot: null, stale: true }) })
+      return () => { active = false; ipcRenderer.removeListener('remote:connection-status-changed', listener) }
+    },
+    viewConnection: target => ipcRenderer.invoke('remote:view-connection-status', target),
+    stopConnection: target => ipcRenderer.invoke('remote:stop-connection-status', target),
     editPolicy: (generation, editor) => ipcRenderer.invoke('remote:edit-policy', generation, editor),
     closePolicyEditor: editor => ipcRenderer.invoke('remote:close-policy-editor', editor),
     changePolicy: (generation, editor, revision, change) => ipcRenderer.invoke('remote:change-policy', generation, editor, revision, change),

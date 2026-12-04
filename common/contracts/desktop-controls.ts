@@ -1,5 +1,6 @@
 import type { AppLanguage, AppTheme } from './application'
 import { isHostDesktopTarget, type HostDesktopTarget } from './desktop-target.ts'
+import type { RemoteDeviceIdentity } from './remote-connection-status'
 
 export type DesktopControlTarget = HostDesktopTarget | {
   kind: 'protocol_session'
@@ -11,6 +12,7 @@ export interface DesktopControlPresentation {
   source: string
   name: string
   active: boolean
+  remote_device?: RemoteDeviceIdentity
 }
 export interface DesktopControlPoint { x: number; y: number }
 export interface DesktopControlBounds extends DesktopControlPoint { width: number; height: number }
@@ -71,6 +73,9 @@ export function isDesktopControlSnapshot(value: unknown): value is DesktopContro
 function isPresentation(value: unknown, instance: unknown): value is DesktopControlPresentation {
   return record(value) && isDesktopControlReclaim({ ...value, instance_id: instance })
     && text(value.source, 128) && text(value.name) && typeof value.active === 'boolean'
+    && (value.remote_device === undefined || record(value.remote_device) && text(value.remote_device.id, 128) && value.remote_device.id.length > 0
+      && (value.remote_device.name === undefined || text(value.remote_device.name))
+      && (value.remote_device.platform === undefined || text(value.remote_device.platform, 128)))
 }
 function isWindowIndicator(value: unknown, instance: unknown): value is DesktopWindowIndicator {
   return record(value) && isPresentation(value.control, instance) && value.control.active

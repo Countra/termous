@@ -6,6 +6,7 @@ export interface RemoteDesktopMediaDetails {
   title: string
   transport: 'h264' | 'rfb'
   phase: string
+  controlling?: boolean
   presentation?: PresentationState
   receiver?: H264ReceiverState
   sample?: DesktopMediaSnapshot

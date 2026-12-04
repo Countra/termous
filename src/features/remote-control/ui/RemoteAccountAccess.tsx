@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Button, Space, Tag } from 'antd'
 import { Monitor, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { RemoteDevice } from '#common/contracts'
+import type { RemoteAccessLocation, RemoteDevice } from '#common/contracts'
 import { getTermousBridge } from '#shared/bridge'
 import { unwrap } from '#entities/remote-control'
 import { remoteCopy, remoteErrorText } from '../model/copy'
@@ -15,16 +15,25 @@ import styles from './RemoteAccountAccess.module.scss'
 interface Props {
   generation: string; currentDevice: string; trusted: boolean
   accessCatalogVersion?: string
+  location?: RemoteAccessLocation
   children(render: (device: { id: string; name: string }) => ReactNode): ReactNode
 }
 
-export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, children }: Props) {
+export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, location, children }: Props) {
   const { i18n } = useTranslation()
   const copy = remoteCopy(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US')
   const api = getTermousBridge()?.remoteControl
   const editor = useMemo(() => new PolicyEditor(trusted ? api : undefined, generation), [api, generation, trusted])
   const state = useSyncExternalStore(editor.subscribe, editor.snapshot)
+  const focusAccess = location?.generation === generation && location.desktopAccess ? location : undefined
+  const lastFocus = useRef<RemoteAccessLocation>(undefined)
   useEffect(() => () => editor.dispose(), [editor])
+  useEffect(() => {
+    if (trusted && focusAccess && lastFocus.current !== focusAccess) {
+      lastFocus.current = focusAccess
+      void editor.open()
+    }
+  }, [editor, trusted, focusAccess])
   const lastCatalogVersion = useRef(accessCatalogVersion)
   const editing = state.loading || state.picking || state.pending.size > 0
   useEffect(() => {
@@ -81,7 +90,8 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, access
     })}
     {connectionError ? <FeedbackMessage type="warning" title={remoteErrorText(copy, connectionError)} onClose={() => setConnectionError(undefined)} /> : null}
     <RemoteAccessDialog copy={copy} state={state} change={change => editor.change(change)} onClose={() => { if (editor.close()) void load() }}
+      focusDesktopAccess={focusAccess}
       onRefresh={() => void editor.refresh()} onDirectory={write => void editor.directory(write)}
-      hostDesktopAccesses={state.open && api ? <HostDesktopAccesses api={api} generation={generation} /> : undefined} />
+      hostDesktopAccesses={state.open && api ? <HostDesktopAccesses api={api} generation={generation} focus={focusAccess} /> : undefined} />
   </>
 }
