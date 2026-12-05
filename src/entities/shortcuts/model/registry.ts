@@ -59,7 +59,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
     chord('ArrowDown', 'ArrowDown'),
   ], { allowRepeat: true }),
   action('terminal.completion.accept', 'completion', 'terminal.completion.visible', [
-    chord('Enter', 'Enter'),
+    chord('Tab', 'Tab'),
   ]),
   action('terminal.ai_completion.open', 'completion', 'terminal.active', [
     chord('KeyA', 'A', ['primary', 'shift']),

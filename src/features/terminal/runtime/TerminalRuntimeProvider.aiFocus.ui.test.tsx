@@ -315,3 +315,69 @@ describe('AI 面板打开期间的终端自动焦点', () => {
     expect(runtime.captureSessionAiInput('s1')).toBeNull()
   })
 })
+
+describe('终端补全确认键', () => {
+  it.each([
+    { name: 'Tab 填入候选后缀', key: 'Tab', candidate: 'git status', handled: true, sent: [' status'] },
+    { name: 'Enter 执行当前输入', key: 'Enter', candidate: 'git status', handled: false, sent: ['\r'] },
+    { name: '空结果时 Tab 交给 Shell', key: 'Tab', candidate: null, handled: false, sent: ['\t'] },
+    { name: 'Tab 接受完全匹配的候选时保持原输入', key: 'Tab', candidate: 'git', handled: true, sent: [] },
+    { name: '备用屏幕切换期间 Tab 交给终端程序', key: 'Tab', candidate: 'git status', alternate: true, handled: false, sent: ['\t'] },
+  ])('$name', async ({ key, candidate, alternate, handled, sent }) => {
+    vi.useFakeTimers()
+    const runtimeRef = createRef<TerminalRuntimeContextValue>()
+    const query = vi.fn<TerminalGateway['querySessionCompletions']>(async (_id, request) => ({
+      request_id: request.request_id, source_generation: request.source_generation,
+      status: 'ready', index_generation: 1, is_incomplete: false,
+      prompt_observation: { status: 'ready' }, provider_states: [],
+      items: candidate ? [{ id: 'history:git', kind: 'command', source: 'history', label: candidate, insert_text: candidate,
+        replace_start_utf16: 0, replace_end_utf16: request.cursor_utf16, sources: ['history'] }] : [],
+    }))
+    const api = { websocketUrl: (path: string) => `ws://localhost${path}`, querySessionCompletions: query } as unknown as TerminalGateway
+    const shortcuts = new ShortcutRuntime({ index: compileShortcutIndex({}, 'win32') })
+    const session: Session = { id: 's1', kind: 'ssh', origin: 'app', status: 'connected', started_at: '2026-09-08T00:00:00Z', pty_cols: 80, pty_rows: 24 }
+    const view = render(<AntdApp>
+      <ShortcutRuntimeContextProvider value={{ runtime: shortcuts, platform: 'win32', labels: new Map(), bindingSignatures: new Map() }}>
+        <TerminalRuntimeProvider api={api} sessions={[session]} theme="dark" terminalSettings={defaultTerminalSettings} sshSmoothScrollEnabled={false} completionSettings={defaultCompletionSettings} terminalFonts={[]}>
+          <Viewport runtimeRef={runtimeRef} />
+        </TerminalRuntimeProvider>
+      </ShortcutRuntimeContextProvider>
+    </AntdApp>)
+    try {
+      const runtime = runtimeRef.current!
+      transportMock.sendInput.mockClear().mockReturnValue(true)
+      await act(async () => {
+        transportMock.onEvent!({ type: 'prompt_boundary', message: {
+          type: 'prompt_boundary', source_generation: 1, shell_id: 'bash-1', prompt_generation: 1,
+          input_epoch: 1, shell: 'bash', cwd: '/srv',
+        } })
+        runtime.setViewportCompletionActive('p1', 's1', true)
+        terminalMock.onData!('git')
+        vi.advanceTimersByTime(100)
+      })
+      expect(runtime.getSessionCompletionSnapshot('s1').items).toHaveLength(candidate ? 1 : 0)
+      act(() => runtime.setViewportCompletionVisible('p1', 's1', candidate !== null))
+      if (alternate) terminalMock.buffer!.active.type = 'alternate'
+      transportMock.sendInput.mockClear()
+      const press = (type: 'keydown' | 'keyup', repeat = false) => {
+        const event = new KeyboardEvent(type, { key, code: key, repeat, cancelable: true })
+        const forwarded = terminalMock.keyHandler!(event)
+        // 模拟 xterm 将未被接管的按键翻译成 PTY 输入。
+        if (forwarded && type === 'keydown') terminalMock.onData!(key === 'Enter' ? '\r' : '\t')
+        return { forwarded, prevented: event.defaultPrevented }
+      }
+      act(() => {
+        expect(press('keydown')).toEqual({ forwarded: !handled, prevented: handled })
+        if (handled) {
+          expect(press('keydown', true)).toEqual({ forwarded: false, prevented: true })
+        }
+        press('keyup')
+      })
+      expect(transportMock.sendInput.mock.calls.map(([data]) => new TextDecoder().decode(data))).toEqual(sent)
+      expect(runtime.getSessionCompletionSnapshot('s1').items).toHaveLength(0)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+})

@@ -147,6 +147,8 @@ terminal.attachCustomKeyEventHandler((event) => {
 
 返回 `true` 表示将按键原样交给 xterm。无选区的 `Ctrl+C`、原生 Tab 补全、Readline/ZLE/Fish 行编辑以及远端鼠标协议都依赖这一透传规则。
 
+终端可写且补全面板有可选候选时，默认用 Tab 填入候选，Enter 将当前输入交给 Shell。用户显式配置的确认键在补全作用域内生效。
+
 ### Focus Adapter
 
 文件列表、编辑器等聚焦区域使用局部 React 事件：
@@ -188,7 +190,7 @@ terminal.attachCustomKeyEventHandler((event) => {
 
 以下行为不开放自定义：
 
-- `Tab`：Shell 原生补全、焦点遍历和编辑器缩进。
+- `Tab`：Shell 原生补全、焦点遍历和编辑器缩进。终端补全的确认动作可在候选可选时处理无修饰键的 Tab。
 - `Escape`：关闭候选、弹窗、菜单和拖拽等安全退出。
 - `ContextMenu`、`Shift+F10`：键盘上下文菜单。
 - Tab、菜单、书签和列表的 Arrow/Home/End/Page 导航。

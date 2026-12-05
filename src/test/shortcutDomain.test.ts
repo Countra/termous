@@ -31,7 +31,7 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
       ['terminal.completion.trigger', 'terminal.writable', ['control|KeyJ']],
       ['terminal.completion.previous', 'terminal.completion.visible', ['|ArrowUp']],
       ['terminal.completion.next', 'terminal.completion.visible', ['|ArrowDown']],
-      ['terminal.completion.accept', 'terminal.completion.visible', ['|Enter']],
+      ['terminal.completion.accept', 'terminal.completion.visible', ['|Tab']],
       ['terminal.ai_completion.open', 'terminal.active', ['primary+shift|KeyA']],
       ['terminal.search.open', 'terminal.active', []],
       ['terminal.select_all', 'terminal.active', []],
@@ -154,6 +154,11 @@ test('稀疏覆盖区分继承默认、显式解绑和恢复默认', () => {
 test('保留键覆盖固定入口与各上下文原生交互，同时放行批准默认键', () => {
   const tab = createShortcutChord('Tab', 'Tab')
   assert.equal(getShortcutReservation('app.host_launcher.open', tab, 'win32')?.id, 'focus_traversal')
+  assert.equal(getShortcutReservation('terminal.completion.accept', tab, 'win32'), null)
+  assert.equal(
+    getShortcutReservation('terminal.completion.accept', createShortcutChord('Tab', 'Tab', ['shift']), 'win32')?.id,
+    'focus_traversal',
+  )
   assert.equal(
     getShortcutReservation(
       'app.host_launcher.open',

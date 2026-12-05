@@ -66,6 +66,7 @@ describe('快捷键运行时 Provider 合同', () => {
       expect(initial).toBeDefined()
       expect(initial?.platform).toBe('darwin')
       expect(initial?.labels.get('app.host_launcher.open')).toEqual(['⌃⇧H'])
+      expect(initial?.labels.get('terminal.completion.accept')).toEqual(['Tab'])
       expect(initial?.bindingSignatures.get('app.host_launcher.open')).toBe(
         'control+shift|KeyH',
       )
@@ -124,7 +125,10 @@ describe('快捷键运行时 Provider 合同', () => {
         const imported = snapshots[snapshots.length - 1]
         expect(imported?.labels.get('app.host_launcher.open')).toEqual(['⌘J'])
         expect(imported?.bindingSignatures.get('app.host_launcher.open')).toBe('meta|KeyJ')
-        expect(runtime.dispatch({ type: 'keydown', code: 'Tab', key: 'Tab' }).reason).toBe('no_match')
+        expect(runtime.dispatch({ type: 'keydown', code: 'Tab', key: 'Tab' })).toEqual({
+          result: 'fallthrough',
+          reason: 'guarded',
+        })
       } finally {
         disposeHandler()
         disposeContext()

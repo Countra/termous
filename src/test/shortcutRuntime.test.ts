@@ -108,7 +108,7 @@ test('上下文按瞬态、焦点、页面和全局优先级依次执行', () =>
     },
   })
 
-  const result = runtime.dispatch(keyboardEvent('Enter', 'Enter'))
+  const result = runtime.dispatch(keyboardEvent('Tab', 'Tab'))
   assert.deepEqual(calls, ['transient', 'page'])
   assert.deepEqual(result, {
     result: 'handled',
@@ -140,7 +140,7 @@ test('blocked 立即终止责任链，只有 handled 和 blocked 阻止默认行
     handlers: { 'terminal.completion.accept': () => 'blocked' },
   })
 
-  const blocked = runtime.dispatch(keyboardEvent('Enter', 'Enter'))
+  const blocked = runtime.dispatch(keyboardEvent('Tab', 'Tab'))
   assert.equal(blocked.result, 'blocked')
   assert.equal(lowerCalled, false)
   assert.equal(shouldPreventShortcutDefault(blocked), true)
@@ -189,14 +189,14 @@ test('录制器优先捕获按键并阻止真实业务动作', () => {
     },
   })
 
-  assert.equal(runtime.dispatch(keyboardEvent('Enter', 'Enter')).reason, 'recorder')
-  assert.deepEqual(captured, ['second:Enter'])
+  assert.equal(runtime.dispatch(keyboardEvent('Tab', 'Tab')).reason, 'recorder')
+  assert.deepEqual(captured, ['second:Tab'])
   assert.equal(businessCalls, 0)
   disposeSecond()
-  assert.equal(runtime.dispatch(keyboardEvent('Enter', 'Enter')).reason, 'recorder')
-  assert.deepEqual(captured, ['second:Enter', 'first:Enter'])
+  assert.equal(runtime.dispatch(keyboardEvent('Tab', 'Tab')).reason, 'recorder')
+  assert.deepEqual(captured, ['second:Tab', 'first:Tab'])
   disposeFirst()
-  assert.equal(runtime.dispatch(keyboardEvent('Enter', 'Enter')).reason, 'handled')
+  assert.equal(runtime.dispatch(keyboardEvent('Tab', 'Tab')).reason, 'handled')
   assert.equal(businessCalls, 1)
 })
 
@@ -221,15 +221,15 @@ test('IME、可编辑区域和按键重复受到动作定义保护', () => {
   })
 
   assert.equal(
-    runtime.dispatch(keyboardEvent('Enter', 'Enter', { isComposing: true })).result,
+    runtime.dispatch(keyboardEvent('Tab', 'Tab', { isComposing: true })).result,
     'fallthrough',
   )
   assert.equal(
-    runtime.dispatch(keyboardEvent('Enter', 'Enter'), { editable: true }).reason,
+    runtime.dispatch(keyboardEvent('Tab', 'Tab'), { editable: true }).reason,
     'guarded',
   )
   assert.equal(
-    runtime.dispatch(keyboardEvent('Enter', 'Enter', { repeat: true })).reason,
+    runtime.dispatch(keyboardEvent('Tab', 'Tab', { repeat: true })).reason,
     'guarded',
   )
   assert.equal(
@@ -524,23 +524,23 @@ test('非重复动作在 keyup 前阻止长按穿透，允许补全上下键连�
     handlers: {
       'terminal.completion.accept': () => {
         completionVisible = false
-        return 'fallthrough'
+        return 'handled'
       },
       'terminal.completion.next': () => 'handled',
     },
   })
 
-  const enter = keyboardEvent('Enter', 'Enter')
-  assert.equal(runtime.dispatch(enter, { adapterId: 'xterm:test' }).result, 'fallthrough')
+  const tab = keyboardEvent('Tab', 'Tab')
+  assert.equal(runtime.dispatch(tab, { adapterId: 'xterm:test' }).result, 'handled')
   assert.equal(
-    runtime.dispatch(keyboardEvent('Enter', 'Enter', { repeat: true }), {
+    runtime.dispatch(keyboardEvent('Tab', 'Tab', { repeat: true }), {
       adapterId: 'xterm:test',
     }).result,
     'blocked',
   )
-  runtime.releaseKey('Enter')
+  runtime.releaseKey('Tab')
   assert.equal(
-    runtime.dispatch(keyboardEvent('Enter', 'Enter', { repeat: true }), {
+    runtime.dispatch(keyboardEvent('Tab', 'Tab', { repeat: true }), {
       adapterId: 'xterm:test',
     }).result,
     'fallthrough',

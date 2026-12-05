@@ -1082,11 +1082,14 @@ export function TerminalRuntimeProvider({
           if (terminal.hasSelection()) {
             scopes.push('terminal.selection')
           }
-          if (canAcceptTerminalInput(entry) && entry.transport.isLive()) {
+          const writable = canAcceptTerminalInput(entry) && entry.transport.isLive()
+          if (writable) {
             scopes.push('terminal.writable')
           }
           if (
-            isCompletionInteractionActive(sessionId)
+            writable
+            && terminal.buffer.active.type === 'normal'
+            && isCompletionInteractionActive(sessionId)
             && completionRuntime.getSnapshot(sessionId).items.length > 0
           ) {
             scopes.push('terminal.completion.visible')
@@ -1208,12 +1211,6 @@ export function TerminalRuntimeProvider({
             }
           }
         }
-        if (event.type === 'keydown' && isCompletionInteractionActive(sessionId)) {
-          if (event.key === 'Tab') {
-            completionRuntime.closeSuggestions(sessionId)
-            return true
-          }
-        }
         const result = shortcutRuntime.dispatch(normalizeTerminalClipboardKeyEvent(event, shortcutPlatform), {
           adapterId: `xterm:${sessionId}`,
           editable: false,
@@ -1222,6 +1219,9 @@ export function TerminalRuntimeProvider({
           event.preventDefault()
           event.stopPropagation()
           return false
+        }
+        if (event.type === 'keydown' && event.key === 'Tab' && isCompletionInteractionActive(sessionId)) {
+          completionRuntime.closeSuggestions(sessionId)
         }
         // 输入锁定时保留浏览器的 Tab 导航，让键盘可以离开终端并到达收回按钮。
         if (entry.inputLock.locked && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
