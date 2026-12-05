@@ -1,2 +1,3 @@
-export { SkillChangeFeedback, SkillChangeReview } from './SkillChangeDialogs'
-export { useSkillChanges } from './useSkillChanges'
+export { SkillChangeReview } from './SkillChangeDialogs'
+export { SkillOperationFeedback } from './SkillOperationFeedback'
+export { useSkillChanges, type SkillFeedback } from './useSkillChanges'

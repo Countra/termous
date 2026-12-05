@@ -23,6 +23,7 @@ export interface InstallRecord extends SkillLocation {
 export interface SkillPublication {
   location: SkillLocation
   scope: InstallScope
+  intent?: 'uninstall'
   name: string
   stage: string
   stageIdentity: string
@@ -100,6 +101,15 @@ export class SkillInstallHistory {
     return changed
   }
 
+  async remove(id: string) {
+    const state = await this.read()
+    if (state.pending.some(entry => installationId(entry.location.target_directory) === id)) {
+      throw new SkillInstallFailure('recovery_failed')
+    }
+    state.records = state.records.filter(record => record.id !== id)
+    await this.write(state)
+  }
+
   private async write(state: State) {
     await mkdir(path.dirname(this.file), { recursive: true })
     const staging = `${this.file}.${randomUUID()}.tmp`
@@ -172,4 +182,5 @@ function isPublication(value: unknown): value is SkillPublication {
     && isIdentity(value.stageIdentity) && isIdentity(value.baseIdentity) && isIdentity(value.targetIdentity)
     && (value.before === null || record(value.before) && isIdentity(value.before.identity) && isFingerprint(value.before.fingerprint))
     && (value.after === null || isReceipt(value.after) && value.after.name === value.name)
+    && (value.intent === undefined || value.intent === 'uninstall' && value.before !== null && value.after === null)
 }

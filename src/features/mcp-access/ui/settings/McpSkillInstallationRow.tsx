@@ -1,12 +1,12 @@
 import { useId, useRef, useState } from 'react'
 import { Button } from 'antd'
-import { ArrowUp, ChevronRight, CircleCheck, Download, Folder, FolderSearch, PackageX, RotateCcw, Terminal, TriangleAlert } from 'lucide-react'
+import { ArrowUp, ChevronRight, CircleCheck, Download, Folder, FolderSearch, PackageX, RotateCcw, Terminal, Trash2, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { InstalledSkillState, SkillInstallation } from '#common/contracts'
 import { CodexMark } from '#entities/coding-agent'
 import styles from './McpSkillInstallations.module.scss'
 
-type InstallationAction = 'apply' | 'review' | 'relocate'
+type InstallationAction = 'apply' | 'review' | 'relocate' | 'remove'
 
 const summaries = {
   current: { label: 'settings.mcp.skills.manage.state.current', icon: CircleCheck, tone: 'success' },
@@ -19,6 +19,7 @@ const summaries = {
   review: { label: 'settings.mcp.skills.manage.summaryReview', icon: TriangleAlert, tone: 'warning' },
   directory: { label: 'settings.mcp.skills.manage.summaryDirectory', icon: FolderSearch, tone: 'warning' },
   recovery: { label: 'settings.mcp.skills.manage.summaryRecovery', icon: RotateCcw, tone: 'warning' },
+  uninstall: { label: 'settings.mcp.skills.manage.summaryUninstall', icon: RotateCcw, tone: 'warning' },
 } as const
 
 const applyActions = {
@@ -49,7 +50,7 @@ function describeInstallation(row: SkillInstallation) {
   let summary: keyof typeof summaries = 'current'
 
   if (needsDirectory) summary = 'directory'
-  else if (row.recovery_path) summary = 'recovery'
+  else if (row.recovery_path) summary = row.removal_pending ? 'uninstall' : 'recovery'
   else if (row.error || !row.items.length) summary = 'unavailable'
   else if (hasConflict) summary = 'review'
   else if (states.has('unavailable')) summary = 'unavailable'
@@ -69,10 +70,11 @@ function describeInstallation(row: SkillInstallation) {
   return { hasConflict, needsDirectory, showInstalledVersion, summary: summaries[summary], primaryAction: apply && applyActions[apply] }
 }
 
-export function McpSkillInstallationRow({ row, disabled, busy, onAction }: {
+export function McpSkillInstallationRow({ row, disabled, busy, removalAvailable, onAction }: {
   row: SkillInstallation
   disabled: boolean
   busy: boolean
+  removalAvailable: boolean
   onAction: (action: InstallationAction) => void
 }) {
   const { t, i18n } = useTranslation()
@@ -80,8 +82,11 @@ export function McpSkillInstallationRow({ row, disabled, busy, onAction }: {
   const disclosure = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const [action, setAction] = useState<InstallationAction>()
-  const { hasConflict, needsDirectory, showInstalledVersion, summary, primaryAction } = describeInstallation(row)
-  const canReview = !needsDirectory && hasConflict
+  const { hasConflict, needsDirectory, showInstalledVersion, summary, primaryAction: suggestedAction } = describeInstallation(row)
+  const canRemove = removalAvailable && Boolean(row.recorded_at) && (!row.recovery_path || row.removal_pending)
+  const retryRemoval = canRemove && row.removal_pending
+  const primaryAction = row.removal_pending ? undefined : suggestedAction
+  const canReview = !row.recovery_path && !needsDirectory && hasConflict
   const client = row.client === 'codex' ? 'Codex' : row.client === 'claude-code' ? 'Claude Code' : t('settings.mcp.skills.custom')
   const ClientIcon = row.client === 'codex' ? CodexMark : row.client === 'claude-code' ? Terminal : Folder
   const StatusIcon = summary.icon
@@ -118,7 +123,7 @@ export function McpSkillInstallationRow({ row, disabled, busy, onAction }: {
           {bundledVersion && <span>{t('settings.mcp.skills.manage.availableVersion', { version: bundledVersion })}</span>}
         </span>}
       </button>
-      {(needsDirectory || primaryAction || canReview) && <div className={styles.actions} aria-busy={busy}>
+      {(needsDirectory || primaryAction || canReview || canRemove) && <div className={styles.actions} aria-busy={busy}>
         {needsDirectory && <Button size="small" icon={<FolderSearch size={14} />} disabled={disabled}
           loading={busy && action === 'relocate'} onClick={() => perform('relocate')}>{t('settings.mcp.skills.manage.relocate')}</Button>}
         {canReview && <Button size="small" type={primaryAction ? 'text' : 'default'} disabled={disabled}
@@ -127,13 +132,20 @@ export function McpSkillInstallationRow({ row, disabled, busy, onAction }: {
           disabled={disabled} loading={busy && action === 'apply'} onClick={() => perform('apply')}>
           {t(primaryAction.label)}
         </Button>}
+        {canRemove && <Button size="small" type="text" danger icon={<Trash2 size={14} aria-hidden="true" />}
+          disabled={disabled} loading={busy && action === 'remove'}
+          aria-label={t(retryRemoval ? 'settings.mcp.skills.manage.removal.retry' : 'settings.mcp.skills.manage.removal.title')}
+          onClick={() => perform('remove')}>
+          {t(retryRemoval ? 'settings.mcp.skills.manage.removal.retry' : 'settings.mcp.skills.manage.remove')}
+        </Button>}
       </div>}
     </div>
     <div id={detailsId} className={styles.details} hidden={!expanded}>
       {expanded && <>
         {row.error && <div className={styles.notice}>
           <TriangleAlert size={14} aria-hidden="true" />
-          <div><span>{t(`settings.mcp.skills.errors.${row.error}`)}</span>{row.recovery_path && <code>{row.recovery_path}</code>}</div>
+          <div><span>{t(row.removal_pending ? 'settings.mcp.skills.manage.removal.pendingHint' : `settings.mcp.skills.errors.${row.error}`)}</span>
+            {row.recovery_path && <code>{row.recovery_path}</code>}</div>
         </div>}
         <div className={styles['details-heading']}>
           <span>{t('settings.mcp.skills.manage.skillCount', { count: row.items.length })}</span>

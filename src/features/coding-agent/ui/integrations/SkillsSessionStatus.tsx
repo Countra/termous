@@ -3,7 +3,6 @@ import { ArrowDownToLine, RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SkillSessionTarget } from '#common/contracts'
 import type { useCodingAgentSkillsStatus } from '../../model/useCodingAgentSkillsStatus'
-import { SkillChangeFeedback } from '#shared/skill-installation'
 import { SkillSessionItemStatus } from './SkillSessionItemStatus'
 import styles from './CodingAgentIntegrations.module.scss'
 
@@ -16,7 +15,7 @@ interface Props {
 
 export function SkillsSessionStatus({ skills, target, stateLabel, tone }: Props) {
   const { t } = useTranslation()
-  const { row, items, error, checking, refresh, change, canInstall, canUpdate, hasConflicts, canRemember } = skills
+  const { row, items, checking, refresh, change, canInstall, canUpdate, hasConflicts, canRemember } = skills
   const busy = Boolean(change.busy)
   const hasInstalled = items.some(item => item.state !== 'missing' && item.state !== 'unavailable')
 
@@ -50,7 +49,6 @@ export function SkillsSessionStatus({ skills, target, stateLabel, tone }: Props)
         </li>)}
       </ul>}
       {row?.recovery_path && <code className={styles.path}>{row.recovery_path}</code>}
-      <SkillChangeFeedback result={change.result} error={change.error ?? error} />
     </div>
     <div className={styles['pane-footer']}>
       <Button type="text" size="small" icon={<RefreshCw size={14} aria-hidden="true" />}
@@ -58,7 +56,7 @@ export function SkillsSessionStatus({ skills, target, stateLabel, tone }: Props)
         loading={checking} onClick={refresh}>
         {t('codingAgent.integrations.recheck')}
       </Button>
-      {(canUpdate || canInstall || hasConflicts || canRemember) && <div className={styles.actions}>
+      {!row?.removal_pending && (canUpdate || canInstall || hasConflicts || canRemember) && <div className={styles.actions}>
         {canRemember && <Button size="small" disabled={busy} onClick={() => execute('remember')}>{t('settings.mcp.skills.manage.remember')}</Button>}
         {hasConflicts && <Button size="small" disabled={busy} onClick={() => execute('review')}>{t('settings.mcp.skills.manage.review')}</Button>}
         {(canUpdate || canInstall) && <Button size="small" type="primary" loading={busy} icon={<ArrowDownToLine size={13} aria-hidden="true" />}

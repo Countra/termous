@@ -26,6 +26,7 @@ export type { MountSettings, MountSettingsState, MountCacheState, MountCacheClea
 export { skillInstallIPCChannels } from './skill-install.ts'
 export type { LoginItemState, LoginItemResponse, LoginItemError } from './login-item.ts'
 export type { SkillInstallBridge, SkillInstallClient, SkillInstallPolicy, SkillInstallError, SkillInstallPlan, SkillInstallResult, SkillInstallResponse } from './skill-install.ts'
+export type { SkillInstallRemovalRequest, SkillInstallRemovalResult } from './skill-install.ts'
 export type { InstalledSkillState, InstalledSkill, SkillInstallation, SkillSessionTarget, SkillInstallSelection } from './skill-install.ts'
 export { compareSkillReleaseVersions, decodeSkillRelease, isSkillReleaseVersion, skillReleaseFile, type SkillRelease } from './skill-release.ts'
 export { canonicalizeMcpFileToolName } from './mcp-file-tools.ts'

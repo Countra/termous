@@ -10,7 +10,10 @@ export function useCodingAgentSkillsStatus(
   target: SkillSessionTarget,
   active: boolean,
 ) {
-  const [inspection, setInspection] = useState<SkillInstallResponse<SkillInstallation>>()
+  const [inspection, setInspection] = useState<{
+    revision: number
+    response: SkillInstallResponse<SkillInstallation>
+  }>()
   const [discovery, setDiscovery] = useState<CodingAgentIntegration>()
   const [refreshVersion, setRefreshVersion] = useState(0)
   const [checking, setChecking] = useState(false)
@@ -25,10 +28,10 @@ export function useCodingAgentSkillsStatus(
     const { signal } = controller
     setChecking(true)
 
-    const disk = management.inspectSession(target).then(value => {
-      if (!signal.aborted) setInspection(value)
+    const disk = management.inspectSession(target).then(response => {
+      if (!signal.aborted) setInspection({ revision: refreshVersion, response })
     }, () => {
-      if (!signal.aborted) setInspection({ ok: false, error: 'io_error' })
+      if (!signal.aborted) setInspection({ revision: refreshVersion, response: { ok: false, error: 'io_error' } })
     })
     const reload = refreshVersion !== discoveredVersion.current
     const engine = gateway.integration?.(target, target.session_id, 'skills', reload, signal).then(value => {
@@ -45,8 +48,10 @@ export function useCodingAgentSkillsStatus(
     return () => controller.abort()
   }, [active, gateway, management, target, refreshVersion])
 
-  const row = inspection?.ok ? inspection.value : undefined
-  const error = inspection && !inspection.ok ? inspection.error : row?.error
+  const response = inspection?.response
+  const row = response?.ok ? response.value : undefined
+  const error = response && !response.ok ? response.error : row?.error
+  const inspectionError = inspection?.revision === refreshVersion ? error : undefined
   const items = row?.items.map(item => ({ ...item, discovery: discoveredState(row, item.name, discovery) })) ?? []
   const canInstall = items.some(item => item.state === 'missing')
   const canUpdate = items.some(item => item.state === 'update' || item.state === 'retired')
@@ -58,7 +63,7 @@ export function useCodingAgentSkillsStatus(
   const state = error ? 'unavailable' : !row ? 'checking' : items.length === 0 ? 'empty'
     : canUpdate ? 'update' : needsAttention ? 'attention' : canInstall ? pendingInstall : 'installed'
 
-  return { row, items, error, state, checking, refresh, change, canInstall, canUpdate, hasConflicts, canRemember }
+  return { row, items, inspectionError, state, checking, refresh, change, canInstall, canUpdate, hasConflicts, canRemember }
 }
 
 type SkillDiscoveryState = 'discovered' | 'disabled' | 'unknown' | 'otherSource' | 'undiscovered'

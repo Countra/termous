@@ -20,18 +20,19 @@ export async function verifyLocation(location: SkillLocation, baseIdentity: stri
 interface PublishOptions {
   location: SkillLocation
   scope: InstallScope
+  intent?: SkillPublication['intent']
   baseIdentity: string
   targetIdentity: string
   name: string
   before: SkillTree | null
-  after: SkillReceipt | null
-  snapshot: AgentSkillBundleSnapshot
+  after: { receipt: SkillReceipt; snapshot: AgentSkillBundleSnapshot } | null
   history?: SkillInstallHistory
   recheck?: () => Promise<void>
 }
 
 export async function publishSkill(options: PublishOptions): Promise<SkillInstallResult['items'][number]> {
-  const { location, name, history, before, after } = options
+  const { location, name, history, before, after: incomingSkill } = options
+  const after = incomingSkill?.receipt ?? null
   const destination = path.join(location.target_directory, name)
   let stage: string | undefined
   let publication: SkillPublication | undefined
@@ -45,7 +46,7 @@ export async function publishSkill(options: PublishOptions): Promise<SkillInstal
     const info = await checkDirectory(stage)
     if (!info) throw new SkillInstallFailure('target_changed')
     publication = {
-      location, scope: options.scope, name, baseIdentity: options.baseIdentity, targetIdentity: options.targetIdentity,
+      location, scope: options.scope, intent: options.intent, name, baseIdentity: options.baseIdentity, targetIdentity: options.targetIdentity,
       stage, stageIdentity: identity(info), before, after,
     }
     if (history) {
@@ -54,7 +55,7 @@ export async function publishSkill(options: PublishOptions): Promise<SkillInstal
     }
 
     const incoming = path.join(stage, 'incoming')
-    if (after) await stageSkill(incoming, name, options.snapshot, after.fingerprint)
+    if (incomingSkill) await stageSkill(incoming, name, incomingSkill.snapshot, incomingSkill.receipt.fingerprint)
     await options.recheck?.()
     await verifyLocation(location, options.baseIdentity, options.targetIdentity)
     if (!matches(await inspectSkillTree(destination), before)) throw new SkillInstallFailure('target_changed')
@@ -89,7 +90,7 @@ export async function publishSkill(options: PublishOptions): Promise<SkillInstal
       if (publication) await cleanStage(publication)
       else if (stage) {
         const info = await checkDirectory(stage)
-        if (info) await fs.rm(stage, { recursive: true, force: true })
+        if (info) await fs.rmdir(stage)
       }
       if (journaled && publication) await history?.finish(publication, false)
     } catch {
@@ -152,17 +153,25 @@ async function restorePrevious(entry: SkillPublication) {
 async function cleanStage(entry: SkillPublication, requirePublished = false) {
   await verifyLocation(entry.location, entry.baseIdentity, entry.targetIdentity)
   const stage = await checkDirectory(entry.stage)
-  if (stage) {
-    if (identity(stage) !== entry.stageIdentity) throw new SkillInstallFailure('recovery_failed')
-    const backup = await inspectSkillTree(path.join(entry.stage, 'previous'))
-    if (backup && !matches(backup, entry.before)) throw new SkillInstallFailure('recovery_failed')
-  }
+  if (stage && identity(stage) !== entry.stageIdentity) throw new SkillInstallFailure('recovery_failed')
+  const previousPath = path.join(entry.stage, 'previous')
+  const discardPath = path.join(entry.stage, 'discard')
+  const incomingPath = path.join(entry.stage, 'incoming')
+  const backup = stage && await inspectSkillTree(previousPath)
+  const discard = stage && await checkDirectory(discardPath)
+  const incoming = stage && await checkDirectory(incomingPath)
+  if (backup && (!requirePublished || discard || !matches(backup, entry.before))) throw new SkillInstallFailure('recovery_failed')
+  if (discard && (!requirePublished || identity(discard) !== entry.before?.identity)) throw new SkillInstallFailure('recovery_failed')
   if (requirePublished && !hasPublished(await inspectSkillTree(path.join(entry.location.target_directory, entry.name)), entry.after)) {
     throw new SkillInstallFailure('recovery_failed')
   }
   if (!stage) return
   try {
-    await fs.rm(entry.stage, { recursive: true, force: true })
+    // 发布结果和备份都核验后才标记为可删除。递归清理中断后仍可凭目录身份继续。
+    if (backup) await fs.rename(previousPath, discardPath)
+    if (backup || discard) await fs.rm(discardPath, { recursive: true, force: true })
+    if (incoming) await fs.rm(incomingPath, { recursive: true, force: true })
+    await fs.rmdir(entry.stage)
   } catch {
     throw new SkillInstallFailure('cleanup_failed')
   }

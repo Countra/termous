@@ -1,5 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
-import { skillInstallIPCChannels, type SkillInstallClient, type SkillInstallResponse, type SkillSessionTarget } from '#common/contracts'
+import { skillInstallIPCChannels, type SkillInstallClient, type SkillInstallRemovalRequest, type SkillInstallResponse, type SkillSessionTarget } from '#common/contracts'
 import type { SkillInstaller } from './installer.ts'
 import { isSkillInstallClient, skillInstallError, SkillInstallFailure } from './installPaths.ts'
 import type { SessionSkillLocation } from './sessionTarget.ts'
@@ -10,7 +10,7 @@ export function registerSkillInstallIPC(options: {
   isTrustedSender: (event: IpcMainInvokeEvent) => boolean
   pickDirectory: (event: IpcMainInvokeEvent, client: SkillInstallClient) => Promise<string | null>
   manage?: {
-    installer: Pick<SkillInstaller, 'inspectProject' | 'prepareHistory' | 'remember' | 'history' | 'relocationClient' | 'relocate'>
+    installer: Pick<SkillInstaller, 'inspectProject' | 'prepareHistory' | 'remember' | 'history' | 'relocationClient' | 'relocate' | 'remove'>
     resolveSession: (session: SkillSessionTarget) => Promise<SessionSkillLocation>
   }
 }) {
@@ -59,6 +59,9 @@ export function registerSkillInstallIPC(options: {
       if (typeof request !== 'string' || request.length > 64 || !request) throw new SkillInstallFailure('invalid_request')
       return manage.installer.remember(request, event.sender.id)
     }))
+    options.ipcMain.handle(skillInstallIPCChannels.remove, (event, request: unknown) => run(event, () => (
+      manage.installer.remove(removalRequest(request))
+    )))
     options.ipcMain.handle(skillInstallIPCChannels.relocate, (event, request: unknown) => run(event, async () => {
       const id = installationID(request)
       if (picking) throw new SkillInstallFailure('busy')
@@ -77,6 +80,17 @@ export function registerSkillInstallIPC(options: {
 function installationID(value: unknown) {
   if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new SkillInstallFailure('invalid_request')
   return value
+}
+
+function removalRequest(value: unknown): SkillInstallRemovalRequest {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SkillInstallFailure('invalid_request')
+  const { installation_id, recorded_at, mode } = value as Record<string, unknown>
+  if (Object.keys(value).length !== 3 || typeof recorded_at !== 'string'
+    || recorded_at.length > 64
+    || !Number.isFinite(Date.parse(recorded_at)) || (mode !== 'keep_files' && mode !== 'remove_files')) {
+    throw new SkillInstallFailure('invalid_request')
+  }
+  return { installation_id: installationID(installation_id), recorded_at, mode }
 }
 
 function sessionTarget(value: unknown): SkillSessionTarget {

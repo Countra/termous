@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest'
 import type { CodingAgentIntegration } from '#common/coding-agent'
 import type { SkillInstallBridge, SkillInstallation, SkillSessionTarget } from '#common/contracts'
 import type { CodexMcpChange } from '#entities/coding-agent'
+import { renderWithFeedback } from '../../../../test/renderWithFeedback'
 import { CodingAgentIntegrations } from './CodingAgentIntegrations'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -250,7 +251,8 @@ it('一键安装提交当前会话身份并强制重读引擎发现，Esc 关闭
   const inspect = vi.fn((_scope, _id, kind, reload): Promise<CodingAgentIntegration> => Promise.resolve(kind === 'skills' && reload
     ? { state: 'available', skills: [{ id: 'files', name: 'termous-files', description: 'Files', enabled: true, path: `${directory}\\termous-files\\SKILL.md` }] }
     : { state: kind === 'mcp' ? 'disabled' : 'available' }))
-  render(<CodingAgentIntegrations target={target} gateway={{ integration: inspect }} bridge={data.bridge} loaded active onOpenMCP={vi.fn()} />)
+  const props = { target, gateway: { integration: inspect }, bridge: data.bridge, loaded: true, onOpenMCP: vi.fn() }
+  const { rerender } = renderWithFeedback(<CodingAgentIntegrations {...props} active />)
   const details = openDetails()
   await waitFor(() => expect(details).toHaveFocus())
   fireEvent.click(within(details).getByRole('tab', { name: skillsSection }))
@@ -263,10 +265,49 @@ it('一键安装提交当前会话身份并强制重读引擎发现，Esc 关闭
   expect(await item.findByRole('img', { name: 'codingAgent.integrations.discovery.discovered' })).toBeInTheDocument()
   expect(skills.getByRole('listitem').textContent).toBe('termous-files')
   expect(skills.getByText('codingAgent.integrations.skills.installed')).toBeInTheDocument()
+  const notice = await screen.findByText('settings.mcp.skills.manage.finished')
+  expect(notice.closest('.ant-notification-topRight')).toBeInTheDocument()
+  expect(details).not.toContainElement(notice)
   fireEvent.keyDown(details, { key: 'Escape' })
   const entry = screen.getByRole('button', { name: entryName })
   expect(entry).toHaveAttribute('aria-expanded', 'false')
   expect(entry).toHaveFocus()
+  expect(notice).toBeVisible()
+
+  rerender(<CodingAgentIntegrations {...props} active={false} />)
+  await waitFor(() => expect(notice).not.toBeInTheDocument())
+  rerender(<CodingAgentIntegrations {...props} active />)
+  expect(screen.queryByText('settings.mcp.skills.manage.finished')).not.toBeInTheDocument()
+})
+
+it('磁盘检查失败时即使引擎仍在读取也会发出通知', async () => {
+  const data = fixture()
+  data.inspectSession.mockResolvedValue({ ok: false, error: 'permission_denied' })
+  const inspect = vi.fn((_scope, _id, kind): Promise<CodingAgentIntegration> => kind === 'skills'
+    ? new Promise(() => undefined) : Promise.resolve({ state: 'disabled' }))
+  renderWithFeedback(<CodingAgentIntegrations target={target} gateway={{ integration: inspect }}
+    bridge={data.bridge} loaded active onOpenMCP={vi.fn()} />)
+  const details = within(openDetails())
+  fireEvent.click(details.getByRole('tab', { name: skillsSection }))
+  const message = await screen.findByRole('alert')
+  expect(message).toHaveTextContent('settings.mcp.skills.checkFailed')
+  expect(message.closest('.ant-notification-topRight')).toBeInTheDocument()
+  expect(message).toHaveTextContent('settings.mcp.skills.errors.permission_denied')
+  expect(details.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('项目卸载未完成时提示从安装记录重试，暂不提供重新安装入口', async () => {
+  const data = fixture()
+  data.inspectSession.mockResolvedValue({ ok: true, value: {
+    ...missing, error: 'recovery_failed', recovery_path: 'D:\\fixture-backup', removal_pending: true,
+  } })
+  renderWithFeedback(<CodingAgentIntegrations target={target} gateway={{}}
+    bridge={data.bridge} loaded active onOpenMCP={vi.fn()} />)
+  const details = within(openDetails())
+  expect(await details.findByText('settings.mcp.skills.manage.summaryUninstall')).toBeInTheDocument()
+  expect(await screen.findByRole('alert')).toHaveTextContent('settings.mcp.skills.manage.removal.retryInSettings')
+  expect(details.queryByRole('button', { name: 'settings.mcp.skills.install' })).not.toBeInTheDocument()
+  expect(details.getByRole('button', { name: 'codingAgent.integrations.skillsRefresh' })).toBeEnabled()
 })
 
 it.each([
@@ -280,7 +321,7 @@ it.each([
   expect(await details.findByText(`codingAgent.integrations.skills.${state}`)).toBeInTheDocument()
 })
 
-it('Skills 预览失败留在详情，取消冲突确认后返回详情', async () => {
+it('Skills 预览失败通过通知提示，取消冲突确认后返回详情', async () => {
   const data = fixture()
   const installation: SkillInstallation = { ...missing, items: [{ name: 'termous-files', state: 'modified' }] }
   data.inspectSession.mockResolvedValue({ ok: true, value: installation })
@@ -288,11 +329,13 @@ it('Skills 预览失败留在详情，取消冲突确认后返回详情', async 
     id: 'plan', client: 'codex', base_directory: root, target_directory: directory, installation,
     skills: [{ name: 'termous-files', exists: true }],
   } })
-  render(<CodingAgentIntegrations target={target} gateway={{}} bridge={data.bridge} loaded active onOpenMCP={vi.fn()} />)
+  renderWithFeedback(<CodingAgentIntegrations target={target} gateway={{}} bridge={data.bridge} loaded active onOpenMCP={vi.fn()} />)
   const details = within(openDetails())
   const review = 'settings.mcp.skills.manage.review'
   fireEvent.click(await details.findByRole('button', { name: review }))
-  expect(await details.findByText('settings.mcp.skills.errors.target_changed')).toBeInTheDocument()
+  const notice = await screen.findByText('settings.mcp.skills.errors.target_changed')
+  expect(notice.closest('.ant-notification-topRight')).toBeInTheDocument()
+  expect(details.queryByText('settings.mcp.skills.errors.target_changed')).not.toBeInTheDocument()
   fireEvent.click(details.getByRole('button', { name: review }))
   const confirmation = within(await screen.findByRole('dialog', { name: review }))
   const entry = screen.getByRole('button', { name: entryName })

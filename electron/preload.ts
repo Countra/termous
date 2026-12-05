@@ -193,6 +193,7 @@ const bridge = {
       prepare: selection => ipcRenderer.invoke(skillInstallIPCChannels.prepare, selection),
       remember: plan => ipcRenderer.invoke(skillInstallIPCChannels.remember, plan),
       relocate: id => ipcRenderer.invoke(skillInstallIPCChannels.relocate, id),
+      remove: request => ipcRenderer.invoke(skillInstallIPCChannels.remove, request),
     },
   },
   settings: {

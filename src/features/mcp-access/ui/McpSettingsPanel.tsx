@@ -7,7 +7,7 @@ import { McpServerSettings } from './settings/McpServerSettings'
 import { McpSkillInstallations } from './settings/McpSkillInstallations'
 import styles from './McpSettingsPanel.module.scss'
 
-export function McpSettingsPanel() {
+export function McpSettingsPanel({ active = true }: { active?: boolean }) {
   const { t } = useTranslation()
   const { notification } = AntdApp.useApp()
   const runtime = useMcpAccessRuntime()
@@ -21,7 +21,7 @@ export function McpSettingsPanel() {
     <div className={styles.stack}>
       <McpServerSettings runtime={runtime} onFailure={notifyFailure} />
       <McpClientManagement runtime={runtime} onFailure={notifyFailure} />
-      <McpSkillInstallations />
+      <McpSkillInstallations active={active} />
     </div>
   )
 }

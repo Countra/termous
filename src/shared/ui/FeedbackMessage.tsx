@@ -17,6 +17,7 @@ interface Props {
   description?: ReactNode
   action?: ReactNode
   onClose?: () => void
+  placement?: NotificationArgsProps['placement']
 }
 
 type Notification = ReturnType<typeof App.useApp>['notification']
@@ -37,7 +38,7 @@ function display(notification: Notification, key: string, notice: Notice) {
 }
 
 // 消息脱离页面布局，但仍归属原页面：隐藏、账号切换或错误解除时移除。
-export function FeedbackMessage({ type, title, description, action, onClose }: Props) {
+export function FeedbackMessage({ type, title, description, action, onClose, placement = 'bottomRight' }: Props) {
   const { notification } = App.useApp()
   const { t } = useTranslation()
   const { active, scope } = useContext(FeedbackContext)
@@ -51,7 +52,7 @@ export function FeedbackMessage({ type, title, description, action, onClose }: P
       title, description, actions: action ? <span onClickCapture={event => {
         const notice = notices.get(notification)?.get(key)
         if (!notice?.owners.has(token.current) || notice.dismissed) { event.preventDefault(); event.stopPropagation() }
-      }}>{action}</span> : undefined, placement: 'bottomRight',
+      }}>{action}</span> : undefined, placement,
       className: termousNotificationClassName,
       closable: type === 'loading' ? false : { 'aria-label': t('app.close') },
       duration: type === 'error' || type === 'warning' || type === 'loading' || action ? 0 : 5,
@@ -61,7 +62,7 @@ export function FeedbackMessage({ type, title, description, action, onClose }: P
     owner.current.onClose = onClose
     const notice = notices.get(notification)?.get(key)
     if (active && notice?.owners.has(token.current)) display(notification, key, notice)
-  }, [notification, key, active, type, title, description, action, onClose, t])
+  }, [notification, key, active, type, title, description, action, onClose, placement, t])
 
   useEffect(() => {
     if (!active) return

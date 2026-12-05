@@ -242,7 +242,7 @@ export function SettingsWorkspace({
     </div>,
     mcp: (
       <div className={styles['tab-scroll']} data-tour="settings-mcp">
-        <McpSettingsPanel />
+        <McpSettingsPanel active={activeTab === 'mcp'} />
       </div>
     ),
     audit: <div className={styles['tab-scroll']}><AuditSettings gateway={auditSettingsGateway} disabled={actionBusy} /></div>,
