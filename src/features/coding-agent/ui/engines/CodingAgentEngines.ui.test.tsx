@@ -43,6 +43,15 @@ test('重新检测时原安装消失，没有切换到其他程序', async () =>
   expect(f.api.connect).not.toHaveBeenCalled()
 })
 
+test('已保存的配置来源与 Windows App 合并后仍按配置来源启动', async () => {
+  const f = fixture(vi.fn().mockResolvedValue([{ ...installed, id: 'app', kind: 'windows-app', alias_ids: ['configured'] }]))
+  render(<CodingAgentEngines {...f.props} settings={{ ...settings, installation_id: 'configured' }} />)
+  const entry = screen.getByRole('button', { name: /^Codex/ })
+  await waitFor(() => expect(entry).toBeEnabled())
+  await userEvent.setup().click(entry)
+  expect(f.api.connect).toHaveBeenCalledExactlyOnceWith('configured', '')
+})
+
 test('路径变更后只使用当前路径的探测结果，启动失败仍可重试', async () => {
   const user = userEvent.setup()
   const explicit = { ...installed, id: 'explicit', kind: 'selected', path: '/chosen/codex' }

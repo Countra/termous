@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentInstallations, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
 import { codingAgentEngineId, codingAgentSourceKey } from './identity.ts'
 
 test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
@@ -9,6 +9,15 @@ test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
   const withPath = { ...entry, path: '/fixture/SKILL.md' }
   assert.deepEqual(decodeCodingAgentCatalog([withPath]), [withPath])
   assert.throws(() => decodeCodingAgentCatalog([{ ...entry, path: 1 }]))
+})
+
+test('安装来源支持可选的别名列表并拒绝无效元素', () => {
+  const entry = { id: 'app', kind: 'windows-app', path: 'C:/apps/codex.exe', version: 'codex-cli 1.2.0', available: true }
+  assert.deepEqual(decodeCodingAgentInstallations([entry]), [entry])
+  const withAlias = { ...entry, alias_ids: ['configured'] }
+  assert.deepEqual(decodeCodingAgentInstallations([withAlias]), [withAlias])
+  assert.throws(() => decodeCodingAgentInstallations([{ ...entry, alias_ids: 'configured' }]))
+  assert.throws(() => decodeCodingAgentInstallations([{ ...entry, alias_ids: [42] }]))
 })
 
 test('连接显式声明引擎，旧合同保持兼容，不同引擎的相同来源不共享缓存身份', () => {

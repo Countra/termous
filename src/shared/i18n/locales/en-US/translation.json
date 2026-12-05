@@ -7048,6 +7048,7 @@
             "selected": "Selected path",
             "path": "System PATH",
             "windows-app": "Windows app",
+            "codex-config": "Codex configuration",
             "standard": "Local installation",
             "connected": "Connected"
           },

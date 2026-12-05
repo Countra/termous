@@ -10,7 +10,9 @@ import { SettingsSaveBar } from '#shared/ui'
 import { useCodingAgentInstallations } from '../../model/useCodingAgentInstallations'
 import { CodexSettingsForm } from './CodexSettingsForm'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({
+  t: (key: string, options?: { version?: string }) => options?.version ? `${key} ${options.version}` : key,
+}) }))
 
 async function fixture(budget?: number, context?: CodingAgentSettingsContext, discover = vi.fn().mockResolvedValue([])) {
   let refresh!: (value: CodingAgentSettings) => void
@@ -152,19 +154,86 @@ test('输入未保存的路径保留标准来源选择，保存所选来源时�
   expect(f.persist).toHaveBeenCalledExactlyOnceWith({ executable: '', installation_id: 'standard-source' })
 })
 
-test('可以从已保存的指定程序切回自动选择，清除路径和旧来源', async () => {
+test.each(['选择自动来源', '清空路径'])('%s后切回自动探测并清除旧来源', async (action) => {
   const user = userEvent.setup()
   const path = '/chosen/codex'
-  const discover = vi.fn().mockResolvedValue([{ id: 'legacy', kind: 'selected', path, available: true }])
+  const automatic = { id: 'path', kind: 'path', path: '/standard/codex', version: 'codex-cli 0.171.0', available: true }
+  const discover = vi.fn(async (executable: string) => executable
+    ? [{ id: 'legacy', kind: 'selected', path, version: 'codex-cli 0.170.0', available: true }, automatic]
+    : [automatic])
   const f = await fixture(undefined, undefined, discover)
   act(() => f.refresh({ executable: path, installation_id: 'legacy', recent_directories: [] }))
   fireEvent.click(installationTab())
   expect(executableField()).toHaveValue(path)
-  await user.click(screen.getByRole('combobox', { name: 'codingAgent.installationSource' }))
-  await user.click(await screen.findByText('codingAgent.automaticInstallation'))
+  const source = screen.getByRole('combobox', { name: 'codingAgent.installationSource' })
+  expect(await screen.findByText('codingAgent.installationVersion 0.170.0')).toBeVisible()
+  if (action === '选择自动来源') {
+    await user.click(source)
+    await user.click(await screen.findByText('codingAgent.automaticInstallation'))
+  } else {
+    await user.clear(executableField())
+  }
   expect(executableField()).toHaveValue('')
+  await waitFor(() => expect(source).toHaveAccessibleDescription('codingAgent.installationVersion 0.171.0'))
   expect(f.persist).not.toHaveBeenCalled()
   fireEvent.click(f.save)
   await waitFor(() => expect(f.save).toBeDisabled())
   expect(f.persist).toHaveBeenCalledExactlyOnceWith({ executable: '', installation_id: '' })
+})
+
+test('版本号跟随当前探测来源，输入新路径时清除旧版本', async () => {
+  const user = userEvent.setup()
+  const app = { id: 'app', kind: 'windows-app', path: '/app/codex', version: 'codex-cli 0.170.0', available: true }
+  const config = { id: 'configured', kind: 'codex-config', path: '/config/codex', version: 'codex-cli 0.171.0-beta.2', available: true }
+  const updated = { ...config, version: 'codex-cli 0.173.0' }
+  const discover = vi.fn(async (executable: string) => executable
+    ? [{ id: 'custom', kind: 'selected', path: executable, version: 'codex-cli 0.172.0', available: true }, app, updated]
+    : [app, config])
+  const f = await fixture(undefined, undefined, discover)
+  fireEvent.click(installationTab())
+  const source = screen.getByRole('combobox', { name: 'codingAgent.installationSource' })
+  expect(source).toHaveAccessibleDescription('codingAgent.installationVersion 0.170.0')
+  await user.click(source)
+  await user.click(await screen.findByText('codingAgent.installationKind.codex-config · /config/codex'))
+  expect(source).toHaveAccessibleDescription('codingAgent.installationVersion 0.171.0-beta.2')
+
+  fireEvent.change(executableField(), { target: { value: '/custom/codex' } })
+  expect(source).not.toHaveAccessibleDescription()
+  expect(discover).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.detect' }))
+  await waitFor(() => expect(source).toHaveAccessibleDescription('codingAgent.installationVersion 0.172.0'))
+
+  discover.mockResolvedValueOnce([app, updated])
+  await user.click(source)
+  await user.click(await screen.findByText('codingAgent.installationKind.codex-config · /config/codex'))
+  await waitFor(() => expect(source).toHaveAccessibleDescription('codingAgent.installationVersion 0.173.0'))
+  expect(f.persist).not.toHaveBeenCalled()
+})
+
+test('Windows App 不可用时可以保存 Codex 配置中探测到的程序', async () => {
+  const user = userEvent.setup()
+  const discover = vi.fn().mockResolvedValue([
+    { id: 'windows-app', kind: 'windows-app', path: 'C:/apps/missing/codex.exe', available: false },
+    { id: 'configured', kind: 'codex-config', path: 'C:/apps/current/codex.exe', version: 'codex-cli 1.2.0', available: true },
+  ])
+  const f = await fixture(undefined, undefined, discover)
+  fireEvent.click(installationTab())
+  await user.click(screen.getByRole('combobox', { name: 'codingAgent.installationSource' }))
+  await user.click(await screen.findByText('codingAgent.installationKind.codex-config · C:/apps/current/codex.exe'))
+  expect(executableField()).toHaveValue('')
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenCalledExactlyOnceWith({ executable: '', installation_id: 'configured' })
+})
+
+test('配置路径与 Windows App 合并后仍可识别已保存的来源', async () => {
+  const discover = vi.fn().mockResolvedValue([
+    { id: 'windows-app', kind: 'windows-app', path: 'C:/apps/current/codex.exe', alias_ids: ['configured'], available: true },
+  ])
+  const f = await fixture(undefined, undefined, discover)
+  act(() => f.refresh({ executable: '', installation_id: 'configured', recent_directories: [] }))
+  fireEvent.click(installationTab())
+  expect(await screen.findByText('codingAgent.installationKind.windows-app · C:/apps/current/codex.exe')).toBeInTheDocument()
+  expect(screen.queryByText('codingAgent.savedInstallation')).not.toBeInTheDocument()
+  expect(f.save).toBeDisabled()
 })

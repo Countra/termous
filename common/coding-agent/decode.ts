@@ -242,7 +242,20 @@ export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage {
 }
 export function decodeCodingAgentOperation(value: unknown): CodingAgentOperation { const r = record(value); for (const key of ['id', 'source_id', 'generation', 'action', 'state', 'created_at']) text(r[key]); optionalTexts(r, ['session_id', 'turn_id', 'error']); return value as CodingAgentOperation }
 export function decodeCodingAgentResult(value: unknown): CodingAgentResult { const r = record(value); decodeCodingAgentOperation(r.operation); if (r.session !== undefined) session(r.session); if (r.goal !== undefined) goal(r.goal); return value as CodingAgentResult }
-export function decodeCodingAgentInstallations(value: unknown): CodingAgentInstallation[] { array(value); for (const item of value) { const r = record(item); for (const key of ['id', 'kind', 'path', 'version']) text(r[key]); boolean(r.available); optionalTexts(r, ['error']) }; return value as CodingAgentInstallation[] }
+export function decodeCodingAgentInstallations(value: unknown): CodingAgentInstallation[] {
+  array(value)
+  for (const item of value) {
+    const r = record(item)
+    for (const key of ['id', 'kind', 'path', 'version']) text(r[key])
+    boolean(r.available)
+    optionalTexts(r, ['error'])
+    if (r.alias_ids !== undefined) {
+      array(r.alias_ids)
+      for (const id of r.alias_ids) text(id, 256)
+    }
+  }
+  return value as CodingAgentInstallation[]
+}
 export function decodeCodingAgentResource(value: unknown): CodingAgentResource { const r = record(value); for (const key of ['id', 'source_id', 'name', 'mime', 'state']) text(r[key]); integer(r.size); return value as CodingAgentResource }
 export function decodeCodingAgentSettings(value: unknown): { revision: number; value: CodingAgentSettings } {
   const r = record(value), s = record(r.value)

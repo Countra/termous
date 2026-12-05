@@ -7015,6 +7015,7 @@
             "selected": "已选路径",
             "path": "系统 PATH",
             "windows-app": "Windows 应用",
+            "codex-config": "Codex 配置",
             "standard": "本机安装",
             "connected": "当前连接"
           },

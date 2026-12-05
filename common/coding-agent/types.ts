@@ -1,5 +1,5 @@
 export interface CodingAgentScope { source_id: string; generation: string }
-export interface CodingAgentInstallation { id: string; kind: string; path: string; version: string; available: boolean; error?: string }
+export interface CodingAgentInstallation { id: string; kind: string; path: string; version: string; available: boolean; error?: string; alias_ids?: string[] }
 export interface CodingAgentConnection extends CodingAgentScope {
   engine_id?: string
   context_config?: CodingAgentContextConfig

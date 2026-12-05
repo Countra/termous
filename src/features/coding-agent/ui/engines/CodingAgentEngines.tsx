@@ -22,10 +22,11 @@ export function CodingAgentEngines({ api, settings, settingsError, retrySettings
   const statusId = useId()
   const engine = codingAgentEnginePresentation('codex')
   const executable = settings?.executable ?? ''
+  const preferredId = settings?.installation_id ?? ''
   const stopping = closing || connection.state === 'disconnecting'
   const discovery = useCodingAgentInstallations(api, executable, !!settings && !stopping && connection.state === 'disconnected')
-  const installation = discovery.installations && resolveInstallation(discovery.installations, executable, settings?.installation_id ?? '')
-  const selection = JSON.stringify([executable, settings?.installation_id ?? ''])
+  const installation = discovery.installations && resolveInstallation(discovery.installations, executable, preferredId)
+  const selection = JSON.stringify([executable, preferredId])
   const [failure, setFailure] = useState<{ selection: string; message: string }>()
   const error = failure?.selection === selection ? failure.message : undefined
   const [starting, setStarting] = useState(false)
@@ -35,7 +36,7 @@ export function CodingAgentEngines({ api, settings, settingsError, retrySettings
   const showProgress = busy || checking
   const available = !!installation?.available
   const state = stopping ? 'disconnecting' : busy ? 'connecting' : checking ? 'checkingEngine' : available ? 'engineAvailable' : 'engineUnavailable'
-  const unavailableReason = installation?.error || t(settings?.installation_id || executable ? 'codingAgent.installationUnavailable' : 'codingAgent.notFound')
+  const unavailableReason = installation?.error || t(preferredId || executable ? 'codingAgent.installationUnavailable' : 'codingAgent.notFound')
 
   async function connect() {
     if (!installation?.available || connecting.current || busy || checking) return
@@ -43,7 +44,7 @@ export function CodingAgentEngines({ api, settings, settingsError, retrySettings
     setStarting(true)
     setFailure(undefined)
     try {
-      onConnected(await api.connect(installation.id, executable))
+      onConnected(await api.connect(preferredId || installation.id, executable))
     } catch (cause) {
       setFailure({ selection, message: cause instanceof Error ? cause.message : String(cause) })
       discovery.refresh()

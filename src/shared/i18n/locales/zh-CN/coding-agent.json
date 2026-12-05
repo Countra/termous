@@ -159,6 +159,7 @@
   "launcherDescription": "继续已有会话，或开始新任务。",
   "engineSettings": "引擎设置",
   "installationSource": "安装来源",
+  "installationVersion": "版本 {{version}}",
   "optionalPath": "可选，填写完整路径",
   "permissionMenuSettings": "可选权限",
   "engines": "引擎",
@@ -177,7 +178,8 @@
     "path": "命令行 PATH",
     "selected": "指定程序",
     "standard": "标准位置",
-    "windows-app": "Windows 应用"
+    "windows-app": "Windows 应用",
+    "codex-config": "Codex 配置"
   },
   "installation": "安装",
   "installationUnavailable": "所选安装不可用。请在引擎设置中检查路径或更换来源。",

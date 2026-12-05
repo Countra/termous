@@ -29,15 +29,17 @@ export function CodingAgentInstallationSettings({ api, savedExecutable, savedDet
   const current = usingSavedPath || probingDraft
   const files = getTermousBridge()?.files
   const valueForInstallation = (id: string) => `installation:${id}`
-  const selection = installationId ? valueForInstallation(installationId) : executable ? 'explicit' : 'automatic'
   const options = [{ value: 'automatic', label: t('codingAgent.automaticInstallation'), disabled: false }]
   if (executable) options.push({ value: 'explicit', label: t('codingAgent.installationKind.selected'), disabled: false })
   const { installations } = detection
   const resolved = current && installations ? resolveInstallation(installations, executable, installationId) : undefined
+  const version = resolved?.available && resolved.version ? resolved.version.replace(/^codex-cli\s+/i, '').trim() : ''
+  const versionLabel = version ? t('codingAgent.installationVersion', { version }) : ''
+  const selection = installationId ? valueForInstallation(resolved?.id ?? installationId) : executable ? 'explicit' : 'automatic'
   const unavailable = current && installations && !resolved?.available
   for (const item of installations ?? []) {
     // 指定程序由路径字段保存。只展示仍在使用的旧版显式安装 ID。
-    if (item.kind === 'selected' && item.id !== installationId) continue
+    if (item.kind === 'selected' && valueForInstallation(item.id) !== selection) continue
     options.push({ value: valueForInstallation(item.id),
       label: `${t(`codingAgent.installationKind.${item.kind}`, { defaultValue: item.kind })} · ${item.path}`,
       disabled: !item.available })
@@ -45,14 +47,19 @@ export function CodingAgentInstallationSettings({ api, savedExecutable, savedDet
   if (installationId && !options.some(option => option.value === selection)) {
     options.push({ value: selection, label: t('codingAgent.savedInstallation'), disabled: true })
   }
+  function selectInstallation(path: string, selectedId = '') {
+    if (path !== executable) {
+      setRequestedPath(path === '' ? '' : undefined)
+      // 离开刚探测过的手动路径时，刷新可能已过期的标准探测结果。
+      if (!path && probingDraft && !savedExecutable) savedDetection.refresh()
+    }
+    change(path, selectedId)
+  }
   async function pickExecutable() {
     setPickerError('')
     try {
       const paths = await files?.pickFiles()
-      if (paths?.[0]) {
-        setRequestedPath(undefined)
-        change(paths[0], '')
-      }
+      if (paths?.[0]) selectInstallation(paths[0])
     } catch (error) {
       setPickerError(error instanceof Error ? error.message : String(error))
     }
@@ -61,23 +68,26 @@ export function CodingAgentInstallationSettings({ api, savedExecutable, savedDet
     <p className={styles.hint}>{t('codingAgent.installationHint')}</p>
     <div className={styles.panel}>
       <div className={styles['numeric-row']}>
-        <div className={styles['field-heading']}><label htmlFor={`${id}-installation`}>{t('codingAgent.installationSource')}</label></div>
-        <SelectControl id={`${id}-installation`} options={options} value={selection} disabled={disabled}
+        <div className={`${styles['field-heading']} ${styles['installation-heading']}`}>
+          <label htmlFor={`${id}-installation`}>{t('codingAgent.installationSource')}</label>
+          {versionLabel && <span id={`${id}-version`} className={styles['installation-version']} title={versionLabel}>{versionLabel}</span>}
+        </div>
+        <SelectControl id={`${id}-installation`} aria-describedby={versionLabel ? `${id}-version` : undefined}
+          options={options} value={selection} disabled={disabled}
           onChange={value => {
-            if (value === 'automatic') change('', '')
-            else if (value === 'explicit') change(executable, '')
+            if (value === 'automatic') selectInstallation('')
+            else if (value === 'explicit') selectInstallation(executable)
             else {
               const selected = installations?.find(item => valueForInstallation(item.id) === value)
               if (!selected?.available) return
-              change(selected.kind === 'selected' ? executable : '', selected.id)
+              selectInstallation(selected.kind === 'selected' ? executable : '', selected.id)
             }
-            setRequestedPath(undefined)
           }} />
       </div>
       <div className={styles['numeric-row']}>
         <div className={styles['field-heading']}><label htmlFor={`${id}-executable`}>{t('codingAgent.executable')}</label></div>
         <Input id={`${id}-executable`} value={executable} disabled={disabled} allowClear placeholder={t('codingAgent.optionalPath')}
-          onChange={event => { setRequestedPath(undefined); change(event.target.value, '') }}
+          onChange={event => selectInstallation(event.target.value)}
           suffix={files && <Button type="text" size="small" disabled={disabled} aria-label={t('codingAgent.selectExecutable')} icon={<FolderOpen size={15} />} onClick={() => void pickExecutable()} />} />
       </div>
     </div>
@@ -89,7 +99,7 @@ export function CodingAgentInstallationSettings({ api, savedExecutable, savedDet
           else setRequestedPath(executable)
         }}>{t('codingAgent.detect')}</Button>
     </div>
-    {detection.error && <Alert type="warning" showIcon title={detection.error} />}
+    {current && detection.error && <Alert type="warning" showIcon title={detection.error} />}
     {unavailable && <Alert type={installationId || executable ? 'warning' : 'info'} showIcon
       title={resolved?.error || t(installationId || executable ? 'codingAgent.installationUnavailable' : 'codingAgent.notFound')} />}
     {pickerError && <Alert type="warning" showIcon title={pickerError} />}

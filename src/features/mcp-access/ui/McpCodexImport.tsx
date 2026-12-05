@@ -31,8 +31,8 @@ export function McpCodexImport({ gateway, credential, busy, onBusy }: {
       if (controller.signal.aborted) return
       const ordered = [...items].sort((a, b) => Number(b.available) - Number(a.available) || Number(b.connected) - Number(a.connected))
       setTargets(ordered)
-      setSelected(current => ordered.some(item => item.id === current && item.available)
-        ? current : ordered.find(item => item.available)?.id ?? '')
+      setSelected(current => ordered.find(item => item.available && (item.id === current || item.alias_ids?.includes(current)))?.id
+        ?? ordered.find(item => item.available)?.id ?? '')
     }, () => {
       if (!controller.signal.aborted) setError(true)
     })

@@ -159,6 +159,7 @@
   "launcherDescription": "Pick up an existing conversation or start a new task.",
   "engineSettings": "Engine settings",
   "installationSource": "Installation source",
+  "installationVersion": "Version {{version}}",
   "optionalPath": "Optional absolute path",
   "permissionMenuSettings": "Available permissions",
   "engines": "Engines",
@@ -177,7 +178,8 @@
     "path": "PATH",
     "selected": "Custom executable",
     "standard": "Standard location",
-    "windows-app": "Windows app"
+    "windows-app": "Windows app",
+    "codex-config": "Codex configuration"
   },
   "installation": "Installation",
   "installationUnavailable": "The selected installation is unavailable. Check the path or choose another source in engine settings.",
