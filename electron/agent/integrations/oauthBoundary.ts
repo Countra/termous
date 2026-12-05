@@ -1,11 +1,9 @@
 import type { McpOAuthState } from '@earendil-works/pi-mcp/oauth'
+import { parseIntegrationOAuthURL } from '#common/agent-integrations'
 
 export function validateOAuthURL(value: string | URL): URL {
-  const url = new URL(value)
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  if (url.username || url.password || url.hash || url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) {
-    throw new Error('INTEGRATION_OAUTH_ENDPOINT_INVALID')
-  }
+  const url = parseIntegrationOAuthURL(value)
+  if (!url) throw new Error('INTEGRATION_OAUTH_ENDPOINT_INVALID')
   return url
 }
 

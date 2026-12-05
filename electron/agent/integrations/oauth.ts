@@ -1,24 +1,26 @@
 import type { AuthProvider } from '@earendil-works/pi-mcp'
-import { adaptOAuthProvider, authorizeMcp, McpOAuthProvider, OAuthCallbackServer, type McpOAuthState } from '@earendil-works/pi-mcp/oauth'
+import { adaptOAuthProvider, authorizeMcp, McpOAuthProvider, OAuthCallbackServer, OAuthRegistrationError, type McpOAuthState } from '@earendil-works/pi-mcp/oauth'
 import type { IntegrationCorePort, IntegrationHostConfig } from '../contracts/integrations.ts'
 import { integrationNetwork } from './network.ts'
 import { oauthFetch, validateOAuthURL } from './oauthBoundary.ts'
 
-interface OAuthEntry { auth: AuthProvider; abort: AbortController }
+interface OAuthEntry { key: string; revision: number; auth: AuthProvider; abort: AbortController }
 
 export class IntegrationOAuth {
   private readonly entries = new Map<string, OAuthEntry>()
-  private readonly core: Pick<IntegrationCorePort,'beginOAuth' | 'saveOAuth'>
+  private readonly core: Pick<IntegrationCorePort, 'saveOAuth'>
   private readonly fetchImplementation?: typeof fetch
   private readonly report?: (code: string) => void
 
-  constructor(core: Pick<IntegrationCorePort,'beginOAuth' | 'saveOAuth'>, fetchImplementation?: typeof fetch, report?: (code: string) => void) { this.core = core; this.fetchImplementation = fetchImplementation; this.report = report }
+  constructor(core: Pick<IntegrationCorePort, 'saveOAuth'>, fetchImplementation?: typeof fetch, report?: (code: string) => void) { this.core = core; this.fetchImplementation = fetchImplementation; this.report = report }
 
   provider(config: IntegrationHostConfig): AuthProvider {
-    const key = `${config.source.id}:${config.source.revision}:${JSON.stringify(config.configuration?.network)}`
-    const existing = this.entries.get(key)
-    if (existing) return existing.auth
-    this.invalidate(config.source.id)
+    const { id, revision } = config.source
+    const key = `${revision}:${JSON.stringify(config.configuration?.network)}`
+    const existing = this.entries.get(id)
+    if (existing?.key === key) return existing.auth
+    if (existing && existing.revision > revision) throw new Error('INTEGRATION_CONFIG_CHANGED')
+    this.invalidate(id)
     if (this.entries.size >= 128) throw new Error('INTEGRATION_AUTH_CAPACITY')
     const abort = new AbortController()
     const { provider, fetch } = this.create(config, 'http://127.0.0.1/', abort.signal, async () => { throw new Error('INTEGRATION_AUTH_REQUIRED') })
@@ -31,13 +33,12 @@ export class IntegrationOAuth {
         await adapter.onUnauthorized?.({ ...context, fetch })
       },
     }
-    this.entries.set(key, { auth, abort })
+    this.entries.set(id, { key, revision, auth, abort })
     return auth
   }
 
-  async login(source: string, revision: number, open: (url: string) => Promise<void>, signal?: AbortSignal) {
-    this.invalidate(source)
-    const config = await this.core.beginOAuth(source, revision, signal)
+  async login(config: IntegrationHostConfig, open: (url: string) => Promise<void>, signal?: AbortSignal) {
+    signal?.throwIfAborted()
     const abort = new AbortController()
     const combined = AbortSignal.any([abort.signal, AbortSignal.timeout(5 * 60_000), ...(signal ? [signal] : [])])
     const callback = await OAuthCallbackServer.listen({ host: '127.0.0.1', port: 0, path: '/termous/oauth/callback', timeoutMs: 5 * 60_000 })
@@ -64,7 +65,11 @@ export class IntegrationOAuth {
       const result = await authorizeMcp(provider, { ...options, skipRefresh: true })
       if (result === 'REDIRECT') {
         if (!callbackResult) throw new Error('INTEGRATION_OAUTH_CALLBACK_MISSING')
-        const response = await callbackResult
+        const response = await callbackResult.catch((error: unknown) => {
+          // 回调可能包含服务端返回的说明，只向设置页报告本地诊断码。
+          throw new Error(error instanceof Error && error.message === 'OAuth callback timed out'
+            ? 'INTEGRATION_OAUTH_TIMEOUT' : 'INTEGRATION_OAUTH_INCOMPLETE')
+        })
         combined.throwIfAborted()
         await authorizeMcp(provider, {
           ...options,
@@ -75,7 +80,14 @@ export class IntegrationOAuth {
       }
       return { revision: config.source.revision }
     } catch (error) {
+      if (combined.reason instanceof DOMException && combined.reason.name === 'TimeoutError') {
+        throw Object.assign(new Error('INTEGRATION_OAUTH_TIMEOUT'), { cause: error })
+      }
       combined.throwIfAborted()
+      if (error instanceof OAuthRegistrationError) throw Object.assign(new Error('INTEGRATION_OAUTH_REGISTRATION_FAILED'), { cause: error })
+      if (error instanceof Error && error.message === 'Authorization server does not support dynamic client registration') {
+        throw Object.assign(new Error('INTEGRATION_OAUTH_REGISTRATION_UNAVAILABLE'), { cause: error })
+      }
       throw error
     } finally {
       combined.removeEventListener('abort', stop)
@@ -84,8 +96,11 @@ export class IntegrationOAuth {
     }
   }
 
-  invalidate(source: string) {
-    for (const [key, entry] of this.entries) if (key.startsWith(`${source}:`)) { entry.abort.abort(); this.entries.delete(key) }
+  invalidate(source: string, throughRevision = Infinity) {
+    const entry = this.entries.get(source)
+    if (!entry || entry.revision > throughRevision) return
+    this.entries.delete(source)
+    entry.abort.abort()
   }
   close() { for (const entry of this.entries.values()) entry.abort.abort(); this.entries.clear() }
 

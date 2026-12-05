@@ -1,4 +1,4 @@
-import type { AgentIntegrationSource } from '#entities/agent-integrations'
+import type { AgentIntegrationSource, AgentIntegrationsGateway } from '#entities/agent-integrations'
 import type { TermousBridge } from '#common/contracts'
 import type { IntegrationDiagnostic } from '#common/contracts'
 
@@ -29,4 +29,10 @@ export async function invokeIntegration(native: NonNullable<TermousBridge['agent
     // 取消控制请求的失败必须返回调用方，不能把发送失败显示为已经停止。
     if (cancellation) await cancellation
   }
+}
+
+export async function verifyMCPConnection(native: NonNullable<TermousBridge['agentIntegrations']>, source: AgentIntegrationSource,
+  gateway: AgentIntegrationsGateway, signal: AbortSignal) {
+  if (!source.startup_confirmed) await gateway.confirmLaunch(source.id, source.revision, signal)
+  return invokeIntegration(native, source, 'test', signal)
 }

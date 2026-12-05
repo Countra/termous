@@ -56,6 +56,7 @@ export interface ImportedSkillManifest {
 
 export interface AgentIntegrationSource {
   startup_confirmed?: boolean
+  secret_revision?: number
   auth_state?: 'required' | 'authorized' | ''
   skill_selected?: boolean
   id: string

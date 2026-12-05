@@ -48,8 +48,12 @@ export class IntegrationManager {
   }
 
   async login(source: string, revision: number, open: (url: string) => Promise<void>, signal?: AbortSignal) {
-    await this.connections.invalidate(source)
-    return this.oauth.login(source, revision, open, signal)
+    signal?.throwIfAborted()
+    const config = await this.core.beginOAuth(source, revision, signal)
+    // Core 接受新代次后再回收旧连接，延迟返回的授权请求不能关闭更新的会话。
+    this.oauth.invalidate(source, revision)
+    await this.connections.invalidate(source, revision)
+    return this.oauth.login(config, open, signal)
   }
 
   async directory(context: IntegrationRunContext, signal?: AbortSignal, knownFingerprint?:string) {

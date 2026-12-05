@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { McpConnectionClosedError, McpTimeoutError } from '@earendil-works/pi-mcp'
+import { McpAuthRequiredError, McpConnectionClosedError, McpHttpError, McpTimeoutError } from '@earendil-works/pi-mcp'
 import { integrationConnectionError } from './connectionErrors.ts'
 
 test('连接错误区分超时、进程失败和主动取消，不转发原始诊断', () => {
@@ -22,4 +22,13 @@ test('连接错误区分超时、进程失败和主动取消，不转发原始�
   assert.equal(integrationConnectionError(remote, active, true), remote)
   const lost = new McpConnectionClosedError()
   assert.equal(integrationConnectionError(lost, active, false), lost)
+})
+
+test('HTTP 认证挑战和普通权限拒绝使用不同的诊断', () => {
+  const signal = new AbortController().signal
+  const unauthorized = new McpAuthRequiredError(new Response(null, { status: 401 }), 'fixture-only')
+  assert.deepEqual(integrationConnectionError(unauthorized, signal, false, true), new Error('INTEGRATION_AUTH_REQUIRED'))
+  assert.deepEqual(integrationConnectionError(unauthorized, signal, false), new Error('INTEGRATION_HTTP_CREDENTIALS_REQUIRED'))
+  const forbidden = new McpHttpError(403, 'fixture-only')
+  assert.deepEqual(integrationConnectionError(forbidden, signal, false, true), new Error('INTEGRATION_HTTP_FORBIDDEN'))
 })

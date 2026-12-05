@@ -12,11 +12,20 @@ import styles from './AssistantExtensions.module.scss'
 import type { IntegrationConnectionStatus } from '#common/agent-integrations'
 import { MCPProvisionDialog } from './MCPProvisionDialog'
 import { invokeIntegration } from '../model/nativeOperation'
+import { currentMCPConnection, httpMCPAuth } from '../model/mcpAuthentication'
+import type { MCPOAuthIntent } from '../model/useMCPOAuthProvision'
+import type { ProvisionOperation } from '../model/useMCPProvision'
 import { integrationFailure } from '../model/errors'
 import { IntegrationSourceList, type IntegrationSourceAction } from './IntegrationSourceList'
 import { IntegrationEmptyState } from './IntegrationEmptyState'
 
-type IntegrationOperation = 'toggle' | 'test' | 'login' | 'reconnect' | 'remove'
+type IntegrationOperation = 'toggle' | 'test' | 'reconnect' | 'remove'
+type MCPProvisionRequest = {
+  sources: AgentIntegrationSource[]
+  operation?: ProvisionOperation
+  oauthIntent?: MCPOAuthIntent
+  requireAuthorization?: boolean
+}
 
 export function AssistantExtensions({gateway,active = true, installationSettings, searchSettings, onBusyChange}: {
   gateway?:AgentIntegrationsGateway;active?:boolean;installationSettings?:ReactNode;searchSettings?:ReactNode;onBusyChange?: (busy: boolean) => void
@@ -31,9 +40,9 @@ export function AssistantExtensions({gateway,active = true, installationSettings
   const [error,setError] = useState('')
   const [editor,setEditor] = useState<AgentIntegrationSource | 'new'>()
   const [importing,setImporting] = useState<AgentIntegrationSource | 'new'>()
-  const [provision,setProvision] = useState<AgentIntegrationSource[]>([])
+  const [provision,setProvision] = useState<MCPProvisionRequest>()
   const [details,setDetails] = useState<AgentIntegrationSource>()
-  const interactionBusy = Boolean(busy || editor || importing || provision.length || details)
+  const interactionBusy = Boolean(busy || editor || importing || provision || details)
   useLayoutEffect(() => { onBusyChange?.(interactionBusy) }, [interactionBusy, onBusyChange])
   useLayoutEffect(() => () => onBusyChange?.(false), [onBusyChange])
   const controller = useRef<AbortController | null>(null)
@@ -85,7 +94,7 @@ export function AssistantExtensions({gateway,active = true, installationSettings
     }
     finally {
       if (controller.current===abort) {
-        // 失败或取消后仍需对账；登录取消也可能已使旧认证版本失效。
+        // 失败或取消后重新核对来源及连接状态。
         if (reconcile) await reload()
         if (controller.current===abort) {controller.current=null;setBusy(undefined)}
       }
@@ -97,15 +106,29 @@ export function AssistantExtensions({gateway,active = true, installationSettings
     setBusy(value => value ? { ...value, cancelling: true } : value)
     abort.abort()
   }
-  const nativeOperation = async (source:AgentIntegrationSource,operation:'test' | 'login' | 'reconnect',signal:AbortSignal) => {
+  const nativeOperation = async (source:AgentIntegrationSource,operation:'test' | 'reconnect',signal:AbortSignal) => {
     if (!native) throw new Error(t('extensions.desktopRequired'))
     return invokeIntegration(native,source,operation,signal)
   }
   const test = async (source:AgentIntegrationSource,signal:AbortSignal) => nativeOperation(source,'test',signal) as Promise<{tools:unknown[]}>
-  const completed = (saved?: AgentIntegrationSource | AgentIntegrationSource[]) => {setEditor(undefined);setImporting(undefined); if (saved) setProvision(Array.isArray(saved) ? saved : [saved]); void reload()}
+  const completed = (saved?: AgentIntegrationSource | AgentIntegrationSource[]) => {
+    setEditor(undefined)
+    setImporting(undefined)
+    const sources = Array.isArray(saved) ? saved : saved ? [saved] : []
+    if (sources.length) setProvision({ sources })
+    void reload()
+  }
+  const provisionSource = (source: AgentIntegrationSource, oauthIntent?: MCPOAuthIntent, operation?: ProvisionOperation) => {
+    setProvision({
+      sources: [source],
+      oauthIntent,
+      operation,
+      requireAuthorization: currentMCPConnection(source, connections)?.state === 'auth_required',
+    })
+  }
   const toggle = (source: AgentIntegrationSource, enabled: boolean) => {
     if (!gateway || controller.current) return
-    if (enabled && source.kind === 'mcp') { setProvision([source]); return }
+    if (enabled && source.kind === 'mcp') { provisionSource(source); return }
     void perform(source.id, async signal => {
       const updated = await gateway.enabled(source, enabled, signal)
       if (!signal.aborted) {
@@ -119,16 +142,28 @@ export function AssistantExtensions({gateway,active = true, installationSettings
     if (!gateway || busy) return
     if (action === 'edit') { setEditor(source); return }
     if (action === 'update') { setImporting(source); return }
+    if (action === 'authorize' || action === 'reauthorize') {
+      provisionSource(source, action === 'reauthorize' || source.enabled ? 'reauthorize' : 'enable')
+      return
+    }
     if (action === 'remove' || action === 'reconnect') {
       modal.confirm({ title: t(action === 'remove' ? 'extensions.deleteConfirm' : 'extensions.reconnectConfirm', { name: source.name }),
         okText: t(action === 'remove' ? 'extensions.delete' : 'extensions.reconnect'), cancelText: t('extensions.cancel'), okButtonProps: { danger: action === 'remove' },
         onOk: () => perform(source.id, signal => action === 'remove' ? gateway.remove(source, signal) : nativeOperation(source, 'reconnect', signal), action) })
       return
     }
-    if (action === 'test' && (!source.startup_confirmed || source.mcp?.mode === 'managed_npm' && !source.mcp.dependency_id)) { setProvision([source]); return }
+    const auth = httpMCPAuth(source.mcp)
+    if (auth === 'oauth' && (!source.startup_confirmed || source.auth_state !== 'authorized' || currentMCPConnection(source, connections)?.state === 'auth_required')) {
+      provisionSource(source, 'test')
+      return
+    }
+    if (!source.startup_confirmed || source.mcp?.mode === 'managed_npm' && !source.mcp.dependency_id) {
+      provisionSource(source, undefined, auth ? 'test' : undefined)
+      return
+    }
     void perform(source.id, async signal => {
-      if (action === 'login') await nativeOperation(source, 'login', signal)
-      else { const result = await test(source, signal); void message.success(t('extensions.connected', { count: result.tools.length })) }
+      const result = await test(source, signal)
+      void message.success(t('extensions.connected', { count: result.tools.length }))
     }, action)
   }
   const content = <div className={styles.content} data-tour={`extensions-${kind}`}>{kind === 'search' ? searchSettings : <>
@@ -151,7 +186,7 @@ export function AssistantExtensions({gateway,active = true, installationSettings
       ...(searchSettings ? [{ key: 'search', label: <span data-tour="extensions-search-tab">{t('webSearch.title')}</span>, children: kind === 'search' ? content : undefined }] : []),
     ]} />}
     {gateway && <>
-      {provision.length > 0 && <MCPProvisionDialog sources={provision} gateway={gateway} onClose={() => {setProvision([]);void reload()}} onChanged={() => void reload()} />}
+      {provision && <MCPProvisionDialog {...provision} gateway={gateway} onClose={() => {setProvision(undefined);void reload()}} onChanged={() => void reload()} />}
       {importing && <IntegrationImport kind={kind === 'skill' ? 'skill' : 'mcp'} gateway={gateway} source={importing==='new' ? undefined : importing} onClose={() => setImporting(undefined)} onImported={completed} />}
       {details && <IntegrationDetails source={details} gateway={gateway} onClose={() => {setDetails(undefined);void reload()}} onChanged={source => {setDetails(source);void reload()}} />}
     </>}
