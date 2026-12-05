@@ -15,7 +15,8 @@ function fixture() {
     mcp_runtime: { status: 'ready', message: '' }, mcp_client: { status: 'ready', message: '' },
     skills_bundle: { status: 'ready', message: '' }, default_model: { status: 'ready', message: '' },
     mcp_policy: { client_id: 'test', approval_bypass: false, revision: 1, scope_count: 1,
-      required_scope_count: 1, scope_sync_required: false, host_desktop: { read: false, capture: false, control: false } },
+      required_scope_count: 1, scope_sync_required: false, host_desktop: { read: false, capture: false, control: false },
+      mounts: { read: false, manage: false } },
     settings: { default_reasoning_level: 'off', show_turn_token_usage: true, revision: 1,
       global_context_window_tokens: 16_384, global_max_output_tokens: 4_096,
       max_concurrent_runs: 4, context_compaction_threshold_percent: 80, connect_ssh_profile_on_bind: false,
@@ -32,7 +33,8 @@ function fixture() {
     }),
     updateMcpPolicy: vi.fn<AgentSetupGateway['updateMcpPolicy']>(async input => {
       const policy = { ...readiness.mcp_policy!, approval_bypass: input.approval_bypass,
-        revision: input.expected_revision + 1, ...(input.host_desktop ? { host_desktop: input.host_desktop } : {}) }
+        revision: input.expected_revision + 1, ...(input.host_desktop ? { host_desktop: input.host_desktop } : {}),
+        ...(input.mounts ? { mounts: input.mounts } : {}) }
       readiness = { ...readiness, mcp_policy: policy }
       return policy
     }),
@@ -73,6 +75,23 @@ it('本机权限仅在统一保存时写入策略，权限联动与修订号随�
   await screen.findByText('settings.editor.saved')
   expect(capture).not.toBeChecked()
   expect(control).not.toBeChecked()
+  expect(gateway.updateSettings).not.toHaveBeenCalled()
+})
+
+it('挂载权限默认关闭，并使用同一个保存入口显式授权', async () => {
+  const { gateway } = fixture()
+  const manage = await screen.findByRole('switch', { name: 'settings.mcp.scope.mounts_manage' })
+  const read = screen.getByRole('switch', { name: 'settings.mcp.scope.mounts_read' })
+  expect(manage).not.toBeChecked()
+  expect(read).not.toBeChecked()
+  fireEvent.click(manage)
+  expect(read).toBeChecked()
+  expect(gateway.updateMcpPolicy).not.toHaveBeenCalled()
+  fireEvent.click(save())
+  await screen.findByText('settings.editor.saved')
+  expect(gateway.updateMcpPolicy).toHaveBeenCalledExactlyOnceWith({
+    approval_bypass: false, sync_scopes: false, expected_revision: 1, mounts: { read: true, manage: true },
+  }, expect.any(AbortSignal))
   expect(gateway.updateSettings).not.toHaveBeenCalled()
 })
 

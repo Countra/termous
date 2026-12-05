@@ -1,11 +1,79 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { create } from '@bufbuild/protobuf'
+import { App } from 'antd'
 import { EventSchema, ResponseSchema, SessionSchema, StreamFrameSchema, type Response, type StreamFrame } from '@termous/remote-protocol'
 import { expect, test, vi } from 'vitest'
-import { RemoteClient } from '#entities/remote-control'
+import { RemoteClient, RemoteError } from '#entities/remote-control'
 import type { RemoteConnection } from '#common/contracts'
+import { changeLanguage } from '#shared/i18n'
 import { remoteCopy } from '../model/copy'
 import { RemoteTerminal } from './RemoteTerminal'
+
+test('命令片段等待主机确认，输入权被收回会关闭待执行预览', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', scope: { controller_id: 'phone', generation: '1' } } as RemoteConnection
+  const client = new RemoteClient({} as ConstructorParameters<typeof RemoteClient>[0], connection)
+  const listeners = new Set<Parameters<typeof client.onEvent>[0]>()
+  vi.spyOn(client, 'onEvent').mockImplementation(listener => { listeners.add(listener); return () => { listeners.delete(listener) } })
+  let receive!: (frame: StreamFrame) => Promise<void> | void
+  vi.spyOn(client, 'stream').mockImplementation((_, callback) => { receive = callback; return () => {} })
+  const send = vi.spyOn(client, 'send').mockResolvedValue()
+  const entry = { id: 'snippet', name: '构建脚本', version: '2026-12-05T01:00:00Z' }
+  const verify = vi.fn(async () => create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } }))
+  vi.spyOn(client, 'request').mockImplementation(async input => {
+    if (input.operation?.case === 'session') {
+      if (input.operation.value.action === 'attach') return create(ResponseSchema, { result: { case: 'attachment', value: { streamId: 'ssh-stream' } } })
+      if (input.operation.value.action === 'control_status') return create(ResponseSchema,
+        { result: { case: 'control', value: { ownerDeviceId: 'phone', generation: 2n } } })
+    }
+    if (input.operation?.case === 'snippets') {
+      const action = input.operation.value.action?.case
+      if (action === 'list') return create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'page', value: { items: [entry] } } } } })
+      if (action === 'listGroups') return create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'groupPage', value: {} } } } })
+      if (action === 'get') return create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'snippet', value: { ...entry, command: 'printf fixture' } } } } })
+      if (action === 'render') return verify()
+    }
+    return create(ResponseSchema)
+  })
+  const copy = remoteCopy('zh-CN')
+  render(<App><RemoteTerminal client={client} session={create(SessionSchema, { id: 'session', generation: 1n })} copy={copy} theme="dark" snippetsAvailable /></App>)
+  await screen.findByRole('button', { name: copy.releaseControl })
+  async function chooseSnippet() {
+    fireEvent.click(screen.getByRole('button', { name: '命令片段' }))
+    fireEvent.click(await screen.findByRole('button', { name: /构建脚本/ }))
+  }
+  await chooseSnippet()
+  fireEvent.click(await screen.findByRole('button', { name: '插入终端' }))
+  await waitFor(() => expect(send).toHaveBeenCalledWith({
+    streamId: 'ssh-stream', kind: 'terminal_snippet', snippetAction: 'insert', data: new TextEncoder().encode('printf fixture'), controlGeneration: 2n, sequence: 1n,
+  }))
+  expect(screen.queryByText('已发送到终端')).not.toBeInTheDocument()
+  await act(async () => receive(create(StreamFrameSchema, { streamId: 'ssh-stream', kind: 'ack', controlGeneration: 2n, sequence: 1n })))
+  expect(await screen.findByText('已发送到终端')).toBeInTheDocument()
+  await chooseSnippet()
+  verify.mockRejectedValueOnce(new RemoteError('remote_snippet_changed'))
+  fireEvent.click(await screen.findByRole('button', { name: '插入终端' }))
+  expect(await screen.findByText(copy.contentChanged)).toBeVisible()
+  expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
+
+  let finishVerification!: (response: Response) => void
+  verify.mockImplementationOnce(() => new Promise(resolve => { finishVerification = resolve }))
+  fireEvent.click(screen.getByRole('button', { name: '插入终端' }))
+  await waitFor(() => expect(verify).toHaveBeenCalledTimes(3))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: copy.close }))
+  await act(async () => finishVerification(create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } })))
+  expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
+
+  await chooseSnippet()
+  fireEvent.click(await screen.findByRole('button', { name: '执行命令' }))
+  expect(await screen.findByText('执行此命令？')).toBeInTheDocument()
+  const revocation = create(EventSchema, { type: 'session', value: {
+    case: 'session', value: { id: 'session', control: { generation: 3n } },
+  } })
+  await act(async () => { for (const listener of listeners) listener(revocation) })
+  expect(screen.queryByText('执行此命令？')).not.toBeInTheDocument()
+  expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
+})
 
 const rendering = vi.hoisted(() => ({
   pending: [] as (() => void)[],
@@ -20,6 +88,7 @@ vi.mock('@xterm/xterm', () => ({
     parser = { registerOscHandler: () => ({ dispose() {} }) }
     loadAddon() {}
     open() {}
+    focus() {}
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { rendering.keyHandler = handler }
     onData() { return { dispose() {} } }
     write(_data: Uint8Array, done: () => void) { if (rendering.hold) rendering.pending.push(done); else done() }

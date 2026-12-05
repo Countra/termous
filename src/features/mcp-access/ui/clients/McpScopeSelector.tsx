@@ -7,6 +7,7 @@ import {
   Container,
   Cpu,
   FolderKey,
+  HardDrive,
   KeyRound,
   ListChecks,
   ListX,
@@ -55,6 +56,7 @@ const permissionGroupIcons: Record<McpScopeGroupKey, LucideIcon> = {
   docker: Container,
   crontab: CalendarClock,
   forwarding: Network,
+  mounts: HardDrive,
   snippets: Braces,
 }
 

@@ -66,13 +66,19 @@ export function useAgentConfiguration(runtime: AgentSetupController, readiness: 
     setSaving(true)
     setFailed(false)
     try {
-      const settingsChanged = !sameAgentConfiguration({ ...confirmed, approvalBypass: draft.approvalBypass, hostRead: draft.hostRead, hostCapture: draft.hostCapture, hostControl: draft.hostControl, hostElements: draft.hostElements, hostSecureCapture: draft.hostSecureCapture, hostSecureControl: draft.hostSecureControl }, draft)
+      const settingsChanged = !sameAgentConfiguration({
+        ...confirmed, approvalBypass: draft.approvalBypass, hostRead: draft.hostRead, hostCapture: draft.hostCapture,
+        hostControl: draft.hostControl, hostElements: draft.hostElements, hostSecureCapture: draft.hostSecureCapture,
+        hostSecureControl: draft.hostSecureControl, mountRead: draft.mountRead, mountManage: draft.mountManage,
+      }, draft)
       const hostChanged = draft.hostRead !== confirmed.hostRead || draft.hostCapture !== confirmed.hostCapture || draft.hostControl !== confirmed.hostControl || draft.hostElements !== confirmed.hostElements || draft.hostSecureCapture !== confirmed.hostSecureCapture || draft.hostSecureControl !== confirmed.hostSecureControl
-      const policyChanged = Boolean(baseline.mcp_policy && (draft.approvalBypass !== confirmed.approvalBypass || hostChanged))
+      const mountsChanged = draft.mountRead !== confirmed.mountRead || draft.mountManage !== confirmed.mountManage
+      const policyChanged = Boolean(baseline.mcp_policy && (draft.approvalBypass !== confirmed.approvalBypass || hostChanged || mountsChanged))
       const result = await runtime.saveConfiguration(
         settingsChanged ? { ...agentConfigurationSettings(draft), expected_revision: baseline.settings.revision } : undefined,
         policyChanged ? { approval_bypass: draft.approvalBypass, sync_scopes: false, expected_revision: baseline.mcp_policy!.revision,
           ...(hostChanged ? { host_desktop: { read: draft.hostRead, capture: draft.hostCapture, control: draft.hostControl, ...(draft.hostElements ? { elements: true } : {}), secure_capture: draft.hostSecureCapture, secure_control: draft.hostSecureControl } } : {}),
+          ...(mountsChanged ? { mounts: { read: draft.mountRead, manage: draft.mountManage } } : {}),
         } : undefined,
       )
       if (!active.current) return false

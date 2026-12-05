@@ -8,7 +8,7 @@ export type McpApprovalState =
   | 'dispatch_conflict'
 
 export type McpApprovalDecision = 'approve' | 'reject'
-export type McpApprovalKind = 'command' | 'files' | 'remoteops' | 'forwarding' | 'snippet' | 'desktop' | 'desktop_workflow' | 'screen_analysis' | 'external_tool' | 'local_tool'
+export type McpApprovalKind = 'command' | 'files' | 'remoteops' | 'forwarding' | 'mount' | 'snippet' | 'desktop' | 'desktop_workflow' | 'screen_analysis' | 'external_tool' | 'local_tool'
 
 export interface McpApprovalRenameMapping {
   source_name: string
@@ -139,6 +139,7 @@ export type McpApproval =
   | McpFilesApproval
   | McpRemoteOpsApproval
   | McpForwardingApproval
+  | (McpApprovalBase & { kind: 'mount'; command: string; operation: McpApprovalOperation })
   | McpSnippetApproval
 
 export interface McpApprovalSnapshot {

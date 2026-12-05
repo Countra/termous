@@ -70,7 +70,10 @@ export class RemoteTerminalStream {
   async send(data: unknown) {
     if (!(data instanceof Uint8Array) || data.byteLength > 17 * 1024) throw new RemoteCoreError('remote_invalid_request')
     const frame = fromBinary(StreamFrameSchema, data)
-    if (!['terminal_input', 'credit', 'close'].includes(frame.kind) || frame.data.length > 16384 || frame.credit > 262144n) throw new RemoteCoreError('remote_invalid_request')
+    if (!['terminal_input', 'terminal_snippet', 'credit', 'close'].includes(frame.kind) || frame.data.length > 16384 || frame.credit > 262144n) throw new RemoteCoreError('remote_invalid_request')
+    if (frame.kind === 'terminal_snippet' ? !['insert', 'paste', 'execute'].includes(frame.snippetAction) : frame.snippetAction) {
+      throw new RemoteCoreError('remote_invalid_request')
+    }
     const socket = this.socket
     if (this.stopped || !socket || socket.readyState !== WebSocket.OPEN) throw new RemoteCoreError('remote_disconnected')
     if (socket.bufferedAmount > 256 * 1024) throw new RemoteCoreError('remote_capacity_exceeded')

@@ -23,7 +23,7 @@ const en = {
   transportPolicyInvalid: 'The connection mode setting is invalid. Select it again in Settings.',
   accessMode: 'Access mode', fullControl: 'Full control', customControl: 'Custom',
   fullControlSummary: 'All connections, desktops and AI', customControlSummary: 'Choose individual permissions',
-  fullControlHint: 'Allows all current and future connections, this desktop, AI conversations and Coding Agent projects.',
+  fullControlHint: 'Allows all current and future connections, this desktop, AI conversations, Coding Agent projects, and command snippets.',
   fullControlExtras: 'Includes secure desktops, RDP file exchange and read/write access to selected folders.',
   customControlScope: 'Choose connection, desktop, folder and AI permissions individually.',
   customControlHint: 'Switching back restores your saved custom permissions.',
@@ -167,7 +167,7 @@ const zh: typeof en = {
   transportPolicyInvalid: '连接方式设置无效，请在设置中重新选择。',
   accessMode: '访问模式', fullControl: '完全控制', customControl: '自定义',
   fullControlSummary: '全部连接、桌面与助手', customControlSummary: '按需选择访问权限',
-  fullControlHint: '开放全部现有及新增连接、设备桌面、AI 对话和编程智能体项目。',
+  fullControlHint: '开放全部现有及新增连接、设备桌面、AI 对话、编程智能体项目和命令片段。',
   fullControlExtras: '包含安全桌面、RDP 文件交换及已选目录的读写。',
   customControlScope: '逐项选择连接、桌面、目录和 AI 权限。',
   customControlHint: '切回时恢复已保存的自定义权限。',
@@ -305,6 +305,7 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_policy_changed') return copy.policyChanged
   if (code === 'remote_coding_roster_unavailable') return copy.codingRosterUnavailable
   if (code === 'remote_resource_changed') return copy.contentChanged
+  if (code === 'remote_snippet_changed') return copy.contentChanged
   if (code === 'remote_connection_setup_changed' || code === 'remote_desktop_profile_conflict') return copy.retryConnection
   if (code === 'remote_policy_mode_required') return copy.modeRequired
   if (code === 'agent_revision_conflict' || code === 'revision_conflict' || code === 'mcp_conflict') return copy.contentChanged

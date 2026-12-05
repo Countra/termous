@@ -34,9 +34,11 @@ export interface RemoteDevice {
   advertisement: { protocol: string; host_enabled: boolean; platform: string; policy_revision: string }
 }
 export type RemoteAccessMode = 'full' | 'custom'
+export type RemoteSnippetAccess = 'off' | 'read' | 'manage'
 
 export interface RemotePolicy {
   forwarding_grants?: { host_id: string; ssh_profile_id: string }[]
+  snippet_access?: RemoteSnippetAccess
   access_mode?: RemoteAccessMode
 	host_desktop?: { observe: boolean; control: boolean; secure_capture?: boolean; secure_control?: boolean }
   revision: number; enabled: boolean
@@ -96,6 +98,7 @@ export type RemotePolicyChange =
   | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
   | { kind: 'host_connections'; connections: { add?: RemoteHostConnectionRef[]; remove?: RemoteHostConnectionRef[] } }
   | { kind: 'forwarding'; add?: string[]; remove?: string[] }
+  | { kind: 'snippets'; snippet_access: RemoteSnippetAccess }
   | { kind: 'host_desktop'; host_desktop: Required<NonNullable<RemotePolicy['host_desktop']>> }
   | { kind: 'directory_add'; selection: string; write: boolean }
   | { kind: 'directory_remove'; directory_id: string }

@@ -20,6 +20,7 @@ export type McpScopeGroupKey =
   | 'docker'
   | 'crontab'
   | 'forwarding'
+  | 'mounts'
   | 'snippets'
 
 export interface McpScopeGroup {
@@ -73,6 +74,7 @@ export const mcpScopeGroups: readonly McpScopeGroup[] = [
   },
   { key: 'crontab', scopes: ['crontab:read', 'crontab:write'] },
   { key: 'forwarding', scopes: ['forwarding:read', 'forwarding:manage'] },
+  { key: 'mounts', scopes: ['mounts:read', 'mounts:manage'] },
   { key: 'snippets', scopes: ['snippets:read', 'snippets:write'] },
 ]
 

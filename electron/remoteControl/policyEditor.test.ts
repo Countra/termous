@@ -18,6 +18,19 @@ test('端口转发只提交选择增减，主机继续支持更新授权', async
   ])
 })
 
+test('命令片段授权使用独立变更并拒绝未知级别', async () => {
+  const calls: unknown[] = []
+  const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })
+  core.request = async <T,>(_path: string, body?: unknown) => { calls.push(body); return {} as T }
+  const editor = new RemotePolicyEditorSession(core)
+  await editor.open(1, 'account', 'edit')
+  const change = { kind: 'snippets', snippet_access: 'read' }
+  await editor.change(1, 'account', 'edit', 4, change)
+  await assert.rejects(editor.change(1, 'account', 'edit', 5, { ...change, snippet_access: 'all' }), /remote_invalid_request/)
+  await assert.rejects(editor.change(1, 'account', 'edit', 5, { ...change, enabled: true }), /remote_invalid_request/)
+  assert.deepEqual(calls.slice(1), [{ generation: 'account', revision: 4, change }])
+})
+
 test('设备和项目一起保存，拒绝旧授权参数和不完整的清单', async () => {
   const calls: unknown[] = []
   const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })

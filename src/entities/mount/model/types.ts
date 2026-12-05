@@ -46,6 +46,8 @@ export interface MountInstance extends MountConfig {
   state: 'starting' | 'running' | 'failed' | 'stopped'
   phase: string
   mounted: boolean
+  ready?: boolean
+  connection_state?: 'pending' | 'connected' | 'disconnected' | 'closing' | 'closed'
   retained: boolean
   open_handles: number
   dirty_nodes: number

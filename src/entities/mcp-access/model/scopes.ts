@@ -52,6 +52,8 @@ export const mcpScopes = [
   'crontab:write',
   'forwarding:read',
   'forwarding:manage',
+  'mounts:read',
+  'mounts:manage',
   'snippets:read',
   'snippets:write',
 ] as const
@@ -81,5 +83,6 @@ export const approvalRequiredScopes: readonly McpScope[] = [
   'docker:networks:manage',
   'crontab:write',
   'forwarding:manage',
+  'mounts:manage',
   'snippets:write',
 ]

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Grid, Modal, Popconfirm, Skeleton, Switch, Tabs } from 'antd'
-import { Bot, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
+import { Bot, FileCode2, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
 import type { RemotePolicyChange } from '#common/contracts'
 import { modalSurfaceStyles, termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
@@ -10,7 +10,7 @@ import { HostDesktopSharing } from './HostDesktopSharing'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
 import { RemoteCodingAccess } from './RemoteCodingAccess'
-import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel, RemoteSnippetAccessPanel } from './RemoteAccessPanels'
 import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './RemoteProfileAccessPanel'
 import { useTranslation } from 'react-i18next'
 
@@ -83,6 +83,10 @@ export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, co
               onDirectory={(write, id) => id ? change({ kind: 'directory_remove', directory_id: id }) : onDirectory(write)} /> },
           { key: 'agent', label: label(<Bot size={16} aria-hidden="true" />, copy.agent),
             children: <RemoteAgentAccessPanel copy={copy} enabled={full || policy.agent_enabled === true} disabled={inactive || full || pending.has('agent')} working={pending.has('agent')} onChange={enabled => change({ kind: 'agent', enabled })} /> },
+          ...(policy.snippet_access !== undefined ? [{ key: 'snippets', label: label(<FileCode2 size={16} aria-hidden="true" />, t('snippets.title')),
+            children: <RemoteSnippetAccessPanel access={full ? 'manage' : policy.snippet_access} full={full}
+              disabled={inactive || full || pending.has('mode') || pending.has('enabled') || pending.has('snippets')}
+              onChange={snippet_access => change({ kind: 'snippets', snippet_access })} /> }] : []),
           ...(codingScope ? [{ key: 'coding', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.coding, codingCount),
             children: <RemoteCodingAccess view={view} scope={codingScope} copy={copy}
               disabled={inactive || pending.has('mode') || pending.has('enabled') || pending.has('coding_scope')}

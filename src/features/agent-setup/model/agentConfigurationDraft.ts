@@ -17,6 +17,8 @@ export interface AgentConfigurationDraft {
   hostElements: boolean
   hostSecureCapture: boolean
   hostSecureControl: boolean
+  mountRead: boolean
+  mountManage: boolean
   budgetEnabled: boolean
   model_requests: number | null
   total_tokens: number | null
@@ -47,6 +49,8 @@ export function createAgentConfigurationDraft(settings: AgentSettings, policy?: 
     hostElements: policy?.host_desktop?.elements ?? false,
     hostSecureCapture: policy?.host_desktop?.secure_capture ?? false,
     hostSecureControl: policy?.host_desktop?.secure_control ?? false,
+    mountRead: policy?.mounts?.read ?? false,
+    mountManage: policy?.mounts?.manage ?? false,
     budgetEnabled: budget.enabled,
     ...budget.limits,
   }

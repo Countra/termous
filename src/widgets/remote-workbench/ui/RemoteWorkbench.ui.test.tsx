@@ -599,3 +599,57 @@ test('笔记入口按需加载，并在切回工作台时恢复页码和选中�
   expect(request.mock.calls.slice(requestCount).map(([input]) => input)).toContainEqual({ notes: { read: { id: 'second' } } })
   expect(screen.getByText('第 2 页')).toBeVisible()
 })
+
+test('按需加载受控设备命令片段，仅在选中时读取正文，撤权即撤下正文', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['snippets-v1'] } as RemoteConnection
+  let grant = 'read'
+  let groups = [{ id: 'ops', name: '部署分组', version: '2026-12-05T01:00:00Z' }]
+  let receive!: Parameters<RemoteWindowBridge['subscribe']>[0]
+  const item = { id: 'snippet', name: '部署脚本', version: '2026-12-05T01:00:00Z' }
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): ReturnType<RemoteWindowBridge['request']> => {
+    const call = input as { snippets?: { list?: unknown; get?: unknown; listGroups?: unknown } }
+    if (call.snippets?.list) return { ok: true, value: { snippets: { page: { items: [item] } } } }
+    if (call.snippets?.get) return { ok: true, value: { snippets: { snippet: { ...item, command: 'printf fixture' } } } }
+    if (call.snippets?.listGroups) return { ok: true, value: { snippets: { groupPage: { items: groups } } } }
+    return { ok: true, value: { inventory: { snippetAccess: grant } } }
+  })
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request: request,
+    subscribe: (onData: typeof receive) => { receive = onData; return () => {} }, consume: () => {},
+    localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await screen.findByRole('heading', { name: '远程工作台' })
+  expect(request.mock.calls.map(([input]) => input)).toEqual([{ inventory: {} }])
+  await openTool('命令片段')
+  const main = screen.getByRole('main', { name: '远程控制' })
+  const workspace = within(main).getByRole('region', { name: '命令片段' })
+  expect(workspace.parentElement).toBe(main)
+  expect(screen.queryByRole('button', { name: '新建命令片段' })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: /部署脚本/ }))
+  expect(await screen.findByText('printf fixture')).toBeVisible()
+  expect(request.mock.calls.map(([input]) => input)).toContainEqual({ snippets: { get: { id: 'snippet' } } })
+
+  fireEvent.click(screen.getByRole('button', { name: '概览' }))
+  expect(workspace).toHaveAttribute('hidden')
+  await openTool('命令片段')
+  expect(workspace).toBeVisible()
+  expect(within(workspace).getByRole('button', { name: '部署脚本' })).toHaveAttribute('aria-current', 'true')
+
+  fireEvent.mouseDown(within(workspace).getByRole('combobox', { name: '分组' }))
+  fireEvent.click(await screen.findByText('部署分组', { selector: '.ant-select-item-option-content span span' }))
+  await waitFor(() => expect(request.mock.lastCall?.[0]).toEqual({ snippets: { list: { groupId: 'ops', limit: 30 } } }))
+  groups = []
+  await act(async () => receive(1, toBinary(EnvelopeSchema, create(EnvelopeSchema, {
+    connectionId: 'connection', generation: 1n, payload: { case: 'event', value: { type: 'snippets_changed',
+      value: { case: 'snippetChange', value: { revision: 1n } } } },
+  }))))
+  await waitFor(() => expect(request.mock.lastCall?.[0]).toEqual({ snippets: { list: { limit: 30 } } }))
+
+  grant = ''
+  await act(async () => receive(2, toBinary(EnvelopeSchema, create(EnvelopeSchema, {
+    connectionId: 'connection', generation: 1n, payload: { case: 'event', value: { type: 'snippets_changed',
+      value: { case: 'snippetChange', value: { revision: 2n, accessChanged: true } } } },
+  }))))
+  expect(screen.queryByText('printf fixture')).not.toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '远程工作台' })).toBeVisible()
+})

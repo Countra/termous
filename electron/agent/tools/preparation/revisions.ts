@@ -11,6 +11,7 @@ function textKey(args: Arguments) { return `file:${argumentDigest([args.file_ses
 function revisionKey(ctx: PreparationContext, args: Arguments) {
   if (ctx.name.startsWith('termous.desktop_workflows.')) return `workflow:${args.script_id}`
   if (ctx.name.startsWith('termous.snippets.')) return `${ctx.name.includes('.groups.') ? 'group' : 'snippet'}:${args.snippet_id ?? args.group_id}`
+  if (ctx.name === 'termous.mounts.profiles.update') return `mount-profile:${args.profile_id}`
   if (ctx.name.startsWith('termous.remoteops.crontab.')) return `crontab:${args.session_id}`
   return undefined
 }
@@ -68,5 +69,14 @@ export function observeRevisions(ctx: PreparationContext, args: Arguments, outpu
   }
   if (ctx.name.startsWith('termous.remoteops.crontab.') && isRecord(output.crontab)) {
     ctx.remember(`crontab:${args.session_id}`, { expected_revision: output.crontab.revision })
+  }
+  if (ctx.name.startsWith('termous.mounts.profiles.') && isRecord(output.result)) {
+    const profiles = ctx.name === 'termous.mounts.profiles.list' && Array.isArray(output.result.items)
+      ? output.result.items : [output.result]
+    for (const profile of profiles) {
+      if (isRecord(profile) && typeof profile.profile_id === 'string' && typeof profile.updated_at === 'string') {
+        ctx.remember(`mount-profile:${profile.profile_id}`, { expected_updated_at: profile.updated_at })
+      }
+    }
   }
 }

@@ -154,6 +154,7 @@ export interface AgentWorkspaceGateway {
   onRuntimeStatus(callback: (status: AgentRuntimeStatus) => void): () => void
   updateMcpPolicy(input: {
     host_desktop?: { read: boolean; capture: boolean; control: boolean; elements?: boolean; secure_capture?: boolean; secure_control?: boolean }
+    mounts?: AgentMcpPolicy['mounts']
     approval_bypass: boolean
     sync_scopes: boolean
     expected_revision: number

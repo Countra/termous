@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Bot, Check, ChevronDown, LayoutDashboard, LayoutGrid, Monitor, Route, Terminal, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, Check, ChevronDown, FileCode2, LayoutDashboard, LayoutGrid, Monitor, Route, Terminal, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RemoteCopy } from '#features/remote-control'
 import { ActionDropdown } from '#shared/ui'
 import styles from './RemoteResources.module.scss'
 
-export type RemoteWorkbenchTool = 'desktop' | 'coding' | 'agent' | 'notes' | 'forwarding'
+export type RemoteWorkbenchTool = 'desktop' | 'coding' | 'agent' | 'notes' | 'snippets' | 'forwarding'
 export type RemoteWorkbenchView = 'overview' | 'session' | RemoteWorkbenchTool
 
 interface Tool {
@@ -32,6 +32,7 @@ export function RemoteSidebarNavigation({ active, available, ready, hidden, copy
     { id: 'coding', label: copy.coding, icon: Terminal },
     { id: 'agent', label: copy.agent, icon: Bot },
     { id: 'notes', label: copy.notes, icon: BookOpen },
+    { id: 'snippets', label: t('snippets.title'), icon: FileCode2 },
     { id: 'forwarding', label: t('forwards.title'), icon: Route },
   ]
   const tools = entries.filter(tool => available[tool.id])

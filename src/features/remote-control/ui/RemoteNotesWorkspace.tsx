@@ -10,7 +10,7 @@ import { noteTagFilterCapability, ungroupedNotes, type NoteFilters } from '../mo
 import { useRemoteNotes } from '../model/useRemoteNotes'
 import { RemoteFeedback } from './RemoteFeedback'
 import { RemoteNoteCatalog } from './RemoteNoteCatalog'
-import styles from './RemoteNotes.module.scss'
+import styles from './RemoteLibrary.module.scss'
 
 interface Props {
   client: RemoteClient

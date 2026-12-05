@@ -5,7 +5,7 @@ import { Button, ConfigProvider, Spin, Tooltip, type GetRef } from 'antd'
 import { ArrowDown, ArrowUp, CircleAlert, Monitor, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
 import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteWindowBridge, RemoteLocalTask } from '#common/contracts'
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
-import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, RemoteNotesWorkspace, remoteCopy, remoteErrorText } from '#features/remote-control'
+import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, RemoteNotesWorkspace, RemoteSnippetsWorkspace, remoteCopy, remoteErrorText, snippetsCapability } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
 import { customSelectStyles, PanelToggleButton, uiStyles } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
@@ -74,6 +74,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const [connection, setConnection] = useState<RemoteConnection>()
   const [inventory, setInventory] = useState<Inventory>()
   const [forwardingAccessChecking, setForwardingAccessChecking] = useState(false)
+  const [snippetAccessChecking, setSnippetAccessChecking] = useState(false)
   const [localTasks, setLocalTasks] = useState<RemoteLocalTask[]>([])
   const [error, setError] = useState<unknown>()
   const [connectionError, setConnectionError] = useState<unknown>()
@@ -125,6 +126,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         current.presentations.reconcile(value.sessions.filter(session => session.kind === 'desktop' && !['closed', 'stopping', 'failed'].includes(session.state)))
         setInventory(value)
         setForwardingAccessChecking(false)
+        setSnippetAccessChecking(false)
+        if (value.snippetAccess !== 'read' && value.snippetAccess !== 'manage') {
+          setView(previous => previous === 'snippets' ? 'overview' : previous)
+        }
         setTabs(previous => previous.map(tab => value.sessions.find(item => item.id === tab.id) ?? tab))
       })
       const transfersRead = scope === 'all' ? retryRemoteRead(() => current.localTransfers(), abort.signal).then(local => {
@@ -183,6 +188,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       current.onEvent(event => {
         if (active && event.type === 'forwarding_access_changed') {
           setForwardingAccessChecking(true)
+          void refresh('inventory')
+        }
+        if (active && event.type === 'snippets_changed' &&
+          (event.value.case !== 'snippetChange' || event.value.value.accessChanged)) {
+          setSnippetAccessChecking(true)
           void refresh('inventory')
         }
       })
@@ -272,16 +282,20 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     noteForwardRuntime?.invalidate()
   }, [closed, forwardingAvailable, policyRevision, noteForwardRuntime])
   const notesAvailable = connection?.capabilities?.includes('notes-v1') === true
+  const snippetsGranted = connection?.capabilities?.includes(snippetsCapability) === true &&
+    (inventory?.snippetAccess === 'read' || inventory?.snippetAccess === 'manage')
   const availableTools: Record<RemoteWorkbenchTool, boolean> = {
     desktop: connection?.capabilities?.includes('host-desktop-v1') === true,
     coding: connection?.capabilities?.some(cap => cap === 'coding_workbench_v1' || cap === 'coding_management_v1') === true,
     agent: Boolean(renderAgent),
     notes: notesAvailable,
+    snippets: snippetsGranted,
     forwarding: forwardingAvailable,
   }
   const activeView = view === 'overview' || view === 'session' || availableTools[view] ? view : 'overview'
   const forwardingActive = activeView === 'forwarding' && !closed
   const notesActive = activeView === 'notes' && !closed
+  const snippetsActive = activeView === 'snippets' && !closed
   const codingRecovering = activeView === 'coding' && !closed && connection?.state === 'recovering'
 
   const navigate = (destination: Exclude<RemoteWorkbenchView, 'session'>) => {
@@ -338,6 +352,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         {client && notesAvailable && visitedTools.has('notes') && !closed && <RemoteNotesWorkspace
           key={`${client.connection.id}:${client.connection.scope.generation}:${inventory?.revision ?? ''}`}
           client={client} copy={copy} contextName={bootstrap.deviceName} active={notesActive} connected={ready} />}
+        {snippetsActive && (!ready || snippetAccessChecking) &&
+          <div className={styles.loading} role="status"><Spin />{copy.loadingResources}</div>}
+        {ready && client && snippetsGranted && !snippetAccessChecking && visitedTools.has('snippets') && <RemoteSnippetsWorkspace
+          key={[client.connection.id, client.connection.scope.generation, inventory?.revision].join(':')}
+          client={client} copy={copy} deviceName={bootstrap.deviceName} active={snippetsActive} manage={inventory?.snippetAccess === 'manage'} />}
         {forwardingActive && forwardingAccessChecking && <div className={styles.loading} role="status"><Spin size="large" />{copy.loadingResources}</div>}
         {client && inventory && forwardingAvailable && !forwardingAccessChecking && visitedTools.has('forwarding') && !closed && <RemoteForwarding
           key={`${client.connection.id}:${client.connection.scope.generation}:${inventory.revision}`} client={client} deviceName={bootstrap.deviceName}
@@ -345,7 +364,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           onTaskIntentHandled={() => setForwardingTask(undefined)}
           active={forwardingActive} connected={ready} policyRevision={inventory.revision} copy={copy} />}
         {client && visitedTools.has('agent') && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={activeView !== 'agent'}>{renderAgent(client, activeView === 'agent', quote)}</div> : null}
-        {forwardingActive || notesActive ? null : activeView === 'coding' && (ready || codingRecovering) && client ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : activeView === 'agent' && !closed ? null : closed ? <div className={styles.empty}>
+        {forwardingActive || notesActive || snippetsActive ? null : activeView === 'coding' && (ready || codingRecovering) && client ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : activeView === 'agent' && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>
@@ -354,6 +373,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready} /> : activeView === 'session' && tabs.length ?
           <RemoteSessionPanels onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
             key={connection?.id} connected={ready} client={client} tabs={tabs} selected={selected} inventory={inventory} localTasks={localTasks} copy={copy} theme={bootstrap.theme} name={name}
+            snippetsAvailable={snippetsGranted && !snippetAccessChecking}
             reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}
             select={setSelected} close={id => { const remaining = tabs.filter(tab => tab.id !== id); setTabs(remaining); if (id === selected) setSelected(remaining[remaining.length - 1]?.id ?? ''); if (!remaining.length) setView('overview') }} changed={() => void refresh()} /> :
           <RemoteOverview inventory={inventory} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}

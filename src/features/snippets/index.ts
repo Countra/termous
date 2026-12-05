@@ -8,6 +8,7 @@ export {
   type SnippetTagSummary,
 } from './model/snippetCatalogUtils.ts'
 export type { SnippetManagementData } from './model/types.ts'
+export { blankSnippet, snippetShells } from './model/editorDefaults.ts'
 export {
   SnippetFilterBar,
   SnippetList,
@@ -16,3 +17,4 @@ export {
   SnippetManagementWorkspace,
   type SnippetManagementWorkspaceProps,
 } from './ui/SnippetManagementWorkspace.tsx'
+export { SnippetEditor } from './ui/SnippetEditor.tsx'

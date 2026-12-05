@@ -11,6 +11,7 @@ import styles from './RemoteWorkbench.module.scss'
 interface Props {
   onMediaDetails?: RemoteDesktopMediaChanged
   connected?: boolean
+  snippetsAvailable?: boolean
   onQuote?: (session: Session, text: string) => void
   client: RemoteClient; tabs: Session[]; selected: string; inventory?: Inventory
   localTasks?: RemoteLocalTask[]
@@ -57,7 +58,7 @@ export function RemoteSessionPanels({ connected = true, tabs, selected, inventor
   </div>
 }
 
-type BodyProps = Pick<Props, 'client' | 'copy' | 'theme' | 'inventory' | 'localTasks' | 'onMediaDetails' | 'onQuote' | 'changed' | 'reconnect' | 'reconnecting'> & {
+type BodyProps = Pick<Props, 'client' | 'copy' | 'theme' | 'inventory' | 'localTasks' | 'onMediaDetails' | 'onQuote' | 'changed' | 'reconnect' | 'reconnecting' | 'snippetsAvailable'> & {
   session: Session; active: boolean; connected: boolean
 }
 
@@ -106,13 +107,14 @@ function RemoteMissingSession(props: BodyProps & { canReconnect: boolean }) {
   return <div className={styles.loading}><RemoteFeedback tone="info" message={remoteErrorText(copy, result.error)} action={action} /></div>
 }
 
-function RemoteSessionView({ session, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed }: BodyProps) {
+function RemoteSessionView({ session, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed, snippetsAvailable }: BodyProps) {
   if (session.kind === 'desktop') return connected
     ? <RemoteDesktop onMediaDetails={onMediaDetails} client={client} session={session} localTasks={localTasks} changed={changed} active={active} />
     : <div className={styles.loading}><Spin /><span>{copy.recovering}</span></div>
   if (session.hostKeyChallengeId) return <div className={styles.challenge}><RemoteHostKey key={session.hostKeyChallengeId} client={client} session={session} copy={copy} changed={changed} /></div>
   if (session.state !== 'connected') return <div className={styles.loading}>{session.state === 'connecting' ? <Spin /> : <RemoteFeedback tone="info" message={copy.disconnected} />}</div>
   return session.kind === 'ssh' ? <RemoteTerminal onQuote={onQuote ? text => onQuote(session, text) : undefined}
-    client={client} session={session} copy={copy} theme={theme} notesPolicyRevision={inventory?.revision} notesAvailable={connected && active} />
+    client={client} session={session} copy={copy} theme={theme} notesPolicyRevision={inventory?.revision} notesAvailable={connected && active}
+    snippetsAvailable={connected && active && snippetsAvailable} />
     : <RemoteFiles client={client} session={session} copy={copy} roots={inventory?.roots ?? []} operations={inventory?.operations ?? []} transfers={inventory?.transfers} localTasks={localTasks} changed={changed} />
 }

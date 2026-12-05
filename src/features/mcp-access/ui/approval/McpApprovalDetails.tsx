@@ -2,6 +2,7 @@ import type { McpApproval } from '#entities/mcp-access'
 import { ApprovalTargets } from './ApprovalDetailFields'
 import { CommandApprovalRenderer } from './CommandApprovalRenderer'
 import { ForwardingApprovalRenderer } from './ForwardingApprovalRenderer'
+import { MountApprovalRenderer } from './MountApprovalRenderer'
 import { RemoteOpsApprovalRenderer } from './RemoteOpsApprovalRenderer'
 import { SnippetApprovalRenderer } from './SnippetApprovalRenderer'
 import { FilesApprovalRenderer } from './FilesApprovalRenderer'
@@ -22,6 +23,8 @@ export function McpApprovalDetails({ approval, readFileReview }: { approval: Mcp
         <RemoteOpsApprovalRenderer operation={approval.operation} />
       ) : approval.kind === 'forwarding' ? (
         <ForwardingApprovalRenderer operation={approval.operation} />
+      ) : approval.kind === 'mount' ? (
+        <MountApprovalRenderer operation={approval.operation} />
       ) : approval.kind === 'snippet' ? (
         <SnippetApprovalRenderer operation={approval.operation} />
       ) : (

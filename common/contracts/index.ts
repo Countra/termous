@@ -8,6 +8,7 @@ export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice
 export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
 export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
+export type { RemoteSnippetAccess } from './remote-control'
 export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
 export { textClipboardChannels } from './system-clipboard.ts'
 export type {

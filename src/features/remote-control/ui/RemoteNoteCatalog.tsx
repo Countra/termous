@@ -7,7 +7,7 @@ import { remoteErrorText, type RemoteCopy } from '../model/copy'
 import type { NoteFilters, NotePage } from '../model/remoteNotes'
 import { RemoteFeedback } from './RemoteFeedback'
 import { RemoteNoteFilters } from './RemoteNoteFilters'
-import styles from './RemoteNotes.module.scss'
+import styles from './RemoteLibrary.module.scss'
 
 interface Props {
   client: RemoteClient
@@ -66,11 +66,11 @@ export function RemoteNoteCatalog({ client, copy, page, error, groups, groupErro
         <strong>{query || tag ? copy.noMatchingNotes : groupId ? copy.noNotesInGroup : copy.noNotes}</strong>
         {filtered && <Button type="link" size="small" onClick={clearFilters}>{copy.clearNoteFilters}</Button>}
       </div>}
-      {page && page.items.length > 0 && <ul className={styles['note-list']}>
+      {page && page.items.length > 0 && <ul className={styles['item-list']}>
         {page.items.map(item => <li key={item.id}>
-          <button type="button" className={styles['note-row']} aria-label={item.title}
+          <button type="button" className={styles['item-row']} aria-label={item.title}
             aria-current={item.id === selectedId ? 'true' : undefined} title={item.title} onClick={() => onSelect(item.id)}>
-            <FileText className={styles['note-row-icon']} size={15} strokeWidth={1.65} aria-hidden="true" />
+            <FileText className={styles['item-icon']} size={15} strokeWidth={1.65} aria-hidden="true" />
             <span className={styles['row-copy']}>{item.title}</span>
             <ChevronRight className={styles['row-arrow']} size={14} aria-hidden="true" />
           </button>

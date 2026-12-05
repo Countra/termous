@@ -5,7 +5,7 @@ import type { NoteInputBinding } from '#entities/note'
 import type { RemoteClient } from '#entities/remote-control'
 import type { RemoteCopy } from '../model/copy'
 import { RemoteNotesWorkspace } from './RemoteNotesWorkspace'
-import styles from './RemoteNotes.module.scss'
+import styles from './RemoteLibrary.module.scss'
 
 interface Props {
   client: RemoteClient

@@ -47,6 +47,26 @@ function harness(definitions: Tool[], respond: (name: string, args: Record<strin
 }
 function output(result: AgentToolResult<unknown>) { assert.ok(isMCPToolDetails(result.details)); return result.details.result.structuredContent as Record<string, unknown> }
 
+test('挂载配置按已读版本修改并使用稳定请求标识', async () => {
+  const read = definition('termous.mounts.profiles.get', { profile_id: string }, ['profile_id'])
+  const patchShape = { type: 'object', properties: { name: string }, required: ['name'], additionalProperties: false }
+  const update = definition('termous.mounts.profiles.update', {
+    profile_id: string, patch: patchShape, expected_updated_at: string, client_request_id: string,
+  }, ['profile_id', 'patch', 'expected_updated_at', 'client_request_id'], false)
+  const version = '2026-12-05T00:00:00Z'
+  const h = harness([read, update], () => ({ result: { profile_id: 'mount-profile', updated_at: version } }))
+  const args = { profile_id: 'mount-profile', patch: { name: 'Team' } }
+  const missing = output(await h.run(update.name, 'no-read', args))
+  assert.equal((missing.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.equal(h.calls.length, 0)
+  await h.run(read.name, 'read', { profile_id: 'mount-profile' })
+  await h.run(update.name, 'update', args)
+  await h.run(update.name, 'update', args)
+  assert.equal(h.calls[1]?.args.expected_updated_at, version)
+  assert.match(String(h.calls[1]?.args.client_request_id), /^agt_[a-f0-9]{48}$/u)
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+})
+
 test('桌面只读查询自动选择唯一已连接目标，但不为查询创建连接', async () => {
   const list = definition('termous.desktops.list', {})
   const h = harness([get, list], (name) => name === list.name ? { sessions: [session] } : { session })

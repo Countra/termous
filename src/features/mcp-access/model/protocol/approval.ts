@@ -48,6 +48,7 @@ const approvalKinds = new Set<McpApprovalKind>([
   'files',
   'remoteops',
   'forwarding',
+  'mount',
   'snippet',
 ])
 const overwritePolicies = new Set<McpApprovalOperation['overwrite_policy']>([
@@ -166,6 +167,7 @@ export function decodeMcpApproval(value: unknown): McpApproval {
     }
   }
   if (normalizedKind === 'desktop') return { ...common, kind: 'desktop', command: '', operation: operation! }
+  if (normalizedKind === 'mount') return { ...common, kind: 'mount', command: '', operation: operation! }
   if (normalizedKind === 'external_tool') return { ...common, kind: 'external_tool', command: '', operation: operation! }
   if (normalizedKind === 'local_tool') return { ...common, kind: 'local_tool', command: '', operation: operation! }
   if (normalizedKind === 'desktop_workflow') return { ...common, kind: 'desktop_workflow', command: '', operation: operation! }
@@ -267,6 +269,15 @@ function decodeMcpApprovalOperation(
     }
   }
   const overwritePolicy = optionalString(operation.overwrite_policy)
+  if (kind === 'mount') {
+    if (operation.domain !== 'mounts' || !['profile_create', 'profile_update', 'start', 'stop', 'sync', 'reconnect'].includes(action)
+      || !['read_only', 'read_write'].includes(String(operation.mode))) {
+      throw new McpAccessProtocolError('MCP 挂载审批范围无效')
+    }
+    requireString(operation.local_target, 'MCP 挂载位置缺失')
+    requireString(operation.target_resource_id, 'MCP 挂载文件来源缺失')
+    requireString(operation.resource_name, 'MCP 挂载名称缺失')
+  }
   if (overwritePolicy && !overwritePolicies.has(overwritePolicy as McpApprovalOperation['overwrite_policy'])) {
     throw new McpAccessProtocolError('MCP 文件管理审批冲突策略无效')
   }
@@ -412,5 +423,6 @@ const approvalOperationMissingMessage: Record<Exclude<McpApprovalKind, 'command'
   files: 'MCP 文件管理审批操作缺失',
   remoteops: 'MCP 远程运维审批操作缺失',
   forwarding: 'MCP 端口转发审批操作缺失',
+  mount: 'MCP 挂载审批操作缺失',
   snippet: 'MCP 代码片段审批操作缺失',
 }

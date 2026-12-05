@@ -31,6 +31,47 @@ test('输入确认后才继续发送，旧代次不能确认新输入', async ()
   input.dispose()
 })
 
+test('片段只占一个有序输入帧，等待同代次主机回执才告知成功', async () => {
+  const writes: Array<{ data: number[]; sequence: bigint; action?: string }> = []
+  const writer = new TerminalInput(async (data, _, sequence, action) => { writes.push({ data: [...data], sequence, action }) }, () => {})
+  writer.update(3n, 0n, true)
+  writer.push(Uint8Array.of(1))
+  assert.deepEqual(await writer.pushSnippet(Uint8Array.of(2), 'execute'), { status: 'busy' })
+  writer.acknowledge(3n, 1n)
+
+  const sending = writer.pushSnippet(Uint8Array.of(2), 'execute')
+  writer.push(Uint8Array.of(3))
+  assert.equal(writes.length, 2)
+  writer.acknowledge(2n, 2n)
+  assert.equal(writes.length, 2)
+  writer.acknowledge(3n, 2n)
+  assert.deepEqual(await sending, { status: 'sent' })
+  assert.deepEqual(writes, [
+    { data: [1], sequence: 1n, action: undefined },
+    { data: [2], sequence: 2n, action: 'execute' },
+    { data: [3], sequence: 3n, action: undefined },
+  ])
+  writer.dispose()
+})
+
+test('安全前置条件被拒绝后可继续键入，确认丢失时保留序号且不重放片段', async () => {
+  const writes: Array<[number, bigint]> = []
+  const writer = new TerminalInput(async (data, _, sequence) => { writes.push([data[0]!, sequence]) }, () => {})
+  writer.update(5n, 3n, true)
+  const rejected = writer.pushSnippet(Uint8Array.of(1), 'paste')
+  assert.equal(writer.rejectSnippet(4n, 3n, 'pasteUnavailable'), false)
+  assert.equal(writer.rejectSnippet(5n, 3n, 'pasteUnavailable'), true)
+  assert.deepEqual(await rejected, { status: 'pasteUnavailable' })
+
+  const unconfirmed = writer.pushSnippet(Uint8Array.of(2), 'insert')
+  writer.freeze()
+  assert.deepEqual(await unconfirmed, { status: 'unconfirmed', generation: 5n, sequence: 4n })
+  writer.update(5n, 4n, true)
+  writer.push(Uint8Array.of(3))
+  assert.deepEqual(writes, [[1, 4n], [2, 4n], [3, 5n]])
+  writer.dispose()
+})
+
 test('结果不明的输入不重放，重读确认后丢弃旧队列', () => {
   const sent: number[] = []
   const input = new TerminalInput(async data => { sent.push(...data) }, () => undefined)

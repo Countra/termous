@@ -805,8 +805,8 @@
       "ssh_access_profiles": "SSH profiles",
       "file_access_profiles": "File profiles",
       "terminal_fonts": "Terminal fonts",
-      "code_snippet_groups": "Snippet groups",
-      "code_snippets": "Snippets",
+      "code_snippet_groups": "Command snippet groups",
+      "code_snippets": "Command snippets",
       "notes": "Notes",
       "note_groups": "Note groups",
       "file_bookmark_groups": "Bookmark groups",
@@ -944,7 +944,7 @@
       "files": "Files",
       "commands": "Commands",
       "forwarding": "Port forwarding",
-      "snippets": "Snippets",
+      "snippets": "Command snippets",
       "remoteops": "Remote operations",
       "skills": "Skills",
       "agent": "AI assistant",
@@ -1048,8 +1048,8 @@
       "files_approval": "File operation approval",
       "remoteops_approval": "Remote operation approval",
       "forwarding_approval": "Port forwarding approval",
-      "snippets_approval": "Snippet approval",
-      "snippet_approval": "Snippet approval",
+      "snippets_approval": "Command snippet approval",
+      "snippet_approval": "Command snippet approval",
       "commands_dispatch_finished": "Command task finished",
       "files_connect": "File connection result",
       "sessions_connect_finished": "SSH connection result",
@@ -1168,7 +1168,7 @@
     "files": "Files",
     "forwards": "Port Forwarding",
     "mounts": "File mounts",
-    "snippets": "Snippets",
+    "snippets": "Command snippets",
     "settings": "Settings"
   },
   "agent": {
@@ -2663,7 +2663,7 @@
       "firewall": "Firewall",
       "forwards": "Port forwarding",
       "aliases": "Aliases",
-      "snippets": "Snippets",
+      "snippets": "Command snippets",
       "files": "Files"
     },
     "crontab": {
@@ -3708,7 +3708,7 @@
       "sources": {
         "native": "Bash",
         "alias": "Alias",
-        "snippet": "Snippet",
+        "snippet": "Command snippet",
         "history": "History",
         "directory": "Directory",
         "other": "Other"
@@ -3792,8 +3792,44 @@
       "colorValue": "Select color {{color}}"
     }
   },
+  "remoteSnippets": {
+    "permission": "Command snippet access",
+    "permissionHint": "Choose what trusted devices can do with command snippets on this computer.",
+    "accessOff": "Off",
+    "accessOffDescription": "Connected devices cannot access command snippets.",
+    "accessRead": "View only",
+    "accessReadDescription": "Browse and copy snippets. SSH input control is required to use them in a terminal.",
+    "accessManage": "View and manage",
+    "accessManageDescription": "Includes read access and lets devices create, edit, and delete snippets and groups.",
+    "accessInherited": "Full control grants access to view and manage snippets.",
+    "search": "Search snippets",
+    "backToList": "Back to snippets",
+    "loadMore": "Load more",
+    "detail": "Command snippet details",
+    "choose": "Select a command snippet",
+    "preview": "Preview command",
+    "missingVariable": "Enter a value for each variable to preview the command.",
+    "copy": "Copy",
+    "copied": "Command copied",
+    "copyFailed": "Could not copy the command.",
+    "insert": "Insert into terminal",
+    "execute": "Run command",
+    "confirmTitle": "Run this command?",
+    "confirmTarget": "SSH session · {{name}}",
+    "executeBoundary": "The terminal must be at an empty shell prompt.",
+    "terminalNotReady": "An empty shell prompt could not be verified. Insert the command and press Enter when ready.",
+    "pasteUnavailable": "This shell is not ready for multiline paste. Copy the command to use it later.",
+    "tooLong": "This command is too long for a single terminal input. You can copy it.",
+    "takeControl": "Take terminal control to send a command.",
+    "targetChanged": "The terminal or input lease changed. Select the command again.",
+    "inactive": "The terminal is no longer accepting input.",
+    "busy": "Wait for the terminal to confirm the previous input.",
+    "rejected": "The terminal rejected this input.",
+    "unconfirmed": "Input not confirmed. Refresh the input status before trying again.",
+    "sent": "Sent to terminal"
+  },
   "snippets": {
-    "title": "Snippets",
+    "title": "Command snippets",
     "subtitle": "Manage reusable commands and send them to SSH sessions",
     "add": "Add snippet",
     "filter": "Filter snippets",
@@ -5605,6 +5641,7 @@
       "waiting_host_trust": "Awaiting host key confirmation",
       "mounting": "Starting driver",
       "ready": "Mounted",
+      "connectionLost": "Mounted · reconnect needed",
       "syncing": "Syncing",
       "unmounting": "Unmounting",
       "restarting": "Restarting",
@@ -6035,7 +6072,7 @@
     "completionTitle": "Smart completion",
     "completionEnabled": "Enable smart completion",
     "completionAiEnabled": "Enable AI command completion",
-    "completionHint": "Suggest commands using Bash completion, aliases, snippets, remote history, and the current directory.",
+    "completionHint": "Suggest commands using Bash completion, aliases, command snippets, remote history, and the current directory.",
     "completionProviders": "Completion sources",
     "completionProvidersHint": "Choose which data sources can generate suggestions.",
     "completionProvidersEnabled": "{{count}}/{{total}} enabled",
@@ -6050,7 +6087,7 @@
         "description": "Use enabled Termous aliases for the current shell."
       },
       "snippet": {
-        "name": "Code snippets",
+        "name": "Command snippets",
         "description": "Use snippets that can be inserted safely on one line."
       },
       "history": {
@@ -6877,8 +6914,10 @@
         "crontab_write": "Modify scheduled tasks",
         "forwarding_read": "Read port forwarding",
         "forwarding_manage": "Manage port forwarding",
-        "snippets_read": "Read code snippets",
-        "snippets_write": "Manage code snippets"
+        "mounts_read": "View file mounts",
+        "mounts_manage": "Manage file mounts",
+        "snippets_read": "Read command snippets",
+        "snippets_write": "Manage command snippets"
       },
       "scopeDescription": {
         "host-desktop_read": "List displays and windows without reading pixels.",
@@ -6934,8 +6973,10 @@
         "crontab_write": "Create, update, or delete Crontab jobs for the current SSH user; by default, every request requires approval.",
         "forwarding_read": "View port-forwarding profiles and current runtime state.",
         "forwarding_manage": "Start or stop port-forwarding instances; by default, every request requires approval.",
-        "snippets_read": "View code snippet groups and snippet contents.",
-        "snippets_write": "Create, update, delete, or reorder code snippets and groups; by default, every request requires approval."
+        "mounts_read": "View the local mount environment, file sources, profiles, and runtime status.",
+        "mounts_manage": "Save profiles and start, sync, reconnect, or unmount file mounts. Each action requires approval by default.",
+        "snippets_read": "View command snippet groups and snippet contents.",
+        "snippets_write": "Create, update, delete, or reorder command snippets and groups; by default, every request requires approval."
       },
       "permissionGroup": {
         "host_desktop": "Local desktop",
@@ -6952,7 +6993,8 @@
         "docker": "Docker",
         "crontab": "Scheduled tasks",
         "forwarding": "Port forwarding",
-        "snippets": "Code snippets"
+        "snippets": "Command snippets",
+        "mounts": "File mounts"
       },
       "permissionGroupHint": {
         "host_desktop": "Local desktop",
@@ -6969,7 +7011,8 @@
         "docker": "View and manage containers, images, volumes, and networks",
         "crontab": "Inspect and manage scheduled tasks for the current user",
         "forwarding": "Inspect and manage SSH port forwarding",
-        "snippets": "View and maintain shared code snippets"
+        "mounts": "Use system mounts on the device running Core",
+        "snippets": "View and maintain shared command snippets"
       },
       "lastUsed": "Last used {{time}}",
       "neverUsed": "Never used",
@@ -7141,6 +7184,21 @@
           "delete": "Delete",
           "other": "Run operation"
         },
+        "mount": {
+          "action": "Action",
+          "location": "Local mount location",
+          "mode": "Access mode",
+          "enabled": "On",
+          "disabled": "Off",
+          "actions": {
+            "profile_create": "Create mount profile",
+            "profile_update": "Update mount profile",
+            "start": "Start mount",
+            "sync": "Sync changes",
+            "reconnect": "Reconnect file source",
+            "stop": "Unmount or cancel startup"
+          }
+        },
         "forwardingAction": {
           "start": "Start port forwarding",
           "stop": "Stop port forwarding",
@@ -7151,10 +7209,10 @@
           "groupUpdate": "Update snippet group",
           "groupDelete": "Delete snippet group",
           "groupsReorder": "Reorder snippet groups",
-          "create": "Create code snippet",
-          "update": "Update code snippet",
-          "delete": "Delete code snippet",
-          "other": "Manage code snippets"
+          "create": "Create command snippet",
+          "update": "Update command snippet",
+          "delete": "Delete command snippet",
+          "other": "Manage command snippets"
         },
         "forwardingProfile": "Forwarding profile",
         "host": "Host",
@@ -7180,7 +7238,7 @@
         },
         "bindAddress": "Bind address",
         "targetAddress": "Target address",
-        "snippet": "Code snippet",
+        "snippet": "Command snippet",
         "snippetGroup": "Snippet group",
         "currentSnippetGroup": "Current group",
         "newSnippetGroupName": "New group name",
@@ -7353,10 +7411,10 @@
         "hosts": "Hosts",
         "host_key_trust_records": "Host fingerprints",
         "terminal_fonts": "Terminal fonts",
-        "code_snippet_groups": "Snippet groups",
+        "code_snippet_groups": "Command snippet groups",
         "notes": "Notes",
         "note_groups": "Note groups",
-        "code_snippets": "Code snippets",
+        "code_snippets": "Command snippets",
         "file_bookmark_groups": "Bookmark groups",
         "file_bookmarks": "File bookmarks",
         "local_path_mappings": "Local folder mappings",
@@ -7495,7 +7553,7 @@
       },
       "workbenchTools": {
         "title": "Session tools",
-        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
+        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and command snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
       },
       "files": {
         "title": "Manage remote files",
@@ -7527,7 +7585,7 @@
       },
       "snippets": {
         "title": "Reuse common commands",
-        "description": "Organize commands and variables in Snippets, then find them by group or tag. Insert or run them in a terminal, with risk checks before execution."
+        "description": "Organize commands and variables in Command snippets, then find them by group or tag. Insert or run them in a terminal, with risk checks before execution."
       },
       "audit": {
         "title": "Review action audit",
