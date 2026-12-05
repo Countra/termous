@@ -415,56 +415,6 @@
 
 .service-action-confirm:global(.ant-modal) { box-sizing: border-box; }
 
-.service-operation-notification:global(.ant-notification-notice) {
-  width: min(360px, calc(100vw - 24px));
-  padding: 14px 38px 14px 15px;
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--border)) !important;
-  background: #21252e !important;
-  background-color: #21252e !important;
-  backdrop-filter: none !important;
-}
-
-.service-operation-notification.is-success:global(.ant-notification-notice) {
-  border-color: color-mix(in srgb, var(--success) 32%, var(--border)) !important;
-}
-
-.service-operation-notification.is-warning:global(.ant-notification-notice) {
-  border-color: color-mix(in srgb, var(--warning) 34%, var(--border)) !important;
-}
-
-.service-operation-notification.is-error:global(.ant-notification-notice) {
-  border-color: color-mix(in srgb, var(--danger) 34%, var(--border)) !important;
-}
-
-.service-operation-notification:global(.ant-notification-notice) {
-  :global(:root[data-theme="light"]) & {
-    background: #ffffff !important;
-    background-color: #ffffff !important;
-  }
-}
-
-.service-operation-notification :global(.ant-notification-notice-icon) {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  margin-top: 0;
-  place-items: center;
-  color: var(--accent);
-}
-
-.service-operation-notification.is-success :global(.ant-notification-notice-icon) { color: var(--success); }
-.service-operation-notification.is-warning :global(.ant-notification-notice-icon) { color: var(--warning); }
-.service-operation-notification.is-error :global(.ant-notification-notice-icon) { color: var(--danger); }
-
-.service-operation-notification :global(.ant-notification-notice-with-icon) :global(.ant-notification-notice-message),
-.service-operation-notification :global(.ant-notification-notice-with-icon) :global(.ant-notification-notice-description) {
-  margin-inline-start: 32px;
-}
-
-.service-operation-notification :global(.ant-notification-notice-message) {
-  margin-bottom: 7px;
-}
-
 .service-operation-notification-title {
   display: block;
   min-width: 0;

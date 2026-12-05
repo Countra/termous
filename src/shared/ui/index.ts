@@ -38,7 +38,7 @@ export type { FeatureSidePanelTab } from './FeatureSidePanel'
 export { FilterPopover, type FilterPopoverProps } from './FilterPopover'
 export { ManagementFilterTabs } from './ManagementFilterTabs'
 export { McpIcon, type McpIconProps } from './McpIcon'
-export { termousNotificationClassName } from './notificationStyles'
+export { termousNotificationClassName, termousNotificationClassNames } from './notificationStyles'
 export { FeedbackMessage, FeedbackMessageScope } from './FeedbackMessage'
 export {
   ProfileEditorField,

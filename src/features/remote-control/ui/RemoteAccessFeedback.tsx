@@ -12,7 +12,7 @@ export function RemoteAccessFeedback({ notice, copy, active }: { notice?: { reas
     const code = reason && typeof reason === 'object' && 'code' in reason ? reason.code : undefined
     notification.open({ key: key.current, type: code === 'remote_policy_reconnect' ? 'info' : 'warning',
       title: code === 'remote_policy_reconnect' ? copy.desktopReconnect : code === 'remote_policy_cleanup_pending' ? copy.cleanupPending : remoteErrorText(copy, reason),
-      placement: 'bottomRight', duration: 6, className: termousNotificationClassName,
+      duration: 6, className: termousNotificationClassName,
     })
   }, [notification, notice, copy, active])
   useEffect(() => {

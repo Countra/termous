@@ -78,7 +78,7 @@
   @include dropdown.surface;
 
   display: flex;
-  max-height: min(482px, calc(100dvh - var(--topbar-height, 46px) - 16px));
+  max-height: min(482px, calc(100dvh - var(--topbar-height, 48px) - 16px));
   flex-direction: column;
   overflow: hidden;
   padding: 0;

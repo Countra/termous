@@ -6,7 +6,7 @@ import zhCN from 'antd/locale/zh_CN'
 import 'antd/dist/reset.css'
 import { i18n, type Language } from '#shared/i18n'
 import { createAntdTheme, type ThemeMode } from '#shared/theme'
-import { DisclosureIcon, termousPopconfirmProps, termousPopupProps } from '#shared/ui'
+import { DisclosureIcon, termousNotificationClassNames, termousPopconfirmProps, termousPopupProps } from '#shared/ui'
 import styles from './TermousUiProvider.module.scss'
 
 interface TermousUiProviderProps {
@@ -17,6 +17,7 @@ interface TermousUiProviderProps {
 
 // 配置引用决定通知接口的身份；普通重绘不能重建接口并复活已关闭的消息。
 const notificationConfig = {
+  classNames: termousNotificationClassNames,
   placement: 'topRight',
   duration: 3,
   maxCount: 3,

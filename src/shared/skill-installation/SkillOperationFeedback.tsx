@@ -77,6 +77,6 @@ export const SkillOperationFeedback = memo(function SkillOperationFeedback({ fee
   }
 
   return <FeedbackMessageScope scope={`${scope}:${feedback.revision}`}>
-    <FeedbackMessage {...notice} placement="topRight" onClose={() => onDismiss(feedback)} />
+    <FeedbackMessage {...notice} onClose={() => onDismiss(feedback)} />
   </FeedbackMessageScope>
 })

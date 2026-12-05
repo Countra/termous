@@ -8,11 +8,11 @@ import { TermousUiProvider } from '../../app/ui-runtime/TermousUiProvider'
 
 beforeAll(async () => { await changeLanguage('zh-CN') })
 
-test('错误放入主题消息层，页面保留原表单和布局', async () => {
+test('错误放入右上角通知层，页面保留原表单和布局', async () => {
   const { container } = render(<section aria-label="个人资料"><input aria-label="昵称" defaultValue="合成昵称" /><FeedbackMessage type="error" title="保存失败" /></section>)
   const message = await screen.findByRole('alert')
   expect(message).toHaveTextContent('保存失败')
-  expect(message.closest('.ant-notification-bottomRight')).toBeInTheDocument()
+  expect(message.closest('.ant-notification-topRight')).toBeInTheDocument()
   expect(container).not.toContainElement(message)
   expect(screen.getByRole('region', { name: '个人资料' })).not.toContainElement(message)
   expect(screen.getByLabelText('昵称')).toHaveValue('合成昵称')

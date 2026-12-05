@@ -131,7 +131,7 @@ export function CodingAgentIntegrations({ gateway, bridge, target, loaded, activ
     <SkillOperationFeedback active={active} feedback={skills.change.feedback} onDismiss={skills.change.dismissFeedback} />
     {expanded && selected.key === 'skills' && !skills.change.feedback && skills.inspectionError && (
       <FeedbackMessageScope scope={id}>
-        <FeedbackMessage type={uninstallPending ? 'warning' : 'error'} placement="topRight"
+        <FeedbackMessage type={uninstallPending ? 'warning' : 'error'}
           title={uninstallPending ? skillsLabel : t('settings.mcp.skills.checkFailed')}
           description={t(uninstallPending ? 'settings.mcp.skills.manage.removal.retryInSettings' : `settings.mcp.skills.errors.${skills.inspectionError}`)} />
       </FeedbackMessageScope>

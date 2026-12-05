@@ -7,6 +7,7 @@ import { RemoteConnectionDropdown } from '#features/remote-control'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { App as AntdApp, Button } from 'antd'
+import { CodeXml } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { TermousUiProvider } from '#app/ui-runtime'
 import { AppShell } from '#app/app-shell'
@@ -445,13 +446,17 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (previous?.generation !== inboxGeneration) return
     const changed = activity.find(card => !previous.keys.has(cardKey(card)))
     if (!changed) return
-    notification.info({ key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
-      actions: <Button size="small" onClick={() => {
+    notification.info({
+      key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
+      icon: <CodeXml size={16} aria-hidden="true" />,
+      showProgress: false, role: 'status',
+      actions: <Button color="primary" variant="filled" size="small" onClick={() => {
         if (hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
         setInboxIntent({ generation: inboxGeneration, host: changed.host, grant: changed.grant, session: changed.session })
         setPage('coding-agent')
         notification.destroy('coding-workbench')
-      }}>{t('codingAgent.openWorkbench')}</Button> })
+      }}>{t('codingAgent.openWorkbench')}</Button>,
+    })
   }, [inbox.value, inboxGeneration, gateways.cloud, notification, setPage, t, hostNavigationBlockedRef])
   useEffect(() => () => notification.destroy('coding-workbench'), [inboxGeneration, notification])
   const [accountAuthorization, setAccountAuthorization] = useState<{ generation: string; target: CloudAuthorizationTarget }>()

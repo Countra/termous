@@ -26,13 +26,29 @@ const selectConfig = { className: customSelectStyles.select, classNames: { popup
 const narrowResourcesQuery = '(max-width: 760px)'
 
 export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: RemoteWindowBridge; bootstrap: RemoteBootstrap; renderAgent?: (client: RemoteClient, active: boolean, quote?: RemoteAgentQuote) => ReactNode }) {
-  useEffect(() => {
-    // 独立窗口及其浮层复用主窗口的滚动条，卸载时恢复原有标记。
-    const previous = document.body.dataset.termousRemoteSurface
-    document.body.dataset.termousRemoteSurface = 'true'
+  const header = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const { body } = document
+    const chrome = header.current
+    const heightProperty = '--notification-header-height'
+    const previousSurface = body.dataset.termousRemoteSurface
+    const previousHeight = body.style.getPropertyValue(heightProperty)
+    body.dataset.termousRemoteSurface = 'true'
+
+    // 通知挂在 body，顶栏随平台、语言或窗口宽度变化时同步更新它的避让距离。
+    const syncHeight = () => {
+      const height = chrome?.getBoundingClientRect().height
+      if (height) body.style.setProperty(heightProperty, `${height}px`)
+    }
+    syncHeight()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(syncHeight) : undefined
+    if (chrome) observer?.observe(chrome, { box: 'border-box' })
     return () => {
-      if (previous === undefined) delete document.body.dataset.termousRemoteSurface
-      else document.body.dataset.termousRemoteSurface = previous
+      observer?.disconnect()
+      if (previousHeight) body.style.setProperty(heightProperty, previousHeight)
+      else body.style.removeProperty(heightProperty)
+      if (previousSurface === undefined) delete body.dataset.termousRemoteSurface
+      else body.dataset.termousRemoteSurface = previousSurface
     }
   }, [])
   const [mediaDetails, setMediaDetails] = useState<Record<string, RemoteDesktopMediaDetails>>({})
@@ -295,7 +311,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     ? mediaDetails[selected] ?? (visibleMedia.length === 1 ? visibleMedia[0][1] : undefined) : undefined
 
   return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><NoteForwardContext.Provider value={noteForwarding}><div className={styles.workbench}>
-    <header className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
+    <header ref={header} className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
       <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar}><PanelToggleButton ref={sidebarToggle} side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
         aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
         onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>

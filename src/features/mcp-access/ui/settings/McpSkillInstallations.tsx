@@ -102,7 +102,7 @@ export function McpSkillInstallations({ active = true }: { active?: boolean }) {
     </header>
     <SkillOperationFeedback active={active} feedback={change.feedback} onDismiss={change.dismissFeedback} />
     {active && error && <FeedbackMessageScope scope={`${headingId}:history:${revision}`}>
-      <FeedbackMessage type="error" placement="topRight" title={t('settings.mcp.skills.manage.historyFailed')}
+      <FeedbackMessage type="error" title={t('settings.mcp.skills.manage.historyFailed')}
         description={t(`settings.mcp.skills.errors.${error}`)} onClose={() => {
           if (revision === requestedRevision.current) setError(undefined)
         }} />

@@ -151,12 +151,9 @@ export function ServicePanel({ api, session, enabled }: ServicePanelProps) {
         />
       ),
       duration: serviceOperationDuration(tone),
+      showProgress: false,
       role: (tone === 'error' || tone === 'warning' ? 'alert' : 'status') as 'alert' | 'status',
-      className: [
-        termousNotificationClassName,
-        styles['service-operation-notification'],
-        styles[`is-${tone}`] ?? '',
-      ].filter(Boolean).join(' '),
+      className: termousNotificationClassName,
       icon: serviceOperationStatusIcon(notice.phase),
     }
 

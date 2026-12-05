@@ -295,7 +295,7 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: 48px minmax(0, 1fr);
+  grid-template-rows: var(--topbar-height) minmax(0, 1fr);
 }
 
 .window-chrome {
@@ -304,7 +304,7 @@
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
-  min-height: 48px;
+  min-height: var(--topbar-height);
   border-bottom: 1px solid var(--border);
   background: var(--chrome-bg);
   backdrop-filter: blur(22px) saturate(1.18);

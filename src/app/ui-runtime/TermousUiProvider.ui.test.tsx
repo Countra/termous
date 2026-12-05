@@ -3,7 +3,7 @@ import { App, Button, Collapse, ConfigProvider, Drawer, Dropdown, Modal, Popconf
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import { termousPopconfirmProps, termousPopupProps } from '#shared/ui'
+import { termousNotificationClassNames, termousPopconfirmProps, termousPopupProps } from '#shared/ui'
 import { TermousUiProvider } from './TermousUiProvider'
 import styles from './TermousUiProvider.module.scss'
 
@@ -17,6 +17,44 @@ async function findVisiblePopup() {
   await waitFor(() => expect(popup).toBeVisible())
   return popup
 }
+
+function NotificationActions({ onOpen }: { onOpen: () => void }) {
+  const { notification } = App.useApp()
+  return <>
+    <Button onClick={() => notification.info({ key: 'activity', title: '编程工作台有新进展', duration: 0, role: 'status',
+      actions: <Button onClick={() => { onOpen(); notification.destroy('activity') }}>查看工作台</Button>,
+    })}>显示工作台提示</Button>
+    <Button onClick={() => notification.warning({ title: '连接中断', description: '请检查网络后重试。',
+      duration: 0, className: 'feature-notice', classNames: { description: 'feature-detail' },
+    })}>显示连接提示</Button>
+  </>
+}
+
+test('应用通知默认继承共享样式，独立操作与带详情的通知均可正常交互', async () => {
+  const user = userEvent.setup()
+  const onOpen = vi.fn()
+  const classes = termousNotificationClassNames
+  render(<TermousUiProvider theme="dark" language="zh-CN"><NotificationActions onOpen={onOpen} /></TermousUiProvider>, { wrapper: WithoutMotion })
+
+  await user.click(screen.getByRole('button', { name: '显示工作台提示' }))
+  const activity = await screen.findByRole('status')
+  expect(activity).toHaveClass(classes.root)
+  expect(activity.closest('.ant-notification-topRight')).toHaveClass(classes.list)
+  expect(within(activity).getByText('编程工作台有新进展')).toHaveClass(classes.title)
+  const open = within(activity).getByRole('button', { name: '查看工作台' })
+  expect(open.parentElement).toHaveClass(classes.actions)
+  await user.click(open)
+  expect(onOpen).toHaveBeenCalledOnce()
+  await waitFor(() => expect(activity).not.toBeInTheDocument())
+
+  await user.click(screen.getByRole('button', { name: '显示连接提示' }))
+  const warning = await screen.findByRole('alert')
+  expect(warning).toHaveClass(classes.root, 'feature-notice')
+  expect(warning.closest('.ant-notification-topRight')).toHaveClass(classes.list)
+  expect(within(warning).getByText('请检查网络后重试。')).toHaveClass(classes.description, 'feature-detail')
+  await user.click(within(warning).getByRole('button', { name: '关闭' }))
+  await waitFor(() => expect(warning).not.toBeInTheDocument())
+})
 
 test('折叠组件继承公共图标并跟随键盘展开，业务显式图标仍可覆盖', async () => {
   const user = userEvent.setup()

@@ -28,6 +28,49 @@ function showSessions() {
   fireEvent.click(screen.getByRole('tab', { name: '会话' }))
 }
 
+test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗口状态', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    request: async () => ({ ok: true, value: { inventory: {} } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  const getBounds = HTMLElement.prototype.getBoundingClientRect
+  let height = 56
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'HEADER' ? new DOMRect(0, 0, 860, height) : getBounds.call(this)
+  })
+  const callbacks = new Map<Element, () => void>()
+  vi.stubGlobal('ResizeObserver', class {
+    private element?: Element
+    constructor(private readonly update: () => void) {}
+    observe(element: Element) { this.element = element; callbacks.set(element, this.update) }
+    unobserve(element: Element) { callbacks.delete(element) }
+    disconnect() { if (this.element) this.unobserve(this.element) }
+  })
+
+  try {
+    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+    await screen.findByRole('heading', { name: '远程工作台' })
+    const header = screen.getByRole('button', { name: '连接详情' }).closest('header')!
+    const heightProperty = '--notification-header-height'
+    expect(document.body.dataset.termousRemoteSurface).toBe('true')
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('56px')
+    height = 72
+    act(() => callbacks.get(header)?.())
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('72px')
+    view.unmount()
+    expect(callbacks.has(header)).toBe(false)
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('')
+    expect(document.body.dataset.termousRemoteSurface).toBeUndefined()
+  } finally {
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
+
 test.each([[false, true], [true, false]])('端口转发入口同时要求协议协商和转发授权（%s、%s）', async (negotiated, enabled) => {
   await changeLanguage('zh-CN')
   const connection = {

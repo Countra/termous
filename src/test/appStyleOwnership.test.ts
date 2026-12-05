@@ -238,7 +238,7 @@ test('侧栏框架与折叠控件由共享 Module 承载', () => {
   }
 })
 
-test('主窗口全局规则通过 Surface 标记隔离，通知使用显式 Module class', () => {
+test('主窗口全局规则通过 Surface 标记隔离，通知样式从主题入口注入', () => {
   const appSource = source('../app/main/App.tsx')
   const notificationStyles = source('../shared/ui/Notification.module.scss')
   const notificationContract = source('../shared/ui/notificationStyles.ts')
@@ -254,7 +254,8 @@ test('主窗口全局规则通过 Surface 标记隔离，通知使用显式 Modu
   assert.doesNotMatch(globalStyles, /(?<!:where\()body\[data-termous-main-surface='true'\] \.ant-input/)
   assert.match(notificationStyles, /\.notice:global\(\.ant-notification-notice\)/)
   assert.match(notificationContract, /export const termousNotificationClassName = styles\.notice/)
-  assert.match(publicEntry, /export \{ termousNotificationClassName \} from '\.\/notificationStyles'/)
+  assert.match(publicEntry, /export \{ termousNotificationClassName, termousNotificationClassNames \} from '\.\/notificationStyles'/)
+  assert.match(source('../app/ui-runtime/TermousUiProvider.tsx'), /classNames: termousNotificationClassNames/)
 })
 
 test('AntD 下拉虚拟列表统一使用紧凑滚动条', () => {
@@ -308,9 +309,9 @@ test('凭据库密码框仅由外层容器承载字段背景', () => {
   assert.match(credentialStyles, /\.credential-editor-field > :global\(\.ant-input-affix-wrapper\),/)
   assert.doesNotMatch(credentialStyles, /\.credential-editor-field :global\(\.ant-input\),/)
 
-  assert.match(sshKeyDialogStyles, /\.ssh-key-form-field > :global\(\.ant-input\),/)
-  assert.match(sshKeyDialogStyles, /\.ssh-key-form-field > :global\(\.ant-input-affix-wrapper\)\s*\{/)
-  assert.doesNotMatch(sshKeyDialogStyles, /\.ssh-key-form-field :global\(\.ant-input\),/)
+  assert.match(sshKeyDialogStyles, /\.field > :global\(\.ant-input\),/)
+  assert.match(sshKeyDialogStyles, /\.field > :global\(\.ant-input-affix-wrapper\)\s*[,{]/)
+  assert.doesNotMatch(sshKeyDialogStyles, /\.field :global\(\.ant-input\)\s*[,{]/)
 })
 
 test('凭据库操作区统一直接子按钮高度', () => {
