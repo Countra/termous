@@ -68,6 +68,28 @@
 .profile-name-field,
 .credential-field { grid-column: 1 / -1; }
 
+.credential-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+
+  > :global(.custom-select) {
+    flex: 1 1 152px;
+    min-width: 0;
+  }
+}
+
+.create-credential:global(.ant-btn) {
+  flex: 0 0 auto;
+  height: 38px;
+  padding-inline: 10px;
+  border-color: var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 570;
+}
+
 .field {
   display: grid;
   min-width: 0;

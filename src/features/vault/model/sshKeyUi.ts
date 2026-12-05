@@ -15,6 +15,10 @@ export interface PrivateKeyImportSource {
   privateKey: string
 }
 
+export type PrivateKeyUnlockInput =
+  | { source: 'existing'; credentialId: string }
+  | { source: 'new'; passphrase: string }
+
 function assertPrivateKeyFileSize(size: number) {
   if (size <= 0) {
     throw new Error('ssh_private_key_empty')

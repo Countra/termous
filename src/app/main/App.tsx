@@ -280,8 +280,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       setAccountAuthOpen(true)
     }
   }, [cloudStatus, page])
-  const [hostSaving, setHostSaving] = useState(false)
-  const hostSavingRef = useRef(false)
+  const [hostNavigationBlocked, setHostNavigationBlocked] = useState(false)
+  const hostNavigationBlockedRef = useRef(false)
   const noteSavingRef = useRef(false)
   const handleNoteBusy = useCallback((busy: boolean) => { noteSavingRef.current = busy }, [])
   const settingsBoundary = useRef({ dirty: false, busy: false })
@@ -296,13 +296,13 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     settingsBoundary.current.busy = busy
     setSettingsBusy(busy)
   }, [])
-  const handleHostSavingChange = useCallback((saving: boolean) => {
-    hostSavingRef.current = saving
-    setHostSaving(saving)
+  const handleHostNavigationBlockedChange = useCallback((blocked: boolean) => {
+    hostNavigationBlockedRef.current = blocked
+    setHostNavigationBlocked(blocked)
   }, [])
   const setPage = useCallback((nextPage: PageKey) => {
-    // 聚合创建提交后无法撤回，异步连接回调也不能在此期间卸载草稿页。
-    if (hostSavingRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteSavingRef.current)) return
+    // 主机提交和凭据弹窗持有导航锁，异步连接回调需要等待释放。
+    if (hostNavigationBlockedRef.current || settingsBoundary.current.busy || settingsBoundary.current.dirty || (nextPage !== 'notes' && noteSavingRef.current)) return
     if (nextPage !== 'account') completeAccountWelcome()
     setCurrentPage(nextPage)
   }, [completeAccountWelcome])
@@ -447,12 +447,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     if (!changed) return
     notification.info({ key: 'coding-workbench', title: t('codingAgent.workbenchActivity'), duration: 6,
       actions: <Button size="small" onClick={() => {
-        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
+        if (hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current || gateways.cloud.getStatus()?.generation !== inboxGeneration) return
         setInboxIntent({ generation: inboxGeneration, host: changed.host, grant: changed.grant, session: changed.session })
         setPage('coding-agent')
         notification.destroy('coding-workbench')
       }}>{t('codingAgent.openWorkbench')}</Button> })
-  }, [inbox.value, inboxGeneration, gateways.cloud, notification, setPage, t, hostSavingRef])
+  }, [inbox.value, inboxGeneration, gateways.cloud, notification, setPage, t, hostNavigationBlockedRef])
   useEffect(() => () => notification.destroy('coding-workbench'), [inboxGeneration, notification])
   const [accountAuthorization, setAccountAuthorization] = useState<{ generation: string; target: CloudAuthorizationTarget }>()
   const authorizationTarget = accountAuthorization?.generation === cloudStatus?.generation ? accountAuthorization?.target : undefined
@@ -466,7 +466,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     await reloadCatalog(datasets, current)
     if (current() && datasets.some(dataset => dataset === 'notes' || dataset === 'note_groups')) setNoteEpoch(value => value + 1)
   }, [reloadCatalog])
-  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty, reloadCloudDatasets)
+  useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty || hostNavigationBlocked, reloadCloudDatasets)
   useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
   const navigateNotification = useCallback(async (target: NotificationTarget): Promise<boolean> => {
     if (target.kind === 'remote_agent') {
@@ -484,12 +484,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
         return true
       } catch { return false }
     }
-    if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
+    if (hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
     try {
       if (target.kind === 'cloud') {
         const status = await gateways.cloud.status()
         // 当前绑定认证失效时打开登录弹层；其他账号的历史消息只展示保留摘要。
-        if (status.binding_id !== target.binding_id || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
+        if (status.binding_id !== target.binding_id || hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setAccountTab(target.tab)
         setAccountAuthorization(target.authorization ? { generation: status.generation, target: target.authorization } : undefined)
         if (status.authenticated) setPage('account')
@@ -504,21 +504,21 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       }
       if (target.kind === 'agent') {
         const session = await gateways.agentWorkspace.session(target.session_id)
-        if (session.archived_at || hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
+        if (session.archived_at || hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current) return false
         setNotificationSessionId(target.session_id)
         if (!agentDetached) setPage('agent')
         return true
       }
       if (target.kind === 'transfer') {
         const tasks = await gateways.transfers.transfers()
-        if (hostSavingRef.current || noteSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
+        if (hostNavigationBlockedRef.current || noteSavingRef.current || notificationNavigationBlocked.current || !tasks.some((task) => task.id === target.transfer_id)) return false
         setNotificationTransferId(target.transfer_id)
         setPage('files')
         return true
       }
       return false
     } catch { return false }
-  }, [agentDetached, gateways, hostSavingRef, setPage, hostKeyApprovalBlocking])
+  }, [agentDetached, gateways, hostNavigationBlockedRef, setPage, hostKeyApprovalBlocking])
 
   const clearAgentLaunchIntent = useCallback(() => {
     agentLaunchPendingRef.current = false
@@ -529,9 +529,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     nextPage: NavigationTarget,
     options?: { settingsTab?: SettingsPageTabKey; accountTab?: CloudTab },
   ) => {
-    if (accountAuthBusy || noteSavingRef.current) return Promise.resolve(false)
+    if (accountAuthBusy || hostNavigationBlockedRef.current || noteSavingRef.current) return Promise.resolve(false)
     if (nextPage === 'settings') {
-      if (hostSavingRef.current) return Promise.resolve(false)
       if (!settingsOpen) {
         setAccountAuthOpen(false)
         setSettingsInitialTab(options?.settingsTab ?? 'general')
@@ -544,7 +543,6 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
       setSettingsOpen(false)
     }
     if (nextPage === 'account' && !gateways.cloud.getStatus()?.authenticated) {
-      if (hostSavingRef.current) return Promise.resolve(false)
       setAccountTab(options?.accountTab ?? 'profile')
       accountAfterAuthentication.current = false
       setAccountAuthOpen(true)
@@ -556,7 +554,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     setPendingPage(null)
     // 向导只暂缓待导入引用；普通离页仍撤销未接管的引用，独立窗口继续由宿主处理。
     if (nextPage !== 'agent' && !agentDetached && !productTourGuided) clearAgentLaunchIntent()
-    if (hostSavingRef.current || settingsBoundary.current.busy) return Promise.resolve(false)
+    if (settingsBoundary.current.busy) return Promise.resolve(false)
     if (nextPage === 'account') setAccountTab(options?.accountTab ?? 'profile')
     if (nextPage === page) {
       return Promise.resolve(true)
@@ -604,7 +602,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [navigateToPage])
 
   const launchAgent = useCallback((request: AgentLaunchRequest) => {
-    if (hostSavingRef.current || agentLaunchPendingRef.current) return
+    if (hostNavigationBlockedRef.current || agentLaunchPendingRef.current) return
     agentLaunchPendingRef.current = true
     nextAgentLaunchIntentKeyRef.current += 1
     setAgentLaunchIntent(assignAgentLaunchIntentKey(
@@ -1278,20 +1276,20 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }
 
   const openHostCreate = () => {
-    if (hostSavingRef.current) return
+    if (hostNavigationBlockedRef.current) return
     requestHostEntry({ mode: 'create' })
     setPage('hosts')
   }
 
   const openHostEdit = (hostId: string) => {
-    if (hostSavingRef.current) return
+    if (hostNavigationBlockedRef.current) return
     requestHostEntry({ mode: 'edit', hostId })
     setSelectedHostId(hostId)
     setPage('hosts')
   }
 
   const openHostAccess = (hostId: string) => {
-    if (hostSavingRef.current) return
+    if (hostNavigationBlockedRef.current) return
     nextHostAccessIntentKeyRef.current += 1
     requestHostEntry({ mode: 'edit', hostId })
     setSelectedHostId(hostId)
@@ -1357,7 +1355,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }, [])
 
   const openHostLauncher = useCallback((intent: HostLauncherIntent) => {
-    if (actionBusy || hostSavingRef.current) {
+    if (actionBusy || hostNavigationBlockedRef.current) {
       return
     }
     setHostLauncherState((current) => (
@@ -1399,7 +1397,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     })
 
   const openLocalTerminalFromTopbar = (shell: LocalShell) => {
-    if (actionBusy || hostSavingRef.current) {
+    if (actionBusy || hostNavigationBlockedRef.current) {
       return
     }
     setPage('workbench')
@@ -1407,7 +1405,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }
 
   const handleTrayCommand = useCallback((command: TrayCommand) => {
-    if (hostSavingRef.current) return
+    if (hostNavigationBlockedRef.current) return
     if (command.type === 'open-host-launcher') {
       openHostLauncher('terminal')
       return
@@ -1441,7 +1439,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     message: error,
     code: 'LOCAL_API_UNAVAILABLE',
   } : null)
-  const searchBlocked = !apiReady || Boolean(coreFatal) || actionBusy || hostSaving || settingsOpen || accountAuthOpen
+  const searchBlocked = !apiReady || Boolean(coreFatal) || actionBusy || hostNavigationBlocked || settingsOpen || accountAuthOpen
   const productTourReady = !initializing && apiReady && !coreFatal
   const codingAgentGateway = (getTermousBridge()?.platform ?? 'web') === 'web' ? undefined : gateways.codingAgent
   const agentReferenceResourcesReady = apiReady && !coreFatal && sessionSnapshotReady
@@ -1457,12 +1455,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     || hostKeyApprovalBlocking
     || desktopConnectionBlocking
     || actionBusy
-    || hostSaving
+    || hostNavigationBlocked
     || Boolean(pendingPage)
   const prepareProductTourStep = async (step: ProductTourStep, signal: AbortSignal) => {
     if (
       actionBusy
-      || hostSavingRef.current
+      || hostNavigationBlockedRef.current
       || pendingPage
       || !apiReady
       || coreFatal
@@ -1531,7 +1529,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           return 'handled'
         },
         'app.host_launcher.open': () => {
-          if (actionBusy || hostSavingRef.current || settingsOpen) {
+          if (actionBusy || hostNavigationBlockedRef.current || settingsOpen) {
             return 'blocked'
           }
           openPageConnectionLauncher()
@@ -1601,7 +1599,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       appVersion={appVersion}
                       sidebarCollapsed={sidebarCollapsed}
                       contentInert={settingsOpen || accountAuthOpen}
-                      actionBusy={actionBusy || hostSaving}
+                      actionBusy={actionBusy || hostNavigationBlocked}
                       connectionLauncherOpen={hostLauncherState.open}
                       onNavigate={target => { void navigateToPage(target) }}
                       onOpenConnectionLauncher={openPageConnectionLauncher}
@@ -1731,6 +1729,11 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           }}
                           actionBusy={actionBusy}
                           accessGateway={hostAccessGateway}
+                          credentialCreationGateway={{
+                            create: actions.createCredential,
+                            refresh: actions.refreshCredentials,
+                            createKeyGateway: createCredentialGateway,
+                          }}
                           onSelectHost={setSelectedHostId}
                           onDelete={(id) => runAction(async () => {
                             await actions.deleteHost(id)
@@ -1756,7 +1759,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           onDeleteHostIcon={deleteHostIcon}
                           getHostIconUrl={getHostIconUrl}
                           onDirtyChange={setHostsDirty}
-                          onSavingChange={handleHostSavingChange}
+                          onNavigationBlockedChange={handleHostNavigationBlockedChange}
                         />
                       ) : null}
 
@@ -1992,7 +1995,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           setPendingPage(null)
         }}
         onConfirm={() => {
-          if (hostSavingRef.current || settingsBoundary.current.busy || noteSavingRef.current) return
+          if (hostNavigationBlockedRef.current || settingsBoundary.current.busy || noteSavingRef.current) return
           const nextPage = pendingPage
           setPendingPage(null)
           if (page === 'hosts') {

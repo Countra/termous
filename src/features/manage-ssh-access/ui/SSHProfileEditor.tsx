@@ -3,6 +3,7 @@ import {
   Cable,
   FileKey2,
   KeyRound,
+  Plus,
   Route,
   Settings2,
   ShieldCheck,
@@ -52,6 +53,7 @@ interface SSHProfileEditorProps {
     jump?: string
   }
   onManageProxies?: () => void
+  onCreateCredential?: (restoreFocus: (focusSelector: boolean) => void) => void
   onChange: (draft: SSHAccessProfileDraft) => void
 }
 
@@ -72,6 +74,7 @@ export function SSHProfileEditor({
   autoFocus = true,
   errorMessages = {},
   onManageProxies,
+  onCreateCredential,
   onChange,
 }: SSHProfileEditorProps) {
   const { t } = useTranslation()
@@ -88,6 +91,7 @@ export function SSHProfileEditor({
   const authenticationSectionId = useId()
   const routeSectionId = useId()
   const credentialFeedbackId = useId()
+  const credentialSelectId = useId()
   const proxyFeedbackId = useId()
   const jumpFeedbackId = useId()
   const addressError = errorMessages.address ?? errorLabel(visibleErrors.address, t)
@@ -238,19 +242,35 @@ export function SSHProfileEditor({
               className={`${styles.field} ${styles['credential-field']}`}
               data-invalid={credentialError ? 'true' : 'false'}
             >
-              <CustomSelect
-                label={t('hosts.credential')}
-                value={draft.credential_id}
-                disabled={disabled}
-                status={credentialError ? 'error' : undefined}
-                aria-invalid={credentialError ? true : undefined}
-                aria-describedby={credentialError ? credentialFeedbackId : undefined}
-                options={[
-                  { value: '', label: t('fields.none') },
-                  ...credentialOptions,
-                ]}
-                onChange={(credential_id) => onChange({ ...draft, credential_id })}
-              />
+              <div className={styles['credential-controls']}>
+                <CustomSelect
+                  id={credentialSelectId}
+                  label={t('hosts.credential')}
+                  value={draft.credential_id}
+                  disabled={disabled}
+                  status={credentialError ? 'error' : undefined}
+                  aria-invalid={credentialError ? true : undefined}
+                  aria-describedby={credentialError ? credentialFeedbackId : undefined}
+                  options={[
+                    { value: '', label: t('fields.none') },
+                    ...credentialOptions,
+                  ]}
+                  onChange={(credential_id) => onChange({ ...draft, credential_id })}
+                />
+                {onCreateCredential ? (
+                  <Button className={styles['create-credential']} icon={<Plus size={15} aria-hidden="true" />}
+                    disabled={disabled} aria-haspopup="dialog" onClick={(event) => {
+                      const trigger = event.currentTarget
+                      onCreateCredential((focusSelector) => {
+                        const selector = focusSelector ? document.getElementById(credentialSelectId) : null
+                        const target = selector ?? trigger
+                        if (target.isConnected) target.focus({ preventScroll: true })
+                      })
+                    }}>
+                    {t('vault.sshCreation.trigger')}
+                  </Button>
+                ) : null}
+              </div>
               <ProfileEditorFieldFeedback
                 classNames={styles}
                 id={credentialFeedbackId}

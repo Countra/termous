@@ -54,7 +54,7 @@ function hostEditorProps(): ComponentProps<typeof HostCreateEditor> {
 
 function credentialEditorProps(): ComponentProps<typeof CredentialEditor> {
   return {
-    credentials: [passwordCredential],
+    passphrases: [],
     draft: {
       name: 'Production Password',
       type: 'password',

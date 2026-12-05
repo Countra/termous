@@ -56,7 +56,11 @@ createPrivateKeyCredentialBundle(input: PrivateKeyCredentialBundleInput) {
 }
 
 function toCredentialRequest(input: CredentialInput) {
-  const credential = { ...input }
-  delete credential.pending_passphrase
-  return credential
+  return {
+    name: input.name,
+    type: input.type,
+    vault_id: input.vault_id,
+    secret: input.secret,
+    metadata: input.metadata,
+  }
 }

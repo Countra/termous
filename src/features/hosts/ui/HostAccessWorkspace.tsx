@@ -7,7 +7,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HostAsset } from '#entities/host-asset'
 import {
@@ -28,6 +28,7 @@ import {
   WorkspaceEmptyState,
 } from '#shared/ui'
 import type { HostManagementData } from '../model/types.ts'
+import type { RequestSSHCredentialCreation } from '../model/useHostCredentialCreation.ts'
 import { useHostAccessWorkspaceController, type HostDetailView } from '../model/useHostAccessWorkspaceController.ts'
 import { HostAssetForm } from './HostAssetForm.tsx'
 import { HostEditorShell } from './HostEditorShell.tsx'
@@ -50,6 +51,7 @@ interface HostAccessWorkspaceProps {
   onManageIcons: () => void
   onDirtyChange: (dirty: boolean) => void
   onProtectedIconIdChange: (iconId: string) => void
+  onCreateSSHCredential?: RequestSSHCredentialCreation
 }
 
 export function HostAccessWorkspace({
@@ -69,6 +71,7 @@ export function HostAccessWorkspace({
   onManageIcons,
   onDirtyChange,
   onProtectedIconIdChange,
+  onCreateSSHCredential,
 }: HostAccessWorkspaceProps) {
   const { t } = useTranslation()
   const [deleteHostConfirmOpen, setDeleteHostConfirmOpen] = useState(false)
@@ -89,6 +92,15 @@ export function HostAccessWorkspace({
     gateway,
     controller.view === 'access' && controller.editor === null,
   )
+  const sshEditor = controller.editor?.kind === 'ssh' ? controller.editor : null
+  const sshAuthMethod = controller.sshDraft.auth_method
+  const sshEditorValid = sshEditor && (sshEditor.mode === 'create'
+    || controller.catalog?.ssh.some((profile) => profile.id === sshEditor.profileId))
+  const credentialTargetRef = useRef<{ editor: typeof sshEditor; authMethod: typeof sshAuthMethod } | null>(null)
+  useLayoutEffect(() => {
+    credentialTargetRef.current = sshEditorValid ? { editor: sshEditor, authMethod: sshAuthMethod } : null
+    return () => { credentialTargetRef.current = null }
+  }, [sshEditor, sshAuthMethod, sshEditorValid])
 
   useEffect(() => {
     if (
@@ -148,6 +160,19 @@ export function HostAccessWorkspace({
               getHostIconUrl={getHostIconUrl}
               errorMessages={sshProxyError ? { proxy: sshProxyError } : undefined}
               onManageProxies={onManageProxies}
+              onCreateCredential={onCreateSSHCredential && sshEditorValid ? (restoreFocus) => {
+                onCreateSSHCredential({
+                  type: sshAuthMethod,
+                  restoreFocus,
+                  apply: (credential) => {
+                    const current = credentialTargetRef.current
+                    if (current?.editor !== editor || current.authMethod !== sshAuthMethod) return false
+                    controller.setSSHDraft((draft) => draft.auth_method === sshAuthMethod
+                      ? { ...draft, credential_id: credential.id } : draft)
+                    return true
+                  },
+                })
+              } : undefined}
               onChange={controller.setSSHDraft}
             />
           </AccessProfileEditorShell>

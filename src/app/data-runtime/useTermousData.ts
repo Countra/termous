@@ -1,5 +1,6 @@
 import { useSettingsSubscription } from './model/useSettingsSubscription'
 import { loadCloudCatalog, mergeCloudCatalog } from './model/cloudCatalog'
+import { createCredentialCatalog } from './model/credentialCatalogState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TermousApiError } from '#shared/api'
 import {
@@ -88,17 +89,29 @@ export function useTermousData() {
   const [gateways, setGateways] = useState(() => createRuntimeGatewaysFromConfig())
   const [runtimeConfigReady, setRuntimeConfigReady] = useState(false)
   const [data, setData] = useState<AppData>(initialData)
+  const [credentialCatalog] = useState(() => createCredentialCatalog(gateways.credentials, setData))
   const cloudDataRef = useRef(data)
   cloudDataRef.current = data
   const reloadCloudDatasets = useCallback(async (datasets: string[], current: () => boolean) => {
     const before = cloudDataRef.current
-    const patch = await loadCloudCatalog(gateways.snapshot, datasets)
+    const credentialRead = datasets.includes('credentials') ? credentialCatalog.beginRead(gateways.credentials) : null
+    const { credentials, ...patch } = await loadCloudCatalog(gateways.snapshot, datasets)
     if (!current() || Object.keys(patch).some((key) => cloudDataRef.current[key as keyof AppData] !== before[key as keyof AppData])) {
       throw new Error('cloud_refresh_deferred')
     }
-    setData((value) => current() ? mergeCloudCatalog(value, before, patch) : value)
+    if (credentialRead && (!credentialCatalog.isReadCurrent(credentialRead) || !Array.isArray(credentials))) {
+      throw new Error('cloud_refresh_deferred')
+    }
+    const freshCredentials = credentialRead && credentials && credentialCatalog.acceptRead(credentialRead)
+    setData((value) => {
+      if (!current()) return value
+      const merged = mergeCloudCatalog(value, before, patch)
+      return freshCredentials && JSON.stringify(merged.credentials) !== JSON.stringify(credentials)
+        ? { ...merged, credentials }
+        : merged
+    })
     if (datasets.includes('file_rename_presets')) gateways.invalidateFileRenamePresets()
-  }, [gateways])
+  }, [credentialCatalog, gateways])
   const [initializing, setInitializing] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [apiReady, setApiReady] = useState(false)
@@ -251,6 +264,7 @@ export function useTermousData() {
       for (const [fileSessionId, originalSessionId] of suppressedFileSessionIdsRef.current) {
         scheduleSuppressedFileSessionCleanup(runtimeGateways, fileSessionId, originalSessionId)
       }
+      const credentialRead = credentialCatalog.beginRead(runtimeGateways.credentials)
       const [
         ,
         terminalFonts,
@@ -278,6 +292,7 @@ export function useTermousData() {
       if (loadRevision !== loadRevisionRef.current) {
         return
       }
+      const freshCredentials = Array.isArray(credentials) && credentialCatalog.acceptRead(credentialRead)
       reconcileForwardStartCompletions(
         forwardStartCompletionWaitersRef.current,
         forwardEventSnapshotsRef.current,
@@ -324,7 +339,7 @@ export function useTermousData() {
           proxies: sortConnectionProxies(proxies ?? []),
           hosts: recentHosts.hosts,
           hostAssets: recentHosts.hostAssets,
-          credentials: credentials ?? [],
+          credentials: freshCredentials ? credentials : current.credentials,
           sessions: nextSessions,
           fileSessions: filterFileSessionsByActiveSources(
             reconcileFileSessionSnapshotList(
@@ -384,7 +399,7 @@ export function useTermousData() {
         setRefreshing(false)
       }
     }
-  }, [scheduleSuppressedFileSessionCleanup])
+  }, [credentialCatalog, scheduleSuppressedFileSessionCleanup])
 
   const load = useCallback(
     (mode: LoadMode = 'background') => loadWithGateways(gateways, mode),
@@ -628,6 +643,7 @@ export function useTermousData() {
         if (disposed) {
           return
         }
+        credentialCatalog.setGateway(runtimeGateways.credentials)
         setGateways(runtimeGateways)
         setRuntimeConfigReady(true)
         void loadWithGateways(runtimeGateways, 'initial')
@@ -642,14 +658,16 @@ export function useTermousData() {
       })
     return () => {
       disposed = true
+      credentialCatalog.setGateway(null)
     }
-  }, [loadWithGateways])
+  }, [credentialCatalog, loadWithGateways])
 
   const actions = useMemo(
     () => ({
       reload: () => load('background'),
       reloadSilent: () => load('silent'),
       reloadCloudDatasets,
+      refreshCredentials: () => credentialCatalog.refresh(gateways.credentials, { fresh: true }),
       reloadForwardsSilent: () => reloadForwards(),
       reloadSnippetsSilent: (eventRevision?: number) => reloadSnippets(eventRevision),
       resetSnippetEventCursor,
@@ -679,7 +697,14 @@ export function useTermousData() {
         forwardEventSnapshots: forwardEventSnapshotsRef.current,
       }),
       ...createHostCommands({ api: gateways.hosts, hostAssets: data.hostAssets, load, setData }),
-      ...createCredentialCommands(gateways.credentials, load),
+      ...createCredentialCommands(gateways.credentials, load, (credential, passphrase) => {
+        if (!credentialCatalog.acceptCreated(gateways.credentials, credential, passphrase)) return false
+        void credentialCatalog.refresh(gateways.credentials).catch(() => {
+          // 写入已确认，保留回执，下一次目录刷新可补回最新引用数。
+          console.warn('凭据目录回读失败，已保留创建结果')
+        })
+        return true
+      }, () => credentialCatalog.markWrite(gateways.credentials)),
       ...createSessionCommands({
         sessionApi: gateways.sessions,
         sessions: data.sessions,
@@ -718,6 +743,7 @@ export function useTermousData() {
     }),
     [
       gateways,
+      credentialCatalog,
       reloadCloudDatasets,
       applySessionSnapshot,
       applyFileSessionSnapshot,
