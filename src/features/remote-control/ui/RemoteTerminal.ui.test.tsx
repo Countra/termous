@@ -1,13 +1,17 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { create } from '@bufbuild/protobuf'
 import { App } from 'antd'
+import { useState } from 'react'
 import { EventSchema, ResponseSchema, SessionSchema, StreamFrameSchema, type Response, type StreamFrame } from '@termous/remote-protocol'
-import { expect, test, vi } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { RemoteClient, RemoteError } from '#entities/remote-control'
 import type { RemoteConnection } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
 import { remoteCopy } from '../model/copy'
 import { RemoteTerminal } from './RemoteTerminal'
+
+const toolsWidthKey = 'termous.remote-workbench.terminal-tools-width.v1'
+afterEach(() => localStorage.removeItem(toolsWidthKey))
 
 test('命令片段等待主机确认，输入权被收回会关闭待执行预览', async () => {
   await changeLanguage('zh-CN')
@@ -20,7 +24,7 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   const send = vi.spyOn(client, 'send').mockResolvedValue()
   const entry = { id: 'snippet', name: '构建脚本', version: '2026-12-05T01:00:00Z' }
   const verify = vi.fn(async () => create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } }))
-  vi.spyOn(client, 'request').mockImplementation(async input => {
+  const request = vi.spyOn(client, 'request').mockImplementation(async input => {
     if (input.operation?.case === 'session') {
       if (input.operation.value.action === 'attach') return create(ResponseSchema, { result: { case: 'attachment', value: { streamId: 'ssh-stream' } } })
       if (input.operation.value.action === 'control_status') return create(ResponseSchema,
@@ -36,13 +40,35 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
     return create(ResponseSchema)
   })
   const copy = remoteCopy('zh-CN')
-  render(<App><RemoteTerminal client={client} session={create(SessionSchema, { id: 'session', generation: 1n })} copy={copy} theme="dark" snippetsAvailable /></App>)
+  const session = create(SessionSchema, { id: 'session', generation: 1n })
+  function Fixture({ width, available = true }: { width: number; available?: boolean }) {
+    const [host, setHost] = useState<HTMLDivElement | null>(null)
+    return <App><RemoteTerminal client={client} session={session} copy={copy} theme="dark" snippetsAvailable={available}
+      librarySlot={host ? { host, width } : undefined} /><div ref={setHost} /></App>
+  }
+  const view = render(<Fixture width={960} />)
   await screen.findByRole('button', { name: copy.releaseControl })
+  const toggle = screen.getByRole('button', { name: copy.showTerminalTools })
+  const frame = document.getElementById(toggle.getAttribute('aria-controls')!)
+  expect(toggle).toHaveTextContent(/^$/)
+  expect(frame).toHaveAttribute('inert')
+  expect(request.mock.calls.some(([input]) => input.operation?.case === 'snippets')).toBe(false)
   async function chooseSnippet() {
-    fireEvent.click(screen.getByRole('button', { name: '命令片段' }))
+    fireEvent.click(screen.getByRole('button', { name: copy.showTerminalTools }))
     fireEvent.click(await screen.findByRole('button', { name: /构建脚本/ }))
   }
   await chooseSnippet()
+  const panel = () => screen.getByRole('complementary', { name: copy.terminalTools })
+  const handle = within(panel()).getByRole('separator')
+  expect(handle).toHaveAttribute('aria-valuenow', '344')
+  fireEvent.keyDown(handle, { key: 'ArrowLeft' })
+  expect(handle).toHaveAttribute('aria-valuenow', '368')
+  expect(localStorage.getItem(toolsWidthKey)).toBe('368')
+  view.rerender(<Fixture width={600} />)
+  expect(panel()).toHaveAttribute('data-compact', 'true')
+  expect(within(panel()).queryByRole('separator')).not.toBeInTheDocument()
+  view.rerender(<Fixture width={960} />)
+  expect(within(panel()).getByRole('separator')).toHaveAttribute('aria-valuenow', '368')
   fireEvent.click(await screen.findByRole('button', { name: '插入终端' }))
   await waitFor(() => expect(send).toHaveBeenCalledWith({
     streamId: 'ssh-stream', kind: 'terminal_snippet', snippetAction: 'insert', data: new TextEncoder().encode('printf fixture'), controlGeneration: 2n, sequence: 1n,
@@ -60,7 +86,10 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   verify.mockImplementationOnce(() => new Promise(resolve => { finishVerification = resolve }))
   fireEvent.click(screen.getByRole('button', { name: '插入终端' }))
   await waitFor(() => expect(verify).toHaveBeenCalledTimes(3))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: copy.close }))
+  fireEvent.click(within(panel()).getByRole('button', { name: copy.hideTerminalTools }))
+  expect(frame).toHaveAttribute('inert')
+  expect(screen.queryByText('printf fixture')).not.toBeInTheDocument()
+  await waitFor(() => expect(screen.getByRole('button', { name: copy.showTerminalTools })).toHaveFocus())
   await act(async () => finishVerification(create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } })))
   expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
 
@@ -73,12 +102,16 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   await act(async () => { for (const listener of listeners) listener(revocation) })
   expect(screen.queryByText('执行此命令？')).not.toBeInTheDocument()
   expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
+  expect(request.mock.calls.filter(([input]) => input.operation?.case === 'session' && input.operation.value.action === 'attach')).toHaveLength(1)
+  view.rerender(<Fixture width={960} available={false} />)
+  expect(screen.queryByRole('complementary', { name: copy.terminalTools })).not.toBeInTheDocument()
 })
 
 const rendering = vi.hoisted(() => ({
   pending: [] as (() => void)[],
   hold: false,
   keyHandler: null as ((event: KeyboardEvent) => boolean) | null,
+  viewport: undefined as HTMLElement | undefined,
 }))
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -87,7 +120,7 @@ vi.mock('@xterm/xterm', () => ({
     options = {}
     parser = { registerOscHandler: () => ({ dispose() {} }) }
     loadAddon() {}
-    open() {}
+    open(viewport: HTMLElement) { rendering.viewport = viewport }
     focus() {}
     attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) { rendering.keyHandler = handler }
     onData() { return { dispose() {} } }
@@ -96,6 +129,48 @@ vi.mock('@xterm/xterm', () => ({
   },
 }))
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }))
+
+test('尺寸同步失败后，下一次布局会重新发送当前终端尺寸', async () => {
+  let notifyResize!: () => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly update: () => void) {}
+    observe(element: HTMLElement) {
+      if (element !== rendering.viewport) return
+      Object.defineProperties(element, { clientWidth: { value: 1000 }, clientHeight: { value: 500 } })
+      notifyResize = this.update
+    }
+    unobserve() {}
+    disconnect() {}
+  })
+  const client = new RemoteClient({} as ConstructorParameters<typeof RemoteClient>[0], {
+    scope: { controller_id: 'phone' },
+  } as RemoteConnection)
+  const resize = vi.fn().mockRejectedValueOnce(new RemoteError('remote_recovering')).mockResolvedValue(create(ResponseSchema))
+  vi.spyOn(client, 'send').mockResolvedValue()
+  vi.spyOn(client, 'request').mockImplementation(async input => {
+    const action = input.operation?.case === 'session' && input.operation.value.action
+    if (action === 'attach') return create(ResponseSchema, { result: { case: 'attachment', value: { streamId: 'ssh-stream' } } })
+    if (action === 'control_status') return create(ResponseSchema, { result: { case: 'control', value: { ownerDeviceId: 'phone', generation: 2n } } })
+    if (action === 'resize') return resize(input.operation?.value)
+    return create(ResponseSchema)
+  })
+  const copy = remoteCopy('zh-CN')
+  const view = render(<RemoteTerminal client={client} session={create(SessionSchema, { id: 'session', generation: 1n })} copy={copy} theme="dark" />)
+  try {
+    await screen.findByRole('button', { name: copy.releaseControl })
+    await screen.findByRole('alert')
+    expect(resize).toHaveBeenCalledTimes(1)
+    act(() => notifyResize())
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(resize).toHaveBeenCalledTimes(2)
+    expect(resize).toHaveBeenLastCalledWith(expect.objectContaining({ columns: 80, rows: 24, controlGeneration: 2n }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: copy.inputStatus })) })
+    expect(resize).toHaveBeenCalledTimes(2)
+  } finally {
+    view.unmount()
+    vi.unstubAllGlobals()
+  }
+})
 
 test('关闭终端后迟到的输入授权按原代次回收', async () => {
   let resolveAcquisition!: (value: Response) => void

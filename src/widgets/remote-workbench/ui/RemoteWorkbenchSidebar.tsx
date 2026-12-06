@@ -61,7 +61,7 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
   }}>{copy.viewHosts}</Button>
   const pending = inventoryLoading && <div className={styles['sidebar-loading']} role="status"><Spin size="small" />{copy.loadingResources}</div>
 
-  return <aside id="remote-resources" className={styles.sidebar} hidden={hidden} aria-label={copy.resources}>
+  return <aside id="remote-resources" className={styles.sidebar} aria-hidden={hidden || undefined} inert={hidden} aria-label={copy.resources}>
     {children}
     <Tabs className={styles['resource-tabs']} activeKey={tab} destroyOnHidden={false} tabBarGutter={0}
       classNames={{ header: styles['resource-tab-nav'], body: styles['resource-tab-body'], content: styles['resource-tab-content'] }}

@@ -7,7 +7,8 @@ import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteWindowB
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
 import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, RemoteNotesWorkspace, RemoteSnippetsWorkspace, remoteCopy, remoteErrorText, snippetsCapability } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
-import { customSelectStyles, PanelToggleButton, uiStyles } from '#shared/ui'
+import { useElementWidth, useRafResizablePanelWidth } from '#shared/hooks'
+import { customSelectStyles, PanelToggleButton, SidebarResizeHandle, uiStyles } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
 import { RemoteSessionPanels } from './RemoteSessionPanels'
 import { RemoteOverview } from './RemoteOverview'
@@ -23,7 +24,11 @@ import type { RemoteResourceFilters, RemoteResourceTab } from '../model/resource
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
 const selectConfig = { className: customSelectStyles.select, classNames: { popup: { root: customSelectStyles['select-popup'] } } }
-const narrowResourcesQuery = '(max-width: 760px)'
+const narrowResourcesWidth = 760
+const narrowResourcesQuery = `(max-width: ${narrowResourcesWidth}px)`
+const minResourcesWidth = 216
+const minSessionWidth = 620
+const maxResourcesWidth = 424
 
 export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: RemoteWindowBridge; bootstrap: RemoteBootstrap; renderAgent?: (client: RemoteClient, active: boolean, quote?: RemoteAgentQuote) => ReactNode }) {
   const header = useRef<HTMLElement>(null)
@@ -93,6 +98,14 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const refreshAbort = useRef<AbortController | undefined>(undefined)
   const content = useRef<HTMLDivElement>(null)
   const sidebarToggle = useRef<GetRef<typeof Button>>(null)
+  const workbenchWidth = Math.floor(useElementWidth(content))
+  const resizeResources = workbenchWidth > narrowResourcesWidth && !sidebarCollapsed
+  const resourcePageVisible = workbenchWidth > 0 && workbenchWidth <= narrowResourcesWidth && !sidebarCollapsed
+  const resourcesResize = useRafResizablePanelWidth({
+    storageKey: 'termous.remote-workbench.resources-width.v1', defaultWidth: 272, minWidth: minResourcesWidth,
+    maxWidth: workbenchWidth ? Math.min(maxResourcesWidth, Math.max(minResourcesWidth, workbenchWidth - minSessionWidth)) : maxResourcesWidth,
+    side: 'left', enabled: resizeResources, targetRef: content, cssVariableName: '--remote-resources-width',
+  })
   const connectionId = connection?.id
   const connectionGeneration = connection?.scope.generation
   const desktops = Object.values(mediaDetails).filter(detail => detail.connectionId === connectionId)
@@ -326,7 +339,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
 
   return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><NoteForwardContext.Provider value={noteForwarding}><div className={styles.workbench}>
     <header ref={header} className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
-      <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar}><PanelToggleButton ref={sidebarToggle} side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
+      <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} trigger={['hover', 'focus']}><PanelToggleButton ref={sidebarToggle} side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
         aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
         onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
       <div className={styles.identity}><span className={styles['device-icon']}><Monitor size={19} /></span><div><strong title={bootstrap.deviceName}>{bootstrap.deviceName}</strong><small>{copy.title}</small></div></div>
@@ -341,14 +354,17 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       {bridge.windowControls && bootstrap.platform !== 'darwin' ? <RemoteWindowControls bridge={bridge} onError={setError} /> : null}
     </header>
     <div ref={content} className={styles.body} data-resources-visible={!sidebarCollapsed}>
-      <RemoteWorkbenchSidebar hidden={sidebarCollapsed} copy={copy} tab={resourceTab} filters={filters} inventory={inventory} icons={client?.hostIcons}
-        selectedSession={activeView === 'session' ? selected : undefined} ready={ready} creating={busy} refreshEnabled={Boolean(client && !closed)}
-        refreshing={refreshing} inventoryLoading={!inventory && (connecting || refreshing)}
-        onTabChange={setResourceTab} onFilterChange={(tab, value) => setFilters(previous => ({ ...previous, [tab]: value }))}
-        refresh={() => void refresh()} name={name} open={open} end={session => void endSession(session)} create={(id, kind) => void create(id, kind)}>
-        <RemoteSidebarNavigation active={activeView} available={availableTools} ready={ready} hidden={sidebarCollapsed} copy={copy} navigate={navigate} />
-      </RemoteWorkbenchSidebar>
-      <main className={styles.main} aria-label={copy.title} inert={codingRecovering || undefined}>
+      <div className={styles['resources-slot']}>
+        <RemoteWorkbenchSidebar hidden={sidebarCollapsed} copy={copy} tab={resourceTab} filters={filters} inventory={inventory} icons={client?.hostIcons}
+          selectedSession={activeView === 'session' ? selected : undefined} ready={ready} creating={busy} refreshEnabled={Boolean(client && !closed)}
+          refreshing={refreshing} inventoryLoading={!inventory && (connecting || refreshing)}
+          onTabChange={setResourceTab} onFilterChange={(tab, value) => setFilters(previous => ({ ...previous, [tab]: value }))}
+          refresh={() => void refresh()} name={name} open={open} end={session => void endSession(session)} create={(id, kind) => void create(id, kind)}>
+          <RemoteSidebarNavigation active={activeView} available={availableTools} ready={ready} hidden={sidebarCollapsed} copy={copy} navigate={navigate} />
+        </RemoteWorkbenchSidebar>
+      </div>
+      {resizeResources && <SidebarResizeHandle controls="remote-resources" resize={resourcesResize} />}
+      <main className={styles.main} aria-label={copy.title} inert={resourcePageVisible || codingRecovering || undefined}>
         {client && notesAvailable && visitedTools.has('notes') && !closed && <RemoteNotesWorkspace
           key={`${client.connection.id}:${client.connection.scope.generation}:${inventory?.revision ?? ''}`}
           client={client} copy={copy} contextName={bootstrap.deviceName} active={notesActive} connected={ready} />}
@@ -373,7 +389,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready} /> : activeView === 'session' && tabs.length ?
           <RemoteSessionPanels onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
             key={connection?.id} connected={ready} client={client} tabs={tabs} selected={selected} inventory={inventory} localTasks={localTasks} copy={copy} theme={bootstrap.theme} name={name}
-            snippetsAvailable={snippetsGranted && !snippetAccessChecking}
+            terminalToolsAvailable={!resourcePageVisible} snippetsAvailable={snippetsGranted && !snippetAccessChecking}
             reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}
             select={setSelected} close={id => { const remaining = tabs.filter(tab => tab.id !== id); setTabs(remaining); if (id === selected) setSelected(remaining[remaining.length - 1]?.id ?? ''); if (!remaining.length) setView('overview') }} changed={() => void refresh()} /> :
           <RemoteOverview inventory={inventory} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}

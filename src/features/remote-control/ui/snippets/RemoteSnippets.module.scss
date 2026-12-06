@@ -147,19 +147,27 @@
 }
 
 .detail-footer {
-  display: flex;
+  display: grid;
   flex-shrink: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 6px 8px;
   border-top: 1px solid var(--border);
   background: var(--chrome-bg);
   color: var(--text-secondary);
   padding: 8px clamp(12px, 4cqi, 24px);
   font-size: 12px;
 
-  > span { margin-inline-end: auto; }
+  > span {
+    grid-column: 1 / -1;
+    line-height: 1.5;
+  }
+
+  > :global(.ant-btn) {
+    height: auto;
+    min-height: 34px;
+    padding-inline: 8px;
+    white-space: normal;
+  }
 }
 
 @container (width <= 360px) {

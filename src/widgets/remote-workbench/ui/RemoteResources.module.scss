@@ -1,13 +1,11 @@
 .sidebar {
   display: flex;
-  width: 272px;
+  width: var(--remote-resources-expanded-width, 272px);
   min-height: 0;
   flex-shrink: 0;
   flex-direction: column;
   border-right: 1px solid var(--border);
   background: var(--sidebar-bg);
-
-  &[hidden] { display: none; }
 }
 
 .navigation {
@@ -462,11 +460,6 @@
 .session-status[data-state="connecting"] { color: var(--warning); }
 
 
-@media (width <= 960px) {
-  .sidebar { width: 248px; }
-}
-
 @media (width <= 760px) {
-  .sidebar { width: 100%; }
   .end-session { opacity: 1; }
 }

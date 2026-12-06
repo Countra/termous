@@ -140,6 +140,7 @@ export function useResizablePanelWidth({
   )
 
   return {
+    side,
     width,
     minWidth,
     maxWidth,

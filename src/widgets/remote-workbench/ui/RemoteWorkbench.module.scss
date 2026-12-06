@@ -1,3 +1,5 @@
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
+
 .workbench {
   display: flex;
   height: 100dvh;
@@ -102,12 +104,28 @@
 .disconnect { font-size: 12px; }
 
 .body {
+  --remote-resources-expanded-width: var(--remote-resources-width, 272px);
+
+  @include sidebar.width(var(--remote-resources-expanded-width));
+
   position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
+  container-type: inline-size;
+
+  &[data-resources-visible='false'] { --workspace-sidebar-progress: 0; }
 }
 
+.resources-slot {
+  display: flex;
+  width: var(--workspace-sidebar-width);
+  min-height: 0;
+  flex: none;
+  justify-content: flex-end;
+  overflow: clip;
+  background: var(--app-bg);
+}
 
 .main {
   display: grid;
@@ -124,6 +142,42 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
+}
+
+.session-stage,
+.pane-area {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+
+.session-stage {
+  position: relative;
+  container-type: inline-size;
+}
+
+.pane-area { container: remote-session / inline-size; }
+
+.session-library {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+
+  &:empty { display: none; }
+
+  &:has(> [data-compact='true']) {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    inset-inline-end: 0;
+  }
+}
+
+.session-stage:has(> .session-library > [data-compact='true'][data-expanded='true']) > .pane-area {
+  // 窄窗保留终端视口尺寸，只暂停被侧栏盖住的会话交互。
+  interactivity: inert;
 }
 
 .panes {
@@ -144,8 +198,20 @@
   overflow: hidden;
 }
 
-.paired .pane {
-  border-inline-end: 1px solid var(--border);
+.paired .pane:not([hidden]) ~ .pane:not([hidden]) {
+  border-inline-start: 1px solid var(--border);
+}
+
+@container remote-session (width <= 760px) {
+  .paired {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+
+  .paired .pane:not([hidden]) ~ .pane:not([hidden]) {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
 }
 
 .session-toolbar {
@@ -276,7 +342,14 @@
 }
 
 @media (width <= 760px) {
-  .body[data-resources-visible="true"] .main { display: none; }
+  .body { --remote-resources-expanded-width: 100cqi; }
+
+  .resources-slot {
+    position: absolute;
+    z-index: 1;
+    inset-block: 0;
+    inset-inline-start: 0;
+  }
 
   .device-icon,
   .divider { display: none; }
@@ -288,15 +361,6 @@
   }
   .disconnect-label { display: none; }
 
-  .paired {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: repeat(2, minmax(0, 1fr));
-  }
-
-  .paired .pane {
-    border-inline-end: 0;
-    border-bottom: 1px solid var(--border);
-  }
   .footer-metrics { gap: 10px; }
 }
 

@@ -84,7 +84,7 @@ export function RemoteSnippetDetail({ client, copy, snippet, group, target, onEd
     setPending(true)
     setIssue(undefined)
     try {
-      // 发送前复核已预览的版本和展开内容。关闭抽屉或更换输入租约后，丢弃迟到的核对结果。
+      // 发送前复核已预览的版本和展开内容。离开预览或更换输入租约后，丢弃迟到的核对结果。
       const current = await renderRemoteSnippet(client, snippet, values)
       if (!mounted.current) return
       if (target.capture() !== binding) {

@@ -1,16 +1,18 @@
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { Button, Spin, Tooltip } from 'antd'
 import { Columns2, Folder, Monitor, Terminal } from 'lucide-react'
 import type { AppTheme, RemoteLocalTask } from '#common/contracts'
 import { type Inventory, isTransientRemoteReadError, RemoteClient, RemoteError, retryRemoteRead, type Session } from '#entities/remote-control'
 import { RemoteDesktop, RemoteFeedback, RemoteFiles, RemoteHostKey, RemoteTerminal, remoteErrorText, type RemoteCopy } from '#features/remote-control'
+import { useElementWidth } from '#shared/hooks'
 import { SessionTabButton, SessionTabStrip } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
 
 interface Props {
   onMediaDetails?: RemoteDesktopMediaChanged
   connected?: boolean
+  terminalToolsAvailable?: boolean
   snippetsAvailable?: boolean
   onQuote?: (session: Session, text: string) => void
   client: RemoteClient; tabs: Session[]; selected: string; inventory?: Inventory
@@ -20,8 +22,12 @@ interface Props {
   select(id: string): void; close(id: string): void; changed(): void
 }
 
-export function RemoteSessionPanels({ connected = true, tabs, selected, inventory, copy, name, select, close, ...body }: Props) {
+export function RemoteSessionPanels({ connected = true, terminalToolsAvailable = true, tabs, selected, inventory, copy, name, select, close, ...body }: Props) {
   const [split, setSplit] = useState(false)
+  const stage = useRef<HTMLDivElement>(null)
+  const [libraryHost, setLibraryHost] = useState<HTMLDivElement | null>(null)
+  const stageWidth = Math.floor(useElementWidth(stage))
+  const librarySlot = terminalToolsAvailable && libraryHost ? { host: libraryHost, width: stageWidth } : undefined
   const primary = tabs.find(item => item.id === selected)
   const secondary = tabs.find(item => item.kind !== primary?.kind)
   const paired = split && primary && secondary
@@ -49,17 +55,23 @@ export function RemoteSessionPanels({ connected = true, tabs, selected, inventor
       <Tooltip title={copy.split}><Button className={styles['split-toggle']} type="text" disabled={!secondary}
         aria-label={copy.split} aria-pressed={Boolean(paired)} icon={<Columns2 size={16} />} onClick={() => setSplit(value => !value)} /></Tooltip>
     </div>
-    <div className={`${styles.panes} ${paired ? styles.paired : ''}`}>
-      {tabs.map(session => <section key={session.id} id={`remote-session-${session.id}`} role="tabpanel" aria-labelledby={`remote-session-tab-${session.id}`} className={styles.pane} hidden={session.id !== selected && (!paired || session.id !== secondary.id)}>
-        <RemoteSessionBody {...body} session={session} inventory={inventory} copy={copy} connected={connected}
-          active={session.id === selected || Boolean(paired && session.id === secondary.id)} />
-      </section>)}
+    <div ref={stage} className={styles['session-stage']}>
+      <div className={styles['pane-area']}>
+        <div className={`${styles.panes} ${paired ? styles.paired : ''}`}>
+          {tabs.map(session => <section key={session.id} id={`remote-session-${session.id}`} role="tabpanel" aria-labelledby={`remote-session-tab-${session.id}`} className={styles.pane} hidden={session.id !== selected && (!paired || session.id !== secondary.id)}>
+            <RemoteSessionBody {...body} session={session} inventory={inventory} copy={copy} connected={connected}
+              librarySlot={librarySlot} active={session.id === selected || Boolean(paired && session.id === secondary.id)} />
+          </section>)}
+        </div>
+      </div>
+      <div ref={setLibraryHost} className={styles['session-library']} />
     </div>
   </div>
 }
 
 type BodyProps = Pick<Props, 'client' | 'copy' | 'theme' | 'inventory' | 'localTasks' | 'onMediaDetails' | 'onQuote' | 'changed' | 'reconnect' | 'reconnecting' | 'snippetsAvailable'> & {
   session: Session; active: boolean; connected: boolean
+  librarySlot: ComponentProps<typeof RemoteTerminal>['librarySlot']
 }
 
 function RemoteSessionBody(props: BodyProps) {
@@ -107,14 +119,14 @@ function RemoteMissingSession(props: BodyProps & { canReconnect: boolean }) {
   return <div className={styles.loading}><RemoteFeedback tone="info" message={remoteErrorText(copy, result.error)} action={action} /></div>
 }
 
-function RemoteSessionView({ session, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed, snippetsAvailable }: BodyProps) {
+function RemoteSessionView({ session, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed, snippetsAvailable, librarySlot }: BodyProps) {
   if (session.kind === 'desktop') return connected
     ? <RemoteDesktop onMediaDetails={onMediaDetails} client={client} session={session} localTasks={localTasks} changed={changed} active={active} />
     : <div className={styles.loading}><Spin /><span>{copy.recovering}</span></div>
   if (session.hostKeyChallengeId) return <div className={styles.challenge}><RemoteHostKey key={session.hostKeyChallengeId} client={client} session={session} copy={copy} changed={changed} /></div>
   if (session.state !== 'connected') return <div className={styles.loading}>{session.state === 'connecting' ? <Spin /> : <RemoteFeedback tone="info" message={copy.disconnected} />}</div>
   return session.kind === 'ssh' ? <RemoteTerminal onQuote={onQuote ? text => onQuote(session, text) : undefined}
-    client={client} session={session} copy={copy} theme={theme} notesPolicyRevision={inventory?.revision} notesAvailable={connected && active}
-    snippetsAvailable={connected && active && snippetsAvailable} />
+    client={client} session={session} copy={copy} theme={theme} inventoryRevision={inventory?.revision} notesAvailable={connected && active}
+    librarySlot={librarySlot} snippetsAvailable={connected && active && snippetsAvailable} />
     : <RemoteFiles client={client} session={session} copy={copy} roots={inventory?.roots ?? []} operations={inventory?.operations ?? []} transfers={inventory?.transfers} localTasks={localTasks} changed={changed} />
 }

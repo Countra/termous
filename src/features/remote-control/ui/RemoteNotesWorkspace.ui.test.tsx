@@ -3,7 +3,7 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import {afterEach, expect, it, vi} from 'vitest'
 import {RemoteError, type RemoteClient} from '#entities/remote-control'
 import {remoteCopy} from '../model/copy'
-import {RemoteNotes} from './RemoteNotes'
+import {RemoteNotesWorkspace} from './RemoteNotesWorkspace'
 
 vi.mock('react-i18next', () => ({useTranslation: () => ({t: (key: string) => key})}))
 const copy = remoteCopy('en-US')
@@ -36,10 +36,8 @@ function fixture(multiple = false) {
     return () => { notify = undefined }
   }} as unknown as RemoteClient
   const insert = vi.fn<() => boolean | 'queue_full'>(() => 'queue_full')
-  const inserted = vi.fn()
-  const view = render(<App><RemoteNotes client={client} copy={copy} capture={() => 'binding'} onInsert={insert} onInserted={inserted} /></App>)
+  const view = render(<App><RemoteNotesWorkspace client={client} copy={copy} capture={() => 'binding'} onInsert={insert} /></App>)
   async function open() {
-    fireEvent.click(screen.getByRole('button', {name:copy.notes}))
     fireEvent.click(await screen.findByRole('button', {name:'Runbook'}))
     fireEvent.click(await screen.findByRole('button', {name:'notes.insert'}))
     const field = await screen.findByRole('textbox', {name:'notes.commandText'})
@@ -51,7 +49,7 @@ function fixture(multiple = false) {
     nextRead = new Promise<void>(resolve => { release = resolve })
     return release
   }
-  return {open, insert, inserted, request, view, holdRead, invalidate: () => notify?.({type:'notes_invalidated'}),
+  return {open, insert, request, view, holdRead, invalidate: () => notify?.({type:'notes_invalidated'}),
     addressChanged:() => {version++}, edit:() => {version++; revision++}, revoke:() => {forbidden = true}}
 }
 it('忽略旧宿主附带的地址，确认时仍重新核验正文', async () => {
@@ -63,11 +61,9 @@ it('忽略旧宿主附带的地址，确认时仍重新核验正文', async () =
   await waitFor(() => expect(f.insert).toHaveBeenCalledTimes(1))
   expect(await modal.findByText('notes.queueFull')).toBeInTheDocument()
   expect(modal.getByRole('textbox')).toHaveValue('pwd')
-  expect(f.inserted).not.toHaveBeenCalled()
   f.insert.mockReturnValue(true)
   fireEvent.click(modal.getByRole('button', {name:'notes.insert'}))
   await waitFor(() => expect(screen.queryByRole('textbox', {name:'notes.commandText'})).toBeNull())
-  await waitFor(() => expect(f.inserted).toHaveBeenCalledTimes(1))
   expect(f.insert.mock.calls).toEqual([['pwd', 'binding'], ['pwd', 'binding']])
 })
 it('正文已变更时保留过期草稿并阻止发送', async () => {
@@ -90,10 +86,9 @@ it('主机已撤权时，确认前清理正文与草稿', async () => {
 
 it('退出正文后再次打开，只在主机重新授权读取后展示内容', async () => {
   const f = fixture()
-  fireEvent.click(screen.getByRole('button', {name:copy.notes}))
   fireEvent.click(await screen.findByRole('button', {name:'Runbook'}))
   expect(await screen.findByRole('heading', {name:'Runbook'})).toBeInTheDocument()
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name:copy.backToNotes}))
+  fireEvent.click(screen.getByRole('button', {name:copy.backToNotes}))
   const entry = await screen.findByRole('button', {name:'Runbook'})
   f.request.mockImplementationOnce(() => new Promise(() => {}))
   fireEvent.click(entry)
@@ -103,7 +98,6 @@ it('退出正文后再次打开，只在主机重新授权读取后展示内容'
 
 it('快速切回上一条笔记时等待宿主重新授权，忽略另一条笔记的迟到响应', async () => {
   const f = fixture(true)
-  fireEvent.click(screen.getByRole('button', {name: copy.notes}))
   const first = await screen.findByRole('button', {name: 'Runbook'})
   fireEvent.click(first)
   await screen.findByRole('heading', {name: 'Runbook'})
@@ -146,7 +140,6 @@ it('撤权通知清除正文与确认框并丢弃迟到的读取响应', async (
 
 it('可拖动目录宽度，窗口收窄时为正文保留空间并记住已保存宽度', async () => {
   fixture()
-  fireEvent.click(screen.getByRole('button', {name: copy.notes}))
   await screen.findByRole('button', {name: 'Runbook'})
   const browser = screen.getByRole('complementary', {name: copy.noteList}).parentElement!.parentElement!
   let width = 900

@@ -386,10 +386,6 @@
 
 .empty-body { margin: 0; color: var(--text-secondary); }
 
-.drawer-section:global(.ant-drawer-section) { background: var(--app-bg); }
-.drawer-header:global(.ant-drawer-header) { padding: 11px 16px; }
-.drawer-body:global(.ant-drawer-body) { display: flex; overflow: hidden; padding: 0; }
-
 .browser[data-layout="compact"] {
   grid-template-columns: minmax(0, 1fr);
 
