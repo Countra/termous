@@ -445,6 +445,9 @@ test('历史缓存淘汰后再选择会话从最新页读取，不沿用旧游�
 
 test('删除会话仅清理本来源本会话的折叠记录', async () => {
   const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
+  f.mocks.command.mockImplementation(async (action, session_id, request) => ({
+    operation: { ...request, id: request.operation_id, action, session_id, state: 'completed' },
+  }))
   await waitFor(() => expect(view.result.current.connected).toBe(true))
   const views = view.result.current.presentation.processViews
   const scope = 'codex\0source'
@@ -452,4 +455,25 @@ test('删除会话仅清理本来源本会话的折叠记录', async () => {
   for (const prefix of entries) views.set(prefix + 'work', true)
   await act(async () => { await view.result.current.command('delete', { confirmed: true }, 'a') })
   expect([...views.keys()]).toEqual(entries.slice(1).map(prefix => prefix + 'work'))
+})
+
+test('原生删除通知清理当前会话及迟到摘要，保留其他会话状态', async () => {
+  const f = fixture(), session = await f.mocks.session()
+  const other = { ...session, id: 'b', title: 'B' }
+  f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session, other] })
+  f.mocks.sessions.mockResolvedValue({ items: [session, other] })
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.sessions).toHaveLength(2))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  await act(async () => {
+    const scope = connected.connection
+    f.event({ ...scope, type: 'invalidate', reason: 'deleted', session_id: 'a', sequence: 2 })
+    f.event({ ...scope, type: 'session', session_id: 'a', session, sequence: 3 })
+    f.event({ ...scope, type: 'invalidate', reason: 'deleted', session_id: 'a', sequence: 4 })
+  })
+  expect(view.result.current.selected).toBe('')
+  expect(view.result.current.snapshot.sessions.map(value => value.id)).toEqual(['b'])
+  expect(view.result.current.sessions.map(value => value.id)).toEqual(['b'])
+  expect(f.mocks.command).not.toHaveBeenCalled()
 })

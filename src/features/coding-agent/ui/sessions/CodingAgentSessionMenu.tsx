@@ -1,15 +1,15 @@
 import { useRef, useState } from 'react'
 import { Button, Dropdown } from 'antd'
-import { Archive, ArchiveRestore, GitFork, Info, MoreHorizontal, Settings2, SquarePen, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, GitFork, Info, MoreHorizontal, Settings2, SquarePen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import type { CodingAgentAction } from '#common/coding-agent'
 import { CodingAgentToolbarTooltip } from '../primitives/CodingAgentToolbarTooltip'
 import styles from './CodingAgentSessionMenu.module.scss'
 
-type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' | 'archive' | 'delete'> | 'settings' | 'properties'
+type SessionAction = Extract<CodingAgentAction, 'rename' | 'fork' | 'unarchive' | 'archive'> | 'settings' | 'properties'
 
-const actionIcons = { settings: Settings2, rename: SquarePen, properties: Info, fork: GitFork, archive: Archive, unarchive: ArchiveRestore, delete: Trash2 }
+const actionIcons = { settings: Settings2, rename: SquarePen, properties: Info, fork: GitFork, archive: Archive, unarchive: ArchiveRestore }
 
 export function CodingAgentSessionMenu({ archived, onAction, permitted }: { archived: boolean; onAction: (action: SessionAction) => void; permitted?: (action: SessionAction) => boolean }) {
   const { t } = useTranslation()
@@ -22,7 +22,6 @@ export function CodingAgentSessionMenu({ archived, onAction, permitted }: { arch
       key,
       icon: <Icon size={15} aria-hidden="true" />,
       label: t(key === 'settings' ? 'codingAgent.sessionSettings' : key === 'properties' ? 'codingAgent.details' : `codingAgent.${key}`),
-      danger: key === 'delete',
       onClick: () => {
         trigger.current?.focus()
         onAction(key)
@@ -37,7 +36,6 @@ export function CodingAgentSessionMenu({ archived, onAction, permitted }: { arch
         actionItem('properties'),
         actionItem('settings'),
         actionItem(archived ? 'unarchive' : 'archive'),
-        actionItem('delete'),
       ].filter(item => !permitted || permitted(item.key)),
       onKeyDown: event => {
         if (event.key !== 'Escape') return

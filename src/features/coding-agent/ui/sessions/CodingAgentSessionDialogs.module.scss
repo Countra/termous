@@ -1,2 +1,57 @@
 .rename { display: grid; gap: 12px; padding-block: 8px; }
 .rename label { color: var(--text-secondary); font-size: 12px; }
+
+.deletion {
+  display: grid;
+  gap: 12px;
+  padding-block: 8px;
+
+  p {
+    margin: 0;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+}
+
+.deletion-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--row-hover-bg);
+
+  strong {
+    display: -webkit-box;
+    overflow: hidden;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.deletion-icon {
+  display: grid;
+  flex: 0 0 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
+.deletion-feedback {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 13px;
+
+  svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--danger);
+  }
+}

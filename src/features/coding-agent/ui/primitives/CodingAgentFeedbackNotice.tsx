@@ -21,11 +21,12 @@ const reasonForCode: Record<string, string> = {
   remote_failed: 'failed',
 }
 
-export function CodingAgentFeedbackNotice({ feedback, id, action, dismiss, type = 'error' }: {
+export function CodingAgentFeedbackNotice({ feedback, id, action, dismiss, duration, type = 'error' }: {
   feedback: CodingAgentFeedback
   id?: string
   action?: ReactNode
   dismiss?: () => void
+  duration?: number
   type?: 'error' | 'warning'
 }) {
   const { t } = useTranslation()
@@ -41,7 +42,7 @@ export function CodingAgentFeedbackNotice({ feedback, id, action, dismiss, type 
     {diagnostic && <CodingAgentDiagnosticDetails value={diagnostic} />}
   </div>, [diagnostic, summary])
 
-  return <FeedbackMessage id={id} type={type} action={action} onClose={dismiss}
+  return <FeedbackMessage id={id} type={type} action={action} onClose={dismiss} duration={duration}
     title={t(`codingAgent.diagnostic.operations.${operation}`, { defaultValue: t('codingAgent.diagnostic.operations.command') })}
     description={description} />
 }

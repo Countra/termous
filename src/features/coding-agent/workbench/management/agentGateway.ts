@@ -34,7 +34,8 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
   }
   const operation = async (scope: CodingAgentScope, id: string) => {
     const result = decodeCodingAgentOperation(await call(Action.OPERATION, { ...scopeRequest(scope, operations.get(id)), grantId: '', operationId: id }))
-    return { ...result, id }
+    // 删除必须核对主机返回的原始操作身份。
+    return result.action === 'delete' ? result : { ...result, id }
   }
   const api: CodingAgentGateway = {
     snapshot,
@@ -83,6 +84,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
       const request = commandRequest(id, body)
       const wire = body.review ? body.review.action === 'implement' ? Action.IMPLEMENT : Action.REFINE : Action.COMMAND
       const result = decodeCodingAgentResult(await call(wire, { ...request, grantId: '', management: { ...request.management, command: action } }))
+      if (action === 'delete') return result
       return { ...result, operation: { ...result.operation, id: body.operation_id } }
     },
     async answer(scope, itemId, decision, fields, sessionId, turnId) {

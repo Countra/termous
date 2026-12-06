@@ -36,6 +36,15 @@ export class SubagentEvents {
     for (const [, listeners] of affected) for (const listener of listeners) listener(event)
   }
 
+  removeSession(event: CodingAgentEvent) {
+    this.sequence = Math.max(this.sequence, event.sequence)
+    const records = new Map(this.current.records)
+    if (event.session_id) records.delete(event.session_id)
+    this.current = { ...this.current, records, refresh: this.current.refresh + 1 }
+    this.revoke({ ...event, type: 'access-revoked' })
+    this.notify()
+  }
+
   resync(scope: CodingAgentScope, previous: CodingAgentScope, sequence: number) {
     this.sequence = sequence
     const same = codingAgentSourceKey(scope) === codingAgentSourceKey(previous) && scope.generation === previous.generation

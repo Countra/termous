@@ -30,6 +30,7 @@ import { CodingAgentSessionHome } from './sessions/CodingAgentSessionHome'
 import { CodingAgentSessionContinue } from './sessions/CodingAgentSessionContinue'
 import { CodingAgentDirectorySidebar } from './sessions/CodingAgentDirectorySidebar'
 import { CodingAgentSessionRenameDialog } from './sessions/CodingAgentSessionRenameDialog'
+import { CodingAgentSessionDeleteDialog } from './sessions/CodingAgentSessionDeleteDialog'
 import { CodingAgentSessionDetailsDialog, type CodingAgentSessionDetailsTab } from './sessions/details/CodingAgentSessionDetailsDialog'
 import { codingAgentEnginePresentation } from './engines/enginePresentation'
 import { CodingAgentWorkspaceStartup } from './CodingAgentWorkspaceStartup'
@@ -39,14 +40,14 @@ import type { McpIntegrationConfiguration } from '../model/useCodingAgentMcpStat
 import { CodingAgentToolbarTooltip } from './primitives/CodingAgentToolbarTooltip'
 import { CodingAgentOperationNotices } from './CodingAgentOperationNotices'
 import { CodingAgentWorkspaceNotices } from './CodingAgentWorkspaceNotices'
-import { CodingAgentPendingOperation } from '../model/operation'
+import { CodingAgentPendingOperation, type CodingAgentOperationStore } from '../model/operation'
 import styles from './CodingAgent.module.scss'
 
 const minSidebarWidth = 216
 const maxSidebarWidth = 480
 const conversationMinWidth = 420
 
-export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, onOpenMCPSettings, mcpConfiguration, mcpAuthorization, integrationActive, settingsVersion, workbenchAction }: {
+export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings, onOpenMCPSettings, mcpConfiguration, mcpAuthorization, integrationActive, settingsVersion, workbenchAction, operationStore }: {
   api: CodingAgentGateway
   workspaceApi?: CodingAgentWorkspaceGateway
   target?: { engine_id?: string; source_id: string; session_id: string }
@@ -57,8 +58,9 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   integrationActive?: boolean
   settingsVersion?: number
   workbenchAction?: ReactNode
+  operationStore?: CodingAgentOperationStore
 }) {
-  const { t } = useTranslation(), state = useCodingAgent(api, target, workspaceApi, settingsVersion), [modal, holder] = Modal.useModal()
+  const { t } = useTranslation(), state = useCodingAgent(api, target, workspaceApi, settingsVersion, operationStore), [modal, holder] = Modal.useModal()
   const host = useContext(CodingAgentHost)
   const [listOpen, setListOpen] = useState(false), [create, setCreate] = useState(false), [directory, setDirectory] = useState('')
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.coding-agent.sidebar-collapsed' + (host ? '.' + host.storageKey : ''), false), sidebarId = useId()
@@ -73,6 +75,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     side: 'left', targetRef: workspaceRef, cssVariableName: '--workspace-sidebar-width', enabled: resizeEnabled,
   })
   const [rename, setRename] = useState<{ scope: CodingAgentScope; session: CodingAgentSession }>()
+  const [deletion, setDeletion] = useState<{ source: string; generation: string; session: CodingAgentSession }>()
   const [sessionSettings, setSessionSettings] = useState<{ sourceKey: string; generation: string; sessionId: string }>()
   const [initialDetailTab, setInitialDetailTab] = useState<CodingAgentSessionDetailsTab>('overview')
   const [resumeAfterRead, setResumeAfterRead] = useState<string>()
@@ -83,7 +86,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   const presentation = codingAgentEnginePresentation(engine)
   const connectionStatus = t(`codingAgent.${scope.state}`, { defaultValue: scope.state })
   useEffect(() => { if (!state.connected) setListOpen(false) }, [state.connected])
-  const organization = useCodingAgentDirectory(workspaceApi, scope, state.connected, state.search, state.archived, host?.storageKey)
+  const organization = useCodingAgentDirectory(workspaceApi, scope, state.connected, state.search, state.archived, host?.storageKey, state.deletedSessions)
   const { refreshVisible } = organization
   const { refreshSelectedSession } = state
   useEffect(() => {
@@ -189,9 +192,27 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} reviewDocument={reviewDocument} drafts={state.presentation.drafts}
     draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={(file, signal) => api.upload(scope, file, session.id, signal)}
     onError={(error, operation) => state.report('composer', error, operation ?? 'command')} /> : null
-  const guarded = (action: 'archive' | 'delete') => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t(`codingAgent.${action}`), content: t('codingAgent.confirmShared'), okButtonProps: { danger: action === 'delete' }, onOk: () => command(action, { confirmed: true }) })
+  const archiveSelected = () => modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.archive'), content: t('codingAgent.confirmArchive'), onOk: () => command('archive', { confirmed: true }) })
   const actionUnavailable = state.disconnecting || state.snapshot.closing
   const mutationUnavailable = actionUnavailable || state.busy
+  const sourceKey = codingAgentSourceKey(scope)
+  const activeDeletion = deletion?.source === sourceKey && deletion.generation === scope.generation ? deletion : undefined
+  const deletionId = activeDeletion?.session.id
+  const deleteReceipt = state.operations.find(operation => operation.action === 'delete' && operation.source_id === scope.source_id &&
+    operation.session_id === deletionId && (operation.state === 'uncertain' || operation.state === 'submitted'))
+  const deleteAvailable = state.connected && !actionUnavailable && !!scope.capabilities['command/delete']?.available && (!host || host.full)
+  function deleteAction(target: CodingAgentSession) {
+    if (!deleteAvailable || target.subagent || state.deletedSessions.has(target.id)) return
+    return () => setDeletion({ source: sourceKey, generation: scope.generation, session: target })
+  }
+  const liveDeletion = state.snapshot.sessions.find(value => value.id === deletionId)
+    ?? (session?.id === deletionId ? session : undefined) ?? activeDeletion?.session
+  const deletionRunning = !!liveDeletion && (['active', 'inProgress', 'uncertain'].includes(liveDeletion.status) || liveDeletion.compacting)
+  const deleteBlocked = deletionId && state.deletedSessions.has(deletionId) ? t('codingAgent.diagnostic.reasons.session_not_found')
+    : !deleteAvailable ? t('codingAgent.deleteSessionDialog.unavailable')
+      : deletionRunning
+        ? t('codingAgent.diagnostic.reasons.delete_running')
+        : mutationUnavailable ? t('codingAgent.diagnostic.reasons.busy') : undefined
   const unresolved = (id: string, action: 'resume' | 'fork') => state.operations.some(operation => operation.source_id === scope.source_id
     && operation.generation === scope.generation && operation.session_id === id && operation.action === action
     && (operation.state === 'uncertain' || operation.state === 'submitted'))
@@ -249,11 +270,12 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     }
   }
   const visibleOperations = state.operations.filter(operation => operation.source_id === scope.source_id &&
-    (!operation.session_id || operation.session_id === state.selected || operation.action === 'start' || operation.action === 'fork'))
+    (!operation.session_id || operation.session_id === state.selected || operation.action === 'start' || operation.action === 'fork' || operation.action === 'delete') &&
+    operation.id !== deleteReceipt?.id)
   const sessionList = () => workspaceApi ? <CodingAgentDirectorySidebar showSearch={false} directory={organization} source={scope.source_id} engine={engine} sessions={state.snapshot.sessions} pending={new Set(state.snapshot.interactions.filter(i => i.state === 'pending').map(i => i.session_id))} selected={state.selected} query={state.search} archived={state.archived} connected={state.connected}
-    select={openDirectorySession} search={state.setSearch} setArchived={state.setArchived} create={openCreate} rename={openRename} properties={openSessionDetails}
-    archive={value => { modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.archive'), content: t('codingAgent.confirmShared'), onOk: () => state.command('archive', { confirmed: true }, value.id) }) }} />
-    : <CodingAgentSessionList showSearch={false} query={state.search} sessions={state.sessions} selected={state.selected} archived={state.archived} next={state.next} select={id => { state.select(id); setListOpen(false) }} search={state.setSearch} setArchived={state.setArchived} more={state.moreSessions} create={() => openCreate()} rename={openRename} properties={openSessionDetails} />
+    select={openDirectorySession} search={state.setSearch} setArchived={state.setArchived} create={openCreate} rename={openRename} properties={openSessionDetails} deleteAction={deleteAction}
+    archive={value => { modal.confirm({ rootClassName: modalSurfaceStyles.root, title: t('codingAgent.archive'), content: t('codingAgent.confirmArchive'), onOk: () => state.command('archive', { confirmed: true }, value.id) }) }} />
+    : <CodingAgentSessionList showSearch={false} query={state.search} sessions={state.sessions} selected={state.selected} archived={state.archived} next={state.next} select={id => { state.select(id); setListOpen(false) }} search={state.setSearch} setArchived={state.setArchived} more={state.moreSessions} create={() => openCreate()} rename={openRename} properties={openSessionDetails} deleteAction={deleteAction} />
   const conversationHeader = <>
     <h2 className={styles['conversation-title']}>
       <Folder size={15} aria-hidden="true" />
@@ -269,7 +291,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
         if (action === 'settings') openSessionSettings(session.id)
         else if (action === 'rename') openRename(session)
         else if (action === 'properties') openSessionDetails(session)
-        else if (action === 'archive' || action === 'delete') guarded(action)
+        else if (action === 'archive') archiveSelected()
         else if (action === 'fork') void forkSession(session.id)
         else void command(action).catch(() => undefined)
       }} />}
@@ -311,8 +333,8 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
             <CodingAgentToolbarTooltip title={refreshLabel}><Button type="text" aria-label={refreshLabel}
               className={styles['header-action']} icon={<RefreshCw size={16} aria-hidden="true" />}
               onClick={() => { state.refresh(); organization.refresh(); configuration.refresh() }} /></CodingAgentToolbarTooltip>
-            <CodingAgentOperationNotices operations={visibleOperations} check={state.reconcile}
-              dismiss={state.dismissOperation} buttonClassName={styles['header-action']} />
+            <CodingAgentOperationNotices operations={visibleOperations} check={async operation => { await state.reconcile(operation) }}
+              buttonClassName={styles['header-action']} />
             {(!host || host.full) && <CodingAgentToolbarTooltip title={state.disconnecting ? t('codingAgent.disconnecting') : disconnectLabel}>
               <Button type="text" danger aria-label={disconnectLabel} aria-busy={state.disconnecting} loading={state.disconnecting}
                 className={styles['header-action']} icon={<Unplug size={17} aria-hidden="true" />} onClick={() => modal.confirm({
@@ -369,6 +391,11 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       openGlobalSettings={onOpenSettings} />}
     {rename && renameCurrent && <CodingAgentSessionRenameDialog key={`${rename.scope.generation}:${rename.session.id}`} title={rename.session.title} busy={state.busy}
       save={title => state.command('rename', { title }, rename.session.id)} close={() => setRename(value => value === rename ? undefined : value)} />}
+    {activeDeletion && <CodingAgentSessionDeleteDialog key={`${activeDeletion.generation}:${activeDeletion.session.id}`}
+      title={activeDeletion.session.title || activeDeletion.session.preview || t('codingAgent.untitled')}
+      blocked={deleteBlocked} receipt={deleteReceipt} targetMissing={state.deletedSessions.has(activeDeletion.session.id)}
+      remove={() => state.command('delete', { confirmed: true }, activeDeletion.session.id)} check={state.reconcile}
+      close={() => setDeletion(value => value === activeDeletion ? undefined : value)} />}
     {inspected && <CodingAgentSessionDetailsDialog
       key={JSON.stringify([codingAgentSourceKey(scope), scope.generation, inspected.session.id, initialDetailTab])}
       {...inspected} api={api} connection={scope} initialTab={initialDetailTab} organization={inspectedOrganization}

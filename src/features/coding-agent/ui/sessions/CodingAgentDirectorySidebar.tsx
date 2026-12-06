@@ -15,10 +15,11 @@ import { CodingAgentSessionRow } from './CodingAgentSessionRow'
 import styles from './CodingAgentDirectory.module.scss'
 import listStyles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentDirectorySidebar({ directory, source, engine, sessions, pending, selected, query, archived, connected, showSearch = true, select, search, setArchived, create, rename, properties, archive }: {
+export function CodingAgentDirectorySidebar({ directory, source, engine, sessions, pending, selected, query, archived, connected, showSearch = true, select, search, setArchived, create, rename, properties, archive, deleteAction }: {
   directory: CodingAgentDirectoryState; source: string; engine?: string; sessions: CodingAgentSession[]; pending: Set<string>; selected: string; query: string; archived: boolean; connected: boolean; showSearch?: boolean
   select: (id: string, summary: CodingAgentSession, continueOnSelect: boolean) => void; search: (value: string) => void; setArchived: (value: boolean) => void; create: (project?: CodingAgentProject) => void
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void; archive: (session: CodingAgentSession) => void
+  deleteAction?: (session: CodingAgentSession) => (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation(), [modal, holder] = Modal.useModal(), [draft, setDraft] = useState(query)
   const host = useContext(CodingAgentHost)
@@ -49,6 +50,7 @@ export function CodingAgentDirectorySidebar({ directory, source, engine, session
           drag={{ active: drag.dragging === session.id, disabled: !canOrganize || directory.busy || !!drag.moving || !!sort.dragging, descriptionId: dragHintId, start: event => drag.start(event, entry), end: drag.end }}
           pending={pending.has(session.id)} unavailable={entry.error} projectName={query ? directory.state.projects.find(p => p.id === entry.organization?.project_id)?.name : undefined}
           select={() => select(session.id, session, !archived && entry.availability === 'available' && !!entry.organization?.project_id)} rename={() => rename(session)} properties={() => properties(session)} renameDisabled={!connected || !!host && !host.permits(session.id, 'rename')}
+          deleteSession={deleteAction?.(session)}
           pin={!canOrganize ? undefined : () => { void directory.organize(session.id, { pinned: !entry.organization?.pinned_at }).catch(() => undefined) }}
           move={!canOrganize ? undefined : () => { directory.setError(''); setMove({ entry }); setMoveTarget(entry.organization?.project_id ?? '') }} archive={connected && !archived && (!host || host.permits(session.id, 'archive')) ? () => archive(session) : undefined} />
       })}

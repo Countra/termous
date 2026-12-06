@@ -1,5 +1,5 @@
 import { App, ConfigProvider } from 'antd'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
@@ -107,6 +107,75 @@ test('超限请求直接返回 413，编辑后可立即重发且不查询回执'
   await expect(send('first', 'a'.repeat(65537))).rejects.toMatchObject({ code: 'coding_request_too_large', status: 413 })
   await expect(send('edited', 'short')).resolves.toMatchObject({ operation: { id: 'edited', state: 'completed' } })
   expect(coding.mock.calls.map(([r]) => r.action)).toEqual([Action.COMMAND, Action.COMMAND])
+})
+
+test('删除回执身份不符时保留原操作供查询', async () => {
+  const envelope = managementSnapshot({ snapshot, grants: [], full_control: true })
+  const foreign = { ...scope, id: 'different-operation', action: 'delete', session_id: session.id, state: 'completed', created_at: 'now' }
+  const coding = vi.fn(async (r: Request) => r.action === Action.OPERATION ? foreign : { operation: foreign })
+  const { api } = createManagementGateways(clientFor(coding), undefined, envelope)
+  const body = { ...scope, operation_id: 'delete-request', confirmed: true }
+  await expect(submitCodingAgentCommand(api, 'delete', session.id, body)).rejects.toMatchObject({
+    operation: { id: body.operation_id, action: 'delete', state: 'uncertain' },
+  })
+  expect(coding.mock.calls.map(([r]) => r.action)).toEqual([Action.COMMAND, Action.OPERATION])
+})
+
+test('主机引擎换代后仍可查询原删除操作的回执', async () => {
+  let generation = scope.generation
+  let rejectDelete!: (error: Error) => void
+  const coding = vi.fn(async (r: Request) => {
+    switch (r.action) {
+      case Action.SNAPSHOT: return { snapshot: { ...snapshot, connection: { ...snapshot.connection, generation,
+        capabilities: { 'command/delete': { available: true, implemented: true } } } }, grants: [], full_control: true }
+      case Action.WORKSPACE: return { revision: 1, projects: [] }
+      case Action.DIRECTORY: return { revision: 1, items: r.management?.view === 'other' ? [{ session, availability: 'available' }] : [] }
+      case Action.SETTINGS_CONTEXT: return { permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }
+      case Action.MODELS: return []
+      case Action.COMMAND: return new Promise((_resolve, reject) => { rejectDelete = reject })
+      case Action.OPERATION:
+        if (r.generation !== generation) throw new RemoteError('coding_state_changed')
+        return { ...scope, id: r.operationId, action: 'delete', session_id: session.id, state: 'completed', created_at: 'now' }
+      default: throw new Error('unexpected ' + r.action)
+    }
+  })
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><RemoteCodingWorkspace client={clientFor(coding)} /></App></ConfigProvider>)
+  fireEvent.contextMenu(await screen.findByRole('button', { name: /On host/ }), { clientX: 40, clientY: 140 })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'codingAgent.delete' }))
+  const dialog = await screen.findByRole('dialog', { name: 'codingAgent.deleteSessionDialog.title' })
+  const confirm = within(dialog).getByRole('button', { name: 'codingAgent.deleteSessionDialog.confirm' })
+  await waitFor(() => expect(confirm).toBeVisible())
+  fireEvent.click(confirm)
+  await waitFor(() => expect(rejectDelete).toBeDefined())
+
+  generation = 'next-generation'
+  fireEvent.focus(window)
+  await waitFor(() => expect(coding.mock.calls.some(([r]) => r.action === Action.DIRECTORY && r.generation === generation)).toBe(true))
+  await act(async () => { rejectDelete(new Error('reply interrupted')) })
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.checkOperation' }))
+  expect(await screen.findByText('codingAgent.diagnostic.success.delete')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /On host/ })).not.toBeInTheDocument()
+  const submissions = coding.mock.calls.filter(([r]) => r.action === Action.COMMAND)
+  expect(submissions).toHaveLength(1)
+  expect(coding.mock.calls.some(([r]) => r.action === Action.OPERATION && r.generation === generation && r.operationId === submissions[0][0].operationId)).toBe(true)
+})
+
+test('远控订阅把已核验的删除事件直接交给工作台', async () => {
+  const envelope = managementSnapshot({ snapshot, grants: [], full_control: true })
+  const event = { ...scope, type: 'invalidate', reason: 'deleted', session_id: session.id, sequence: 3 }
+  const coding = vi.fn().mockResolvedValue({ cursor: '3', resync: true, events: [event] })
+  const { api } = createManagementGateways(clientFor(coding), undefined, envelope)
+  const receive = vi.fn(), error = vi.fn()
+  const unsubscribe = api.subscribe(receive, error)
+  const stop = api.watchSession?.(scope, session.id)
+  try {
+    await waitFor(() => expect(receive).toHaveBeenCalledWith(expect.objectContaining(event)))
+    expect(coding).toHaveBeenCalledTimes(1)
+    expect(error).not.toHaveBeenCalled()
+  } finally {
+    stop?.()
+    unsubscribe()
+  }
 })
 
 test('全控零项目可操作，计划决定绑定摘要，操作查询保留控制端请求标识', async () => {

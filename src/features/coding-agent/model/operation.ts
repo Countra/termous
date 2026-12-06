@@ -9,6 +9,32 @@ export class CodingAgentPendingOperation extends Error {
   }
 }
 
+export class CodingAgentOperationStore {
+  private readonly records = new Map<string, CodingAgentOperation>()
+  private readonly listeners = new Set<() => void>()
+  private snapshot: CodingAgentOperation[] = []
+
+  list = () => this.snapshot
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => { this.listeners.delete(listener) }
+  }
+
+  get(id: string) { return this.records.get(id) }
+
+  remember(operation: CodingAgentOperation) {
+    this.records.delete(operation.id)
+    this.records.set(operation.id, operation)
+    if (this.records.size > 20) {
+      const oldest = [...this.records.values()].find(receipt => receipt !== operation && ['completed', 'failed'].includes(receipt.state))
+      this.records.delete(oldest?.id ?? this.records.keys().next().value!)
+    }
+    this.snapshot = [...this.records.values()]
+    for (const listener of this.listeners) listener()
+  }
+}
+
 export function matchesCodingAgentOperation(receipt: CodingAgentOperation, expected: Pick<CodingAgentOperation, 'id' | 'source_id' | 'generation' | 'action' | 'session_id'>): boolean {
   return receipt.id === expected.id && receipt.source_id === expected.source_id && receipt.generation === expected.generation && receipt.action === expected.action &&
     (expected.action === 'start' || expected.action === 'fork' || receipt.session_id === expected.session_id)
@@ -20,6 +46,9 @@ export async function submitCodingAgentCommand(api: CodingAgentGateway, action: 
   let result: CodingAgentResult
   try {
     result = await submit()
+    if (action === 'delete' && !matchesCodingAgentOperation(result.operation, expected)) {
+      throw new Error('CODING_AGENT_CONTRACT_INVALID')
+    }
   } catch (error) {
     if (error instanceof CodingAgentPendingOperation) throw error
     if (error instanceof TermousApiError && error.code !== 'CODING_AGENT_UNCERTAIN') {

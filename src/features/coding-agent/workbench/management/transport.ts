@@ -16,7 +16,8 @@ export function managementCall(client: RemoteClient, grantId: string, engineId: 
         throw new TermousApiError(error.message, error.code, 413)
       }
       if (error instanceof RemoteError && error.code === 'coding_session_in_use') throw new TermousApiError(error.message, 'CODING_AGENT_SESSION_IN_USE', 409)
-      if (error instanceof RemoteError && !error.uncertain && /denied|forbidden|stale|invalid|unsupported|not_found|conflict|changed/.test(error.code)) {
+      if (error instanceof RemoteError && !error.uncertain && (error.code.startsWith('coding_delete_') || error.code === 'coding_busy' ||
+        /denied|forbidden|stale|invalid|unsupported|not_found|conflict|changed/.test(error.code))) {
         throw new TermousApiError(error.message, error.code, 409)
       }
       throw error

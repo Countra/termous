@@ -19,3 +19,8 @@ export function isCodingAgentReadCanceled(error: unknown) {
   return (error instanceof TermousApiError && error.code === 'REQUEST_ABORTED') ||
     (error instanceof Error && error.name === 'AbortError')
 }
+
+export function isCodingAgentSessionMissing(error: unknown) {
+  return error instanceof TermousApiError &&
+    (error.code === 'CODING_AGENT_SESSION_NOT_FOUND' || error.code === 'coding_session_not_found')
+}

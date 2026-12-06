@@ -76,7 +76,7 @@ test('局部读取按原查询重试，发送待确认按原回执结束', async
   api.operation.mockResolvedValueOnce({
     ...scope, id: submitted!.operation_id, session_id: session.id, action: 'send', state: 'failed', error: 'Authoritative failure',
   })
-  await user.click(check)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.checkOperation' }))
   expect(await screen.findByText('Authoritative failure')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'codingAgent.checkOperation' })).not.toBeInTheDocument()
   expect(api.command).toHaveBeenCalledTimes(1)

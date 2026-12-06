@@ -5,6 +5,7 @@ import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
 import { isTransientRemoteReadError, type RemoteClient } from '#entities/remote-control'
 import type { SharedProject } from '#common/coding-workbench'
 import { CodingAgentWorkspace } from '../../ui/CodingAgentWorkspace'
+import { CodingAgentOperationStore } from '../../model/operation'
 import { CodingAgentHost, type CodingAgentHostControls, type CodingAgentHostPick } from '../../ui/hostControls'
 import { CodingAgentLocalFiles } from '../../ui/timeline/messageContext'
 import { RemoteFilePreview } from '../RemoteFilePreview'
@@ -25,14 +26,28 @@ export function ManagedCodingWorkspace({ client, accountScope }: { client: Remot
   if (!value.full && !grant) return <div className={styles.empty}>{i18n.language.startsWith('zh') ? '暂无共享项目' : 'No shared projects'}</div>
   const accessKey = JSON.stringify([accountScope, client.connection.scope?.host_id, client.connection.scope?.controller_id,
     value.full, value.grants.map(g => [g.grant_id, g.project_id, g.role, g.execute, g.approve]).sort()])
-  const key = JSON.stringify([client.connection.id, accessKey, grant?.grant_id, value.snapshot.connection.source_id, value.snapshot.connection.generation])
+  const key = JSON.stringify([client.connection.id, accessKey, grant?.grant_id])
   return <div className={styles.workspace}>
     {error && <Alert type="warning" title={error} action={<Button size="small" onClick={refresh}>{t('codingAgent.retry')}</Button>} />}
-    <BoundWorkspace key={key} client={client} accessKey={accessKey} envelope={value} grant={grant} />
+    <AuthorizedWorkspace key={key} client={client} accessKey={accessKey} envelope={value} grant={grant} />
   </div>
 }
 
-function BoundWorkspace({ client, envelope, grant, accessKey }: { client: RemoteClient; accessKey: string; envelope: ReturnType<typeof managementSnapshot>; grant?: SharedProject }) {
+interface WorkspaceBinding {
+  client: RemoteClient
+  accessKey: string
+  envelope: ReturnType<typeof managementSnapshot>
+  grant?: SharedProject
+}
+
+function AuthorizedWorkspace(props: WorkspaceBinding) {
+  // 主机引擎换代会重建网关，原操作回执仍属于当前远控授权。
+  const [operationStore] = useState(() => new CodingAgentOperationStore())
+  const { engine_id, source_id, generation } = props.envelope.snapshot.connection
+  return <BoundWorkspace key={JSON.stringify([engine_id, source_id, generation])} {...props} operationStore={operationStore} />
+}
+
+function BoundWorkspace({ client, envelope, grant, accessKey, operationStore }: WorkspaceBinding & { operationStore: CodingAgentOperationStore }) {
   const [gateways] = useState(() => createManagementGateways(client, grant, envelope))
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [sessionId, select] = useState('')
@@ -67,7 +82,7 @@ function BoundWorkspace({ client, envelope, grant, accessKey }: { client: Remote
     pick, select
   }), [client, gateways, envelope.full, envelope.grants, pick, accessKey])
   return <CodingAgentHost.Provider value={controls}><CodingAgentLocalFiles.Provider value={false}><RemoteFilePreview client={client} binding={binding}>
-    <CodingAgentWorkspace settingsVersion={settingsVersion} api={gateways.api} workspaceApi={gateways.workspaceApi} />
+    <CodingAgentWorkspace settingsVersion={settingsVersion} api={gateways.api} workspaceApi={gateways.workspaceApi} operationStore={operationStore} />
     {picker && <HostFilePicker call={gateways.call} {...picker} generation={generation} finish={finish} />}
   </RemoteFilePreview></CodingAgentLocalFiles.Provider></CodingAgentHost.Provider>
 }
