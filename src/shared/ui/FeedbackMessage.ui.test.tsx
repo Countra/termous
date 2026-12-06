@@ -28,6 +28,20 @@ test('同一错误只保留一条消息，任一捕获者卸载不会移除其�
   expect(screen.getAllByText('保存失败')).toHaveLength(1)
 })
 
+test('同标题的独立通知按标识更新，关闭其中一条不影响另一条', async () => {
+  const view = (first: string) => <>
+    <FeedbackMessage id="receipt:1" type="warning" title="操作结果" description={first} />
+    <FeedbackMessage id="receipt:2" type="warning" title="操作结果" description="第二个回执" />
+  </>
+  const { rerender } = render(view('第一个回执'))
+  const notices = await screen.findAllByRole('alert')
+  expect(notices).toHaveLength(2)
+  fireEvent.click(within(notices[1]).getByRole('button', { name: '关闭' }))
+  rerender(view('已确认第一个回执'))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('已确认第一个回执'))
+  expect(screen.queryByText('第二个回执')).not.toBeInTheDocument()
+})
+
 test('关闭消息不会清除业务失败，也不会在普通重绘时重新出现', async () => {
   const retry = vi.fn()
   const view = () => <><input aria-label="昵称" defaultValue="保留草稿" /><FeedbackMessage type="warning" title="保存失败" action={<Button onClick={retry}>重试</Button>} /></>

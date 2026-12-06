@@ -1,7 +1,8 @@
-import { Alert, Button } from 'antd'
+import { Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentScope, CodingAgentSubagent } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
+import { FeedbackMessage } from '#shared/ui'
 import type { SubagentEvents } from '../../model/subagentEvents'
 import { useSubagentTranscript } from '../../model/useSubagentTranscript'
 import { CodingAgentTimeline } from '../timeline/CodingAgentTimeline'
@@ -17,12 +18,12 @@ export function CodingAgentSubagentDetail({ api, scope, agent, root, events, ref
   const history = state.history
   return <>
     {(history?.live_only || agent.ephemeral) && <p className={styles.notice}>{t('codingAgent.subagent.liveOnly')}</p>}
-    {state.failure === 'head' && <Alert className={styles.feedback} type="warning" title={t('codingAgent.subagent.historyError')}
-      action={<Button size="small" onClick={state.retryHead}>{t('codingAgent.retry')}</Button>} />}
+    {state.failure === 'head' && <FeedbackMessage type="warning" title={t('codingAgent.subagent.historyError')}
+      action={<Button size="small" onClick={state.retryHead}>{t('codingAgent.diagnostic.retryRead')}</Button>} />}
     <CodingAgentTimeline api={api} scope={scope} session={agent.id} directory={agent.directory}
       history={history} reading={!!state.reading} older={state.older}
       olderStatus={state.reading === 'older' ? 'loading' : state.failure === 'older' ? 'failed' : undefined}
       activeTurnId={agent.state === 'running' ? agent.turn_id : undefined} failed={agent.state === 'failed'}
-      emptyDescription={t('codingAgent.subagent.emptyHistory')} showReasoningSummaries={showReasoning} />
+      emptyDescription={t('codingAgent.subagent.emptyHistory')} historyUnavailable={state.failure === 'head'} showReasoningSummaries={showReasoning} />
   </>
 }

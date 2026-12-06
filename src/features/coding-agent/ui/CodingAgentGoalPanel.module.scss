@@ -46,7 +46,6 @@
 .footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--text-secondary); font-size: 11px; }
 .footer > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .footer > button { flex: none; }
-.warning { margin-bottom: 8px; }
 
 @container (max-width: 440px) {
   .panel { margin-inline: 8px; }

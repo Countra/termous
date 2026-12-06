@@ -3,8 +3,11 @@ import { Alert, Button, Modal, Popconfirm } from 'antd'
 import { Gauge, Settings2, ShieldCheck, SlidersHorizontal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentOptions, CodingAgentSession, CodingAgentSettingsContext, CodingAgentUsage } from '#common/coding-agent'
-import { modalSurfaceStyles } from '#shared/ui'
+import { FeedbackMessage, modalSurfaceStyles } from '#shared/ui'
 import { selectsFullAccess } from '../../model/permissionPresets'
+import { codingAgentFeedback, type CodingAgentFeedback } from '../../model/feedback'
+import { CodingAgentPendingOperation } from '../../model/operation'
+import { CodingAgentFeedbackNotice } from '../primitives/CodingAgentFeedbackNotice'
 import { codingAgentEnginePresentation } from '../engines/enginePresentation'
 import { CodingAgentSessionContext } from './CodingAgentSessionContext'
 import { CodingAgentSessionPermissions, CodingAgentSessionSummary } from './CodingAgentSessionSettings'
@@ -48,7 +51,7 @@ export function CodingAgentSessionSettingsDialog({ engine, session, usage, conte
   const scroll = useRef<HTMLDivElement>(null)
   const [tab, setTab] = useState<SessionTab>('parameters')
   const [options, setOptions] = useState<CodingAgentOptions>({})
-  const [error, setError] = useState('')
+  const [error, setError] = useState<CodingAgentFeedback>()
   const [saving, setSaving] = useState(false)
   const [destination, setDestination] = useState<'session' | 'global'>()
   const submitting = useRef(false)
@@ -70,19 +73,20 @@ export function CodingAgentSessionSettingsDialog({ engine, session, usage, conte
 
   function changeOptions(value: CodingAgentOptions) {
     setOptions(value)
-    setError('')
+    setError(undefined)
   }
 
   async function submit() {
     if (!canSave || submitting.current) return
     submitting.current = true
     setSaving(true)
-    setError('')
+    setError(undefined)
     try {
       await apply(options)
       setDestination('session')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause))
+      if (cause instanceof CodingAgentPendingOperation) setDestination('session')
+      else setError(codingAgentFeedback(cause, 'settings'))
     } finally {
       submitting.current = false
       setSaving(false)
@@ -98,6 +102,11 @@ export function CodingAgentSessionSettingsDialog({ engine, session, usage, conte
       close()
       if (destination === 'global') openGlobalSettings?.()
     }}>
+    {!destination && tab !== 'parameters' && contextError && <FeedbackMessage type="warning"
+      title={t('codingAgent.diagnostic.operations.settings_read')} description={contextError}
+      action={<Button size="small" disabled={contextLoading} onClick={retry}>{t('codingAgent.diagnostic.retryRead')}</Button>} />}
+    {!destination && error && <CodingAgentFeedbackNotice feedback={error} dismiss={() => setError(undefined)} />}
+    {!destination && !error && blocked && <FeedbackMessage type="warning" title={t('codingAgent.fullAccessDraftBlocked')} />}
     <div className={styles.layout}>
       <aside className={styles.sidebar}>
         <div className={styles.engine}>
@@ -110,8 +119,6 @@ export function CodingAgentSessionSettingsDialog({ engine, session, usage, conte
       <div ref={scroll} className={styles.scroll}>
         {tabs.map(key => <div key={key} id={`${id}-${key}-panel`} role="tabpanel" aria-labelledby={`${id}-${key}`}
           className={styles.pane} tabIndex={tab === key ? 0 : -1} hidden={tab !== key}>
-          {key !== 'parameters' && contextError && <Alert type="warning" showIcon title={contextError}
-            action={<Button size="small" disabled={contextLoading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
           {key === 'parameters' && <>
             <h2>{t('codingAgent.sessionParameters')}</h2>
             <CodingAgentSessionSummary session={session} />
@@ -126,7 +133,6 @@ export function CodingAgentSessionSettingsDialog({ engine, session, usage, conte
       </div>
     </div>
     <footer className={styles.footer}>
-      {(error || blocked) && <Alert className={styles.feedback} type="error" showIcon title={error || t('codingAgent.fullAccessDraftBlocked')} />}
       {openGlobalSettings && <div>
         <Popconfirm disabled={!changed} title={t('codingAgent.discardSessionSettings')}
           getPopupContainer={trigger => trigger.parentElement ?? trigger.ownerDocument.body}

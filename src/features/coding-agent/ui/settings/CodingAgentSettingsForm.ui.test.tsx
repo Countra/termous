@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentSettings, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { SettingsEditorContext, type SettingsEditor } from '#entities/settings'
 import { SettingsSaveBar } from '#shared/ui'
+import { renderWithFeedback as render } from '../../../../test/renderWithFeedback'
 import { useCodingAgentInstallations } from '../../model/useCodingAgentInstallations'
 import { CodexSettingsForm } from './CodexSettingsForm'
 
@@ -29,10 +29,10 @@ async function fixture(budget?: number, context?: CodingAgentSettingsContext, di
       setSaved(next)
       return next
     }
-    return <ConfigProvider theme={{ token: { motion: false } }}><SettingsEditorContext.Provider value={register}>
+    return <SettingsEditorContext.Provider value={register}>
       <CodexSettingsForm api={api} saved={saved} detection={detection} connection={{ source_id: '', generation: '', state: 'disconnected', capabilities: {} }} context={context} loading={false} retry={vi.fn()} save={save} />
       {editor && <SettingsSaveBar {...editor} onSave={editor.save} onReset={editor.reset} />}
-    </SettingsEditorContext.Provider></ConfigProvider>
+    </SettingsEditorContext.Provider>
   }
   render(<Settings />)
   await waitFor(() => expect(screen.getByRole('button', { name: 'codingAgent.detect' })).not.toHaveClass('ant-btn-loading'))

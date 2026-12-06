@@ -12,11 +12,13 @@ export function FeedbackMessageScope({ active = true, scope, children }: { activ
 }
 
 interface Props {
+  id?: string
   type: 'error' | 'warning' | 'info' | 'success' | 'loading'
   title: string
   description?: ReactNode
   action?: ReactNode
   onClose?: () => void
+  duration?: number
 }
 
 type Notification = ReturnType<typeof App.useApp>['notification']
@@ -37,15 +39,16 @@ function display(notification: Notification, key: string, notice: Notice) {
 }
 
 // 消息脱离页面布局，但仍归属原页面：隐藏、账号切换或错误解除时移除。
-export function FeedbackMessage({ type, title, description, action, onClose }: Props) {
+export function FeedbackMessage({ id, type, title, description, action, onClose, duration }: Props) {
   const { notification } = App.useApp()
   const { t } = useTranslation()
   const { active, scope } = useContext(FeedbackContext)
   const owner = useRef<Owner>({ options: {} })
   const token = useRef(Symbol('feedback'))
-  const key = JSON.stringify(['feedback', scope, title])
+  const key = JSON.stringify(['feedback', scope, id === undefined ? 'title' : 'id', id ?? title])
 
   useEffect(() => {
+    const lifetime = duration ?? (type === 'error' || type === 'warning' || type === 'loading' || action ? 0 : 5)
     owner.current.options = {
       type: type === 'loading' ? undefined : type, icon: type === 'loading' ? <Spin size="small" /> : undefined,
       title, description, actions: action ? <span onClickCapture={event => {
@@ -54,14 +57,14 @@ export function FeedbackMessage({ type, title, description, action, onClose }: P
       }}>{action}</span> : undefined,
       className: termousNotificationClassName,
       closable: type === 'loading' ? false : { 'aria-label': t('app.close') },
-      duration: type === 'error' || type === 'warning' || type === 'loading' || action ? 0 : 5,
-      showProgress: type === 'success' || type === 'info',
+      duration: lifetime,
+      showProgress: lifetime > 0 && (type === 'success' || type === 'info'),
       role: type === 'error' || type === 'warning' ? 'alert' : 'status',
     }
     owner.current.onClose = onClose
     const notice = notices.get(notification)?.get(key)
     if (active && notice?.owners.has(token.current)) display(notification, key, notice)
-  }, [notification, key, active, type, title, description, action, onClose, t])
+  }, [notification, key, active, type, title, description, action, onClose, duration, t])
 
   useEffect(() => {
     if (!active) return

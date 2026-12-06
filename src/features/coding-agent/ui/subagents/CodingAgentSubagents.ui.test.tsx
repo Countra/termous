@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentHistoryPage, CodingAgentSubagent, CodingAgentSubagentPage } from '#common/coding-agent'
+import { renderWithFeedback } from '../../../../test/renderWithFeedback'
 import { SubagentEvents } from '../../model/subagentEvents'
 import { CodingAgentSubagentActivity } from './CodingAgentSubagentActivity'
 import { CodingAgentSubagentDetail } from './CodingAgentSubagentDetail'
@@ -161,7 +162,7 @@ test('缺少起始消息时只补读一次，补读失败保留正文并允许�
   const head = { mode: 'items', truncated: false, items: [task] }
   const api = { history: vi.fn().mockResolvedValueOnce(head).mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce({ ...head, items: [task, reply] }), image: vi.fn() }
-  render(<CodingAgentSubagentDetail api={api} scope={scope} root="root" agent={worker} events={events} refresh={0} />)
+  renderWithFeedback(<CodingAgentSubagentDetail api={api} scope={scope} root="root" agent={worker} events={events} refresh={0} />)
   expect(await screen.findByText(task.text)).toBeVisible()
   const delta = (sequence: number) => events.receive({ ...scope, type: 'delta', sequence, session_id: worker.id,
     child: true, turn_id: 't', item_id: 'reply', delta: '。' })
@@ -170,7 +171,7 @@ test('缺少起始消息时只补读一次，补读失败保留正文并允许�
   expect(screen.getByText(task.text)).toBeVisible()
   await act(async () => delta(3))
   expect(api.history).toHaveBeenCalledTimes(2)
-  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.retry' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.diagnostic.retryRead' }))
   expect(await screen.findByText(reply.text)).toBeVisible()
   await act(async () => delta(4))
   expect(screen.getByText('已找回。')).toBeVisible()

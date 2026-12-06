@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Alert, Button, Spin } from 'antd'
+import { Button, Spin } from 'antd'
 import { ArrowLeft, Bot, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { codingAgentEngineId, type CodingAgentScope, type CodingAgentSubagent } from '#common/coding-agent'
+import { FeedbackMessage } from '#shared/ui'
 import type { SubagentEvents } from '../../model/subagentEvents'
 import { subagentGroup, useSubagents } from '../../model/useSubagents'
 import { formatWorkDuration } from '../../model/turnPresentation'
@@ -72,8 +73,8 @@ function SubagentPanel({ api, scope, root, roster, events, selectedId, select, s
       : <div className={styles.list} aria-busy={roster.loading} tabIndex={-1}
         data-session-sidebar-initial-focus={!selectedId ? '' : undefined}>
         {roster.coverage === 'observed' && <p className={styles.notice}>{t('codingAgent.subagent.observed')}</p>}
-        {roster.failed && <Alert type="warning" title={t('codingAgent.subagent.listError')}
-          action={<Button size="small" onClick={() => void roster.load()}>{t('codingAgent.retry')}</Button>} />}
+        {roster.failed && <FeedbackMessage type="warning" title={t('codingAgent.subagent.listError')}
+          action={<Button size="small" onClick={() => void roster.load()}>{t('codingAgent.diagnostic.retryRead')}</Button>} />}
         {selectedId ? !roster.loading && <p className={styles.notice}>{t('codingAgent.subagent.unavailable')}</p>
           : <SubagentList agents={[...roster.agents.values()]} locale={i18n?.language} select={select} />}
         {roster.loading && <div className={styles.loading}><Spin size="small" aria-label={t('codingAgent.loading')} /></div>}

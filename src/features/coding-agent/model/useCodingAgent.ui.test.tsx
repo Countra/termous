@@ -92,7 +92,7 @@ test('继续回执直接更新当前参数，后续详情失败仍保留已确�
   f.mocks.command.mockResolvedValueOnce({ operation: { state: 'completed' }, session: { ...session, status: 'idle', loaded: true, model: 'native', execution_settings: { model: 'native', effort: 'high' } } })
   f.mocks.session.mockRejectedValueOnce(new Error('read failed'))
   await act(async () => { await view.result.current.command('resume', { confirmed: true }) })
-  await waitFor(() => expect(view.result.current.error).toBe('read failed'))
+  await waitFor(() => expect(view.result.current.feedback.session?.message).toBe('read failed'))
   expect(view.result.current.selectedSession?.loaded).toBe(true)
   expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'native', effort: 'high' })
 })
@@ -205,7 +205,7 @@ test('参数补读失败保留已知设置及正文，不重新加载历史', as
   const history = view.result.current.history
   f.mocks.session.mockRejectedValueOnce(new Error('settings read failed'))
   await act(async () => { await view.result.current.command('settings', { options: { effort: 'low' } }) })
-  await waitFor(() => expect(view.result.current.error).toBe('settings read failed'))
+  await waitFor(() => expect(view.result.current.feedback.session?.message).toBe('settings read failed'))
   expect(view.result.current.selectedSession?.execution_settings).toEqual(session.execution_settings)
   expect(view.result.current.history).toBe(history)
   expect(view.result.current.reading).toBe(false)
@@ -227,14 +227,20 @@ test('新代次连接事件接管状态，旧快照不能覆盖新连接', async
   await act(async () => resolve({ ...connected, sequence: 9 }))
   expect(view.result.current.snapshot.connection.generation).toBe('two')
 })
-test('切换会话后迟到的历史不能覆盖当前页面', async () => {
-  const f = fixture(); let resolve!: (value: unknown) => void
-  f.mocks.history.mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+test.each(['resolve', 'reject'])('切换会话后迟到的历史响应不更新当前页面（%s）', async outcome => {
+  const f = fixture()
+  let finish!: () => void
+  f.mocks.history.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = outcome === 'resolve'
+      ? () => resolve({ items: [{ id: 'old', turn_id: 'old', kind: 'agentMessage', text: 'wrong session' }], mode: 'items', truncated: false })
+      : () => reject(new Error('wrong session'))
+  }))
   const view = renderHook(() => useCodingAgent(f.api)); await waitFor(() => expect(view.result.current.connected).toBe(true))
   act(() => view.result.current.select('a')); await waitFor(() => expect(f.mocks.history).toHaveBeenCalledTimes(1))
   act(() => view.result.current.select('b')); await waitFor(() => expect(view.result.current.reading).toBe(false))
-  await act(async () => resolve({ items: [{ id: 'old', turn_id: 'old', kind: 'agentMessage', text: 'wrong session' }], mode: 'items', truncated: false }))
+  await act(async () => finish())
   expect(view.result.current.history?.items).toEqual([])
+  expect(view.result.current.feedback.history).toBeUndefined()
 })
 
 test('切换归档范围后丢弃旧目录的分页结果', async () => {

@@ -18,7 +18,12 @@ export function CodingAgentTurnFailure({ failure, onExpand }: {
   const http = failure?.http_status ? `HTTP ${failure.http_status}` : undefined
   const message = progress ? undefined : failure?.message
   const detail = failure?.details !== failure?.message ? failure?.details : undefined
-  const cause = message || detail || t('codingAgent.failureUnknown')
+  const reason = failure?.code === 'contextWindowExceeded' ? 'context'
+    : failure?.code === 'usageLimitExceeded' ? 'usage'
+    : failure?.http_status === 401 || failure?.code === 'unauthorized' ? 'authentication'
+    : failure?.http_status === 429 ? 'limited'
+    : failure?.http_status === 403 ? 'forbidden' : undefined
+  const cause = reason ? t(`codingAgent.diagnostic.turn.${reason}`) : message || detail || t('codingAgent.failureUnknown')
   const Icon = retrying ? WifiOff : CircleAlert
   return <CodingAgentDisclosure
     className={styles.recovery}
@@ -28,6 +33,7 @@ export function CodingAgentTurnFailure({ failure, onExpand }: {
     label={<><Icon size={14} aria-hidden="true" /><span aria-live="polite">{title}{http && ` · ${http}`}</span></>}
   >
     <p>{cause}</p>
+    {message && message !== cause && <p>{message}</p>}
     {detail && detail !== cause && <p>{detail}</p>}
     {failure?.code && <small>{failure.code}</small>}
     {failure?.http_status === 403 && <p>{t('codingAgent.providerForbidden')}</p>}

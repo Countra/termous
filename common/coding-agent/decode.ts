@@ -1,6 +1,7 @@
 import type { CodingAgentEvent, CodingAgentSnapshot, CodingAgentSession, CodingAgentHistoryPage, CodingAgentSessionPage, CodingAgentModel, CodingAgentCatalogEntry, CodingAgentQueuePage, CodingAgentResult, CodingAgentOperation, CodingAgentInstallation, CodingAgentResource, CodingAgentSettings, CodingAgentSettingsContext } from './types'
 
 import { codingAgentEngineId, validCodingAgentEngineId } from './identity.ts'
+import { decodeCodingAgentDiagnostic } from './diagnostic.ts'
 import type { CodingAgentFileDiff, CodingAgentSubagentPage } from './types'
 
 function record(value: unknown): Record<string, unknown> {
@@ -117,6 +118,7 @@ export function decodeCodingAgentSnapshot(value: unknown): CodingAgentSnapshot {
   if (c.engine_id !== undefined && !validCodingAgentEngineId(c.engine_id)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   for (const value of Object.values(record(c.capabilities))) { const capability = record(value); boolean(capability.implemented); boolean(capability.available); optionalTexts(capability, ['reason']) }
   optionalTexts(c, ['installation_id', 'version', 'error'])
+  if (c.diagnostic !== undefined && !decodeCodingAgentDiagnostic(c.diagnostic)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
   if (c.context_config !== undefined) contextConfig(c.context_config)
   array(r.sessions); r.sessions.forEach(session); array(r.interactions); r.interactions.forEach(interaction)
   if (!Number.isSafeInteger(r.sequence) || Number(r.sequence) < 0 || typeof r.closing !== 'boolean') throw new Error('CODING_AGENT_CONTRACT_INVALID')

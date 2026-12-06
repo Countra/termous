@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { CodingAgentConnection, CodingAgentSettings, CodingAgentSettingsContext, CodingAgentSettingsPatch } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { useSettingsEditor } from '#entities/settings'
-import { uiStyles } from '#shared/ui'
+import { FeedbackMessage, uiStyles } from '#shared/ui'
 import { CodingAgentContextSettings } from './CodingAgentContextSettings'
 import { CodingAgentGoalSettings } from './CodingAgentGoalSettings'
 import { CodingAgentInstallationSettings } from './CodingAgentInstallationSettings'
@@ -57,11 +57,12 @@ export function CodexSettingsForm({ api, saved, connection, detection, context, 
 
   const content = <div className={styles.content}>
     <div className={styles.pane}>
-      {editor.error && <Alert type="error" showIcon title={editor.error} />}
+      {editor.error && <FeedbackMessage type="error" title={t('codingAgent.diagnostic.operations.settings_global')} description={editor.error} />}
       {!editor.valid && <Alert type="error" showIcon title={t('codingAgent.contextInvalid')} />}
       {editor.invalidExecutable && <Alert type="error" showIcon title={t('codingAgent.invalidExecutable')} />}
       {editor.blockedDraft && <Alert type="error" showIcon title={t('codingAgent.fullAccessDraftBlocked')} />}
-      {showContext && contextError && <Alert type="warning" showIcon title={contextError} action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.retry')}</Button>} />}
+      {showContext && contextError && <FeedbackMessage type="warning" title={t('codingAgent.diagnostic.operations.settings_read')} description={contextError}
+        action={<Button size="small" disabled={loading} onClick={retry}>{t('codingAgent.diagnostic.retryRead')}</Button>} />}
       {showContext && loading && !context && <span className={formStyles.hint} role="status">{t('codingAgent.loading')}</span>}
       {tab === 'installation' && <CodingAgentInstallationSettings api={api} savedExecutable={saved.executable} savedDetection={detection}
         executable={editor.executable} installationId={editor.installationId} disabled={disabled} change={editor.setInstallation} />}

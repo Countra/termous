@@ -12,6 +12,7 @@ import type { CodingAgentScope } from '#common/coding-agent'
 import type { CodingAgentDraftStore } from '../../model/draftStore'
 import { displayExecutionOptions, submissionExecutionOptions } from '../../model/executionOptions'
 import { CodingAgentPendingOperation } from '../../model/operation'
+import { codingAgentFeedback, type CodingAgentFeedback } from '../../model/feedback'
 import { useCodingAgentQueue } from '../../model/useCodingAgentQueue'
 import { useCodingAgentSkillCatalog } from '../../model/useCodingAgentSkillCatalog'
 import { CodingAgentQueue } from './queue/CodingAgentQueue'
@@ -23,6 +24,7 @@ import { CodingAgentComposerPrimaryAction } from './CodingAgentComposerPrimaryAc
 import { codingAgentImageBlob } from '../../model/imageData'
 import { attachedTextBytes, attachedTextTotalLimit, readCodingAgentAttachedText } from '../../model/attachedText'
 import { CodingAgentModelPicker } from '../model-picker/CodingAgentModelPicker'
+import { CodingAgentFeedbackNotice } from '../primitives/CodingAgentFeedbackNotice'
 import { CodingAgentApprovalMenu } from '../CodingAgentApprovalMenu'
 import { CodingAgentContextUsage } from '../CodingAgentContextUsage'
 import { CodingAgentGoalPanel } from '../CodingAgentGoalPanel'
@@ -44,7 +46,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   settings?: CodingAgentExecutionSettings
   context?: CodingAgentSettingsContext; usage?: CodingAgentUsage; compacting?: boolean; fullAccessEnabled?: boolean; openMcpDetails: () => void
   api: CodingAgentGateway; scope: CodingAgentScope; sessionId: string; directory: string; models: CodingAgentModel[]; running: boolean; stopping?: boolean; loaded: boolean; busy: boolean; turnId?: string; drafts: CodingAgentDraftStore; draftKey: string
-  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File, signal?: AbortSignal) => Promise<CodingAgentResource>; onError: (error: string) => void; planAvailable: boolean; planReview?: string; reviewDocument?: CodingAgentDocument
+  send: (action: CodingAgentAction, body: Partial<CodingAgentCommand>) => Promise<unknown>; upload: (file: File, signal?: AbortSignal) => Promise<CodingAgentResource>; onError: (error: string, operation?: string) => void; planAvailable: boolean; planReview?: string; reviewDocument?: CodingAgentDocument
 }) {
   const { t } = useTranslation(), [uploading, setUploading] = useState(false)
   const host = useContext(CodingAgentHost)
@@ -56,6 +58,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const setGoalMode = (value: boolean) => drafts.update(draftKey, (draft) => ({ ...draft, goalMode: value }))
   const setOptions = (update: (options: CodingAgentOptions) => CodingAgentOptions) => drafts.update(draftKey, (draft) => ({ ...draft, options: update(draft.options) }))
   const [modelOpen, setModelOpen] = useState(false)
+  const [settingsFeedback, setSettingsFeedback] = useState<CodingAgentFeedback>()
+  const [goalFeedback, setGoalFeedback] = useState<CodingAgentFeedback>()
   const [trigger, setTrigger] = useState<CodingAgentInputTrigger>()
   const [activeSuggestion, setActiveSuggestion] = useState(0)
   const suggestionId = useId()
@@ -133,7 +137,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
           error ??= cause instanceof Error ? cause.message : String(cause)
         }
       }
-      if (error !== undefined) onError(error)
+      if (error !== undefined) onError(error, 'upload')
     }
     finally { remoteUpload.current = null; uploadBusy.current = false; if (!controller?.signal.aborted) setUploading(false) }
   }
@@ -259,7 +263,13 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       setOptions(current => ({ ...current, ...value }))
       return
     }
-    await send('settings', { options: submissionExecutionOptions(settings, value) })
+    setSettingsFeedback(undefined)
+    try {
+      await send('settings', { options: submissionExecutionOptions(settings, value) })
+    } catch (error) {
+      if (!(error instanceof CodingAgentPendingOperation)) setSettingsFeedback(codingAgentFeedback(error, 'settings'))
+      throw error
+    }
     // 原生设置通知驱动显示；只清除已经提交的同名旧草稿选项。
     setOptions((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in value))))
   }
@@ -306,8 +316,14 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     if (!submitted) return
     try {
       if (creatingGoal) {
+        setGoalFeedback(undefined)
         if (displayed.mode === 'plan') await applyOptions({ mode: 'default' })
-        await send('goal-set', { goal: { objective: (command?.argument || submitted.text).trim(), status: 'active' } })
+        try {
+          await send('goal-set', { goal: { objective: (command?.argument || submitted.text).trim(), status: 'active' } })
+        } catch (error) {
+          if (!(error instanceof CodingAgentPendingOperation)) setGoalFeedback(codingAgentFeedback(error, 'goal-set'))
+          throw error
+        }
         // 目标接口只接受文字，附件留给后续普通消息，不能当作已提交附件清理。
         drafts.update(draftKey, (draft) => ({ ...draft, text: draft.text === submitted.text ? '' : draft.text, goalMode: false }))
         drafts.finish(draftKey)
@@ -348,6 +364,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     onStop={canStop ? () => void interrupt() : undefined}
     onSubmit={primaryEnabled ? () => void (queueEdit ? submitQueueEdit() : submit(sendingAction)) : undefined} />
   return <div className={styles.composer} data-tour="coding-agent-composer">
+    {goalFeedback && <CodingAgentFeedbackNotice feedback={goalFeedback} dismiss={() => setGoalFeedback(undefined)} />}
+    {settingsFeedback && <CodingAgentFeedbackNotice feedback={settingsFeedback} dismiss={() => setSettingsFeedback(undefined)} />}
     <CodingAgentGoalPanel state={goal} activeTurnId={running && displayed.mode !== 'plan' ? turnId : undefined} disabled={disabled || !goalCapability?.available || !permits('goal-set')} send={send} retry={retry} />
     <CodingAgentQueue permits={permits} queue={queue} running={running} disabled={disabled || queuePending} pending={queuePending}
       editingId={queueEditId} onEdit={editQueuedMessage} send={send}
@@ -441,7 +459,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         if (sendEnabled) void submit(sendingAction)
       }} />
     {queueEdit ? <>
-      {queueEditError && <Alert type="error" title={queueEditError} />}
+      {queueEditError && <CodingAgentFeedbackNotice feedback={{ operation: 'queue-update', message: queueEditError }} dismiss={() => setQueueEditError('')} />}
       {!canEditQueue ? <Alert type="info" title={t('codingAgent.queueEditReadOnly')} />
         : queueItemChanged && !queue.loading && !queue.error && <Alert type="info" title={t('codingAgent.queueEditChanged')} />}
       <div className={styles['composer-actions']}>

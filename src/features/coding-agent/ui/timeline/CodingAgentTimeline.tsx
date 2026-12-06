@@ -23,10 +23,11 @@ import { CodingAgentSubagentActivity } from '../subagents/CodingAgentSubagentAct
 import { CodingAgentActivityText } from './CodingAgentActivityText'
 import styles from './CodingAgentTimeline.module.scss'
 
-export function CodingAgentTimeline({ history, reading, older, olderStatus, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, failure, failed, emptyDescription, ...context }: CodingAgentMessageContext & {
+export function CodingAgentTimeline({ history, reading, older, olderStatus, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, failure, failed, emptyDescription, historyUnavailable, ...context }: CodingAgentMessageContext & {
   history?: CodingAgentHistoryWindow; reading: boolean; older: () => Promise<void>; newer?: () => Promise<void>; latest?: () => void; processViews?: Map<string, boolean>; showReasoningSummaries?: boolean
   awaitingTurn?: boolean; activeTurnId?: string; failure?: CodingAgentFailure; failed?: boolean
   emptyDescription?: string
+  historyUnavailable?: boolean
   olderStatus?: 'loading' | 'failed'
 }) {
   const { t, i18n } = useTranslation()
@@ -137,7 +138,7 @@ export function CodingAgentTimeline({ history, reading, older, olderStatus, newe
         {olderStatus === 'loading' ? <LoaderCircle className={styles.spinner} size={14} aria-hidden="true" /> : olderStatus === 'failed' ? <RotateCw size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
         {t(olderStatus === 'loading' ? 'codingAgent.loadingOlderHistory' : olderStatus === 'failed' ? 'codingAgent.retryOlderHistory' : 'codingAgent.loadOlderHistory')}
       </button>}
-      {!history?.items.length && !reading && !thinking && !showFailure && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription ?? t('codingAgent.empty')} /></div>}
+      {!history?.items.length && !reading && !thinking && !showFailure && !historyUnavailable && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription ?? t('codingAgent.empty')} /></div>}
       {timelineRows}
       {thinking && !thinkingProcess && <div className={styles.thinking} role="status">
         <CodingAgentActivityText>{t('codingAgent.thinking')}</CodingAgentActivityText>

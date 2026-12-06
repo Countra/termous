@@ -64,13 +64,15 @@ test('队列条目只展示首张缩略图，并按条目身份打开共享图�
   expect(queueImage).toHaveBeenCalledWith(scope, 'session', first.id, '0', expect.any(AbortSignal))
 })
 
-test('空闲会话首次读取队列失败时可在输入区重试并恢复队列', async () => {
+test('空闲会话首次读取队列失败时可在右上角重试并恢复队列', async () => {
   const user = userEvent.setup()
   const read = vi.fn().mockRejectedValueOnce(new Error('queue temporarily unavailable'))
     .mockResolvedValue({ items: [first] })
   fixture(read, undefined, false)
-  expect(await screen.findByText('queue temporarily unavailable')).toBeVisible()
-  await user.click(within(region()).getByRole('button', { name: 'codingAgent.retry' }))
+  const notice = await screen.findByRole('alert')
+  expect(notice).toHaveTextContent('queue temporarily unavailable')
+  expect(notice.closest('.ant-notification-topRight')).toBeInTheDocument()
+  await user.click(within(notice).getByRole('button', { name: 'codingAgent.diagnostic.retryRead' }))
   expect(await within(region()).findByText(first.text)).toBeVisible()
   expect(within(region()).getByRole('button', { name: 'codingAgent.queueContinue' })).toBeEnabled()
   expect(read).toHaveBeenCalledTimes(2)

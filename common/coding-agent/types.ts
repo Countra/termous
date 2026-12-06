@@ -1,9 +1,12 @@
+import type { CodingAgentDiagnostic } from './diagnostic'
+
 export interface CodingAgentScope { source_id: string; generation: string }
 export interface CodingAgentInstallation { id: string; kind: string; path: string; version: string; available: boolean; error?: string; alias_ids?: string[] }
 export interface CodingAgentConnection extends CodingAgentScope {
   engine_id?: string
   context_config?: CodingAgentContextConfig
   state: string; installation_id?: string; version?: string; error?: string
+  diagnostic?: CodingAgentDiagnostic
   capabilities: Record<string, { implemented: boolean; available: boolean; reason?: string }>
 }
 export interface CodingAgentSession {
