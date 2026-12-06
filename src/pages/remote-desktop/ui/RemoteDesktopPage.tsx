@@ -13,7 +13,7 @@ import { WorkflowWorkspace } from '#features/desktop-workflows'
 import { useRemoteDesktopRuntime } from '#features/remote-desktop'
 import styles from './RemoteDesktopPage.module.scss'
 
-export type RemoteDesktopPageProps = Omit<RemoteDesktopWorkspaceProps, 'tools' | 'toolsButtonRef'> & {
+export type RemoteDesktopPageProps = Omit<RemoteDesktopWorkspaceProps, 'active' | 'tools' | 'toolsButtonRef'> & {
   aiRuntimeGateway?: AIRuntimeGateway
   onOpenAnalysisSettings?: () => Promise<void>
   workflow: WorkflowGateway
@@ -51,7 +51,7 @@ export function RemoteDesktopPage({ workflow, workflowExchange, aiRuntimeGateway
     else if (workflowOpened) entry.current?.focus({ preventScroll: true })
   }, [view, workflowOpened, active])
   return <div className={styles.page}>
-    <div id="remote-desktop-desktops" className={styles.content} hidden={view !== 'desktops'} inert={view !== 'desktops'}>{active && <RemoteDesktopWorkspace {...props} profiles={profiles} toolsButtonRef={entry} tools={[
+    <div id="remote-desktop-desktops" className={styles.content} hidden={view !== 'desktops'} inert={view !== 'desktops'}>{active && <RemoteDesktopWorkspace {...props} active={view === 'desktops'} profiles={profiles} toolsButtonRef={entry} tools={[
       { key: 'automation', label: t('desktopWorkflow.workflow'), icon: <Workflow size={17} />, onClick: () => { setWorkflowOpened(true); setView('workflow') } },
     ]} />}</div>
     {workflowOpened && <div ref={automation} id="remote-desktop-workflow" className={styles.content} role="region" aria-label={t('desktopWorkflow.workflow')} tabIndex={-1} hidden={view !== 'workflow'} inert={view !== 'workflow'}><WorkflowWorkspace key={workflowResetKey} gateway={workflow} sessions={runtime.sessions} activeSessionId={runtime.activeSessionId ?? undefined} profiles={profiles} onDirtyChange={onDirtyChange}

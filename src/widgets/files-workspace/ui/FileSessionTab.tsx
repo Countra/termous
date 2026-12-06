@@ -1,11 +1,10 @@
 import { Popover } from 'antd'
-import { Bot, CopyPlus, Folder, Monitor, RefreshCw } from 'lucide-react'
-import { startTransition, useEffect, useState, type MouseEvent } from 'react'
+import { Bot, CopyPlus, Monitor, RefreshCw } from 'lucide-react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { connectionReferenceMenuProps, type AgentConnectionReferenceProps } from '#entities/agent'
 import type { FileSession } from '#entities/file'
-import { HostAvatar, type Host } from '#entities/host'
-import { SessionTabButton, SessionTargetDropdown } from '#shared/ui'
+import { SessionTabButton, SessionTargetDropdown, type SessionSwitcherItem } from '#shared/ui'
 import {
   buildSessionTabAppearanceItems,
   SessionTabColorPanel,
@@ -18,11 +17,8 @@ export type FileSessionTabAction = 'duplicate' | 'restart' | 'rename' | 'pin' | 
 
 interface FileSessionTabProps extends AgentConnectionReferenceProps {
   fileSession: FileSession
-  host?: Pick<Host, 'icon_id' | 'name'>
-  getHostIconUrl: (iconId: string) => string
-  label: string
+  item: SessionSwitcherItem
   active: boolean
-  closing: boolean
   busy?: boolean
   preference?: SessionTabPreference
   onMenuAction: (action: FileSessionTabAction) => void
@@ -34,11 +30,8 @@ interface FileSessionTabProps extends AgentConnectionReferenceProps {
 
 export function FileSessionTab({
   fileSession,
-  host,
-  getHostIconUrl,
-  label,
+  item,
   active,
-  closing,
   busy = false,
   preference,
   onMenuAction,
@@ -50,31 +43,21 @@ export function FileSessionTab({
   onReferenceAgentConnection,
 }: FileSessionTabProps) {
   const { t } = useTranslation()
+  const { title: label, icon, detail, status, statusLabel } = item
+  const closing = status === 'closing'
   const [colorOpen, setColorOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
     if (closing) setColorOpen(false)
   }, [closing])
-  const statusLabel = t(`files.sessionStatus.${fileSession.status}`)
   const closingLabel = t('files.sessionStatus.closing')
   const externalOrigin = fileSession.origin === 'mcp' || fileSession.origin === 'remote' ? fileSession.origin : undefined
-  const originLabel = externalOrigin ? t(`sessionOrigin.${externalOrigin}`) : undefined
-  const defaultIcon = <Folder size={18} />
-  const sessionIcon = host?.icon_id?.trim() ? (
-    <HostAvatar
-      host={host}
-      getIconUrl={getHostIconUrl}
-      size={18}
-      compact
-      fallbackIcon={defaultIcon}
-    />
-  ) : defaultIcon
+  const originLabel = externalOrigin ? item.context : undefined
   const accessibleLabel = externalOrigin
     ? `${label} · ${originLabel} · ${closing ? closingLabel : statusLabel}`
     : undefined
-  const tooltipTitle = externalOrigin
-    ? (closing ? `${label} · ${originLabel}` : accessibleLabel)
-    : undefined
+  const tooltipTitle = [label, detail === label ? undefined : detail, originLabel, closing ? undefined : statusLabel]
+    .filter(Boolean).join(' · ')
 
   return (
     <SessionTargetDropdown disabled={closing}
@@ -131,21 +114,17 @@ export function FileSessionTab({
             aria-label={accessibleLabel}
             data-session-tab-id={fileSession.id}
             data-session-origin={externalOrigin}
-            onClick={() => {
-              if (!closing) {
-                startTransition(() => onSelect(fileSession.id))
-              }
-            }}
+            onClick={() => { if (!closing) onSelect(fileSession.id) }}
             onMouseDown={(event) => {
               if (event.button === 1) {
                 event.preventDefault()
               }
             }}
             onAuxClick={(event) => onAuxClose(event, fileSession.id)}
-            icon={sessionIcon}
+            icon={icon}
             sourceIndicator={externalOrigin === 'remote' ? <Monitor size={12} strokeWidth={2} /> : externalOrigin === 'mcp' ? <Bot size={12} strokeWidth={2} /> : undefined}
             label={label}
-            status={fileSession.status}
+            status={status}
             statusLabel={statusLabel}
             closing={closing}
             closingLabel={closingLabel}

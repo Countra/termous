@@ -70,6 +70,34 @@ test('文件加号按所选配置连接，不再直接打开连接器', async ()
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 
+test('文件会话列表复用文件配置、主机图标和会话选中逻辑', async () => {
+  const view = renderTabs(createProps({
+    sessions: [first, { ...second, origin: 'remote', status: 'waiting_trust' }],
+    hosts: [hosts[0]!, { ...hosts[1]!, icon_id: 'custom-icon' }],
+    profiles: [{
+      id: 'profile-b', host_id: second.host_id, name: '发布目录', engine: 'sftp', engine_config_version: 1,
+      config: { ssh_profile_id: 'ssh-b' }, is_default: false, sort_order: 0, created_at: '', updated_at: '',
+    }],
+    getHostIconUrl: (id) => `/icons/${id}`,
+  }))
+  fireEvent.click(screen.getByRole('button', { name: 'sessionTabs.list' }))
+  const target = await screen.findByRole('menuitemradio', { name: /^发布目录/ })
+  expect(within(target).getByTitle('发布目录 · sessionOrigin.remote')).toHaveTextContent('发布目录·sessionOrigin.remote')
+  expect(target).toHaveTextContent('files.sessionStatus.waiting_trust')
+
+  const tab = screen.getByRole('tab', { name: /^发布目录/ })
+  for (const element of [tab, target]) {
+    const image = element.querySelector('img')
+    expect(image).toHaveAttribute('src', '/icons/custom-icon')
+    fireEvent.error(image!)
+    expect(element.querySelector('.lucide-folder')).not.toBeNull()
+  }
+
+  fireEvent.click(target)
+  expect(view.props.onSelect).toHaveBeenCalledExactlyOnceWith(second.id)
+  expect(view.props.onConnect).not.toHaveBeenCalled()
+})
+
 test('文件标签菜单保持六项操作及 AI 助手引用入口', async () => {
   renderTabs(createProps({
     getAgentConnectionReferenceSnapshot: () => ({ ready: true, enabled: true, targets: [] }),

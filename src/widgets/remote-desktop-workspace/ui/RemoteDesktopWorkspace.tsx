@@ -58,6 +58,7 @@ export interface RemoteDesktopWorkspaceProps extends Omit<RemoteDesktopSessionTa
 }
 
 export function RemoteDesktopWorkspace({
+  active = true,
   onOpenConnectionLauncher,
   tools,
   toolsButtonRef,
@@ -219,7 +220,7 @@ export function RemoteDesktopWorkspace({
         }}
       >
         <header className={styles.tabs}>
-          <RemoteDesktopSessionTabs onOpenLauncher={onOpenConnectionLauncher} onClose={closeSession}
+          <RemoteDesktopSessionTabs active={active} onOpenLauncher={onOpenConnectionLauncher} onClose={closeSession}
             profiles={profiles} hosts={hosts} sshAccessProfiles={sshAccessProfiles} getHostIconUrl={getHostIconUrl}
             getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
             onReferenceAgentConnection={onReferenceAgentConnection}

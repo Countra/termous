@@ -74,6 +74,10 @@
   flex: 0 0 auto;
 }
 
+.terminal-toolbar [data-session-switcher] {
+  order: 1;
+}
+
 :root[data-theme="light"] .terminal-card {
   box-shadow:
     0 22px 52px rgb(35 48 68 / 13%),

@@ -355,6 +355,20 @@
   object-fit: contain;
 }
 
+.compact-host-icon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.compact-host-icon .host-image {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
 .files-icon { color: var(--warning); }
 
 .connection-arrow {

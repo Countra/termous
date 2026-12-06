@@ -1132,7 +1132,12 @@
     "yes": "是",
     "no": "否"
   },
+  "sessionTabs": {
+    "list": "会话列表",
+    "profileUnavailable": "连接配置不可用"
+  },
   "sessionOrigin": {
+    "app": "本机创建",
     "mcp": "MCP 创建的会话",
     "remote": "远控创建的会话"
   },
@@ -2372,6 +2377,8 @@
       "ready": "准备查看器",
       "streaming": "已连接",
       "reattach_wait": "等待重新接入",
+      "credentials_required": "等待输入凭据",
+      "verifying_server": "等待确认服务器身份",
       "reconnecting": "正在恢复连接",
       "stopping": "正在断开",
       "failed": "连接失败"

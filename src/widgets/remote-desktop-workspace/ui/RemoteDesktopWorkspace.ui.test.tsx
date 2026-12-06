@@ -300,12 +300,67 @@ test('保留会话归属独立菜单，通过原有选择操作恢复观看', as
   render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
   expect(screen.queryByRole('button', { name: 'remoteDesktop.tools.title' })).not.toBeInTheDocument()
   expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'sessionTabs.list' })).not.toBeInTheDocument()
   const trigger = screen.getByRole('button', { name: 'remoteDesktop.tools.retainedCount' })
   expect(trigger).toHaveTextContent('1')
   await userEvent.click(trigger)
   await userEvent.click(await screen.findByRole('menuitem', { name: /retained-desktop/ }))
   expect(runtimeMock.value.selectSession).toHaveBeenCalledWith(retained.id)
   expect(runtimeMock.value.createSession).not.toHaveBeenCalled()
+})
+
+test('桌面会话列表显示可见会话的配置、协议和恢复状态，通过原入口切换', async () => {
+  const current = remoteDesktopSession('current')
+  const recovering: RemoteDesktopSession = {
+    ...remoteDesktopSession('recovering'), profile_name: '维护桌面', status: 'reconnecting', phase: 'waiting_retry',
+  }
+  const retained = remoteDesktopSession('retained')
+  runtimeMock.value.sessions = [current, recovering, retained]
+  runtimeMock.value.activeSessionId = current.id
+  runtimeMock.value.hiddenSessionIds = [retained.id]
+  runtimeMock.value.viewerStates = { [recovering.id]: { connection: 'connected', credentialFields: [] } }
+  render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+
+  fireEvent.click(screen.getByRole('button', { name: 'sessionTabs.list' }))
+  const target = await screen.findByRole('menuitemradio', { name: /^维护桌面/ })
+  expect(screen.getAllByRole('menuitemradio')).toHaveLength(2)
+  const protocol = recovering.protocol.toUpperCase()
+  expect(within(target).getByTitle(`维护桌面 · ${protocol}`)).toHaveTextContent(`维护桌面·${protocol}`)
+  expect(target).toHaveTextContent('remoteDesktop.status.reconnecting')
+  fireEvent.click(target)
+  expect(runtimeMock.value.selectSession).toHaveBeenCalledExactlyOnceWith(recovering.id)
+  expect(runtimeMock.value.createSession).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['sessionTabs.list', 'menuitemradio'],
+  ['remoteDesktop.newConnection', 'dialog'],
+] as const)('隐藏桌面视图后收起菜单，返回时不自动重新打开（%s）', async (label, role) => {
+  runtimeMock.value.sessions = [remoteDesktopSession('desktop')]
+  const view = render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  const trigger = screen.getByRole('button', { name: label })
+  fireEvent.click(trigger)
+  expect(await screen.findByRole(role)).toBeInTheDocument()
+
+  view.rerender(<AntdApp><RemoteDesktopWorkspace active={false} /></AntdApp>)
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await waitFor(() => expect(screen.queryByRole(role)).not.toBeInTheDocument())
+  view.rerender(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(runtimeMock.value.sessions).toHaveLength(1)
+})
+
+test.each(['credentials_required', 'verifying_server'])('流已接入但查看器在等待认证时显示真实状态（%s）', async (connection) => {
+  const waiting: RemoteDesktopSession = { ...remoteDesktopSession('rdp-auth'), protocol: 'rdp', status: 'streaming' }
+  runtimeMock.value.sessions = [waiting]
+  runtimeMock.value.viewerStates = { [waiting.id]: { connection, credentialFields: [] } }
+  render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+
+  fireEvent.click(screen.getByRole('button', { name: 'sessionTabs.list' }))
+  const row = await screen.findByRole('menuitemradio')
+  const statusLabel = `remoteDesktop.status.${connection}`
+  expect(row).toHaveTextContent(statusLabel)
+  expect(screen.getByRole('tab', { name: (name) => name.includes(statusLabel) })).toBeInTheDocument()
 })
 
 test('文件入口按能力显示，使用键盘打开工具菜单后进入既有文件面板', async () => {

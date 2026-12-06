@@ -18,7 +18,7 @@ import {
   type RefObject,
 } from 'react'
 import { SessionProfileQuickConnect } from '#features/hosts'
-import { SessionTabButton, SessionTabStrip } from '#shared/ui'
+import { SessionSwitcher, SessionTabButton, SessionTabStrip, type SessionSwitcherItem } from '#shared/ui'
 import { HostAvatar, type Host } from '#entities/host'
 import type { HostAsset } from '#entities/host-asset'
 import { connectionReferenceMenuProps, type AgentConnectionReferenceProps } from '#entities/agent'
@@ -103,8 +103,47 @@ export function WorkbenchSessionTabs({
     () => new Map(hosts.map((host) => [host.id, host])),
     [hosts],
   )
-  return (
+  const profileNames = useMemo(
+    () => new Map(sshAccessProfiles.map((profile) => [profile.id, profile.name.trim()])),
+    [sshAccessProfiles],
+  )
+
+  function resolveSessionIcon(session: Session) {
+    const host = session.host_id ? hostById.get(session.host_id) : undefined
+    const fallbackIcon = <SquareTerminal size={18} />
+    return host?.icon_id?.trim() ? (
+      <HostAvatar
+        host={host}
+        getIconUrl={getHostIconUrl}
+        size={18}
+        compact
+        fallbackIcon={fallbackIcon}
+      />
+    ) : fallbackIcon
+  }
+
+  const tabEntries = sessions.map((session) => {
+    const profileName = session.ssh_profile_id ? profileNames.get(session.ssh_profile_id) : undefined
+    const closing = closingSessionIds.has(session.id)
+    const status = closing ? 'closing' : session.status
+    const item: SessionSwitcherItem = {
+      id: session.id,
+      title: resolveTitle(session),
+      icon: resolveSessionIcon(session),
+      detail: profileName || t(session.kind === 'ssh'
+        ? 'workbench.connectionOverview.profileUnavailable'
+        : 'workbench.localTerminal'),
+      context: t(`sessionOrigin.${session.origin}`),
+      status,
+      statusLabel: t(`status.${status}`),
+      disabled: closing,
+    }
+    return { session, profileName, item }
+  })
+
+  const strip = (
     <SessionTabStrip
+      appearance="workspace"
       ariaLabel={t('workbench.terminal')}
       activeId={activeSessionId}
       contentKey={sessions.map((session) => session.id).join('|')}
@@ -128,31 +167,21 @@ export function WorkbenchSessionTabs({
       {sessions.length === 0 ? (
         <SessionTabButton empty icon={<SquareTerminal size={18} />} label={t('workbench.noSession')} />
       ) : (
-        sessions.map((session) => {
+        tabEntries.map(({ session, profileName, item }) => {
           const preference = preferences[session.id]
-          const title = resolveTitle(session)
-          const sessionClosing = closingSessionIds.has(session.id)
-          const statusLabel = t(`status.${session.status}`)
+          const { title, icon, statusLabel, disabled: sessionClosing } = item
           const closingLabel = t('workbench.closingSession')
           const externalOrigin = session.origin === 'mcp' || session.origin === 'remote' ? session.origin : undefined
-          const originLabel = externalOrigin ? t(`sessionOrigin.${externalOrigin}`) : undefined
-          const host = session.host_id ? hostById.get(session.host_id) : undefined
-          const defaultIcon = <SquareTerminal size={18} />
-          const sessionIcon = host?.icon_id?.trim() ? (
-            <HostAvatar
-              host={host}
-              getIconUrl={getHostIconUrl}
-              size={18}
-              compact
-              fallbackIcon={defaultIcon}
-            />
-          ) : defaultIcon
+          const originLabel = externalOrigin ? item.context : undefined
           const accessibleLabel = externalOrigin
             ? `${title} · ${originLabel} · ${sessionClosing ? closingLabel : statusLabel}`
             : undefined
-          const tooltipTitle = externalOrigin
-            ? (sessionClosing ? `${title} · ${originLabel}` : accessibleLabel)
-            : undefined
+          const tooltipTitle = [
+            title,
+            profileName !== title ? profileName : undefined,
+            originLabel,
+            sessionClosing ? undefined : statusLabel,
+          ].filter(Boolean).join(' · ')
           return (
             <SessionTargetDropdown
               key={session.id}
@@ -209,7 +238,7 @@ export function WorkbenchSessionTabs({
                       }
                     }}
                     onAuxClick={(event) => onAuxClose(event, session.id)}
-                    icon={sessionIcon}
+                    icon={icon}
                     sourceIndicator={externalOrigin === 'remote' ? <Monitor size={12} strokeWidth={2} /> : externalOrigin === 'mcp' ? <Bot size={12} strokeWidth={2} /> : undefined}
                     label={title}
                     status={session.status}
@@ -232,6 +261,13 @@ export function WorkbenchSessionTabs({
         })
       )}
     </SessionTabStrip>
+  )
+  return (
+    <>
+      {strip}
+      <SessionSwitcher items={tabEntries.map(({ item }) => item)} label={t('sessionTabs.list')}
+        enabled={active} activeId={activeSessionId} onSelect={onSelectSession} />
+    </>
   )
 }
 

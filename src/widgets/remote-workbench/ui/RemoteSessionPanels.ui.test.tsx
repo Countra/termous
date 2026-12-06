@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { create } from '@bufbuild/protobuf'
 import { InventorySchema, SessionSchema } from '@termous/remote-protocol'
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
@@ -57,6 +57,57 @@ test('跨类型并排显示保持两边内容，关闭并排后仅显示选中�
   fireEvent.click(split)
   expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
   expect(split).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('远控会话列表按清单展示配置、来源和指纹确认，并切换已打开的视图', async () => {
+  const target = create(SessionSchema, {
+    id: 'maintenance', hostId: 'host', profileId: 'profile', kind: 'ssh',
+    state: 'waiting_host_trust', origin: 'remote', name: '维护终端',
+  })
+  const inventory = create(InventorySchema, {
+    hosts: [{ id: 'host', name: '服务器', connections: [{ id: 'profile', kind: 'ssh', name: '只读维护' }] }],
+    sessions: [tabs[0]!, target],
+  })
+  const select = vi.fn()
+  render(<RemoteSessionPanels client={{} as RemoteClient} tabs={[tabs[0]!, target]} inventory={inventory}
+    selected="one" copy={copy} theme="dark" name={session => session.name} select={select} close={vi.fn()} changed={vi.fn()} />)
+
+  fireEvent.click(screen.getByRole('button', { name: copy.sessionList }))
+  const row = await screen.findByRole('menuitemradio', { name: /^维护终端/ })
+  expect(within(row).getByTitle(`只读维护 · ${copy.remoteSession}`)).toHaveTextContent(`只读维护·${copy.remoteSession}`)
+  expect(row).toHaveTextContent(copy.sessionWaitingForTrust)
+  fireEvent.click(row)
+  expect(select).toHaveBeenCalledExactlyOnceWith(target.id)
+})
+
+test('远控恢复期间使用默认会话图标，连接可读后加载自定义图标', async () => {
+  const session = create(SessionSchema, { id: 'terminal-icon', kind: 'ssh', state: 'connected', hostId: 'host' })
+  const inventory = create(InventorySchema, {
+    hosts: [{ id: 'host', name: '服务器', iconId: 'custom' }],
+    sessions: [session],
+  })
+  const load = vi.fn(async () => new Blob())
+  const revoke = vi.fn()
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:recovered-host'
+    static revokeObjectURL = revoke
+  })
+  const client = { hostIcons: { load }, connection: { state: 'recovering' } } as unknown as RemoteClient
+  const props = { client, inventory, tabs: [session], selected: session.id, copy, theme: 'dark' as const,
+    name: () => '测试终端', select: vi.fn(), close: vi.fn(), changed: vi.fn() }
+  const view = render(<RemoteSessionPanels {...props} connected={false} />)
+  try {
+    const tab = screen.getByRole('tab')
+    expect(tab.querySelector('.lucide-terminal')).not.toBeNull()
+    expect(load).not.toHaveBeenCalled()
+    view.rerender(<RemoteSessionPanels {...props} connected />)
+    await waitFor(() => expect(tab.querySelector('img')).toHaveAttribute('src', 'blob:recovered-host'))
+    expect(load).toHaveBeenCalledExactlyOnceWith('host', 'custom')
+  } finally {
+    view.unmount()
+    vi.unstubAllGlobals()
+  }
+  expect(revoke).toHaveBeenCalledWith('blob:recovered-host')
 })
 
 test.each(['remote_session_identity_changed', 'remote_resource_forbidden'])('会话移出清单后按原标识补读并区分重连和撤权（%s）', async code => {

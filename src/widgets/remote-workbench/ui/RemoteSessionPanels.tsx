@@ -1,12 +1,11 @@
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
-import { Button, Spin, Tooltip } from 'antd'
-import { Columns2, Folder, Monitor, Terminal } from 'lucide-react'
+import { Button, Spin } from 'antd'
 import type { AppTheme, RemoteLocalTask } from '#common/contracts'
 import { type Inventory, isTransientRemoteReadError, RemoteClient, RemoteError, retryRemoteRead, type Session } from '#entities/remote-control'
 import { RemoteDesktop, RemoteFeedback, RemoteFiles, RemoteHostKey, RemoteTerminal, remoteErrorText, type RemoteCopy } from '#features/remote-control'
 import { useElementWidth } from '#shared/hooks'
-import { SessionTabButton, SessionTabStrip } from '#shared/ui'
+import { RemoteSessionToolbar } from './RemoteSessionToolbar'
 import styles from './RemoteWorkbench.module.scss'
 
 interface Props {
@@ -31,30 +30,11 @@ export function RemoteSessionPanels({ connected = true, terminalToolsAvailable =
   const primary = tabs.find(item => item.id === selected)
   const secondary = tabs.find(item => item.kind !== primary?.kind)
   const paired = split && primary && secondary
-  const liveSessions = new Set(inventory?.sessions.map(session => session.id))
   return <div className={styles.panels}>
-    <div className={styles['session-toolbar']}>
-      <SessionTabStrip className={styles['session-rail']} ariaLabel={copy.sessions} activeId={selected}
-        contentKey={tabs.map(session => `${session.id}:${session.state}:${name(session)}`).join('|')}
-        scrollLeftLabel={copy.scrollTabsLeft} scrollRightLabel={copy.scrollTabsRight}>
-        {tabs.map(session => {
-          const status = !connected || inventory && !liveSessions.has(session.id) ? 'disconnected'
-            : ['connected', 'ready', 'streaming', 'reattach_wait'].includes(session.state) ? 'connected'
-            : session.state === 'connecting' ? 'connecting' : 'disconnected'
-          const statusLabel = status === 'connected' ? copy.connected : status === 'connecting' ? copy.connecting : copy.disconnected
-          const kind = session.kind === 'desktop' ? copy.desktop : session.kind === 'ssh' ? copy.terminal : copy.files
-          const host = inventory?.hosts.find(item => item.id === session.hostId)?.name
-          return <SessionTabButton key={session.id} data-session-tab-id={session.id} id={`remote-session-tab-${session.id}`}
-            active={session.id === selected} role="tab" aria-selected={session.id === selected} aria-controls={`remote-session-${session.id}`}
-            icon={session.kind === 'desktop' ? <Monitor size={16} /> : session.kind === 'ssh' ? <Terminal size={16} /> : <Folder size={16} />}
-            label={name(session)} status={status} statusLabel={statusLabel} closeLabel={copy.closeView}
-            tooltipTitle={[name(session), host, kind, statusLabel].filter(Boolean).join(' · ')}
-            onClick={() => select(session.id)} onClose={() => close(session.id)} />
-        })}
-      </SessionTabStrip>
-      <Tooltip title={copy.split}><Button className={styles['split-toggle']} type="text" disabled={!secondary}
-        aria-label={copy.split} aria-pressed={Boolean(paired)} icon={<Columns2 size={16} />} onClick={() => setSplit(value => !value)} /></Tooltip>
-    </div>
+    <RemoteSessionToolbar tabs={tabs} selected={selected} inventory={inventory} copy={copy} name={name}
+      icons={body.client.hostIcons} connected={connected} recovering={body.client.connection?.state === 'recovering'}
+      select={select} close={close} canSplit={Boolean(secondary)} split={Boolean(paired)}
+      onToggleSplit={() => setSplit(value => !value)} />
     <div ref={stage} className={styles['session-stage']}>
       <div className={styles['pane-area']}>
         <div className={`${styles.panes} ${paired ? styles.paired : ''}`}>

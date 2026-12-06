@@ -1134,7 +1134,12 @@
     "yes": "Yes",
     "no": "No"
   },
+  "sessionTabs": {
+    "list": "Session list",
+    "profileUnavailable": "Connection profile unavailable"
+  },
   "sessionOrigin": {
+    "app": "Created in Termous",
     "mcp": "Created by MCP",
     "remote": "Created by remote control"
   },
@@ -2376,6 +2381,8 @@
       "ready": "Preparing viewer",
       "streaming": "Connected",
       "reattach_wait": "Waiting to reattach",
+      "credentials_required": "Waiting for credentials",
+      "verifying_server": "Waiting for server verification",
       "reconnecting": "Recovering connection",
       "stopping": "Disconnecting",
       "failed": "Connection failed"
