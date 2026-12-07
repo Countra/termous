@@ -1605,12 +1605,14 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
                       notificationControl={<NotificationControl api={gateways.notifications} enabled={runtimeConfigReady && !coreFatal} navigate={navigateNotification} />}
                       searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
-                      remoteConnectionControl={<RemoteConnectionDropdown key={inboxGeneration} generation={inboxGeneration} onView={target => {
-                        if (target.generation !== gateways.cloud.getStatus()?.generation) return
-                        void navigateToPage('account', { accountTab: 'devices' }).then(opened => {
-                          if (opened && target.generation === gateways.cloud.getStatus()?.generation) setRemoteAccessLocation(target)
-                        })
-                      }} />}
+                      remoteConnectionControl={<RemoteConnectionDropdown key={inboxGeneration} generation={inboxGeneration} account={cloudStatus}
+                        onOpenAccount={() => { void navigateToPage('account', { accountTab: 'devices' }) }}
+                        onView={target => {
+                          if (target.generation !== gateways.cloud.getStatus()?.generation) return
+                          void navigateToPage('account', { accountTab: 'devices' }).then(opened => {
+                            if (opened && target.generation === gateways.cloud.getStatus()?.generation) setRemoteAccessLocation(target)
+                          })
+                        }} />}
                       page={page}
                       appVersion={appVersion}
                       sidebarCollapsed={sidebarCollapsed}

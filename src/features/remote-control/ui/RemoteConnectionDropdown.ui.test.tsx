@@ -1,17 +1,20 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
+import type { ComponentProps } from 'react'
 import { beforeAll, expect, test, vi } from 'vitest'
-import type { RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteLauncher } from '#common/contracts'
+import type { RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDevice, RemoteLauncher, RemoteResult } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
+import { deferred, ok } from '../../../test/remotePolicyEditor'
 import { RemoteConnectionDropdown } from './RemoteConnectionDropdown'
 
 const bridge = vi.hoisted(() => ({ api: {} as Partial<RemoteLauncher>, copy: vi.fn() }))
 vi.mock('#shared/bridge', () => ({ getTermousBridge: () => ({ remoteControl: bridge.api, clipboard: { writeText: bridge.copy } }) }))
 beforeAll(async () => { await changeLanguage('zh-CN') })
 
-function renderConnections(onView = vi.fn()) {
+function renderConnections(props: Partial<ComponentProps<typeof RemoteConnectionDropdown>> = {}) {
   return render(<ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}>
-    <App><RemoteConnectionDropdown generation="account" onView={onView} /></App>
+    <App><RemoteConnectionDropdown generation="account" account={{ authenticated: true, device_id: 'self', device_status: 'active', phase: 'ready' }}
+      onView={vi.fn()} onOpenAccount={vi.fn()} {...props} /></App>
   </ConfigProvider>)
 }
 
@@ -128,4 +131,201 @@ test('悬停列表项的状态区也能打开详情，键盘可复制 ID 并返�
   expect(dropdown).toHaveAttribute('aria-expanded', 'true')
   fireEvent.keyDown(detail, { key: 'Escape' })
   expect(dropdown).toHaveFocus()
+})
+
+const onlineDevice: RemoteDevice = {
+  id: 'target', name: '开发电脑', online: 'online', trust: 'active',
+  advertisement: { protocol: 'termous-remote-v1', host_enabled: true, platform: 'windows', policy_revision: '1' },
+}
+
+function quickConnect(snapshot: Partial<RemoteConnectionStatusSnapshot> = {}) {
+  const devices = vi.fn<RemoteLauncher['devices']>()
+  const open = vi.fn<RemoteLauncher['open']>()
+  const viewConnection = vi.fn<NonNullable<RemoteLauncher['viewConnection']>>().mockResolvedValue(ok(null))
+  const value: RemoteConnectionStatusSnapshot = {
+    instance_id: 'core', generation: 'account', revision: 1, available: true, signaling: 'online',
+    connections: [], close_results: [], ...snapshot,
+  }
+  bridge.api = {
+    devices, open, viewConnection,
+    connectionStatus: receive => { receive({ snapshot: value, stale: false }); return () => undefined },
+  }
+  return { devices, open, viewConnection }
+}
+
+test('默认展示可远控设备，排除本机以及离线、未授权或不兼容设备', async () => {
+  const { devices, open } = quickConnect()
+  const opening = deferred<RemoteResult<boolean>>()
+  devices.mockResolvedValue(ok([
+    onlineDevice,
+    { ...onlineDevice, id: 'self', name: '本机' },
+    { ...onlineDevice, id: 'loopback', name: '调试本机', local_debug: true },
+    { ...onlineDevice, id: 'offline', name: '离线电脑', online: 'offline' },
+    { ...onlineDevice, id: 'unknown', name: '未知电脑', online: 'unknown' },
+    { ...onlineDevice, id: 'pending', name: '待授权电脑', trust: 'pending' },
+    { ...onlineDevice, id: 'off', name: '未开启远控', advertisement: { ...onlineDevice.advertisement, host_enabled: false } },
+    { ...onlineDevice, id: 'older', name: '协议不兼容', advertisement: { ...onlineDevice.advertisement, protocol: 'legacy' } },
+  ]))
+  open.mockReturnValue(opening.promise)
+  renderConnections()
+  expect(devices).not.toHaveBeenCalled()
+
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  fireEvent.click(trigger)
+  expect(await screen.findByRole('tab', { name: '在线设备', selected: true })).toBeInTheDocument()
+  const panel = within(screen.getByRole('tabpanel', { name: '在线设备' }))
+  const connect = await panel.findByRole('button', { name: '连接 · 开发电脑' })
+  expect(panel.getAllByRole('listitem')).toHaveLength(1)
+  expect(devices).toHaveBeenCalledExactlyOnceWith('account')
+
+  fireEvent.click(connect)
+  expect(connect).toHaveAttribute('aria-busy', 'true')
+  fireEvent.click(connect)
+  expect(open).toHaveBeenCalledExactlyOnceWith('account', 'target', '开发电脑')
+  await act(async () => opening.resolve(ok(true)))
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  expect(trigger).toHaveFocus()
+})
+
+test.each([
+  [false, undefined, '登录后可连接设备', '登录'],
+  [true, 'pending', '本机等待授权', '管理设备'],
+  [true, 'revoked', '本机授权已撤销', '管理设备'],
+] as const)('未取得本机远控资格时提供账号入口 %s %s', async (authenticated, device_status, title, action) => {
+  const { devices, open } = quickConnect()
+  const onOpenAccount = vi.fn()
+  renderConnections({ generation: undefined, account: { authenticated, device_status, phase: authenticated ? 'blocked' : 'signed_out' }, onOpenAccount })
+
+  fireEvent.click(screen.getByRole('button', { name: '远控连接' }))
+  await waitFor(() => expect(screen.getByText(title)).toBeVisible())
+  fireEvent.click(screen.getByRole('button', { name: action }))
+  expect(onOpenAccount).toHaveBeenCalledOnce()
+  expect(devices).not.toHaveBeenCalled()
+  expect(open).not.toHaveBeenCalled()
+})
+
+test('云服务未配置时显示不可用状态', async () => {
+  const { devices } = quickConnect()
+  renderConnections({ generation: undefined, account: { authenticated: false, phase: 'unconfigured' } })
+  fireEvent.click(screen.getByRole('button', { name: '远控连接' }))
+  await waitFor(() => expect(screen.getByText('远控服务暂不可用')).toBeVisible())
+  expect(screen.queryByRole('button', { name: '登录' })).not.toBeInTheDocument()
+  expect(devices).not.toHaveBeenCalled()
+})
+
+test.each(['ArrowDown', ' '])('键盘以 %j 展开后可切到在线设备并定位已有窗口', async key => {
+  const { devices, open, viewConnection } = quickConnect({ connections: [{
+    direction: 'outbound', phase: 'connected', device: { id: onlineDevice.id, name: onlineDevice.name },
+    connection_id: 'existing', connection_generation: '1', can_focus: true,
+  }] })
+  devices.mockResolvedValue(ok([onlineDevice]))
+  renderConnections()
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 1 条' })
+  fireEvent.keyDown(trigger, { key })
+  const current = await screen.findByRole('tab', { name: /当前连接/, selected: true })
+  await waitFor(() => expect(current).toHaveFocus())
+  expect(devices).not.toHaveBeenCalled()
+  fireEvent.keyDown(current, { key: 'ArrowRight', code: 'ArrowRight' })
+  const online = screen.getByRole('tab', { name: /在线设备/ })
+  await waitFor(() => expect(online).toHaveFocus())
+  fireEvent.keyDown(online, { key: 'Enter', code: 'Enter' })
+  expect(online).toHaveAttribute('aria-selected', 'true')
+  fireEvent.click(await screen.findByRole('button', { name: '打开窗口 · 开发电脑' }))
+  await waitFor(() => expect(trigger).toHaveAttribute('aria-expanded', 'false'))
+  expect(viewConnection).toHaveBeenCalledExactlyOnceWith({
+    instance_id: 'core', generation: 'account', connection_id: 'existing', connection_generation: '1', operation_id: undefined,
+  })
+  expect(open).not.toHaveBeenCalled()
+})
+
+test('窗口在派发前失效时保留菜单且不另建连接', async () => {
+  const { devices, open, viewConnection } = quickConnect({ connections: [{
+    direction: 'outbound', phase: 'connected', device: { id: onlineDevice.id },
+    connection_id: 'existing', connection_generation: '1', can_focus: true,
+  }] })
+  devices.mockResolvedValue(ok([onlineDevice]))
+  viewConnection.mockResolvedValue({ ok: false, code: 'remote_connection_unavailable' })
+  renderConnections()
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 1 条' })
+  fireEvent.click(trigger)
+  fireEvent.click(await screen.findByRole('tab', { name: '在线设备' }))
+  fireEvent.click(await screen.findByRole('button', { name: '打开窗口 · 开发电脑' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(/暂不可用/)
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(open).not.toHaveBeenCalled()
+})
+
+test('设备查询失败提供重试，空目录显示空状态，关闭期间丢弃旧结果', async () => {
+  const { devices } = quickConnect()
+  const first = deferred<RemoteResult<RemoteDevice[]>>()
+  const refreshing = deferred<RemoteResult<RemoteDevice[]>>()
+  const onOpenAccount = vi.fn()
+  devices.mockReturnValueOnce(first.promise).mockResolvedValueOnce({ ok: false, code: 'remote_account_unavailable' })
+    .mockResolvedValueOnce(ok([])).mockReturnValueOnce(refreshing.promise)
+  renderConnections({ onOpenAccount })
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  fireEvent.click(trigger)
+  await screen.findByText('正在查询在线设备…')
+  fireEvent.keyDown(screen.getByRole('tabpanel', { name: '在线设备' }), { key: 'Escape' })
+  expect(trigger).toHaveFocus()
+  fireEvent.click(trigger)
+  await waitFor(() => expect(screen.getByText('无法读取在线设备')).toBeVisible())
+  await act(async () => first.resolve(ok([onlineDevice])))
+  expect(screen.queryByRole('button', { name: '连接 · 开发电脑' })).not.toBeInTheDocument()
+
+  fireEvent.click(screen.getByRole('button', { name: '重试' }))
+  await waitFor(() => expect(screen.getByText('暂无可远控设备')).toBeVisible())
+  expect(devices).toHaveBeenCalledTimes(3)
+
+  const refresh = screen.getByRole('button', { name: '刷新在线设备' })
+  refresh.focus()
+  fireEvent.click(refresh)
+  fireEvent.click(refresh)
+  expect(devices).toHaveBeenCalledTimes(4)
+  expect(refresh).toHaveAttribute('aria-busy', 'true')
+  expect(screen.getByText('暂无可远控设备')).toBeVisible()
+  await act(async () => refreshing.resolve(ok([])))
+  expect(refresh).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: '管理设备' }))
+  expect(onOpenAccount).toHaveBeenCalledOnce()
+  expect(trigger).toHaveFocus()
+})
+
+test('连接失败后保留菜单并刷新列表，移除已离线设备', async () => {
+  const { devices, open } = quickConnect()
+  devices.mockResolvedValueOnce(ok([onlineDevice])).mockResolvedValueOnce(ok([{ ...onlineDevice, online: 'offline' }]))
+  open.mockResolvedValue({ ok: false, code: 'remote_host_unavailable' })
+  renderConnections()
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  fireEvent.click(trigger)
+  fireEvent.click(await screen.findByRole('button', { name: '连接 · 开发电脑' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('被控电脑已离线或尚未开启远控。')
+  await waitFor(() => expect(screen.getByText('暂无可远控设备')).toBeVisible())
+  expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.queryByRole('button', { name: '连接 · 开发电脑' })).not.toBeInTheDocument()
+  expect(devices).toHaveBeenCalledTimes(2)
+})
+
+test('刷新失败保留列表和焦点，恢复在线状态后可重新发起连接', async () => {
+  const { devices, open } = quickConnect()
+  devices.mockResolvedValueOnce(ok([onlineDevice]))
+    .mockResolvedValueOnce({ ok: false, code: 'network_unavailable' })
+    .mockResolvedValue(ok([onlineDevice]))
+  open.mockResolvedValue(ok(true))
+  renderConnections()
+  fireEvent.click(screen.getByRole('button', { name: '远控连接，已连接 0 条' }))
+  const connect = await screen.findByRole('button', { name: '连接 · 开发电脑' })
+  const refresh = screen.getByRole('button', { name: '刷新在线设备' })
+  connect.focus()
+  fireEvent.click(refresh)
+  await waitFor(() => expect(screen.getByText('在线状态更新失败')).toBeVisible())
+  expect(connect).toHaveFocus()
+  expect(connect).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(connect)
+  expect(open).not.toHaveBeenCalled()
+  fireEvent.click(refresh)
+  await waitFor(() => expect(connect).toHaveAttribute('aria-disabled', 'false'))
+  expect(connect).toHaveFocus()
+  fireEvent.click(connect)
+  expect(open).toHaveBeenCalledExactlyOnceWith('account', 'target', '开发电脑')
 })

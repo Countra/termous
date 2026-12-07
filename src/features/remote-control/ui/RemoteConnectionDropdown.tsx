@@ -1,10 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Dropdown, Tooltip } from 'antd'
-import { ArrowDownLeft, ArrowUpRight, CircleAlert, MonitorSmartphone } from 'lucide-react'
+import { Dropdown, Tabs, Tooltip } from 'antd'
+import { ArrowDownLeft, ArrowUpRight, CircleAlert, Laptop, Link2, MonitorSmartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { remoteConnectionKey, type RemoteAccessLocation, type RemoteConnectionSelection, type RemoteConnectionStatusRow } from '#common/contracts'
+import { remoteConnectionKey, type CloudStatus, type RemoteAccessLocation, type RemoteConnectionSelection, type RemoteConnectionStatusRow } from '#common/contracts'
 import { getTermousBridge } from '#shared/bridge'
-import { useRemoteConnectionStatus } from '#entities/remote-control'
+import { RemoteError, unwrap, useRemoteConnectionStatus } from '#entities/remote-control'
+import { RemoteConnectionDevices } from './RemoteConnectionDevices'
 import { RemoteConnectionRow } from './RemoteConnectionRow'
 import type { DeviceDetailsMode } from './RemoteConnectionDeviceDetails'
 import { useRemoteConnectionFeedback } from './useRemoteConnectionFeedback'
@@ -13,13 +14,21 @@ import styles from './RemoteConnectionDropdown.module.scss'
 const directions = ['inbound', 'outbound'] as const
 const emptyRows: RemoteConnectionStatusRow[] = []
 
-export function RemoteConnectionDropdown({ generation, onView }: { generation?: string; onView: (target: RemoteAccessLocation) => void }) {
+interface Props {
+  generation?: string
+  account?: Pick<CloudStatus, 'authenticated' | 'device_id' | 'device_status' | 'phase'>
+  onOpenAccount(): void
+  onView(target: RemoteAccessLocation): void
+}
+
+export function RemoteConnectionDropdown({ generation, account, onOpenAccount, onView }: Props) {
   const { t } = useTranslation()
   const api = getTermousBridge()?.remoteControl
   const status = useRemoteConnectionStatus(!!generation && !!api?.connectionStatus)
   const snapshot = generation && status.snapshot?.generation === generation ? status.snapshot : null
   const scope = snapshot ? JSON.stringify([snapshot.instance_id, snapshot.generation]) : ''
   const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'connections' | 'devices'>('devices')
   const [stopping, setStopping] = useState<{ scope: string; key: string }>()
   const [confirmation, setConfirmation] = useState<{ key: string; target: RemoteConnectionSelection }>()
   const [details, setDetails] = useState<{ scope: string; key: string; mode: DeviceDetailsMode }>()
@@ -55,11 +64,24 @@ export function RemoteConnectionDropdown({ generation, onView }: { generation?: 
     if (restore) trigger.current?.focus({ preventScroll: true })
   }
 
+  const showMenu = () => {
+    if (!open) setTab(rows.length > 0 ? 'connections' : 'devices')
+    setOpen(true)
+  }
+
+  const selectedTab = () => content.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  const focusMenu = () => {
+    if (trigger.current?.getAttribute('aria-expanded') === 'true') {
+      (selectedTab() ?? content.current)?.focus({ preventScroll: true })
+    }
+  }
+
   const navigateList = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab') {
       // 下拉列表含独立按钮，内部 Tab 按文档顺序移动，边界交还顶栏焦点。
       event.stopPropagation()
-      const actions = Array.from(event.currentTarget.querySelectorAll('button:not(:disabled)'))
+      const actions = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), [role="tab"], [role="tabpanel"]'))
+        .filter(element => element.tabIndex >= 0 && !element.closest('[hidden], [aria-hidden="true"]'))
       const edge = event.shiftKey ? actions[0] : actions[actions.length - 1]
       if (!edge || document.activeElement === edge || event.shiftKey && document.activeElement === event.currentTarget) {
         event.preventDefault()
@@ -90,7 +112,8 @@ export function RemoteConnectionDropdown({ generation, onView }: { generation?: 
     const row = Array.from(content.current.querySelectorAll<HTMLElement>('[data-connection-key]'))
       .find(element => element.dataset.connectionKey === focusRow.current)
     const action = row?.querySelector<HTMLElement>('[data-stop-action]:enabled') ?? row?.querySelector<HTMLElement>('button:enabled')
-    const fallback = content.current.querySelector<HTMLElement>('button:enabled') ?? content.current
+    const fallback = content.current.querySelector<HTMLElement>('[role="tabpanel"][aria-hidden="false"] button:enabled')
+      ?? selectedTab() ?? content.current
     focusRow.current = undefined
     const target = action ?? fallback
     target.focus({ preventScroll: true })
@@ -144,6 +167,13 @@ export function RemoteConnectionDropdown({ generation, onView }: { generation?: 
     }
   }
 
+  const viewConnection = api.viewConnection
+  const focusWindow = viewConnection && (async (row: RemoteConnectionStatusRow) => {
+    const target = select(row)
+    if (!target) throw new RemoteError('remote_connection_unavailable')
+    unwrap(await viewConnection(target))
+  })
+
   const stop = async (row: RemoteConnectionStatusRow, name: string) => {
     const target = select(row)
     if (!target || !api.stopConnection || stoppingKey) return
@@ -173,10 +203,49 @@ export function RemoteConnectionDropdown({ generation, onView }: { generation?: 
   const title = t('remoteConnections.title')
   const triggerLabel = live ? t('remoteConnections.trigger', { count }) : title
 
+  const connectionList = <>
+    {service && <div className={styles.service} role="status" data-warning={service === 'signalingOffline' || service === 'unavailable'}>
+      <CircleAlert size={14} strokeWidth={1.8} aria-hidden="true" />
+      <span>{t(`remoteConnections.${service}`)}</span>
+    </div>}
+    <div className={styles.scroll} onScroll={() => {
+      const anchorKey = activeDetails?.key ?? confirmationKey
+      if (!anchorKey) return
+      // 滚动会让浮层远离锚点，先把浮层内的焦点交还列表。
+      const focused = document.activeElement
+      if (focusedRow.current === anchorKey && focused !== document.body && !content.current?.contains(focused)) {
+        content.current?.focus({ preventScroll: true })
+      }
+      setDetails(undefined)
+      setConfirmation(undefined)
+    }}>
+      {rows.length === 0 && live && <div className={styles.empty}>
+        <MonitorSmartphone size={22} strokeWidth={1.55} aria-hidden="true" />
+        <span>{t('remoteConnections.empty')}</span>
+      </div>}
+      {directions.map(direction => {
+        const items = rows.filter(row => row.direction === direction)
+        if (!items.length) return null
+        const Direction = direction === 'inbound' ? ArrowDownLeft : ArrowUpRight
+        return <section key={direction} className={styles.group} aria-label={t(`remoteConnections.${direction}`)}>
+          <h3><Direction size={14} strokeWidth={1.85} aria-hidden="true" />{t(`remoteConnections.${direction}`)}</h3>
+          <ul>{items.map(row => {
+            const key = remoteConnectionKey(row)
+            return <RemoteConnectionRow key={key} row={row} active={live} busy={stoppingKey === key || isClosing(key)}
+              confirming={confirmationKey === key} hoverEnabled={open && !confirmationKey} stopDisabled={!!stoppingKey}
+              details={open && activeDetails?.key === key ? activeDetails.mode : undefined} onDetailsChange={mode => changeDetails(key, mode)}
+              onView={name => void view(row, name)} onConfirmChange={visible => changeConfirmation(row, visible)}
+              onStop={name => { if (row.phase === 'connecting' || confirmationKey === key) void stop(row, name) }} />
+          })}</ul>
+        </section>
+      })}
+    </div>
+  </>
+
   return <Tooltip title={open ? null : title} placement="bottom">
     <Dropdown open={open} trigger={['click']} placement="bottomRight" destroyOnHidden
       align={{ overflow: { shiftX: true, adjustY: true } }} classNames={{ root: styles.dropdown }}
-      onOpenChange={next => { if (next) setOpen(true); else dismiss() }} popupRender={() =>
+      onOpenChange={next => { if (next) showMenu(); else dismiss() }} popupRender={() =>
         <div id={id} ref={content} className={styles.panel} role="region" aria-label={title} tabIndex={-1}
           onFocusCapture={event => {
             const key = event.target.closest<HTMLElement>('[data-connection-key]')?.dataset.connectionKey
@@ -191,51 +260,51 @@ export function RemoteConnectionDropdown({ generation, onView }: { generation?: 
               {pending > 0 && <span className={styles['pending-count']}>{t('remoteConnections.pendingCount', { count: pending })}</span>}
             </div>}
           </header>
-          {service && <div className={styles.service} role="status" data-warning={service === 'signalingOffline' || service === 'unavailable'}>
-            <CircleAlert size={14} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t(`remoteConnections.${service}`)}</span>
-          </div>}
-          <div className={styles.scroll} onScroll={() => {
-            const anchorKey = activeDetails?.key ?? confirmationKey
-            if (!anchorKey) return
-            // 滚动会让浮层远离锚点，先把浮层内的焦点交还列表。
-            const focused = document.activeElement
-            if (focusedRow.current === anchorKey && focused !== document.body && !content.current?.contains(focused)) {
-              content.current?.focus({ preventScroll: true })
-            }
-            setDetails(undefined)
-            setConfirmation(undefined)
-          }}>
-            {rows.length === 0 && live && <div className={styles.empty}>
-              <MonitorSmartphone size={22} strokeWidth={1.55} aria-hidden="true" />
-              <span>{t('remoteConnections.empty')}</span>
-            </div>}
-            {directions.map(direction => {
-              const items = rows.filter(row => row.direction === direction)
-              if (!items.length) return null
-              const Direction = direction === 'inbound' ? ArrowDownLeft : ArrowUpRight
-              return <section key={direction} className={styles.group} aria-label={t(`remoteConnections.${direction}`)}>
-                <h3><Direction size={14} strokeWidth={1.85} aria-hidden="true" />{t(`remoteConnections.${direction}`)}</h3>
-                <ul>{items.map(row => {
-                  const key = remoteConnectionKey(row)
-                  return <RemoteConnectionRow key={key} row={row} active={live} busy={stoppingKey === key || isClosing(key)}
-                    confirming={confirmationKey === key} hoverEnabled={open && !confirmationKey} stopDisabled={!!stoppingKey}
-                    details={open && activeDetails?.key === key ? activeDetails.mode : undefined} onDetailsChange={mode => changeDetails(key, mode)}
-                    onView={name => void view(row, name)} onConfirmChange={visible => changeConfirmation(row, visible)}
-                    onStop={name => { if (row.phase === 'connecting' || confirmationKey === key) void stop(row, name) }} />
-                })}</ul>
-              </section>
-            })}
-          </div>
+          <Tabs className={styles.tabs} classNames={{ header: styles['tab-header'], body: styles['tab-body'], content: styles['tab-content'] }}
+            activeKey={tab} size="small" tabBarGutter={0} animated={false} destroyOnHidden
+            onChange={key => {
+              setTab(key === 'devices' ? 'devices' : 'connections')
+              setDetails(undefined)
+              setConfirmation(undefined)
+              focusedRow.current = undefined
+              focusRow.current = undefined
+            }}
+            items={[
+              {
+                key: 'connections',
+                label: <span className={styles['tab-label']}><Link2 size={15} aria-hidden="true" /><span>{t('remoteConnections.current')}</span></span>,
+                children: connectionList,
+              },
+              {
+                key: 'devices',
+                label: <span className={styles['tab-label']}><Laptop size={15} aria-hidden="true" /><span>{t('remoteConnections.devices')}</span></span>,
+                children: open && tab === 'devices' &&
+                  <RemoteConnectionDevices api={api} account={account} generation={generation} focusWindow={focusWindow}
+                    connections={live ? rows.map(row => {
+                      const key = remoteConnectionKey(row)
+                      return stoppingKey === key || isClosing(key) ? { ...row, phase: 'closing' } : row
+                    }) : emptyRows}
+                    onOpenAccount={() => { dismiss(true); onOpenAccount() }} onOpened={() => dismiss(true)} />,
+              },
+            ]} />
         </div>}>
       <button ref={trigger} type="button" className={styles.trigger} aria-label={triggerLabel} aria-expanded={open}
         aria-description={pending > 0 ? t('remoteConnections.pendingCount', { count: pending }) : undefined}
         data-count={count > 0 || undefined}
         aria-controls={open ? id : undefined} onKeyDown={event => {
-          if (event.key === 'Escape' && open) { event.preventDefault(); dismiss(true) }
-          if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
-            if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true) }
-            if (event.key === 'ArrowDown' || !open) requestAnimationFrame(() => content.current?.focus({ preventScroll: true }))
+          if (open && event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            dismiss(true)
+          } else if (open && event.key === 'Tab') {
+            event.stopPropagation()
+            if (event.shiftKey) dismiss()
+            else { event.preventDefault(); focusMenu() }
+          } else if (event.key === 'ArrowDown' || !open && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+            if (event.repeat) return
+            showMenu()
+            requestAnimationFrame(focusMenu)
           }
         }}>
         <span className={styles['trigger-icon']} aria-hidden="true">
