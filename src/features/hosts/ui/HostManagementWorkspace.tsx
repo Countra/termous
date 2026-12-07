@@ -153,8 +153,8 @@ export function HostManagementWorkspace({
   const hostAssets = useMemo(() => createdAsset && !data.hostAssets.some((host) => host.id === createdAsset.id)
     ? [...data.hostAssets, createdAsset] : data.hostAssets, [createdAsset, data.hostAssets])
   const directoryItems = useMemo(
-    () => buildHostDirectoryItems(hostAssets, data.sshAccessProfiles),
-    [hostAssets, data.sshAccessProfiles],
+    () => buildHostDirectoryItems(hostAssets, data.sshAccessProfiles, data.localHostId),
+    [hostAssets, data.sshAccessProfiles, data.localHostId],
   )
   const listedEditingAsset = useMemo(
     () => hostAssets.find((host) => host.id === editingId),

@@ -34,3 +34,5 @@ export {
 export { HostLauncherModal, type HostLauncherModalProps } from './ui/HostLauncherModal.tsx'
 export { HostKeyCoordinator, type HostKeyCoordinatorProps } from './ui/HostKeyCoordinator.tsx'
 export { SessionProfileQuickConnect, type SessionProfileQuickConnectProps } from './ui/SessionProfileQuickConnect.tsx'
+export { LocalConnectionsSettings } from './ui/LocalConnectionsSettings'
+export type { LocalConnectionsGateway, LocalConnectionsState, LocalServiceCandidate } from './model/localConnections'

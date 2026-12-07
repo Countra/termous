@@ -123,7 +123,7 @@ export interface CloudReauthentication { server_time: string; verified_until: st
 
 export interface CloudPreviewItem { dataset: string; upload: number; download: number; delete: number; conflicts: number }
 export interface CloudPreview { id: string; generation: string; items: CloudPreviewItem[]; blocked: boolean; error_code?: string }
-export interface CloudConflict { id: string; dataset: string; object_id: string; name: string; local_deleted: boolean; remote_deleted: boolean }
+export interface CloudConflict { id: string; dataset: string; object_id: string; name: string; local_deleted: boolean; remote_deleted: boolean; reason?: string }
 export interface CloudRekeyStatus { id?: string; status: string; completed: number; total: number }
 export type CloudTab = 'profile' | 'sync' | 'devices' | 'security'
 

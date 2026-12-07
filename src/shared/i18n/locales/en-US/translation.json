@@ -1,4 +1,27 @@
 {
+  "localConnections": {
+    "title": "Local connections",
+    "saved": "Saved connections",
+    "empty": "No saved connections",
+    "services": "Available to add",
+    "detect": "Detect services",
+    "add": "Add connection",
+    "backToList": "Back to connections",
+    "configure": "Configure",
+    "quickAdd": "Add",
+    "configureService": "Configure {{protocol}} {{endpoint}}",
+    "addService": "Add {{protocol}} {{endpoint}}",
+    "profileActions": "More actions for {{name}}",
+    "added": "Added",
+    "alreadyConfigured": "This endpoint is already configured",
+    "loadFailed": "Could not load local connections",
+    "detectFailed": "Scan failed. Try again.",
+    "loading": "Loading connections…",
+    "refreshFailed": "Could not refresh connections.",
+    "noServices": "No services to add",
+    "manage": "Manage local connections",
+    "keptOnDevice": "Kept on this device"
+  },
   "remoteConnections": {
     "title": "Remote connections",
     "trigger": "Remote connections, {{count}} connected",
@@ -764,6 +787,7 @@
     "deletion": "Deletions",
     "conflictHint": "Both copies changed. Choose which version to keep.",
     "deleteConflict": "Includes a deletion",
+    "deviceConnectionDependency": "A local connection still uses this item. Remove the reference to accept the deletion, or keep the local item to restore it in the cloud.",
     "rekeyTitle": "Rotate data keys",
     "rekeyLoadFailed": "Could not load key rotation status. Refresh to try again.",
     "refreshRekey": "Refresh status",
@@ -4187,8 +4211,8 @@
         "subtitle": "Connect to a VNC service through an SSH tunnel or target IP",
         "sshRoute": "SSH route",
         "deleteBlockedTitle": "This remote desktop profile is still in use",
-        "deleteBlocked": "Close the {{sessions}} remote desktop session(s) using this profile before deleting it. Sessions retained after a failure must also be closed.",
-        "deleteDescription": "This deletes the VNC access profile. Termous rechecks remote desktop sessions that have not been closed before deletion."
+        "deleteBlocked": "Close the {{sessions}} {{protocol}} session(s) using “{{name}}” before deleting it.",
+        "deleteDescription": "The {{protocol}} connection “{{name}}” will be deleted."
       },
       "errors": {
         "required": "This field is required",
@@ -5908,6 +5932,7 @@
       "shortcuts": "Customize shortcuts for common actions.",
       "terminal": "Terminal appearance and command completion.",
       "connection": "Network proxy, SSH keepalive, and background forward reconnection.",
+      "local-connections": "Manage connections for this computer.",
       "remote-desktop": "Default viewing quality, RDP desktop effects and connection settings.",
       "mount": "Mount cache location and disk usage.",
       "agent": "Default model, runtime behavior and task limits.",

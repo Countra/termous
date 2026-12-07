@@ -6,15 +6,34 @@ import { normalizeSettings } from '#features/settings'
 import type { SettingsModuleId, SettingsSnapshot } from '#common/contracts'
 import { TermousApiTransport } from '#shared/api'
 import type { AuditSettingsGateway } from '#features/settings'
+import type { LocalConnectionsGateway, LocalConnectionsState, LocalServiceCandidate } from '#features/hosts'
 
 type Language = AppLanguage
 
-export class SettingsClient extends TermousApiTransport implements AuditSettingsGateway {
+export class SettingsClient extends TermousApiTransport implements AuditSettingsGateway, LocalConnectionsGateway {
   testWebSearch(signal?: AbortSignal) {
     return this.request<import('#common/contracts').WebSearchResult>('/api/v1/agent/web-search/test', { method: 'POST', signal, timeoutMs: 35_000 })
   }
   constructor(config: Partial<AppConfig> = {}) {
     super(config)
+  }
+
+  localConnections(signal?: AbortSignal) {
+    return this.request<LocalConnectionsState>('/api/v1/local-connections', { signal })
+  }
+
+  ensureLocalHost(signal?: AbortSignal) {
+    return this.request<LocalConnectionsState>('/api/v1/local-connections/host', { method: 'POST', signal })
+  }
+
+  discoverLocalServices(signal?: AbortSignal) {
+    return this.request<LocalServiceCandidate[]>('/api/v1/local-connections/discover', { method: 'POST', signal })
+  }
+
+  quickAddLocalConnection(id: string, signal?: AbortSignal) {
+    return this.request<{ host_id: string; profile_id: string; created: boolean }>('/api/v1/local-connections/quick-add', {
+      method: 'POST', body: { candidate_id: id }, signal,
+    })
   }
 
   terminalFontFileUrl(id: string, sha256?: string) {

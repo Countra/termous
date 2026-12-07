@@ -186,7 +186,9 @@ function PlanItem({
           {t(`settings.data.status.${item.status}`)}
         </Tag>
       </div>
-      {item.reason ? <p className={styles['data-portability-item-reason']}>{item.reason}</p> : null}
+      {item.reason ? <p className={styles['data-portability-item-reason']}>
+        {item.reason === 'keep_device_local' ? t('localConnections.keptOnDevice') : item.reason}
+      </p> : null}
       {differences.length > 0 ? (
         <div className={styles['data-portability-differences']}>
           {differences.slice(0, 4).map((difference) => (

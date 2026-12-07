@@ -19,6 +19,7 @@ export type SessionProfileQuickConnectProps = (
   | { intent: 'remote_desktop'; profiles: RemoteDesktopAccessProfile[] }
 ) & {
   hosts: readonly SessionProfileQuickConnectHost[]
+  localHostId?: string
   sshAccessProfiles: SSHAccessProfile[]
   triggerLabel: string
   active?: boolean
@@ -29,7 +30,7 @@ export type SessionProfileQuickConnectProps = (
 }
 
 export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProps) {
-  const { hosts, sshAccessProfiles, triggerLabel, active = true, actionBusy = false, getHostIconUrl, onConnect, onOpenLauncher } = props
+  const { hosts, localHostId, sshAccessProfiles, triggerLabel, active = true, actionBusy = false, getHostIconUrl, onConnect, onOpenLauncher } = props
   const { t } = useTranslation()
   const { notification } = AntdApp.useApp()
   const [open, setOpen] = useState(false)
@@ -49,7 +50,7 @@ export function SessionProfileQuickConnect(props: SessionProfileQuickConnectProp
       fileAccessProfiles: intent === 'files' ? profiles : [],
       remoteDesktopProfiles: intent === 'remote_desktop' ? profiles : [],
     }, intent, hosts,
-  ), [intent, profiles, hosts, sshAccessProfiles])
+  ).filter(item => !localHostId || item.profile.hostId !== localHostId), [intent, profiles, hosts, sshAccessProfiles, localHostId])
   const filteredItems = useMemo(() => filterSessionProfileQuickConnectItems(items, query), [items, query])
 
   useEffect(() => {

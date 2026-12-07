@@ -15,13 +15,14 @@ import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './Remot
 import { useTranslation } from 'react-i18next'
 
 interface Props {
+  localHostId?: string
   focusDesktopAccess?: object
   hostDesktopAccesses?: ReactNode; copy: RemoteCopy; state: PolicyEditorState
   change(value: PolicyEditorChange): void
   onClose(): void; onRefresh(): void; onDirectory(write: boolean): void
 }
 
-export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, copy, state, change, onClose, onRefresh, onDirectory }: Props) {
+export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, copy, localHostId, state, change, onClose, onRefresh, onDirectory }: Props) {
   const { t } = useTranslation()
   const screens = Grid.useBreakpoint()
   const [confirmation, setConfirmation] = useState<RemotePolicyChange>()
@@ -40,6 +41,9 @@ export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, co
   const selectedExchanges = (policy?.hosts ?? []).flatMap(h => (h.connections ?? []).filter(g => g.kind === 'desktop_exchange').map(g => g.id))
   const fullHosts = (view?.hosts ?? []).filter(h => h.status !== 'unavailable').map(h => h.id)
   const fullDesktops = (view?.desktops ?? []).filter(d => d.status !== 'unavailable').map(d => d.id)
+  const hosts = view?.hosts.map(host => host.id === localHostId ? { ...host, name: t('localConnections.title') } : host) ?? []
+  const hostConnections = view?.host_connections?.map(profile => profile.host_id === localHostId
+    ? { ...profile, host_name: t('localConnections.title') } : profile)
   const codingScope = view?.coding_scope
   const codingCount = full ? view?.coding_projects?.length : codingScope?.legacy || !codingScope?.device_version
     ? undefined : codingScope.device_ids.length ? codingScope.project_ids.length : 0
@@ -64,11 +68,11 @@ export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, co
         <Popconfirm {...confirmProps} trigger={[]} open={open && confirmation?.kind === 'mode'}><div className={styles['mode-control']}><RemoteAccessModeControl mode={policy.access_mode ?? 'custom'} copy={copy} disabled={inactive || pending.has('mode')} onChange={mode => modeChange({ kind: 'mode', mode })} /></div></Popconfirm>
         <Tabs className={styles.tabs} tabPlacement={screens.md ? 'start' : 'top'} activeKey={activeTab} onChange={setActiveTab} animated={false} items={[
           { key: 'hosts', label: label(<Server size={16} aria-hidden="true" />, copy.hostConnections),
-            children: view.host_connections ? <RemoteHostConnectionsPanel copy={copy} sources={view.host_connections} hosts={policy.hosts}
+            children: hostConnections ? <RemoteHostConnectionsPanel copy={copy} sources={hostConnections} hosts={policy.hosts}
               full={full} disabled={inactive || pending.has('mode') || pending.has('enabled')} pending={pending} onChange={change} />
-              : <RemoteHostAccessPanel copy={copy} hosts={view.hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
+              : <RemoteHostAccessPanel copy={copy} hosts={hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
           { key: 'desktops', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.desktopAccess, full ? fullDesktops.length : selectedDesktops.length),
-            children: <RemoteDesktopAccessPanel copy={copy} hosts={view.hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
+            children: <RemoteDesktopAccessPanel copy={copy} hosts={hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
               exchanges={full ? view.desktops.filter(d => d.protocol === 'rdp' && d.status !== 'unavailable').map(d => d.id) : selectedExchanges} disabled={inactive || full} pending={pending} onChange={change} /> },
           ...(view.forwarding_sources ? [{ key: 'forwarding', label: label(<Route size={16} aria-hidden="true" />, t('forwards.title')),
             children: <RemoteForwardingAccessPanel copy={copy} sources={view.forwarding_sources} grants={policy.forwarding_grants ?? []}

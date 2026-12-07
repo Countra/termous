@@ -46,6 +46,7 @@ interface WorkbenchSessionTabsProps extends AgentConnectionReferenceProps {
   sessions: Session[]
   hosts: Host[]
   hostAssets: HostAsset[]
+  localHostId?: string
   sshAccessProfiles: SSHAccessProfile[]
   active: boolean
   activeSessionId?: string
@@ -73,6 +74,7 @@ export function WorkbenchSessionTabs({
   sessions,
   hosts,
   hostAssets,
+  localHostId,
   sshAccessProfiles,
   active,
   activeSessionId,
@@ -154,6 +156,7 @@ export function WorkbenchSessionTabs({
         <SessionProfileQuickConnect
           intent="terminal"
           hosts={hostAssets}
+          localHostId={localHostId}
           sshAccessProfiles={sshAccessProfiles}
           active={active}
           actionBusy={actionBusy}

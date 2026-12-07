@@ -4,11 +4,16 @@ import { ArrowUpRight, Folder, Monitor, SearchX, Server, Terminal } from 'lucide
 import { DisclosureIcon, WorkspaceEmptyState } from '#shared/ui'
 import type { Host, RemoteHostIcons } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
+import { filterDeviceConnections, searchRemoteConnections } from '../model/resources'
+import { RemoteDeviceConnections } from './RemoteDeviceConnections'
 import { RemoteHostIcon } from './RemoteHostIcon'
 import styles from './RemoteResources.module.scss'
 
 interface Props {
   hosts: Host[]
+  localHost?: Host
+  deviceName?: string
+  openDesktop?: () => void
   icons?: RemoteHostIcons
   filter: string
   disabled: boolean
@@ -17,23 +22,26 @@ interface Props {
   create(id: string, kind: 'ssh' | 'files' | 'desktop'): void
 }
 
-export function RemoteHostList({ hosts, icons, filter, disabled, copy, clearSearchAction, create }: Props) {
+export function RemoteHostList({ hosts, localHost, deviceName, openDesktop, icons, filter, disabled, copy, clearSearchAction, create }: Props) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set())
+  const [deviceExpanded, setDeviceExpanded] = useState(false)
   const listId = useId()
   const query = filter.trim().toLowerCase()
   const visible = hosts.map(host => ({
     ...host,
-    connections: host.connections.filter(profile =>
-      (profile.kind === 'ssh' || profile.kind === 'files' || profile.kind === 'desktop') &&
-      `${host.name} ${profile.name} ${profile.kind} ${profile.engine} ${profile.kind === 'desktop' ? copy.desktop : profile.kind === 'ssh' ? copy.terminal : copy.files}`.toLowerCase().includes(query)),
+    connections: searchRemoteConnections(host.connections, host.name, query, copy),
   })).filter(host => !query || host.connections.length > 0)
-  if (!visible.length) {
+  const device = filterDeviceConnections(localHost, deviceName ?? '', query, copy, Boolean(openDesktop))
+  if (!visible.length && !device.profiles.length && !device.desktop) {
     const Icon = query ? SearchX : Server
     return <WorkspaceEmptyState className={styles['sidebar-empty']} icon={<Icon size={18} strokeWidth={1.7} aria-hidden="true" />}
       title={query ? copy.noMatchingConnections : copy.noConnections}
       description={query ? undefined : copy.remoteHostsEmptyHint} action={query ? clearSearchAction : undefined} />
   }
   return <div className={styles.resources}>
+    <RemoteDeviceConnections profiles={device.profiles} copy={copy}
+      disclosure={{ expanded: Boolean(query) || deviceExpanded, onToggle: query ? undefined : () => setDeviceExpanded(value => !value) }}
+      disabled={disabled} create={create} openDesktop={device.desktop ? openDesktop : undefined} />
     {visible.map(host => <section className={styles.profile} key={host.id} aria-label={host.name}>
       <button type="button" className={styles['profile-name']} aria-label={host.name} aria-controls={`${listId}-${host.id}`}
         aria-expanded={!!query || !collapsed.has(host.id)} disabled={Boolean(query)} onClick={() => setCollapsed(previous => {

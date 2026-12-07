@@ -34,9 +34,9 @@ async function detailsTooltip(trigger: HTMLElement) {
   return tooltip!
 }
 
-test('加号展开搜索菜单，选中独立文件配置后连接并关闭', async () => {
+test('本机主机未绑定时，加号菜单仍可搜索并打开独立文件配置', async () => {
   const user = userEvent.setup()
-  const { props } = renderConnect()
+  const { props } = renderConnect({ localHostId: '' })
   const trigger = screen.getByRole('button', { name: 'new-session' })
   await user.click(trigger)
   const search = await screen.findByRole('textbox')

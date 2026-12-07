@@ -5,6 +5,39 @@
   container: host-access-catalog / inline-size;
 }
 
+.catalog[data-compact='true'] {
+  .section {
+    padding: 0;
+  }
+
+  .section + .section {
+    margin-top: 16px;
+    border-top: 0;
+  }
+
+  .section-header {
+    min-height: 20px;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 6px;
+  }
+
+  .section-header > h4 {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 620;
+  }
+
+  .rows {
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 0;
+    list-style: none;
+  }
+}
+
 .section {
   min-width: 0;
   padding: 16px 18px 18px;

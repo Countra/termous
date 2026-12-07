@@ -194,6 +194,7 @@ export interface FilesWorkspaceData {
   sshAccessProfiles?: SSHAccessProfile[]
   hosts: Host[]
   hostAssets?: HostAsset[]
+  localHostId?: string
   fileSessions: FileSession[]
   fileBookmarkGroups: FileBookmarkGroup[]
   fileBookmarks: FileBookmark[]
@@ -3266,6 +3267,7 @@ function FilesWorkspaceContent({
           <FileSessionTabs
             sessions={data.fileSessions}
             hosts={[...(data.hostAssets ?? []), ...data.hosts]}
+            localHostId={data.localHostId}
             profiles={data.fileAccessProfiles}
             sshAccessProfiles={data.sshAccessProfiles}
             activeId={activeFileSessionId}

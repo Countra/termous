@@ -217,6 +217,16 @@
   }
 }
 
+@container style(--profile-editor-layout: embedded) {
+  .form {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+
+  .authentication-grid,
+  .route-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .field :global(.ant-input),
   .field :global(.ant-input-number),

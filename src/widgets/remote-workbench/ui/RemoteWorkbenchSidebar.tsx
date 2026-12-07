@@ -4,7 +4,7 @@ import { Circle, Folder, Layers, Monitor, RefreshCw, Search, SearchX, Server, Sh
 import type { Inventory, RemoteHostIcons, Session } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { uiStyles, WorkspaceEmptyState } from '#shared/ui'
-import { filterRemoteSessions, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
+import { filterRemoteSessions, groupRemoteHosts, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
 import { RemoteHostList } from './RemoteHostList'
 import styles from './RemoteResources.module.scss'
 
@@ -14,6 +14,8 @@ interface Props {
   tab: RemoteResourceTab
   filters: RemoteResourceFilters
   inventory?: Inventory
+  deviceName?: string
+  openDeviceDesktop?: () => void
   icons?: RemoteHostIcons
   selectedSession?: string
   ready: boolean
@@ -31,12 +33,12 @@ interface Props {
   create(id: string, kind: 'ssh' | 'files' | 'desktop'): void
 }
 
-export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, icons, selectedSession, ready, creating,
+export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, deviceName, openDeviceDesktop, icons, selectedSession, ready, creating,
   refreshEnabled, refreshing, inventoryLoading, children, onTabChange, onFilterChange, refresh, name, open, end, create }: Props) {
   const searchField = useRef<InputRef>(null)
   const hostsScroll = useRef<HTMLDivElement>(null)
   const sessionsScroll = useRef<HTMLDivElement>(null)
-  const hosts = inventory?.hosts ?? []
+  const { hosts, localHost } = groupRemoteHosts(inventory)
   const sessions = filterRemoteSessions(inventory, filters.sessions, copy, name)
   const searchLabel = tab === 'hosts' ? copy.searchConnections : copy.searchSessions
   const searchingSessions = Boolean(filters.sessions.trim())
@@ -55,10 +57,10 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
   }
 
   const clearSearchAction = <Button className={styles['empty-action']} type="link" size="small" onClick={clearSearch}>{copy.clearSearch}</Button>
-  const showHostsAction = hosts.length > 0 && <Button className={styles['empty-action']} type="link" size="small" onClick={() => {
+  const showHostsAction = (hosts.length > 0 || localHost || openDeviceDesktop) && <Button className={styles['empty-action']} type="link" size="small" onClick={() => {
     onTabChange('hosts')
     searchField.current?.focus({ preventScroll: true })
-  }}>{copy.viewHosts}</Button>
+  }}>{hosts.length ? copy.viewHosts : copy.allConnections}</Button>
   const pending = inventoryLoading && <div className={styles['sidebar-loading']} role="status"><Spin size="small" />{copy.loadingResources}</div>
 
   return <aside id="remote-resources" className={styles.sidebar} aria-hidden={hidden || undefined} inert={hidden} aria-label={copy.resources}>
@@ -85,16 +87,16 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
         </div>
       </div>}
       items={[
-        { key: 'hosts', label: <span className={styles['resource-tab']}><Server size={14} aria-hidden="true" />{copy.hosts}<small aria-hidden="true">{hosts.length}</small></span>,
+        { key: 'hosts', label: <span className={styles['resource-tab']}><Server size={14} aria-hidden="true" />{copy.hosts}{hosts.length > 0 && <small aria-hidden="true">{hosts.length}</small>}</span>,
           children: <div ref={hostsScroll} className={styles['sidebar-scroll']}>
-            {pending || <RemoteHostList hosts={hosts} icons={icons} filter={filters.hosts} disabled={creating || !ready}
-              copy={copy} clearSearchAction={clearSearchAction} create={create} />}
+            {pending || <RemoteHostList hosts={hosts} localHost={localHost} icons={icons} filter={filters.hosts} disabled={creating || !ready}
+              copy={copy} clearSearchAction={clearSearchAction} create={create} deviceName={deviceName} openDesktop={openDeviceDesktop} />}
           </div> },
         { key: 'sessions', label: <span className={styles['resource-tab']}><Layers size={14} aria-hidden="true" />{copy.sessions}<small aria-hidden="true">{inventory?.sessions.length ?? 0}</small></span>,
           children: <div ref={sessionsScroll} className={styles['sidebar-scroll']}>
             {pending || (sessions.length > 0 ? <div className={styles.resources}>
               {sessions.map(session => <RemoteSessionRow key={session.id} session={session} title={name(session)}
-                host={hosts.find(host => host.id === session.hostId)?.name} selected={session.id === selectedSession}
+                host={localHost?.id === session.hostId ? copy.localConnections : hosts.find(host => host.id === session.hostId)?.name} selected={session.id === selectedSession}
                 ready={ready} copy={copy} open={open} end={end} />)}
             </div> : <WorkspaceEmptyState className={styles['sidebar-empty']}
               icon={<SessionEmptyIcon size={18} strokeWidth={1.7} aria-hidden="true" />} title={searchingSessions ? copy.noMatchingSessions : copy.noSessions}

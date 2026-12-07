@@ -320,6 +320,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     collapseNarrowResources()
   }
   const openAgent = () => navigate('agent')
+  const openDeviceDesktop = availableTools.desktop ? () => navigate('desktop') : undefined
   const showResources = (tab: RemoteResourceTab) => {
     setResourceTab(tab)
     setSidebarCollapsed(false)
@@ -356,6 +357,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     <div ref={content} className={styles.body} data-resources-visible={!sidebarCollapsed}>
       <div className={styles['resources-slot']}>
         <RemoteWorkbenchSidebar hidden={sidebarCollapsed} copy={copy} tab={resourceTab} filters={filters} inventory={inventory} icons={client?.hostIcons}
+          deviceName={bootstrap.deviceName} openDeviceDesktop={openDeviceDesktop}
           selectedSession={activeView === 'session' ? selected : undefined} ready={ready} creating={busy} refreshEnabled={Boolean(client && !closed)}
           refreshing={refreshing} inventoryLoading={!inventory && (connecting || refreshing)}
           onTabChange={setResourceTab} onFilterChange={(tab, value) => setFilters(previous => ({ ...previous, [tab]: value }))}
@@ -393,7 +395,8 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
             reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}
             select={setSelected} close={id => { const remaining = tabs.filter(tab => tab.id !== id); setTabs(remaining); if (id === selected) setSelected(remaining[remaining.length - 1]?.id ?? ''); if (!remaining.length) setView('overview') }} changed={() => void refresh()} /> :
           <RemoteOverview inventory={inventory} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}
-            create={(id, kind) => void create(id, kind)} showResources={showResources} openAgent={renderAgent ? openAgent : undefined} />}
+            create={(id, kind) => void create(id, kind)} showResources={showResources} openAgent={renderAgent ? openAgent : undefined}
+            openDeviceDesktop={openDeviceDesktop} />}
       </main>
     </div>
     <RemoteFeedbackStack inline>

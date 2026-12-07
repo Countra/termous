@@ -64,7 +64,7 @@ export function RemoteDesktopWorkspace({
   toolsButtonRef,
   getAgentConnectionReferenceSnapshot,
   onReferenceAgentConnection,
-  profiles, hosts, sshAccessProfiles, getHostIconUrl,
+  profiles, hosts, localHostId, sshAccessProfiles, getHostIconUrl,
 }: RemoteDesktopWorkspaceProps) {
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
@@ -221,7 +221,7 @@ export function RemoteDesktopWorkspace({
       >
         <header className={styles.tabs}>
           <RemoteDesktopSessionTabs active={active} onOpenLauncher={onOpenConnectionLauncher} onClose={closeSession}
-            profiles={profiles} hosts={hosts} sshAccessProfiles={sshAccessProfiles} getHostIconUrl={getHostIconUrl}
+            profiles={profiles} hosts={hosts} localHostId={localHostId} sshAccessProfiles={sshAccessProfiles} getHostIconUrl={getHostIconUrl}
             getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
             onReferenceAgentConnection={onReferenceAgentConnection}
           />

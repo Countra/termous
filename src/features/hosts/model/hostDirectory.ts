@@ -33,6 +33,7 @@ export interface HostDirectoryGroup {
 export function buildHostDirectoryItems(
   assets: HostAsset[],
   sshProfiles: SSHAccessProfile[],
+  localHostId?: string,
 ): HostDirectoryItem[] {
   const defaultsByHost = new Map<string, SSHAccessProfile[]>()
   for (const profile of sshProfiles) {
@@ -41,7 +42,7 @@ export function buildHostDirectoryItems(
     defaults.push(profile)
     defaultsByHost.set(profile.host_id, defaults)
   }
-  return sortHostAssets(assets).map((asset) => {
+  return sortHostAssets(assets).filter(asset => asset.id !== localHostId).map((asset) => {
     const defaults = defaultsByHost.get(asset.id) ?? []
     return {
       ...asset,

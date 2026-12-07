@@ -40,13 +40,14 @@ export interface RemoteDesktopSessionTabsProps extends AgentConnectionReferenceP
   onClose: (session: RemoteDesktopSession) => void
   profiles?: RemoteDesktopAccessProfile[]
   hosts?: Pick<Host, 'id' | 'name' | 'icon_id'>[]
+  localHostId?: string
   sshAccessProfiles?: SSHAccessProfile[]
   getHostIconUrl?: (iconId: string) => string
 }
 
 export function RemoteDesktopSessionTabs({
   active = true, onOpenLauncher, onClose, getAgentConnectionReferenceSnapshot, onReferenceAgentConnection,
-  profiles, hosts, sshAccessProfiles, getHostIconUrl,
+  profiles, hosts, localHostId, sshAccessProfiles, getHostIconUrl,
 }: RemoteDesktopSessionTabsProps) {
   const { t } = useTranslation()
   const { notification } = AntdApp.useApp()
@@ -123,7 +124,7 @@ export function RemoteDesktopSessionTabs({
         scrollLeftLabel={t('remoteDesktop.scrollTabsLeft')} scrollRightLabel={t('remoteDesktop.scrollTabsRight')}
         tabsClassName={styles['session-tabs']}
         trailing={(
-          <SessionProfileQuickConnect intent="remote_desktop" active={active} profiles={profiles ?? []} hosts={hosts ?? []}
+          <SessionProfileQuickConnect intent="remote_desktop" active={active} profiles={profiles ?? []} hosts={hosts ?? []} localHostId={localHostId}
             sshAccessProfiles={sshAccessProfiles ?? []} triggerLabel={t('remoteDesktop.newConnection')}
             getHostIconUrl={getHostIconUrl} onOpenLauncher={onOpenLauncher} onConnect={runtime.createSession}
           />

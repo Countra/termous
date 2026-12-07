@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Trash2,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   projectFileAccessProfile,
@@ -24,10 +24,12 @@ import {
 } from '#entities/remote-desktop'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import type { SSHProfileReachabilityIndex } from '../model/sshProfileReachability.ts'
+import { CompactAccessProfileRow } from './CompactAccessProfileRow'
 import styles from './HostAccess.module.scss'
 
 interface AccessProfileCatalogProps {
   catalog: HostAccessCatalog
+  compact?: boolean
   busy: boolean
   sshReachability: SSHProfileReachabilityIndex
   sshReachabilityRefreshing: boolean
@@ -49,6 +51,7 @@ interface AccessProfileCatalogProps {
 
 export function AccessProfileCatalog({
   catalog,
+  compact = false,
   busy,
   sshReachability,
   sshReachabilityRefreshing,
@@ -74,14 +77,15 @@ export function AccessProfileCatalog({
     : t('hosts.access.reachability.refreshAll')
 
   return (
-    <div className={styles.catalog}>
-      <AccessProfileSection
+    <div className={styles.catalog} data-compact={compact || undefined}>
+      {(!compact || catalog.ssh.length > 0) && <AccessProfileSection
+        compact={compact}
         icon={<FileKey2 size={16} />}
         title={t('hosts.access.ssh.title')}
         count={catalog.ssh.length}
         actionLabel={t('hosts.access.ssh.add')}
         actionDisabled={busy}
-        headerAction={(
+        headerAction={compact ? undefined : (
           <Tooltip title={sshReachabilityError
             ? `${refreshReachabilityLabel} · ${sshReachabilityError}`
             : refreshReachabilityLabel}
@@ -106,13 +110,14 @@ export function AccessProfileCatalog({
         ) : catalog.ssh.map((profile) => (
           <AccessProfileRow
             key={profile.id}
+            compact={compact}
             name={profile.name || `${profile.username}@${profile.address}`}
             type="SSH"
             detail={`${profile.username}@${profile.address}:${profile.port}`}
             isDefault={profile.is_default}
             busy={busy}
             reachability={sshReachability[profile.id]}
-            showReachability
+            showReachability={!compact}
             deleteDisabled={profile.is_default && catalog.ssh.length > 1}
             onEdit={() => onEditSSH(profile)}
             noteTarget={{kind: 'ssh_profile', id: profile.id}}
@@ -120,9 +125,10 @@ export function AccessProfileCatalog({
             onSetDefault={() => onSetDefaultSSH(profile)}
           />
         ))}
-      </AccessProfileSection>
+      </AccessProfileSection>}
 
-      <AccessProfileSection
+      {(!compact || catalog.files.length > 0) && <AccessProfileSection
+        compact={compact}
         icon={<FolderSync size={16} />}
         title={t('hosts.access.file.title')}
         count={catalog.files.length}
@@ -145,6 +151,7 @@ export function AccessProfileCatalog({
           return (
             <AccessProfileRow
               key={profile.id}
+              compact={compact}
               name={profile.name}
               type={projection.technology.shortLabel ?? projection.technology.id.toUpperCase()}
               typeLabel={projection.technology.label}
@@ -160,9 +167,10 @@ export function AccessProfileCatalog({
             />
           )
         })}
-      </AccessProfileSection>
+      </AccessProfileSection>}
 
-      <AccessProfileSection
+      {(!compact || catalog.remote_desktops.length > 0) && <AccessProfileSection
+        compact={compact}
         icon={<MonitorPlay size={16} />}
         title={t('hosts.access.desktop.title')}
         count={catalog.remote_desktops.length}
@@ -179,10 +187,11 @@ export function AccessProfileCatalog({
             : undefined
           const detail = projection.routeDependency
             ? `${projection.endpoint} · ${ssh?.name || t('hosts.access.file.missingSSH')}`
-            : `${projection.endpoint} · ${t('remoteDesktop.route.direct')}`
+            : compact ? projection.endpoint : `${projection.endpoint} · ${t('remoteDesktop.route.direct')}`
           return (
             <AccessProfileRow
               key={profile.id}
+              compact={compact}
               name={profile.name}
               type={projection.technology.label}
               detail={detail}
@@ -196,12 +205,13 @@ export function AccessProfileCatalog({
             />
           )
         })}
-      </AccessProfileSection>
+      </AccessProfileSection>}
     </div>
   )
 }
 
 function AccessProfileSection({
+  compact = false,
   icon,
   title,
   count,
@@ -211,6 +221,7 @@ function AccessProfileSection({
   onAdd,
   children,
 }: {
+  compact?: boolean
   icon: ReactNode
   title: string
   count: number
@@ -220,13 +231,14 @@ function AccessProfileSection({
   onAdd?: () => void
   children: ReactNode
 }) {
+  const titleId = useId()
   return (
-    <section className={styles.section}>
+    <section className={styles.section} aria-labelledby={compact ? titleId : undefined}>
       <header className={styles['section-header']}>
-        <span className={styles['section-icon']} aria-hidden="true">{icon}</span>
-        <strong>{title}</strong>
-        <small>{count}</small>
-        {headerAction || (actionLabel && onAdd) ? (
+        {!compact && <span className={styles['section-icon']} aria-hidden="true">{icon}</span>}
+        {compact ? <h4 id={titleId}>{title}</h4> : <strong>{title}</strong>}
+        {!compact && <small>{count}</small>}
+        {!compact && (headerAction || (actionLabel && onAdd)) ? (
           <span className={styles['section-actions']}>
             {headerAction}
             {actionLabel && onAdd ? (
@@ -244,12 +256,13 @@ function AccessProfileSection({
           </span>
         ) : null}
       </header>
-      <div className={styles.rows}>{children}</div>
+      {compact ? <ul className={styles.rows}>{children}</ul> : <div className={styles.rows}>{children}</div>}
     </section>
   )
 }
 
 function AccessProfileRow({
+  compact = false,
   noteTarget,
   name,
   type,
@@ -265,6 +278,7 @@ function AccessProfileRow({
   reachability,
   showReachability = false,
 }: {
+  compact?: boolean
   noteTarget: NoteReference
   name: string
   type: string
@@ -281,6 +295,11 @@ function AccessProfileRow({
   showReachability?: boolean
 }) {
   const { t } = useTranslation()
+  if (compact) {
+    return <CompactAccessProfileRow noteTarget={noteTarget} name={name} protocol={typeLabel} detail={detail}
+      isDefault={isDefault} busy={busy} editDisabled={editDisabled} deleteDisabled={deleteDisabled}
+      onEdit={onEdit} onDelete={onDelete} onSetDefault={onSetDefault} />
+  }
   const setDefaultLabel = `${t('hosts.access.setDefault')} ${name}`
   const deleteDisabledReason = t('hosts.access.switchDefaultBeforeDelete')
   return (

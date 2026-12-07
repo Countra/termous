@@ -10,17 +10,18 @@ export function createCredentialCommands(
   onChanged: () => boolean,
 ) {
   return {
-    async createCredential(input: CredentialInput) {
+    async createCredential(input: CredentialInput, deviceLocal = false) {
       let credential: CredentialView | undefined
       let passphrase: CredentialView | undefined
       if (input.type === 'private_key' && input.ssh_key_info) {
         const { passphrase_credential_id, ...metadata } = input.metadata
-        const result = await api.createPrivateKeyCredentialBundle({
+        const bundle = {
           private_key: { name: input.name, vault_id: input.vault_id, secret: input.secret, metadata },
           ssh_key_info: input.ssh_key_info,
           passphrase: input.pending_passphrase,
           passphrase_credential_id: input.pending_passphrase ? undefined : passphrase_credential_id?.trim(),
-        })
+        }
+        const result = deviceLocal ? await api.createPrivateKeyCredentialBundle(bundle, true) : await api.createPrivateKeyCredentialBundle(bundle)
         credential = result?.private_key
         passphrase = result?.passphrase
         if (input.pending_passphrase || passphrase) {
@@ -31,7 +32,7 @@ export function createCredentialCommands(
           }
         }
       } else {
-        credential = await api.createCredential(input)
+        credential = deviceLocal ? await api.createCredential(input, true) : await api.createCredential(input)
       }
       if (!isCredentialReceipt(credential, input.type) || !onCreated(credential, passphrase)) throw invalidReceipt()
       return credential

@@ -10,6 +10,7 @@ import type { CodeSnippet, CodeSnippetGroup } from '#entities/snippet'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 
 export interface WorkbenchHostView {
+  localHostId?: string
   hosts: Host[]
   hostAssets: HostAsset[]
   groups: HostGroup[]

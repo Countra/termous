@@ -20,6 +20,7 @@ import { FileSessionTab, type FileSessionTabAction } from './FileSessionTab'
 interface Props extends AgentConnectionReferenceProps {
   sessions: FileSession[]
   hosts: Pick<Host, 'id' | 'name' | 'icon_id'>[]
+  localHostId?: string
   profiles?: FileAccessProfile[]
   sshAccessProfiles?: SSHAccessProfile[]
   activeId: string
@@ -35,7 +36,7 @@ interface Props extends AgentConnectionReferenceProps {
 }
 
 export function FileSessionTabs({
-  sessions, hosts, profiles, sshAccessProfiles, activeId, closingIds, getHostIconUrl, getPath,
+  sessions, hosts, localHostId, profiles, sshAccessProfiles, activeId, closingIds, getHostIconUrl, getPath,
   onConnect, onClose, onRestart, onSelect, onAuxClose, onOpenLauncher,
   getAgentConnectionReferenceSnapshot, onReferenceAgentConnection,
 }: Props) {
@@ -121,7 +122,7 @@ export function FileSessionTabs({
         scrollRightLabel={t('workbench.scrollTabsRight')}
         tabsClassName={`${sessionTabStyles['terminal-tabs']} terminal-tabs`}
         trailing={(
-          <SessionProfileQuickConnect intent="files" hosts={hosts} profiles={profiles ?? []}
+          <SessionProfileQuickConnect intent="files" hosts={hosts} localHostId={localHostId} profiles={profiles ?? []}
             sshAccessProfiles={sshAccessProfiles ?? []} triggerLabel={t('files.openFileSession')}
             getHostIconUrl={getHostIconUrl} onOpenLauncher={onOpenLauncher}
             onConnect={(profileId) => onConnect({ fileAccessProfileId: profileId })}

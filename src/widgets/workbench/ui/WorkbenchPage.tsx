@@ -1299,6 +1299,7 @@ export function WorkbenchPage({
               sessions={visibleSessions}
               hosts={hostView.hosts}
               hostAssets={hostView.hostAssets}
+              localHostId={hostView.localHostId}
               sshAccessProfiles={hostView.sshAccessProfiles}
               active={active}
               activeSessionId={activeSession?.id}

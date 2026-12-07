@@ -1,4 +1,27 @@
 {
+  "localConnections": {
+    "title": "本机连接",
+    "saved": "已配置",
+    "empty": "还没有连接",
+    "services": "可添加服务",
+    "detect": "检测服务",
+    "add": "添加连接",
+    "backToList": "返回连接列表",
+    "configure": "配置",
+    "quickAdd": "添加",
+    "configureService": "配置 {{protocol}} {{endpoint}}",
+    "addService": "添加 {{protocol}} {{endpoint}}",
+    "profileActions": "{{name}} 的更多操作",
+    "added": "已添加",
+    "alreadyConfigured": "已配置此端点",
+    "loadFailed": "无法读取本机连接",
+    "detectFailed": "检测失败，请重试",
+    "loading": "正在读取连接…",
+    "refreshFailed": "连接列表刷新失败",
+    "noServices": "暂无可添加服务",
+    "manage": "管理本机连接",
+    "keptOnDevice": "保留在此设备"
+  },
   "remoteConnections": {
     "title": "远控连接",
     "trigger": "远控连接，已连接 {{count}} 条",
@@ -764,6 +787,7 @@
     "deletion": "其中删除",
     "conflictHint": "两端均有修改，请选择要保留的版本。",
     "deleteConflict": "包含删除变更",
+    "deviceConnectionDependency": "该配置仍被本机连接使用。解除引用后即可采用云端删除，保留本地将恢复云端配置。",
     "rekeyTitle": "数据密钥轮换",
     "rekeyLoadFailed": "密钥轮换状态加载失败，请刷新重试。",
     "refreshRekey": "刷新状态",
@@ -4173,8 +4197,8 @@
         "subtitle": "通过 SSH 隧道或目标 IP 连接 VNC 服务",
         "sshRoute": "SSH 路由",
         "deleteBlockedTitle": "当前远程桌面配置仍在使用",
-        "deleteBlocked": "请先关闭使用此配置的 {{sessions}} 个远程桌面会话，再执行删除。失败后保留的会话也需要先关闭。",
-        "deleteDescription": "将删除此 VNC 访问配置。执行前系统会再次校验尚未关闭的远程桌面会话。"
+        "deleteBlocked": "请先关闭「{{name}}」的 {{sessions}} 个 {{protocol}} 会话。",
+        "deleteDescription": "将删除 {{protocol}} 连接「{{name}}」。"
       },
       "errors": {
         "required": "此项为必填项",
@@ -5878,6 +5902,7 @@
       "shortcuts": "为常用操作设置快捷键。",
       "terminal": "调整终端显示与命令补全。",
       "connection": "网络代理、SSH 保活与后台转发重连。",
+      "local-connections": "管理这台电脑的连接。",
       "remote-desktop": "默认观看画质、RDP 桌面效果与连接会话设置。",
       "mount": "管理挂载缓存的位置与磁盘用量。",
       "agent": "统一配置默认模型、运行行为与任务限制。",

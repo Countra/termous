@@ -55,6 +55,7 @@ export interface SettingsWorkspaceProps {
   analysisGateway?: AnalysisGateway
   aiRuntimeGateway?: AIRuntimeGateway
   settingsGateway?: SettingsGateway
+  localConnections?: ReactNode
   codingAgentGateway?: CodingAgentGateway
   onCodingAgentSettingsSaved?: () => void
   onDirtyChange?: (dirty: boolean) => void
@@ -93,6 +94,7 @@ export function SettingsWorkspace({
   integrationsGateway,
   aiRuntimeGateway, analysisGateway,
   settingsGateway,
+  localConnections,
   codingAgentGateway, onCodingAgentSettingsSaved,
   initialTab = 'general',
   onDirtyChange,
@@ -215,6 +217,7 @@ export function SettingsWorkspace({
         />
       </div>
     ),
+    'local-connections': activeTab === 'local-connections' ? localConnections : null,
     'remote-desktop': (
       <div className={styles['tab-scroll']} data-tour="settings-remote-desktop">
         <RemoteDesktopSettings value={connectionSettings} disabled={actionBusy} onChange={onConnectionSettingsChange} />

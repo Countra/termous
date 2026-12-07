@@ -137,7 +137,7 @@ export function decodeCloudPreview(value: unknown): CloudPreview {
 }
 export function decodeCloudConflict(value: unknown): CloudConflict {
   const r = record(value)
-  return { id: text(r.id), dataset: text(r.dataset), object_id: text(r.object_id), name: text(r.name), local_deleted: boolean(r.local_deleted), remote_deleted: boolean(r.remote_deleted) }
+  return { id: text(r.id), dataset: text(r.dataset), object_id: text(r.object_id), name: text(r.name), local_deleted: boolean(r.local_deleted), remote_deleted: boolean(r.remote_deleted), reason: optional(r.reason) }
 }
 export function decodeCloudRekey(value: unknown): CloudRekeyStatus {
   const r = record(value)

@@ -101,11 +101,12 @@ export interface AppDataSnapshotGateway {
 }
 
 export interface CredentialCommandGateway {
-  createCredential: (input: CredentialInput) => Promise<CredentialView>
+  createCredential: (input: CredentialInput, deviceLocal?: boolean) => Promise<CredentialView>
   updateCredential: (id: string, input: CredentialInput) => Promise<CredentialView>
   deleteCredential: (id: string) => Promise<void>
   createPrivateKeyCredentialBundle: (
     input: PrivateKeyCredentialBundleInput,
+    deviceLocal?: boolean,
   ) => Promise<PrivateKeyCredentialBundleResult>
 }
 

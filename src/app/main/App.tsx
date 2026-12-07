@@ -59,6 +59,7 @@ import { buildNoteResources } from './model/noteResources'
 import { VaultPage } from '#pages/vault'
 import {
   HostKeyCoordinator,
+  LocalConnectionsSettings,
   type HostLauncherData,
   type HostLauncherIntent,
   type HostManagementEntryTarget,
@@ -353,6 +354,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   const [agentDetached, setAgentDetached] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.ui.sidebarCollapsed.v1', false)
   const smoothScroll = useSettingsModule('terminal_local', { gateway: localSettingsGateway })
+  const localConnectionBinding = useSettingsModule('local_connections', { gateway: runtimeConfigReady ? gateways.settings : null })
+  const bindingHostId = localConnectionBinding.snapshot?.value.host_id
+  const localHostId = typeof bindingHostId === 'string' && bindingHostId ? bindingHostId : undefined
   const sshSmoothScrollEnabled = smoothScroll.snapshot?.value.ssh_smooth_scroll === true
   const [selectedHostId, setSelectedHostId] = useState('')
   const [filesBookmarkManagementIntent, setFilesBookmarkManagementIntent] =
@@ -706,6 +710,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   }), [data.settings.language, trayLabels, trayRecentHosts])
 
   const hostManagementData = useMemo<HostsPageProps['data']>(() => ({
+    localHostId,
     hosts: data.hosts,
     hostAssets: data.hostAssets,
     sshAccessProfiles: data.sshAccessProfiles,
@@ -723,6 +728,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     data.forwards,
     data.groups,
     data.hostAssets,
+    localHostId,
     data.hostIcons,
     data.hosts,
     data.proxies,
@@ -818,6 +824,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     hostLauncherState.open,
   )
   const workbenchHostView = useMemo<WorkbenchPageProps['hostView']>(() => ({
+    localHostId,
     hosts: data.hosts,
     hostAssets: data.hostAssets,
     groups: data.groups,
@@ -825,8 +832,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     credentials: data.credentials,
     hostReachability: data.hostReachability,
     sshAccessProfiles: data.sshAccessProfiles,
-  }), [data.credentials, data.groups, data.hostAssets, data.hostReachability, data.hosts, data.proxies, data.sshAccessProfiles])
+  }), [data.credentials, data.groups, data.hostAssets, data.hostReachability, data.hosts, data.proxies, data.sshAccessProfiles, localHostId])
   const hostLauncherData = useMemo<HostLauncherData>(() => ({
+    localHostId,
     hostAssets: data.hostAssets,
     groups: data.groups,
     proxies: data.proxies,
@@ -846,6 +854,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     data.remoteDesktopProfiles,
     data.sshAccessProfiles,
     launcherProfileReachability.states,
+    localHostId,
   ])
   const forwardManagementData = useMemo<ForwardsPageProps['data']>(() => ({
     hosts: data.hosts,
@@ -874,6 +883,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   ])
 
   const filesPageData = useMemo<FilesPageProps['data']>(() => ({
+    localHostId,
     fileAccessProfiles: data.fileAccessProfiles,
     sshAccessProfiles: data.sshAccessProfiles,
     hosts: data.hosts,
@@ -895,6 +905,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     data.sshAccessProfiles,
     data.settings.terminal,
     displayedFileSessions,
+    localHostId,
   ])
   const updatePreferencesRuntime = useMemo(() => {
     if (!updateRuntime.bridgeAvailable) {
@@ -1879,7 +1890,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                         integrationActive={!settingsOpen}
                         onOpenMCPSettings={() => { void navigateToPage('settings', { settingsTab: 'mcp' }) }} /> : null}
                       {page === 'account' ? <AccountPage api={gateways.cloud} settingsGateway={gateways.settings} profile={cloudProfile} authorizationTarget={authorizationTarget} onOpenAuthorization={openAccountAuthorization} remoteAccessLocation={remoteAccessLocation}
-                        accessCatalogVersion={accessCatalogVersion} onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
+                        accessCatalogVersion={accessCatalogVersion} localHostId={localHostId}
+                        openLocalConnections={() => { void navigateToPage('settings', { settingsTab: 'local-connections' }) }}
+                        onUseOffline={() => navigateToPage('workbench')} activeTab={accountTab} onTabChange={setAccountTab} /> : null}
 
                       {page === 'remote-desktop' || remoteDesktopOpened ? <div
                         className={`${styles['app-keepalive-page']} ${page === 'remote-desktop' ? styles['is-active'] : styles['is-hidden']}`}
@@ -1898,6 +1911,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                           workflowExchange={gateways.workflowExchange}
                           profiles={data.remoteDesktopProfiles}
                           hosts={data.hostAssets}
+                          localHostId={localHostId}
                           sshAccessProfiles={data.sshAccessProfiles}
                           getHostIconUrl={getHostIconUrl}
                           onDirtyChange={setWorkflowDirty}
@@ -1918,6 +1932,17 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
                       settingsGateway={gateways.settings} aiRuntimeGateway={gateways.aiRuntime} analysisGateway={gateways.desktopWorkflow} initialTab={settingsInitialTab}
+                       localConnections={<LocalConnectionsSettings gateway={gateways.settings} access={hostAccessGateway}
+                         data={hostManagementData} getHostIconUrl={getHostIconUrl} disabled={actionBusy}
+                         refreshCatalog={async signal => {
+                           await gateways.settings.readModule('local_connections', signal)
+                           if (!signal.aborted) await reloadCatalog(['hosts', 'remote_desktop_profiles'], () => !signal.aborted)
+                         }}
+                         credentialCreationGateway={{
+                           create: input => actions.createCredential(input, true),
+                           refresh: actions.refreshCredentials,
+                           createKeyGateway: createCredentialGateway,
+                         }} />}
                       codingAgentGateway={codingAgentGateway} onCodingAgentSettingsSaved={() => setCodingAgentSettingsVersion(version => version + 1)}
                       onDirtyChange={handleSettingsDirtyChange} onBusyChange={handleSettingsBusyChange}
                       language={data.settings.language} appearanceSettings={data.settings.appearance}
