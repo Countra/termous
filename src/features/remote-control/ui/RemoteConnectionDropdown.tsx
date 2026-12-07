@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { Dropdown, Tabs, Tooltip } from 'antd'
 import { ArrowDownLeft, ArrowUpRight, CircleAlert, Laptop, Link2, MonitorSmartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -7,12 +7,14 @@ import { getTermousBridge } from '#shared/bridge'
 import { RemoteError, unwrap, useRemoteConnectionStatus } from '#entities/remote-control'
 import { RemoteConnectionDevices } from './RemoteConnectionDevices'
 import { RemoteConnectionRow } from './RemoteConnectionRow'
-import type { DeviceDetailsMode } from './RemoteConnectionDeviceDetails'
+import type { DeviceDetailsMode, DeviceDetailsSelection } from './RemoteConnectionDeviceDetails'
 import { useRemoteConnectionFeedback } from './useRemoteConnectionFeedback'
 import styles from './RemoteConnectionDropdown.module.scss'
 
 const directions = ['inbound', 'outbound'] as const
 const emptyRows: RemoteConnectionStatusRow[] = []
+
+type ConnectionTab = 'connections' | 'devices'
 
 interface Props {
   generation?: string
@@ -28,10 +30,10 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
   const snapshot = generation && status.snapshot?.generation === generation ? status.snapshot : null
   const scope = snapshot ? JSON.stringify([snapshot.instance_id, snapshot.generation]) : ''
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'connections' | 'devices'>('devices')
+  const [tab, setTab] = useState<ConnectionTab>('devices')
   const [stopping, setStopping] = useState<{ scope: string; key: string }>()
   const [confirmation, setConfirmation] = useState<{ key: string; target: RemoteConnectionSelection }>()
-  const [details, setDetails] = useState<{ scope: string; key: string; mode: DeviceDetailsMode }>()
+  const [details, setDetails] = useState<DeviceDetailsSelection & { scope: string; tab: ConnectionTab }>()
   const current = useRef(scope)
   current.current = scope
   const stoppingKey = stopping?.scope === scope ? stopping.key : undefined
@@ -46,8 +48,10 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
   const availableRows = live ? rows.filter(row => !isClosing(remoteConnectionKey(row))) : emptyRows
   const count = availableRows.filter(row => row.phase === 'connected').length
   const pending = availableRows.filter(row => row.phase === 'connecting' || row.phase === 'recovering').length
-  const openDetails = details?.scope === scope ? details : undefined
-  const activeDetails = openDetails && rows.some(row => remoteConnectionKey(row) === openDetails.key) ? openDetails : undefined
+  const detailScope = tab === 'connections' ? scope : generation
+  const openDetails = open && details?.tab === tab && details.scope === detailScope ? details : undefined
+  const activeDetails = openDetails && (tab === 'devices' || rows.some(row => remoteConnectionKey(row) === openDetails.key)) ? openDetails : undefined
+  const connectionDetails = activeDetails?.tab === 'connections' ? activeDetails : undefined
   const confirmationKey = open && live && !stoppingKey && confirmation && confirmation.target.instance_id === snapshot?.instance_id
     && confirmation.target.generation === generation && rows.some(row =>
       remoteConnectionKey(row) === confirmation.key
@@ -119,15 +123,16 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
     target.focus({ preventScroll: true })
   }, [open, confirmation, confirmationKey, stoppingKey, rows])
 
-  const changeDetails = (key: string, mode?: DeviceDetailsMode) => {
-    if (!open || mode === 'hover' && confirmationKey) return
-    if (mode === 'pinned') setConfirmation(undefined)
+  const changeDetails = useCallback((key: string, mode?: DeviceDetailsMode) => {
+    if (!open || !detailScope || mode === 'hover' && confirmationKey) return
+    if (mode === 'pinned' && tab === 'connections') setConfirmation(undefined)
     setDetails(previous => {
-      if (!mode) return previous?.key === key ? undefined : previous
-      if (mode === 'hover' && previous?.scope === scope && previous.mode === 'pinned') return previous
-      return { scope, key, mode }
+      const current = previous?.tab === tab && previous.scope === detailScope ? previous : undefined
+      if (!mode) return current?.key === key ? undefined : previous
+      if (mode === 'hover' && current?.mode === 'pinned') return previous
+      return { scope: detailScope, tab, key, mode }
     })
-  }
+  }, [open, confirmationKey, detailScope, tab])
 
   if (!api?.connectionStatus) return null
 
@@ -209,7 +214,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
       <span>{t(`remoteConnections.${service}`)}</span>
     </div>}
     <div className={styles.scroll} onScroll={() => {
-      const anchorKey = activeDetails?.key ?? confirmationKey
+      const anchorKey = connectionDetails?.key ?? confirmationKey
       if (!anchorKey) return
       // 滚动会让浮层远离锚点，先把浮层内的焦点交还列表。
       const focused = document.activeElement
@@ -233,7 +238,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
             const key = remoteConnectionKey(row)
             return <RemoteConnectionRow key={key} row={row} active={live} busy={stoppingKey === key || isClosing(key)}
               confirming={confirmationKey === key} hoverEnabled={open && !confirmationKey} stopDisabled={!!stoppingKey}
-              details={open && activeDetails?.key === key ? activeDetails.mode : undefined} onDetailsChange={mode => changeDetails(key, mode)}
+              details={connectionDetails?.key === key ? connectionDetails.mode : undefined} onDetailsChange={mode => changeDetails(key, mode)}
               onView={name => void view(row, name)} onConfirmChange={visible => changeConfirmation(row, visible)}
               onStop={name => { if (row.phase === 'connecting' || confirmationKey === key) void stop(row, name) }} />
           })}</ul>
@@ -280,6 +285,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
                 label: <span className={styles['tab-label']}><Laptop size={15} aria-hidden="true" /><span>{t('remoteConnections.devices')}</span></span>,
                 children: open && tab === 'devices' &&
                   <RemoteConnectionDevices api={api} account={account} generation={generation} focusWindow={focusWindow}
+                    details={activeDetails} onDetailsChange={changeDetails}
                     connections={live ? rows.map(row => {
                       const key = remoteConnectionKey(row)
                       return stoppingKey === key || isClosing(key) ? { ...row, phase: 'closing' } : row

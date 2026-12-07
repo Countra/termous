@@ -3,10 +3,10 @@ import { Button, Tooltip } from 'antd'
 import { ArrowUpRight, ChevronRight, CircleAlert, LoaderCircle, LogIn, MonitorSmartphone, RefreshCw, ShieldCheck, UserRound } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CloudStatus, RemoteConnectionStatusRow, RemoteDevice, RemoteLauncher } from '#common/contracts'
-import { DevicePlatformIcon } from '#entities/cloud'
 import { unwrap } from '#entities/remote-control'
 import { WorkspaceEmptyState } from '#shared/ui'
 import { remoteCopy, remoteErrorText } from '../model/copy'
+import { RemoteConnectionDeviceDetails, type DeviceDetailsMode, type DeviceDetailsSelection } from './RemoteConnectionDeviceDetails'
 import styles from './RemoteConnectionDevices.module.scss'
 
 type Account = Pick<CloudStatus, 'authenticated' | 'device_id' | 'device_status' | 'phase'>
@@ -16,6 +16,8 @@ interface Props {
   generation?: string
   api: Pick<RemoteLauncher, 'devices' | 'open'>
   connections: readonly RemoteConnectionStatusRow[]
+  details?: DeviceDetailsSelection
+  onDetailsChange(key: string, mode?: DeviceDetailsMode): void
   focusWindow?(row: RemoteConnectionStatusRow): Promise<void>
   onOpenAccount(): void
   onOpened(): void
@@ -29,12 +31,13 @@ interface Directory {
 
 const presenceRefreshMs = 15_000
 
-export function RemoteConnectionDevices({ account, generation, api, connections, focusWindow, onOpenAccount, onOpened }: Props) {
+export function RemoteConnectionDevices({ account, generation, api, connections, details, onDetailsChange, focusWindow, onOpenAccount, onOpened }: Props) {
   const { t } = useTranslation()
   const unavailable = account?.phase === 'unconfigured' || account?.phase === 'unavailable'
   if (!unavailable && generation && typeof api.devices === 'function' && typeof api.open === 'function') {
     return <OnlineDevices key={generation} api={api} generation={generation} localDeviceId={account?.device_id}
-      connections={connections} focusWindow={focusWindow} onOpenAccount={onOpenAccount} onOpened={onOpened} />
+      connections={connections} details={details} onDetailsChange={onDetailsChange}
+      focusWindow={focusWindow} onOpenAccount={onOpenAccount} onOpened={onOpened} />
   }
 
   if (!account && !generation) {
@@ -58,7 +61,7 @@ export function RemoteConnectionDevices({ account, generation, api, connections,
     </Button>} /></div>
 }
 
-function OnlineDevices({ api, generation, localDeviceId, connections, focusWindow, onOpenAccount, onOpened }: Omit<Props, 'account' | 'generation'> & {
+function OnlineDevices({ api, generation, localDeviceId, connections, details, onDetailsChange, focusWindow, onOpenAccount, onOpened }: Omit<Props, 'account' | 'generation'> & {
   generation: string
   localDeviceId?: string
 }) {
@@ -100,12 +103,6 @@ function OnlineDevices({ api, generation, localDeviceId, connections, focusWindo
     }
   }, [refresh])
 
-  useLayoutEffect(() => {
-    if (focusedAction.current && !focusedAction.current.isConnected && document.activeElement === document.body) {
-      refreshButton.current?.focus({ preventScroll: true })
-    }
-  }, [directory])
-
   async function openDevice(device: RemoteDevice, name: string, existing?: RemoteConnectionStatusRow) {
     const request = scope.current
     if (!request || request.opening) return
@@ -137,10 +134,20 @@ function OnlineDevices({ api, generation, localDeviceId, connections, focusWindo
       .map(device => ({ device, name: device.name?.trim() || unknownDevice }))
       .sort((left, right) => names.compare(left.name, right.name) || left.device.id.localeCompare(right.device.id))
   }, [devices, language, localDeviceId, unknownDevice])
+  const activeDetails = details && targets.some(({ device }) => device.id === details.key) ? details : undefined
+
+  useLayoutEffect(() => {
+    if (details && !activeDetails) onDetailsChange(details.key)
+    if (focusedAction.current && !focusedAction.current.isConnected && document.activeElement === document.body) {
+      refreshButton.current?.focus({ preventScroll: true })
+    }
+  }, [targets, activeDetails, details, onDetailsChange])
+
   const outbound = new Map<string, RemoteConnectionStatusRow>()
   for (const row of connections) {
     if (row.direction === 'outbound' && !outbound.has(row.device.id)) outbound.set(row.device.id, row)
   }
+  const unknownPlatform = t('cloud.unknownPlatform')
   const refreshLabel = t('remoteConnections.devicesPanel.refresh')
   const refreshIcon = <RefreshCw size={14} className={loading ? styles.spinner : undefined} aria-hidden="true" />
   const refreshEmpty = <Button ref={refreshButton} className={styles['empty-action']} size="small" icon={refreshIcon}
@@ -163,9 +170,17 @@ function OnlineDevices({ api, generation, localDeviceId, connections, focusWindo
     </div>}
     {openError && <div className={styles.notice} role="alert"><CircleAlert size={15} aria-hidden="true" />
       <span>{remoteErrorText(copy, openError.cause)}</span></div>}
-    <div className={styles.body}>
-      {targets.length > 0 ? <ul className={styles.list} data-stale={!!error || undefined}>{targets.map(({ device, name }) => {
+    <div className={styles.body} onScroll={event => {
+      if (!activeDetails) return
+      const focused = document.activeElement
+      if (focused === focusedAction.current && !event.currentTarget.contains(focused)) {
+        refreshButton.current?.focus({ preventScroll: true })
+      }
+      onDetailsChange(activeDetails.key)
+    }}>
+      {targets.length > 0 ? <ul className={styles.list}>{targets.map(({ device, name }) => {
         const platform = device.advertisement.platform
+        const platformLabel = platform ? t(`remoteConnections.platforms.${platform}`, { defaultValue: unknownPlatform }) : unknownPlatform
         const existing = outbound.get(device.id)
         const focusable = existing?.can_focus && focusWindow ? existing : undefined
         const pending = opening === device.id
@@ -174,18 +189,18 @@ function OnlineDevices({ api, generation, localDeviceId, connections, focusWindo
           : waiting ? t(`remoteConnections.${existing.phase}`)
           : focusable ? t('remoteConnections.devicesPanel.openWindow') : t('remoteConnections.devicesPanel.connect')
         const unavailable = Boolean(opening || error && !focusable) || waiting
-        return <li key={device.id}><button type="button" className={styles.device} aria-label={`${action} · ${name}`}
-          aria-disabled={unavailable} aria-busy={pending || undefined} title={name}
-          onClick={() => { if (!unavailable) void openDevice(device, name, focusable) }}>
-          <span className={styles.icon}><DevicePlatformIcon platform={platform} decorative /></span>
-          <span className={styles.identity}>
-            <strong>{name}</strong>
-            <small>{platform ? t(`remoteConnections.platforms.${platform}`, { defaultValue: t('cloud.unknownPlatform') }) : t('cloud.unknownPlatform')}
-              {existing && !waiting && <> · {t(`remoteConnections.${existing.phase}`)}</>}</small>
-          </span>
-          <span className={styles.action} aria-hidden="true">{action}{pending
-            ? <LoaderCircle size={15} className={styles.spinner} /> : <ArrowUpRight size={15} />}</span>
-        </button></li>
+        return <RemoteConnectionDeviceDetails key={device.id} rowClassName={styles.row} device={{ id: device.id, platform }}
+          name={name} platform={platformLabel} presence={error ? 'unknown' : 'online'} hoverEnabled
+          mode={activeDetails?.key === device.id ? activeDetails.mode : undefined}
+          onModeChange={mode => onDetailsChange(device.id, mode)}
+          caption={<small className={styles.caption}>{platformLabel}
+            {existing && !waiting && <> · {t(`remoteConnections.${existing.phase}`)}</>}</small>}>
+          <button type="button" className={styles.action} aria-label={`${action} · ${name}`}
+            aria-disabled={unavailable} aria-busy={pending || undefined}
+            onClick={() => { if (!unavailable) void openDevice(device, name, focusable) }}>
+            {action}{pending ? <LoaderCircle size={15} className={styles.spinner} aria-hidden="true" /> : <ArrowUpRight size={15} aria-hidden="true" />}
+          </button>
+        </RemoteConnectionDeviceDetails>
       })}</ul> : error ? <WorkspaceEmptyState className={styles.empty} icon={<CircleAlert size={19} aria-hidden="true" />}
         title={t('remoteConnections.devicesPanel.readFailed')} description={remoteErrorText(copy, error.cause)}
         action={refreshEmpty} />

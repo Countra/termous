@@ -61,94 +61,58 @@
   list-style: none;
 }
 
-.device {
+.row {
   display: grid;
-  width: 100%;
   min-height: 53px;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
-  border: 0;
+  gap: 6px;
+  padding: 3px 6px;
   border-radius: 8px;
-  background: transparent;
-  color: var(--text-primary);
-  font: inherit;
-  text-align: start;
-  cursor: pointer;
 
-  &:not([aria-disabled='true']):hover { background: var(--row-hover-bg); }
-  &[aria-disabled='true'] { cursor: default; }
+  &:hover { background: var(--row-hover-bg); }
 }
 
 .refresh:focus-visible,
-.device:focus-visible {
+.action:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.icon {
-  position: relative;
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-subtle);
+.caption {
+  overflow: hidden;
   color: var(--text-secondary);
-
-  &::after {
-    position: absolute;
-    bottom: -2px;
-    inset-inline-end: -2px;
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--success);
-    box-shadow: 0 0 0 2px var(--termous-dropdown-bg);
-    content: '';
-  }
-}
-
-.list[data-stale] .icon::after { background: var(--text-muted); }
-
-.identity {
-  display: grid;
-
-  strong,
-  small {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  strong {
-    font-size: 13px;
-    font-weight: 630;
-    line-height: 19px;
-  }
-
-  small {
-    color: var(--text-secondary);
-    font-size: 11px;
-    line-height: 16px;
-  }
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .action {
   display: flex;
+  min-height: 30px;
   align-items: center;
   gap: 4px;
+  padding-inline: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--accent);
+  font: inherit;
   font-size: 12px;
   font-weight: 550;
   line-height: 17px;
+  cursor: pointer;
 
   svg { flex: none; }
-}
 
-.device[aria-disabled='true'] .action { color: var(--text-muted); }
+  &:not([aria-disabled='true']):hover { background: var(--accent-soft); }
+
+  &[aria-disabled='true'] {
+    color: var(--text-muted);
+    cursor: default;
+  }
+}
 
 .notice {
   display: flex;

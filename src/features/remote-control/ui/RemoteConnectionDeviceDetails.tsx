@@ -9,6 +9,10 @@ import { termousPopupProps } from '#shared/ui'
 import styles from './RemoteConnectionDeviceDetails.module.scss'
 
 export type DeviceDetailsMode = 'hover' | 'pinned'
+export interface DeviceDetailsSelection {
+  key: string
+  mode: DeviceDetailsMode
+}
 
 const cardWidth = 292
 const popupStyles = { root: { width: `min(${cardWidth}px, calc(100vw - 24px))` } }
@@ -18,21 +22,22 @@ const classNames = {
 }
 
 interface Props {
-  connectionKey: string
+  connectionKey?: string
   rowClassName: string
   device: RemoteDeviceIdentity
   name: string
   platform?: string
+  presence?: 'online' | 'unknown'
   caption?: ReactNode
   hoverEnabled: boolean
-  confirming: boolean
+  confirming?: boolean
   mode?: DeviceDetailsMode
   onModeChange(mode?: DeviceDetailsMode): void
   children?: ReactNode
 }
 
 export function RemoteConnectionDeviceDetails({
-  connectionKey, rowClassName, device, name, platform, caption, hoverEnabled, confirming, mode, onModeChange, children,
+  connectionKey, rowClassName, device, name, platform, presence, caption, hoverEnabled, confirming, mode, onModeChange, children,
 }: Props) {
   const { t } = useTranslation()
   const cardId = useId()
@@ -55,31 +60,30 @@ export function RemoteConnectionDeviceDetails({
     if (document.activeElement === copy.current) focusOnOpen.current = false
   }
 
-  const closeFromKeyboard = (event: KeyboardEvent) => {
-    event.preventDefault()
-    event.stopPropagation()
+  const closeCard = () => {
     focusOnOpen.current = false
+    // 浮层卸载前交还仍停在复制按钮上的焦点。
+    if (copy.current && copy.current === document.activeElement) trigger.current?.focus({ preventScroll: true })
     onModeChange()
-    trigger.current?.focus({ preventScroll: true })
   }
 
   return <Popover open={!!mode} trigger={mode === 'pinned' ? 'click' : 'hover'} placement={placement} arrow={false}
     classNames={classNames} styles={popupStyles} destroyOnHidden mouseEnterDelay={0.25} mouseLeaveDelay={0.22}
-    afterOpenChange={opened => { if (opened) focusCard() }}
+    afterOpenChange={opened => { if (opened && mode === 'pinned') focusCard() }}
     onOpenChange={opened => {
       // 确认期间只拦截打开请求，保持浮层事件监听，避免重新引用已卸载的详情卡。
       if (!hoverEnabled) return
       if (opened) {
         placeCard()
         onModeChange('hover')
-      } else {
-        focusOnOpen.current = false
-        onModeChange()
-      }
+      } else closeCard()
     }}
     content={<DeviceDetailsCard key={device.id} id={cardId} connectionKey={connectionKey} deviceId={device.id}
       name={name} platform={platform} platformIcon={platformIcon} copyRef={copy} onKeyDown={event => {
-        if (event.key === 'Escape' || event.key === 'Tab') closeFromKeyboard(event)
+        if (event.key !== 'Escape' && event.key !== 'Tab') return
+        event.preventDefault()
+        event.stopPropagation()
+        closeCard()
       }} />}>
     <li ref={row} className={rowClassName} data-connection-key={connectionKey} data-confirming={confirming || undefined}>
       <button type="button" ref={trigger} className={styles.device} aria-label={t('remoteConnections.detailsFor', { name })}
@@ -90,11 +94,8 @@ export function RemoteConnectionDeviceDetails({
           placeCard()
           onModeChange('pinned')
           if (mode) focusCard()
-        }}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && mode) closeFromKeyboard(event)
         }}>
-        <span className={styles['platform-icon']}><DevicePlatformIcon platform={platformIcon} size={16} decorative /></span>
+        <span className={styles['platform-icon']} data-presence={presence}><DevicePlatformIcon platform={platformIcon} size={16} decorative /></span>
         <span className={styles.identity}><strong>{name}</strong>{caption}</span>
       </button>
       {children}
@@ -104,7 +105,7 @@ export function RemoteConnectionDeviceDetails({
 
 function DeviceDetailsCard({ id, connectionKey, deviceId, name, platform, platformIcon, copyRef, onKeyDown }: {
   id: string
-  connectionKey: string
+  connectionKey?: string
   deviceId: string
   name: string
   platform?: string

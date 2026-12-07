@@ -153,6 +153,100 @@ function quickConnect(snapshot: Partial<RemoteConnectionStatusSnapshot> = {}) {
   return { devices, open, viewConnection }
 }
 
+test('在线设备整行悬停时显示对应设备的详情，键盘可固定并复制 ID', async () => {
+  const { devices, open } = quickConnect()
+  const otherDevice = { ...onlineDevice, id: 'target-2', advertisement: { ...onlineDevice.advertisement, platform: 'linux' } }
+  devices.mockResolvedValue(ok([onlineDevice, otherDevice]))
+  bridge.copy.mockClear().mockResolvedValue(undefined)
+  renderConnections()
+
+  const dropdown = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  fireEvent.click(dropdown)
+  const [first, second] = await screen.findAllByRole('listitem')
+  const detail = within(second).getByRole('button', { name: '设备详情 · 开发电脑' })
+  fireEvent.mouseEnter(within(second).getByRole('button', { name: '连接 · 开发电脑' }))
+  const card = await screen.findByRole('region', { name: '设备详情 · 开发电脑' })
+  await waitFor(() => expect(card).toBeVisible())
+  expect(within(card).getByText('Linux')).toBeVisible()
+  expect(within(card).getByText(otherDevice.id)).toBeVisible()
+  expect(within(first).getByRole('button', { name: '设备详情 · 开发电脑' })).toHaveAttribute('aria-expanded', 'false')
+
+  fireEvent.click(detail, { detail: 0 })
+  const copyId = within(card).getByRole('button', { name: '复制设备 ID' })
+  await waitFor(() => expect(copyId).toHaveFocus())
+  fireEvent.click(copyId)
+  await waitFor(() => expect(bridge.copy).toHaveBeenCalledExactlyOnceWith(otherDevice.id))
+  fireEvent.keyDown(copyId, { key: 'Escape' })
+  expect(detail).toHaveFocus()
+  expect(dropdown).toHaveAttribute('aria-expanded', 'true')
+  expect(open).not.toHaveBeenCalled()
+})
+
+test('悬停卡片关闭时恢复复制焦点，菜单内按 Esc 优先关闭详情', async () => {
+  const { devices } = quickConnect()
+  devices.mockResolvedValue(ok([onlineDevice]))
+  renderConnections()
+  const dropdown = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  fireEvent.click(dropdown)
+  const detail = await screen.findByRole('button', { name: '设备详情 · 开发电脑' })
+  fireEvent.mouseEnter(detail)
+  const card = await screen.findByRole('region', { name: '设备详情 · 开发电脑' })
+  const copyId = within(card).getByRole('button', { name: '复制设备 ID' })
+  copyId.focus()
+  fireEvent.mouseLeave(card)
+  await waitFor(() => expect(detail).toHaveFocus())
+  expect(dropdown).toHaveAttribute('aria-expanded', 'true')
+
+  fireEvent.mouseEnter(detail)
+  await waitFor(() => expect(detail).toHaveAttribute('aria-expanded', 'true'))
+  const refresh = screen.getByRole('button', { name: '刷新在线设备' })
+  refresh.focus()
+  fireEvent.keyDown(refresh, { key: 'Escape' })
+  expect(detail).toHaveAttribute('aria-expanded', 'false')
+  expect(dropdown).toHaveAttribute('aria-expanded', 'true')
+  expect(refresh).toHaveFocus()
+})
+
+test('滚动或切换标签时收起在线设备详情', async () => {
+  const { devices } = quickConnect()
+  devices.mockResolvedValue(ok([onlineDevice]))
+  renderConnections()
+  fireEvent.click(screen.getByRole('button', { name: '远控连接，已连接 0 条' }))
+
+  const detail = await screen.findByRole('button', { name: '设备详情 · 开发电脑' })
+  fireEvent.click(detail, { detail: 0 })
+  await waitFor(() => expect(screen.getByRole('button', { name: '复制设备 ID' })).toHaveFocus())
+  fireEvent.scroll(screen.getByRole('list').parentElement!)
+  expect(screen.getByRole('button', { name: '刷新在线设备' })).toHaveFocus()
+  await waitFor(() => expect(screen.queryByRole('region', { name: '设备详情 · 开发电脑' })).not.toBeInTheDocument())
+
+  fireEvent.click(detail)
+  await waitFor(() => expect(screen.getByRole('region', { name: '设备详情 · 开发电脑' })).toBeVisible())
+  fireEvent.click(screen.getByRole('tab', { name: '当前连接' }))
+  await waitFor(() => expect(screen.queryByRole('region', { name: '设备详情 · 开发电脑' })).not.toBeInTheDocument())
+  fireEvent.click(screen.getByRole('tab', { name: '在线设备' }))
+  expect(await screen.findByRole('button', { name: '设备详情 · 开发电脑' })).toHaveAttribute('aria-expanded', 'false')
+})
+
+test('刷新后设备离线时清除详情，设备恢复上线后可重新查看', async () => {
+  const { devices } = quickConnect()
+  devices.mockResolvedValueOnce(ok([onlineDevice])).mockResolvedValueOnce(ok([])).mockResolvedValue(ok([onlineDevice]))
+  renderConnections()
+  fireEvent.click(screen.getByRole('button', { name: '远控连接，已连接 0 条' }))
+
+  const detail = await screen.findByRole('button', { name: '设备详情 · 开发电脑' })
+  fireEvent.click(detail, { detail: 0 })
+  await waitFor(() => expect(screen.getByRole('button', { name: '复制设备 ID' })).toHaveFocus())
+  fireEvent.click(screen.getByRole('button', { name: '刷新在线设备' }))
+  await waitFor(() => expect(screen.getByText('暂无可远控设备')).toBeVisible())
+  expect(screen.queryByRole('region', { name: '设备详情 · 开发电脑' })).not.toBeInTheDocument()
+  const refresh = screen.getByRole('button', { name: '刷新在线设备' })
+  expect(refresh).toHaveFocus()
+
+  fireEvent.click(refresh)
+  expect(await screen.findByRole('button', { name: '设备详情 · 开发电脑' })).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('默认展示可远控设备，排除本机以及离线、未授权或不兼容设备', async () => {
   const { devices, open } = quickConnect()
   const opening = deferred<RemoteResult<boolean>>()
