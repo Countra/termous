@@ -66,6 +66,7 @@ export interface TermousBridge {
   fileSystemClipboard?: import("./file-system-clipboard").FileSystemClipboardBridge
   desktopFiles?: import('./desktop-files').DesktopFileBridge
   remoteControl?: import('./remote-control').RemoteLauncher
+  deviceSharing?: import('./device-sharing').DeviceSharingBridge
   notifications?: import('./notification').NotificationBridge
   settings?: DesktopSettingsBridge
   skillInstall?: SkillInstallBridge

@@ -692,6 +692,7 @@ vi.mock('#pages/vault', () => ({
   },
 }))
 vi.mock('#features/hosts', () => ({
+  LocalConnectionsSettings: () => null,
   HostLauncherModal: ({
     data,
     onManageHostAccess,
@@ -1032,6 +1033,7 @@ describe('应用运行时组合合同', () => {
       'hostAssets',
       'hostReachability',
       'hosts',
+      'localHostId',
       'proxies',
       'sshAccessProfiles',
     ])
@@ -1059,6 +1061,7 @@ describe('应用运行时组合合同', () => {
       'groups',
       'hostAssets',
       'hostReachability',
+      'localHostId',
       'proxies',
       'remoteDesktopProfiles',
       'sshAccessProfiles',
@@ -1074,6 +1077,7 @@ describe('应用运行时组合合同', () => {
       'hostAssets',
       'hostIcons',
       'hosts',
+      'localHostId',
       'proxies',
       'remoteDesktopSessions',
       'sessions',
@@ -1088,6 +1092,7 @@ describe('应用运行时组合合同', () => {
       'fileSessions',
       'hostAssets',
       'hosts',
+      'localHostId',
       'localPathMappings',
       'settings',
       'sshAccessProfiles',

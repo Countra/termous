@@ -4,6 +4,7 @@ import { NotificationControl } from '#app/notification-runtime'
 import type { NotificationTarget } from '#entities/notification'
 import type { CloudTab, CloudAuthorizationTarget, RemoteAccessLocation } from '#common/contracts'
 import { RemoteConnectionDropdown } from '#features/remote-control'
+import { DeviceSharingControl } from '#features/device-sharing'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
 import { App as AntdApp, Button } from 'antd'
@@ -1605,6 +1606,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                       onOpenAccount={(tab) => navigateToPage('account', { accountTab: tab })}
                       notificationControl={<NotificationControl api={gateways.notifications} enabled={runtimeConfigReady && !coreFatal} navigate={navigateNotification} />}
                       searchControl={<AppSearchTrigger open={noteSearch.open} disabled={searchBlocked} onClick={noteSearch.show} />}
+                      deviceSharingControl={<DeviceSharingControl generation={inboxGeneration} signedIn={cloudStatus?.authenticated === true}
+                        onOpenAccount={() => { void navigateToPage('account', { accountTab: 'devices' }) }} />}
                       remoteConnectionControl={<RemoteConnectionDropdown key={inboxGeneration} generation={inboxGeneration} account={cloudStatus}
                         onOpenAccount={() => { void navigateToPage('account', { accountTab: 'devices' }) }}
                         onView={target => {

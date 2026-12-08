@@ -9,6 +9,8 @@ export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnection
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
 export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
 export type { RemoteSnippetAccess } from './remote-control'
+export { deviceShareChannels, deviceShareTextBytes } from './device-sharing.ts'
+export type { DeviceShareAudience, DeviceShareFile, DeviceShareFileKind, DeviceShareItem, DeviceSharePeer, DeviceSharePeerRoster, DeviceSharePublish, DeviceShareRef, DeviceShareSelection, DeviceShareTask, DeviceShareTaskAction, DeviceShareText, DeviceShareTextEdit, DeviceShareView, DeviceSharingBridge } from './device-sharing'
 export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
 export { textClipboardChannels } from './system-clipboard.ts'
 export type {

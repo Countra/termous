@@ -16,6 +16,7 @@ import { DesktopAutomationRuntime } from './desktopAutomation/runtime'
 import { DesktopIndicatorRuntime } from './desktopIndicator/runtime'
 import { reportDesktopReclaimFailure } from './desktopIndicator/feedback'
 import { registerDesktopFilesIPC } from './desktopFilesIPC'
+import { registerDeviceSharingIPC } from './device-sharing/ipc'
 import { RemoteCore } from './remoteControl/core'
 import { createProcessLogger, type LogLevel } from './platform/logging/runtime'
 import { notificationSettingsAdapter, updateSettingsAdapter, loginItemSettingsAdapter } from './settings/adapters'
@@ -1940,6 +1941,12 @@ async function initializeApplication() {
     warn: code => reportElectronProcessEvent(code, {}, 'warn'),
   })
   registerDesktopFilesIPC({ ipc: ipcMain, core: new RemoteCore(() => coreProcess.initialize()), trusted: isTrustedMainIPCEvent, focused: event => !!BrowserWindow.fromWebContents(event.sender)?.isFocused(), warn: code => reportElectronProcessEvent(code, {}, 'warn') })
+  registerDeviceSharingIPC({
+    ipc: ipcMain,
+    core: new RemoteCore(() => coreProcess.initialize()),
+    trusted: isTrustedMainIPCEvent,
+    warn: code => reportElectronProcessEvent(code, {}, 'warn'),
+  })
   remoteControlRuntime = new RemoteControlRuntime({
     core: new RemoteCore(() => coreProcess.initialize()),
     trusted: isTrustedMainIPCEvent,

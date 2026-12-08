@@ -36,6 +36,7 @@ export interface AppShellProps {
   notificationControl?: ReactNode
   searchControl?: ReactNode
   remoteConnectionControl?: ReactNode
+  deviceSharingControl?: ReactNode
   page: PageKey
   appVersion: string
   sidebarCollapsed: boolean
@@ -82,6 +83,7 @@ export function AppShell({
   notificationControl,
   searchControl,
   remoteConnectionControl,
+  deviceSharingControl,
   page,
   appVersion,
   sidebarCollapsed,
@@ -279,11 +281,12 @@ export function AppShell({
               onOpenLauncher={onOpenConnectionLauncher}
               onOpenLocalTerminal={onOpenLocalTerminal}
             />
-            {(searchControl || remoteConnectionControl || notificationControl) && <>
+            {(searchControl || remoteConnectionControl || deviceSharingControl || notificationControl) && <>
               <span className={styles['topbar-action-divider']} aria-hidden="true" />
               <div className={styles['topbar-utilities']}>
                 {searchControl}
                 {remoteConnectionControl}
+                {deviceSharingControl}
                 {notificationControl && <span className={styles['topbar-notifications']} data-tour="notification-entry">{notificationControl}</span>}
               </div>
             </>}

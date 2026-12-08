@@ -1,0 +1,313 @@
+import { App, ConfigProvider } from 'antd'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DeviceShareItem, DeviceSharePeerRoster, DeviceShareSelection, DeviceShareTask, DeviceShareView, DeviceSharingBridge, RemoteResult } from '#common/contracts'
+import { changeLanguage } from '#shared/i18n'
+import { contextActionMenuPopupClassName } from '#shared/ui'
+import { DeviceSharingControl } from './DeviceSharingControl'
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(finish => { resolve = finish })
+  return { promise, resolve }
+}
+
+function view(title?: string, kind: 'text' | 'file' = 'text'): RemoteResult<DeviceShareView> {
+  return { ok: true, value: { available: true, peers: [], published: [], tasks: [], received: title ? [{
+    id: 'sample', source_id: 'device', version: '1', kind, state: 'ready', title, size: '5', count: 1,
+    created_at: '2026-12-07T00:00:00Z', expires_at: '2026-12-08T00:00:00Z',
+  }] : [] } }
+}
+
+function mount(generation: string) {
+  return <ConfigProvider theme={{ token: { motion: false } }}><App>
+    <DeviceSharingControl generation={generation} signedIn onOpenAccount={() => undefined} />
+  </App></ConfigProvider>
+}
+
+describe('设备共享工作区', () => {
+  beforeEach(() => changeLanguage('en-US'))
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('在独立的传输历史内定位完成文件并确认删除记录', async () => {
+    const baseTask = { source_id: 'peer', share_id: 'share', bytes: '12', total_bytes: '12' }
+    let tasks: DeviceShareTask[] = [
+      { ...baseTask, id: 'active', name: 'Transferring file', state: 'running', path: 'direct', transport_policy: 'auto' },
+      { ...baseTask, id: 'done', name: 'Original file', state: 'completed', saved_files: [{ id: 'file', name: 'Actual file (1).txt' }] },
+      { ...baseTask, id: 'cancelled', name: 'Canceled file', state: 'cancelled' },
+    ]
+    const snapshot = (): RemoteResult<DeviceShareView> => ({
+      ok: true, value: { available: true, peers: [], published: [], received: [], tasks },
+    })
+    const revealTask = vi.fn<DeviceSharingBridge['revealTask']>(async () => ({ ok: true, value: { selected: true } }))
+    const deleteTask = vi.fn<DeviceSharingBridge['deleteTask']>(async (_generation, id) => {
+      tasks = tasks.filter(task => task.id !== id)
+      return { ok: true, value: { deleted: true } }
+    })
+    vi.stubGlobal('termous', { deviceSharing: { view: async () => snapshot(), refresh: async () => snapshot(), revealTask, deleteTask } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('tab', { name: 'Transfers' }))
+    expect(screen.getByText('Transferring file')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Actual path Direct/ })).toHaveAttribute('data-path', 'direct')
+    expect(screen.queryByText('Canceled file')).not.toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'In progress (1)' })).toBeChecked()
+    const historyFilter = screen.getByRole('radio', { name: 'History (2)' })
+    await user.click(screen.getByText('History (2)', { exact: true }))
+    expect(historyFilter).toBeChecked()
+    const row = screen.getByText('Actual file (1).txt').closest('li')!
+    await user.click(within(row).getByRole('button', { name: 'Open folder' }))
+    expect(revealTask).toHaveBeenCalledWith('cloud_current', 'done', undefined)
+    await user.click(within(row).getByRole('button', { name: 'Transfer actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete record' }))
+    const confirmation = await screen.findByRole('region', { name: 'Delete this transfer record?' })
+    expect(within(confirmation).getByText('Saved files will be kept.')).toBeInTheDocument()
+    expect(deleteTask).not.toHaveBeenCalled()
+    await user.click(within(confirmation).getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByText('Actual file (1).txt')).not.toBeInTheDocument())
+    expect(deleteTask).toHaveBeenCalledWith('cloud_current', 'done')
+    expect(screen.getByText('Canceled file')).toBeVisible()
+  })
+
+  it('多文件定位与删除记录在同一菜单内，并按文件 ID 定位', async () => {
+    const revealTask = vi.fn<DeviceSharingBridge['revealTask']>(async () => ({ ok: true, value: { selected: true } }))
+    const refresh = (): RemoteResult<DeviceShareView> => ({ ok: true, value: {
+      available: true, peers: [], published: [], received: [], tasks: [{
+        source_id: 'peer', share_id: 'share', id: 'done', state: 'completed', name: 'Shared files',
+        bytes: '12', total_bytes: '12', saved_files: [{ id: 'notes', name: 'Notes.txt' }, { id: 'archive', name: 'Archive.zip' }],
+      }],
+    } })
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => refresh(), revealTask } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('tab', { name: 'Transfers' }))
+    const overflow = screen.getByRole('button', { name: 'Transfer actions' })
+    await user.click(overflow)
+    const file = await screen.findByRole('menuitem', { name: 'Archive.zip' })
+    const menu = screen.getByRole('menu')
+    expect(menu.closest('.ant-dropdown')).toHaveClass(contextActionMenuPopupClassName)
+    expect(menu).toContainElement(file)
+    expect(within(menu).getByRole('menuitem', { name: 'Delete record' })).toBeInTheDocument()
+    await user.click(file)
+    expect(revealTask).toHaveBeenCalledExactlyOnceWith('cloud_current', 'done', 'archive')
+    expect(overflow).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('复制草稿选区，并将粘贴文本插入选区且保留其余正文', async () => {
+    const writeText = vi.fn(async () => undefined)
+    const readText = vi.fn(async () => 'new\r\nline')
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => view() }, clipboard: { writeText, readText } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: 'New share' }))
+    const form = within(screen.getByRole('form', { name: 'New share' }))
+    const text = form.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text content' })
+    await user.type(text, 'Start old end')
+    text.setSelectionRange(6, 9)
+    expect(readText).not.toHaveBeenCalled()
+    await user.click(form.getByRole('button', { name: 'Copy' }))
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('old')
+    await user.click(form.getByRole('button', { name: 'Paste' }))
+    expect(text).toHaveValue('Start new\nline end')
+    expect(text.selectionStart).toBe(14)
+    expect(text).toHaveFocus()
+  })
+
+  it('账号换代后丢弃旧目录响应', async () => {
+    const old = deferred<RemoteResult<DeviceShareView>>()
+    const refresh = vi.fn<DeviceSharingBridge['refresh']>(generation => generation === 'cloud_old'
+      ? old.promise
+      : Promise.resolve(view('New account item')))
+    vi.stubGlobal('termous', { deviceSharing: { refresh } })
+    const user = userEvent.setup()
+    const ui = render(mount('cloud_old'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await waitFor(() => expect(refresh).toHaveBeenCalledWith('cloud_old'))
+    ui.rerender(mount('cloud_new'))
+    expect(await screen.findByRole('button', { name: /New account item/ })).toBeVisible()
+
+    await act(async () => old.resolve(view('Old account item')))
+    expect(screen.queryByRole('button', { name: /Old account item/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /New account item/ })).toBeVisible()
+  })
+
+  it('关闭窗口后释放迟到的原生文件授权', async () => {
+    const selected = deferred<RemoteResult<DeviceShareSelection | null>>()
+    const pick = vi.fn<DeviceSharingBridge['pick']>(() => selected.promise)
+    const release = vi.fn<DeviceSharingBridge['release']>(async () => ({ ok: true, value: undefined }))
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => view(), pick, release } })
+    const user = userEvent.setup()
+    const ui = render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: 'New share' }))
+    await user.click(within(screen.getByRole('form', { name: 'New share' })).getByRole('button', { name: 'Import text' }))
+    expect(pick).toHaveBeenCalledWith('cloud_current', 'text_file')
+    ui.unmount()
+
+    await act(async () => selected.resolve({ ok: true, value: { id: 'grant', files: [{ name: 'fixture.txt', size: 5 }] } }))
+    expect(release).toHaveBeenCalledExactlyOnceWith('cloud_current', 'grant')
+  })
+
+  it('把文件正文填入同一编辑器，并在发布前展示所选文件', async () => {
+    const pick = vi.fn<DeviceSharingBridge['pick']>(async (_generation, kind) => ({
+      ok: true,
+      value: kind === 'text_file'
+        ? { id: 'text-grant', files: [{ name: 'notes.txt', size: 14 }], text: { text: 'Imported notes', total_bytes: '14', truncated: false } }
+        : { id: 'file-grant', files: [{ name: 'example.zip', size: 512 }] },
+    }))
+    const release = vi.fn<DeviceSharingBridge['release']>(async () => ({ ok: true, value: undefined }))
+    const publish = vi.fn<DeviceSharingBridge['publish']>(async () => ({ ok: false, code: 'share_operation_failed' }))
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => view(), pick, release, publish } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: 'New share' }))
+    const form = within(screen.getByRole('form', { name: 'New share' }))
+    await user.click(form.getByRole('button', { name: 'Import text' }))
+    expect(form.getByRole('textbox')).toHaveValue('Imported notes')
+    expect(release).toHaveBeenCalledWith('cloud_current', 'text-grant')
+    await user.click(form.getByText('Files', { exact: true }))
+    expect(form.getByRole('button', { name: 'Publish' })).toBeDisabled()
+    await user.click(form.getByRole('button', { name: 'Select files' }))
+    expect(form.getByText('example.zip')).toBeVisible()
+    expect(publish).not.toHaveBeenCalled()
+    await user.click(form.getByRole('button', { name: 'Publish' }))
+    expect(publish).toHaveBeenCalledExactlyOnceWith('cloud_current', expect.objectContaining({ kind: 'files', selection_id: 'file-grant' }))
+  })
+
+  it('收到文件条目时读取文件清单并提交所选文件', async () => {
+    const inspect = vi.fn<DeviceSharingBridge['inspect']>(async () => ({ ok: true, value: { files: [
+      { id: 'small', name: 'notes.txt', size: '5', version: '1' },
+      { id: 'large', name: 'archive.bin', size: '10737418240', version: '1' },
+    ] } }))
+    const download = vi.fn<DeviceSharingBridge['download']>(async () => ({ ok: true, value: null }))
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => view('Project files', 'file'), inspect, download } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: /Project files/ }))
+    expect(inspect).toHaveBeenCalledExactlyOnceWith('cloud_current', { source_id: 'device', share_id: 'sample', version: '1' })
+    await user.click(await screen.findByRole('checkbox', { name: /notes.txt/ }))
+    await user.click(screen.getByRole('button', { name: 'Download selected files' }))
+    expect(download).toHaveBeenCalledExactlyOnceWith('cloud_current', { source_id: 'device', share_id: 'sample', version: '1' }, expect.any(String), ['large'])
+  })
+
+  it('保留离线勾选，并把收到上线通知的新设备加入筛选结果', async () => {
+    const devices = [
+      { id: 'offline', name: 'Spare laptop', online: 'offline', capable: false },
+      { id: 'phone', name: 'Phone', online: 'offline', capable: false },
+    ]
+    const next = deferred<RemoteResult<DeviceSharePeerRoster>>()
+    const idle = deferred<RemoteResult<DeviceSharePeerRoster>>()
+    const watchPeers = vi.fn<DeviceSharingBridge['watchPeers']>(async (_generation, _watchID, after) => {
+      if (after === 'second') return idle.promise
+      if (after === 'first') return next.promise
+      return { ok: true, value: { cursor: 'first', peers: devices } }
+    })
+    const stopPeerWatch = vi.fn<DeviceSharingBridge['stopPeerWatch']>(async () => ({ ok: true, value: undefined }))
+    const publish = vi.fn<DeviceSharingBridge['publish']>(async () => ({ ok: false, code: 'share_operation_failed' }))
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => view(), watchPeers, stopPeerWatch, publish } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: 'New share' }))
+    const form = within(screen.getByRole('form', { name: 'New share' }))
+    await user.type(form.getByRole('textbox', { name: 'Text content' }), 'Shared text')
+    await user.click(form.getByRole('radio', { name: 'Selected devices' }))
+    await user.click(await form.findByRole('checkbox', { name: /Spare laptop/ }))
+    await user.click(form.getByRole('button', { name: 'Online only' }))
+    expect(form.getByText('No online devices')).toBeVisible()
+    expect(form.queryByRole('checkbox', { name: /Spare laptop/ })).not.toBeInTheDocument()
+    await act(async () => next.resolve({ ok: true, value: {
+      cursor: 'second', peers: [devices[0], { ...devices[1], online: 'online', capable: true }],
+    } }))
+    const phone = await form.findByRole('checkbox', { name: /Phone/ })
+    expect(phone).not.toBeChecked()
+    expect(within(phone.closest('li')!).getByText('Online')).toBeVisible()
+    await user.click(form.getByRole('checkbox', { name: 'Select all results' }))
+    await user.click(form.getByRole('button', { name: 'Publish' }))
+    expect(publish).toHaveBeenCalledWith('cloud_current', expect.objectContaining({
+      audience: { all: false, device_ids: ['offline', 'phone'] },
+    }))
+    await user.click(form.getByRole('button', { name: 'Cancel' }))
+    expect(stopPeerWatch).toHaveBeenCalledWith('cloud_current', expect.any(String))
+  })
+
+  it('收到的详情随目录轮询加载新版本，并重置正文分段', async () => {
+    const timers = vi.spyOn(window, 'setInterval')
+    let version = '1'
+    const refresh = vi.fn<DeviceSharingBridge['refresh']>(async () => {
+      const snapshot = view('Shared notes')
+      if (snapshot.ok) snapshot.value.received[0]!.version = version
+      return snapshot
+    })
+    const readText = vi.fn<DeviceSharingBridge['readText']>(async (_generation, reference, offset) => ({ ok: true, value: {
+      version: reference.version!, text: reference.version === '2' ? 'Updated body' : offset ? 'Old second section' : 'Old first section',
+      total_bytes: '50', truncated: reference.version === '1',
+      next_offset: reference.version === '1' && !offset ? '20' : undefined,
+    } }))
+    vi.stubGlobal('termous', { deviceSharing: { refresh, readText } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('button', { name: /Shared notes/ }))
+    await user.click(await screen.findByRole('button', { name: 'Next section' }))
+    expect(await screen.findByDisplayValue('Old second section')).toHaveAttribute('readonly')
+
+    version = '2'
+    const poll = timers.mock.calls.find(([, delay]) => delay === 15_000)?.[0]
+    expect(poll).toBeTypeOf('function')
+    await act(async () => { if (typeof poll === 'function') poll() })
+    expect(await screen.findByDisplayValue('Updated body')).toBeVisible()
+    expect(screen.queryByDisplayValue('Old second section')).not.toBeInTheDocument()
+    expect(readText).toHaveBeenLastCalledWith('cloud_current', { source_id: 'device', share_id: 'sample', version: '2' }, undefined)
+  })
+
+  it('从我分享的行菜单同时修改正文和可见范围', async () => {
+    const initial = view('Original title')
+    if (!initial.ok) throw new Error('无法初始化共享数据')
+    const original = { ...initial.value.received[0]!, audience: { all: true, device_ids: [] } }
+    let published: DeviceShareItem = original
+    const snapshot = (): RemoteResult<DeviceShareView> => ({
+      ok: true, value: { ...initial.value, received: [], published: [published], peers: [
+        { id: 'tablet', name: 'Tablet', online: 'online', capable: true },
+      ] },
+    })
+    const readText = vi.fn<DeviceSharingBridge['readText']>(async (_generation, reference) => ({ ok: true, value: {
+      version: reference.version!, text: reference.version === '2' ? 'Edited text' : 'Initial text', truncated: false, total_bytes: '11',
+    } }))
+    const editText = vi.fn<DeviceSharingBridge['editText']>(async (_gen, _id, value) => {
+      published = { ...original, version: '2', title: 'Updated title', audience: {
+        all: value.audience?.all ?? true, device_ids: value.audience?.device_ids ?? [],
+      } }
+      return { ok: true, value: published }
+    })
+    vi.stubGlobal('termous', { deviceSharing: { refresh: async () => snapshot(), view: async () => snapshot(), readText, editText } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('tab', { name: 'My shares' }))
+    await user.click(screen.getByRole('button', { name: 'Share actions' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit share' }))
+    const content = await screen.findByRole('textbox', { name: 'Text content' })
+    expect(content).toHaveValue('Initial text')
+    await user.clear(content)
+    await user.type(content, 'Edited text')
+    await user.click(screen.getByRole('radio', { name: 'Selected devices' }))
+    await user.click(screen.getByRole('checkbox', { name: /Tablet/ }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(editText).toHaveBeenCalledExactlyOnceWith('cloud_current', 'sample', {
+      expected_version: '1', text: 'Edited text', request_id: expect.any(String),
+      audience: { all: false, device_ids: ['tablet'] },
+    })
+    expect(await screen.findByRole('heading', { name: 'Updated title' })).toBeVisible()
+    expect(await screen.findByDisplayValue('Edited text')).toBeVisible()
+  })
+})

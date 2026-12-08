@@ -33,6 +33,7 @@ import type {
 import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
 import { settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
 import { createDesktopFileBridge } from './desktopFilesPreload'
+import { createDeviceSharingBridge } from './device-sharing/preload'
 import { createDetachedOwnerBridge } from './detached-windows/preload'
 import { terminalCompletionIPCChannels } from './terminalCompletion/ipc.ts'
 import {
@@ -127,6 +128,7 @@ const bridge = {
     revoke: (id) => ipcRenderer.invoke('file-system-clipboard:revoke', id),
   },
   desktopFiles: createDesktopFileBridge(),
+  deviceSharing: createDeviceSharingBridge(),
   remoteControl: {
     connectionStatus: receive => {
       let active = true, observed = false

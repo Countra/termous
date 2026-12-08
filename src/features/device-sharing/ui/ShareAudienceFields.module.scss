@@ -1,0 +1,142 @@
+.fieldset {
+  display: grid;
+  min-width: 0;
+  gap: 9px;
+  padding: 0;
+  border: 0;
+  margin: 0;
+
+  legend {
+    padding: 0;
+    margin-block-end: 8px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+
+  :global(.ant-radio-wrapper) {
+    margin: 0;
+  }
+}
+
+.directory {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+}
+
+.tools,
+.selection,
+.device {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.tools {
+  flex-wrap: wrap;
+  padding: 8px;
+
+  :global(.ant-input-affix-wrapper) {
+    min-width: 126px;
+    flex: 1 1 126px;
+  }
+
+  button[aria-pressed='true'] {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+}
+
+.selection {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 2px 10px 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.devices {
+  max-height: 170px;
+  overflow: auto;
+  padding: 0;
+  border-block-start: 1px solid var(--border);
+  margin: 0;
+  list-style: none;
+  scrollbar-color: var(--termous-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.devices li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.devices :global(.ant-checkbox-wrapper) {
+  display: flex;
+  min-height: 37px;
+  align-items: center;
+  padding: 4px 10px;
+  margin: 0;
+
+  > span:last-child {
+    min-width: 0;
+    flex: 1;
+    padding-inline-end: 0;
+  }
+
+  &:hover {
+    background: var(--row-hover-bg);
+  }
+}
+
+.device > svg {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.presence {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+
+  &::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentcolor;
+    content: '';
+  }
+
+  &[data-online='true']::before {
+    background: var(--success);
+  }
+}
+
+.empty {
+  padding: 12px;
+  border-block-start: 1px solid var(--border);
+  margin: 0;
+  color: var(--text-secondary);
+  text-align: center;
+}

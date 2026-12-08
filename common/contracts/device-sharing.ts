@@ -1,0 +1,144 @@
+import type { RemoteResult } from './remote-control'
+
+export const deviceShareChannels = {
+  view: 'device-sharing:view',
+  refresh: 'device-sharing:refresh',
+  watchPeers: 'device-sharing:watch-peers',
+  stopPeerWatch: 'device-sharing:stop-peer-watch',
+  pick: 'device-sharing:pick',
+  release: 'device-sharing:release',
+  publish: 'device-sharing:publish',
+  visibility: 'device-sharing:visibility',
+  revoke: 'device-sharing:revoke',
+  inspect: 'device-sharing:inspect',
+  readText: 'device-sharing:read-text',
+  editText: 'device-sharing:edit-text',
+  download: 'device-sharing:download',
+  taskAction: 'device-sharing:task-action',
+  deleteTask: 'device-sharing:delete-task',
+  revealTask: 'device-sharing:reveal-task',
+} as const
+
+export const deviceShareTextBytes = 4 * 1024 * 1024
+
+export interface DeviceShareAudience {
+  all: boolean
+  device_ids: string[] | null
+}
+
+export interface DeviceSharePeer {
+  id: string
+  name: string
+  platform?: string
+  online: string
+  capable: boolean
+  path?: string
+}
+
+export interface DeviceSharePeerRoster {
+  cursor: string
+  peers: DeviceSharePeer[]
+}
+
+export interface DeviceShareRef {
+  source_id: string
+  share_id: string
+  version?: string
+}
+
+export interface DeviceShareItem {
+  id: string
+  source_id: string
+  version: string
+  kind: 'text' | 'file'
+  title: string
+  size: string
+  count: number
+  created_at: string
+  expires_at: string
+  audience?: DeviceShareAudience
+  state: string
+  error_code?: string
+}
+
+export interface DeviceShareTask {
+  id: string
+  source_id: string
+  share_id: string
+  state: string
+  name: string
+  bytes: string
+  total_bytes: string
+  speed_bps?: number
+  path?: string
+  transport_policy?: string
+  error_code?: string
+  created_at?: string
+  finished_at?: string
+  saved_files?: { id: string; name: string }[]
+}
+
+export interface DeviceShareView {
+  available: boolean
+  error_code?: string
+  peers: DeviceSharePeer[]
+  published: DeviceShareItem[]
+  received: DeviceShareItem[]
+  tasks: DeviceShareTask[]
+}
+
+export interface DeviceShareFile {
+  id: string
+  name: string
+  size: string
+  version: string
+}
+
+export interface DeviceShareSelection {
+  id: string
+  files: { name: string; size: number }[]
+  text?: DeviceShareText
+}
+
+export interface DeviceShareText {
+  text: string
+  version?: string
+  truncated: boolean
+  total_bytes: string
+  next_offset?: string
+}
+
+export interface DeviceShareTextEdit {
+  request_id: string
+  expected_version: string
+  text: string
+  audience?: DeviceShareAudience
+}
+
+export type DeviceShareFileKind = 'files' | 'text_file'
+export type DeviceShareTaskAction = 'pause' | 'resume' | 'cancel' | 'reconcile'
+
+export type DeviceSharePublish = {
+  request_id: string
+  audience: DeviceShareAudience
+  ttl_hours: 1 | 24 | 168
+} & ({ kind: 'text'; text: string } | { kind: DeviceShareFileKind; selection_id: string })
+
+export interface DeviceSharingBridge {
+  view(generation: string): Promise<RemoteResult<DeviceShareView>>
+  refresh(generation: string): Promise<RemoteResult<DeviceShareView>>
+  watchPeers(generation: string, watchID: string, after?: string): Promise<RemoteResult<DeviceSharePeerRoster>>
+  stopPeerWatch(generation: string, watchID: string): Promise<RemoteResult<void>>
+  pick(generation: string, kind: DeviceShareFileKind): Promise<RemoteResult<DeviceShareSelection | null>>
+  release(generation: string, selectionID: string): Promise<RemoteResult<void>>
+  publish(generation: string, input: DeviceSharePublish): Promise<RemoteResult<DeviceShareItem>>
+  visibility(generation: string, id: string, audience: DeviceShareAudience): Promise<RemoteResult<DeviceShareItem>>
+  revoke(generation: string, id: string): Promise<RemoteResult<{ revoked: boolean }>>
+  inspect(generation: string, item: DeviceShareRef): Promise<RemoteResult<{ files: DeviceShareFile[] }>>
+  readText(generation: string, item: DeviceShareRef, offset?: string): Promise<RemoteResult<DeviceShareText>>
+  editText(generation: string, id: string, value: DeviceShareTextEdit): Promise<RemoteResult<DeviceShareItem>>
+  download(generation: string, item: DeviceShareRef, requestID: string, files?: string[]): Promise<RemoteResult<DeviceShareTask | null>>
+  taskAction(generation: string, id: string, action: DeviceShareTaskAction): Promise<RemoteResult<DeviceShareTask>>
+  deleteTask(generation: string, id: string): Promise<RemoteResult<{ deleted: boolean }>>
+  revealTask(generation: string, id: string, fileID?: string): Promise<RemoteResult<{ selected: boolean }>>
+}
