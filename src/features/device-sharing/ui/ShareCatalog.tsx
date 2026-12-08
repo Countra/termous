@@ -1,4 +1,4 @@
-import { Button } from 'antd'
+import { Button, Progress, Spin } from 'antd'
 import type { MenuProps } from 'antd'
 import { ArrowLeft, FileText, Files, Inbox, Laptop, Pencil, Plus, Send, ShieldCheck, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -20,6 +20,7 @@ interface Props {
   bridge: DeviceSharingBridge
   generation: string
   selected?: string
+  syncing?: boolean
   onSelect(key?: string): void
   onCreate(): void
   onManage(action: ShareManageAction, item: DeviceShareItem): void
@@ -27,7 +28,7 @@ interface Props {
   onRefresh(): void
 }
 
-export function ShareCatalog({ tab, view, bridge, generation, selected, onSelect, onCreate, onManage, onDownload, onRefresh }: Props) {
+export function ShareCatalog({ tab, view, bridge, generation, selected, syncing, onSelect, onCreate, onManage, onDownload, onRefresh }: Props) {
   const { t } = useTranslation()
   const own = tab === 'published'
   const entries = view[tab] ?? []
@@ -42,7 +43,15 @@ export function ShareCatalog({ tab, view, bridge, generation, selected, onSelect
   ]
 
   function status(entry: DeviceShareItem): { label?: string; path?: string } {
+    if (own && entry.preparation) {
+      const progress = entry.preparation
+      const label = t(`deviceSharing.preparation.${progress.phase}`)
+      return { label: progress.phase === 'checking' && Number(progress.prepared_bytes) > 0
+        ? `${label} · ${formatBytes(Number(progress.prepared_bytes))}`
+        : label }
+    }
     if (own) return { label: entry.state === 'ready' ? undefined : t(`deviceSharing.shareStates.${entry.state}`, { defaultValue: '' }) }
+    if (entry.state === 'syncing') return { label: t('deviceSharing.syncing') }
     const peer = peers.get(entry.source_id)
     const task = activeTasks?.find(task => task.source_id === entry.source_id && task.share_id === entry.id)
     if (entry.state === 'source_offline' || task?.error_code === 'share_source_offline' || peer && peer.online !== 'online') {
@@ -54,7 +63,12 @@ export function ShareCatalog({ tab, view, bridge, generation, selected, onSelect
   }
 
   const itemStatus = item && status(item)
+  const progress = item?.preparation
+  const total = Number(progress?.total_bytes)
 
+  if (!own && !entries.length && syncing) return <div className={surface['empty-state']} role="status">
+    <Spin size="small" />{t('deviceSharing.syncing')}
+  </div>
   if (!entries.length) return <div className={surface['empty-state']}>
     {own ? <Send size={27} aria-hidden="true" /> : <Inbox size={27} aria-hidden="true" />}
     <strong>{t(own ? 'deviceSharing.emptyPublished' : 'deviceSharing.emptyReceived')}</strong>
@@ -111,11 +125,15 @@ export function ShareCatalog({ tab, view, bridge, generation, selected, onSelect
         </div>
       </div>
       {item.error_code && <p className={surface.error} role="status">{shareError(t, item.error_code)}</p>}
-      {!own || item.state === 'ready'
+      {item.state === 'ready' || !own && !item.state
         ? <ShareItemDetail key={`${shareItemKey(item)}/${item.version}`} bridge={bridge} generation={generation} item={item}
           published={own} onDownload={onDownload} onRefreshCatalog={onRefresh}
           onEdit={own ? () => onManage('edit', item) : undefined} />
-        : !item.error_code && <p className={surface.muted} role="status">{itemStatus?.label}</p>}
+        : !item.error_code && <div className={styles.content} role="status">
+          <p className={surface.muted}>{itemStatus?.label}</p>
+          {progress && total > 0 && <Progress size="small" showInfo={false}
+            aria-label={t('deviceSharing.preparation.checking')} percent={Math.min(100, 100 * Number(progress.prepared_bytes) / total)} />}
+        </div>}
     </section> : <div className={styles.placeholder}><Files size={25} aria-hidden="true" />{t('deviceSharing.selectItem')}</div>}
   </div>
 }

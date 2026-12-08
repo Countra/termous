@@ -1,10 +1,11 @@
 import { App, ConfigProvider } from 'antd'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DeviceShareConnectionStatus, DeviceShareItem, DeviceSharePeerRoster, DeviceShareSelection, DeviceShareTask, DeviceShareView, DeviceSharingBridge, RemoteResult } from '#common/contracts'
+import type { DeviceShareCatalogWatch, DeviceShareConnectionStatus, DeviceShareItem, DeviceSharePeerRoster, DeviceShareSelection, DeviceShareTask, DeviceShareView, DeviceSharingBridge, RemoteResult } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
 import { contextActionMenuPopupClassName } from '#shared/ui'
+import { useDeviceShares } from '../model/useDeviceShares'
 import { DeviceSharingControl } from './DeviceSharingControl'
 
 function deferred<T>() {
@@ -31,6 +32,60 @@ describe('设备共享工作区', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('应用目录通知，并防止手动刷新的旧响应恢复已撤回条目', async () => {
+    const snapshot = view('Ready document', 'file')
+    if (!snapshot.ok) throw new Error('expected fixture')
+    snapshot.value.catalog_watch = true
+    const ready = deferred<RemoteResult<DeviceShareCatalogWatch>>()
+    const removed = deferred<RemoteResult<DeviceShareCatalogWatch>>()
+    const waiting = deferred<RemoteResult<DeviceShareCatalogWatch>>()
+    const watchCatalog = vi.fn()
+      .mockReturnValueOnce(ready.promise)
+      .mockReturnValueOnce(removed.promise)
+      .mockReturnValue(waiting.promise)
+    const stopCatalogWatch = vi.fn(async () => ({ ok: true }))
+    const refresh = vi.fn(async () => snapshot)
+    vi.stubGlobal('termous', { deviceSharing: { view: async () => snapshot, refresh, watchCatalog, stopCatalogWatch } })
+    const user = userEvent.setup()
+    const mounted = render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await waitFor(() => expect(watchCatalog).toHaveBeenCalledTimes(1))
+    ready.resolve({ ok: true, value: { cursor: 'ready', catalog: { peers: [], received: snapshot.value.received, sources: [] } } })
+    await waitFor(() => expect(watchCatalog).toHaveBeenCalledWith('cloud_current', expect.any(String), 'ready'))
+    expect(screen.getByText('Ready document')).toBeVisible()
+    removed.resolve({ ok: true, value: { cursor: 'removed', catalog: { peers: [], received: [], sources: [] } } })
+    await waitFor(() => expect(screen.queryByText('Ready document')).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Refresh shares' }))
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Ready document')).not.toBeInTheDocument()
+    mounted.unmount()
+    expect(stopCatalogWatch).toHaveBeenCalledWith('cloud_current', expect.any(String))
+  })
+
+  it('任务快照不会清除目录刷新状态或错误', async () => {
+    const snapshot = view()
+    if (!snapshot.ok) throw new Error('测试快照缺失')
+    snapshot.value.catalog_watch = true
+    const manual = deferred<RemoteResult<DeviceShareView>>()
+    const catalog = deferred<RemoteResult<DeviceShareCatalogWatch>>()
+    const bridge: Parameters<typeof useDeviceShares>[0] = {
+      view: async () => snapshot,
+      refresh: () => manual.promise,
+      watchCatalog: () => catalog.promise,
+      stopCatalogWatch: async () => ({ ok: true, value: undefined }),
+    }
+    const { result } = renderHook(() => useDeviceShares(bridge, 'cloud_current'))
+    await waitFor(() => expect(result.current.view?.available).toBe(true))
+
+    act(() => { void result.current.refresh() })
+    await act(async () => { await result.current.synchronize() })
+    expect(result.current.refreshing).toBe(true)
+    await act(async () => manual.resolve({ ok: false, code: 'share_source_offline' }))
+    await act(async () => { await result.current.synchronize() })
+    expect(result.current.refreshing).toBe(false)
+    expect(result.current.directoryError).toBe('share_source_offline')
   })
 
   it('在工具栏悬停预览共享连接，固定后可用键盘或点击外部收起', async () => {

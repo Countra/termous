@@ -100,9 +100,16 @@
   "reconcile": "核对保存结果",
   "progress": "进度",
   "sourceOffline": "来源离线",
+  "syncing": "正在同步分享",
+  "preparation": {
+    "queued": "等待准备",
+    "checking": "校验文件",
+    "waiting_resources": "等待资源"
+  },
   "operationFailed": "操作未完成",
   "resultUnknown": "暂未收到确认，请刷新查看结果。",
   "taskStates": {
+    "verifying": "校验文件",
     "pending": "等待处理",
     "queued": "等待传输",
     "connecting": "连接中",
@@ -161,6 +168,7 @@
     "share_file_selection_invalid": "文件选择已失效，请重新选择。",
     "share_sender_not_allowed": "此窗口无法执行共享操作。",
     "share_source_offline": "来源设备已离线。",
+    "share_source_temporarily_unavailable": "暂时无法读取来源文件。",
     "share_source_changed": "原文件已变化，请联系分享方重新发布。",
     "remote_source_changed": "原文件已变化，请联系分享方重新发布。",
     "share_unavailable": "分享已撤回、到期或超出可见范围。",

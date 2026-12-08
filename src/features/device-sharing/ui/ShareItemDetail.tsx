@@ -45,7 +45,7 @@ export function ShareItemDetail({ bridge, generation, item, onDownload, onEdit, 
   const requestID = useRef<string>(undefined)
   const actionPending = useRef(false)
   const offset = offsets[offsets.length - 1]
-  const key = `${attempt}:${offset ?? ''}`
+  const key = `${version}:${attempt}:${offset ?? ''}`
 
   useEffect(() => {
     active.current = true
@@ -55,17 +55,25 @@ export function ShareItemDetail({ bridge, generation, item, onDownload, onEdit, 
   useEffect(() => {
     let current = true
     const reference = { share_id: id, source_id: sourceID, version }
+    const pendingID = bridge.stopDetailRead ? crypto.randomUUID() : undefined
     async function read() {
       if (kind === 'file') {
-        const response = await shareResult(() => bridge.inspect(generation, reference))
+        const response = await shareResult(() => pendingID
+          ? bridge.inspect(generation, reference, pendingID)
+          : bridge.inspect(generation, reference))
         if (current) setLoaded({ key, result: response.ok ? { ok: true, value: { kind, files: response.value.files } } : response })
       } else {
-        const response = await shareResult(() => bridge.readText(generation, reference, offset))
+        const response = await shareResult(() => pendingID
+          ? bridge.readText(generation, reference, offset, pendingID)
+          : bridge.readText(generation, reference, offset))
         if (current) setLoaded({ key, result: response.ok ? { ok: true, value: { kind, value: response.value } } : response })
       }
     }
     void read()
-    return () => { current = false }
+    return () => {
+      current = false
+      if (pendingID) void bridge.stopDetailRead?.(generation, pendingID).catch(() => undefined)
+    }
   }, [bridge, generation, id, sourceID, kind, version, key, offset])
 
   const result = loaded?.key === key ? loaded.result : undefined

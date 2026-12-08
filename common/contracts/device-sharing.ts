@@ -6,6 +6,9 @@ export const deviceShareChannels = {
   refresh: 'device-sharing:refresh',
   watchPeers: 'device-sharing:watch-peers',
   stopPeerWatch: 'device-sharing:stop-peer-watch',
+  watchCatalog: 'device-sharing:watch-catalog',
+  stopCatalogWatch: 'device-sharing:stop-catalog-watch',
+  stopDetailRead: 'device-sharing:stop-detail-read',
   pick: 'device-sharing:pick',
   release: 'device-sharing:release',
   publish: 'device-sharing:publish',
@@ -39,6 +42,17 @@ export interface DeviceSharePeer {
 export interface DeviceSharePeerRoster {
   cursor: string
   peers: DeviceSharePeer[]
+}
+
+export interface DeviceShareCatalog {
+  peers: DeviceSharePeer[]
+  received: DeviceShareItem[]
+  sources: { source_id: string; state: 'current' | 'syncing' | 'retrying' | 'offline'; error_code?: string }[]
+}
+
+export interface DeviceShareCatalogWatch {
+  cursor: string
+  catalog?: DeviceShareCatalog
 }
 
 export interface DeviceShareRates {
@@ -79,6 +93,7 @@ export interface DeviceShareItem {
   audience?: DeviceShareAudience
   state: string
   error_code?: string
+  preparation?: { phase: 'queued' | 'checking' | 'waiting_resources'; prepared_bytes: string; total_bytes?: string }
 }
 
 export interface DeviceShareTask {
@@ -86,6 +101,7 @@ export interface DeviceShareTask {
   source_id: string
   share_id: string
   state: string
+  phase?: 'verifying' | 'saving'
   name: string
   bytes: string
   total_bytes: string
@@ -100,6 +116,7 @@ export interface DeviceShareTask {
 
 export interface DeviceShareView {
   available: boolean
+  catalog_watch?: boolean
   error_code?: string
   peers: DeviceSharePeer[]
   published: DeviceShareItem[]
@@ -150,13 +167,16 @@ export interface DeviceSharingBridge {
   refresh(generation: string): Promise<RemoteResult<DeviceShareView>>
   watchPeers(generation: string, watchID: string, after?: string): Promise<RemoteResult<DeviceSharePeerRoster>>
   stopPeerWatch(generation: string, watchID: string): Promise<RemoteResult<void>>
+  watchCatalog?(generation: string, watchID: string, after?: string): Promise<RemoteResult<DeviceShareCatalogWatch>>
+  stopCatalogWatch?(generation: string, watchID: string): Promise<RemoteResult<void>>
+  stopDetailRead?(generation: string, requestID: string): Promise<RemoteResult<void>>
   pick(generation: string, kind: DeviceShareFileKind): Promise<RemoteResult<DeviceShareSelection | null>>
   release(generation: string, selectionID: string): Promise<RemoteResult<void>>
   publish(generation: string, input: DeviceSharePublish): Promise<RemoteResult<DeviceShareItem>>
   visibility(generation: string, id: string, audience: DeviceShareAudience): Promise<RemoteResult<DeviceShareItem>>
   revoke(generation: string, id: string): Promise<RemoteResult<{ revoked: boolean }>>
-  inspect(generation: string, item: DeviceShareRef): Promise<RemoteResult<{ files: DeviceShareFile[] }>>
-  readText(generation: string, item: DeviceShareRef, offset?: string): Promise<RemoteResult<DeviceShareText>>
+  inspect(generation: string, item: DeviceShareRef, requestID?: string): Promise<RemoteResult<{ files: DeviceShareFile[] }>>
+  readText(generation: string, item: DeviceShareRef, offset?: string, requestID?: string): Promise<RemoteResult<DeviceShareText>>
   editText(generation: string, id: string, value: DeviceShareTextEdit): Promise<RemoteResult<DeviceShareItem>>
   download(generation: string, item: DeviceShareRef, requestID: string, files?: string[]): Promise<RemoteResult<DeviceShareTask | null>>
   taskAction(generation: string, id: string, action: DeviceShareTaskAction): Promise<RemoteResult<DeviceShareTask>>

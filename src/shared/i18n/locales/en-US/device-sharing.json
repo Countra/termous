@@ -104,9 +104,16 @@
   "reconcile": "Check save result",
   "progress": "Progress",
   "sourceOffline": "Source offline",
+  "syncing": "Syncing shares",
+  "preparation": {
+    "queued": "Waiting to prepare",
+    "checking": "Checking file",
+    "waiting_resources": "Waiting for resources"
+  },
   "operationFailed": "Action incomplete",
   "resultUnknown": "Confirmation is pending. Refresh to check the result.",
   "taskStates": {
+    "verifying": "Verifying file",
     "pending": "Pending",
     "queued": "Queued",
     "connecting": "Connecting",
@@ -166,6 +173,7 @@
     "share_file_selection_invalid": "The file selection expired. Select the files again.",
     "share_sender_not_allowed": "Sharing is unavailable in this window.",
     "share_source_offline": "The source device is offline.",
+    "share_source_temporarily_unavailable": "The source file is temporarily unavailable.",
     "share_source_changed": "The original file changed. Ask the owner to share it again.",
     "remote_source_changed": "The original file changed. Ask the owner to share it again.",
     "share_unavailable": "This share was stopped, expired, or is no longer available to this device.",

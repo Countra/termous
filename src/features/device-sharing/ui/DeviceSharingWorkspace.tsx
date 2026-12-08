@@ -24,7 +24,7 @@ type Editor = 'new' | DeviceShareItem
 
 export function DeviceSharingWorkspace({ bridge, generation, status, initialTab = 'received' }: Props) {
   const { t } = useTranslation()
-  const { view, error, refreshing, refresh, synchronize, applyPublication } = useDeviceShares(bridge, generation)
+  const { view, catalog, error, directoryError, refreshing, refresh, synchronize, applyPublication } = useDeviceShares(bridge, generation)
   const [tab, setTab] = useState<Tab>(initialTab)
   const [selected, setSelected] = useState<Partial<Record<CatalogTab, string>>>({})
   const [editor, setEditor] = useState<Editor>()
@@ -65,6 +65,7 @@ export function DeviceSharingWorkspace({ bridge, generation, status, initialTab 
   }
 
   const viewError = error ?? (!view?.available ? view?.error_code : undefined)
+  const workspaceError = error ?? (tab === 'transfers' ? undefined : directoryError ?? view?.error_code)
   const notice = feedback && <FeedbackMessage type={feedback.type}
     title={feedback.type === 'success' ? feedback.description : t('deviceSharing.operationFailed')}
     description={feedback.type === 'error' ? feedback.description : undefined} duration={5} onClose={() => setFeedback(undefined)} />
@@ -86,8 +87,8 @@ export function DeviceSharingWorkspace({ bridge, generation, status, initialTab 
   }
 
   return <>
-    {(error || tab !== 'transfers' && view.error_code) && <div className={styles.notice} role="status">
-      {shareError(t, error ?? view.error_code)}
+    {workspaceError && <div className={styles.notice} role="status">
+      {shareError(t, workspaceError)}
     </div>}
     <Tabs className={styles.tabs} activeKey={tab} destroyOnHidden animated={false} tabBarGutter={16}
       onChange={value => { if (value === 'received' || value === 'published' || value === 'transfers') setTab(value) }}
@@ -105,6 +106,7 @@ export function DeviceSharingWorkspace({ bridge, generation, status, initialTab 
           key, icon: key === 'received' ? <Inbox size={15} aria-hidden="true" /> : <Send size={15} aria-hidden="true" />,
           label: t(key === 'received' ? 'deviceSharing.receivedTab' : 'deviceSharing.publishedTab'),
           children: <ShareCatalog tab={key} view={view} bridge={bridge} generation={generation} selected={selected[key]}
+            syncing={catalog?.sources.some(source => source.state === 'syncing' || source.state === 'retrying')}
             onSelect={value => setSelected(current => ({ ...current, [key]: value }))}
             onCreate={() => setEditor('new')} onManage={manage} onDownload={downloadChanged} onRefresh={() => void refresh()} />,
         })),

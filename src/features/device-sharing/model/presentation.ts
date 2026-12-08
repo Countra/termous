@@ -40,6 +40,7 @@ export function shareConnectionPhase(status?: DeviceShareConnectionStatus) {
 }
 
 export function shareTaskState(t: TFunction, task: DeviceShareTask) {
+  if (task.phase === 'verifying' && task.state === 'running') return t('deviceSharing.taskStates.verifying')
   return t(`deviceSharing.taskStates.${task.state}`, { defaultValue: t('deviceSharing.taskStates.pending') })
 }
 

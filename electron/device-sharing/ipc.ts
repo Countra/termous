@@ -50,7 +50,7 @@ function reference(value: DeviceShareRef): DeviceShareRef {
 export function registerDeviceSharingIPC({ ipc, core, trusted, warn }: Options) {
   let selecting = false
   let selection: Selection | undefined
-  const peerRequests = new Map<number, { generation: string; id: string; cancel: AbortController }>()
+  const watches = new Map<string, { generation: string; id: string; cancel: AbortController }>()
 
   function assertSender(event: IpcMainInvokeEvent) {
     if (event.sender.isDestroyed() || !trusted(event)) throw new RemoteCoreError('share_sender_not_allowed')
@@ -90,26 +90,39 @@ export function registerDeviceSharingIPC({ ipc, core, trusted, warn }: Options) 
     `${base}/status?generation=${encodeURIComponent(generation)}`, undefined, 'GET', AbortSignal.timeout(4_000),
   ))
   handle(channels.refresh, generation => core.request(`${base}/refresh`, { generation }))
-  handle(channels.watchPeers, async (generation, event, watchID: string, after?: string) => {
-    const query = new URLSearchParams({ generation })
-    if (after !== undefined) query.set('after', id(after))
-    const owner = event.sender.id
-    const request = { generation, id: id(watchID), cancel: new AbortController() }
-    peerRequests.get(owner)?.cancel.abort()
-    peerRequests.set(owner, request)
-    const destroyed = () => request.cancel.abort()
-    event.sender.once('destroyed', destroyed)
+  async function readOwned(generation: string, event: IpcMainInvokeEvent, scope: string, requestID: string,
+    read: (signal: AbortSignal) => Promise<unknown>) {
+    const owner = `${event.sender.id}/${scope}`
+    const request = { generation, id: id(requestID), cancel: new AbortController() }
+    watches.get(owner)?.cancel.abort()
+    watches.set(owner, request)
+    const gone = () => request.cancel.abort()
+    event.sender.once('destroyed', gone)
+    event.sender.once('render-process-gone', gone)
     try {
-      return await core.request(`${base}/peers?${query}`, undefined, 'GET', request.cancel.signal)
+      return await read(request.cancel.signal)
     } finally {
-      event.sender.removeListener('destroyed', destroyed)
-      if (peerRequests.get(owner) === request) peerRequests.delete(owner)
+      event.sender.removeListener('destroyed', gone)
+      event.sender.removeListener('render-process-gone', gone)
+      if (watches.get(owner) === request) watches.delete(owner)
     }
-  })
-  handle(channels.stopPeerWatch, (generation, event, watchID: string) => {
-    const request = peerRequests.get(event.sender.id)
-    if (request && request.generation === generation && request.id === id(watchID)) request.cancel.abort()
-  })
+  }
+  function registerStop(channel: string, scope: string) {
+    handle(channel, (generation, event, requestID: string) => {
+      const request = watches.get(`${event.sender.id}/${scope}`)
+      if (request && request.generation === generation && request.id === id(requestID)) request.cancel.abort()
+    })
+  }
+  function registerWatch(start: string, stop: string, path: string) {
+    handle(start, (generation, event, watchID: string, after?: string) => {
+      const query = new URLSearchParams({ generation })
+      if (after !== undefined) query.set('after', id(after))
+      return readOwned(generation, event, path, watchID, signal => core.request(`${base}/${path}?${query}`, undefined, 'GET', signal))
+    })
+    registerStop(stop, path)
+  }
+  registerWatch(channels.watchPeers, channels.stopPeerWatch, 'peers')
+  registerWatch(channels.watchCatalog, channels.stopCatalogWatch, 'catalog/changes')
 
   handle(channels.pick, async (generation, event, kind: DeviceShareFileKind): Promise<DeviceShareSelection | null> => {
     if (kind !== 'text_file' && kind !== 'files') invalid()
@@ -179,10 +192,17 @@ export function registerDeviceSharingIPC({ ipc, core, trusted, warn }: Options) 
   handle(channels.revoke, (generation, _event, shareID: string) => core.request(
     `${base}/${encodeURIComponent(id(shareID))}?generation=${encodeURIComponent(generation)}`, undefined, 'DELETE',
   ))
-  handle(channels.inspect, (generation, _event, item: DeviceShareRef) => core.request(`${base}/inspect`, { generation, ...reference(item) }))
-  handle(channels.readText, (generation, _event, item: DeviceShareRef, offset?: string) => {
+  registerStop(channels.stopDetailRead, 'detail')
+  handle(channels.inspect, (generation, event, item: DeviceShareRef, requestID?: string) => {
+    const body = { generation, ...reference(item) }
+    if (requestID === undefined) return core.request(`${base}/inspect`, body)
+    return readOwned(generation, event, 'detail', requestID, signal => core.request(`${base}/inspect`, body, 'POST', signal))
+  })
+  handle(channels.readText, (generation, event, item: DeviceShareRef, offset?: string, requestID?: string) => {
     if (offset !== undefined && (typeof offset !== 'string' || !/^\d{1,19}$/.test(offset))) invalid()
-    return core.request(`${base}/read-text`, { generation, ...reference(item), offset })
+    const body = { generation, ...reference(item), offset }
+    if (requestID === undefined) return core.request(`${base}/read-text`, body)
+    return readOwned(generation, event, 'detail', requestID, signal => core.request(`${base}/read-text`, body, 'POST', signal))
   })
   handle(channels.editText, (generation, _event, shareID: string, value: DeviceShareTextEdit) => {
     if (!value || typeof value.text !== 'string' || !value.text || Buffer.byteLength(value.text, 'utf8') > deviceShareTextBytes) invalid()
