@@ -46,6 +46,20 @@ export function shareTaskState(t: TFunction, task: DeviceShareTask) {
   return t(`deviceSharing.taskStates.${task.state}`, { defaultValue: t('deviceSharing.taskStates.pending') })
 }
 
+export function formatShareRemaining(seconds: number | undefined, locale?: string) {
+  if (seconds === undefined || !Number.isSafeInteger(seconds) || seconds <= 0) return undefined
+  const parts: [number, string][] = [
+    [Math.floor(seconds / 86_400), 'day'],
+    [Math.floor(seconds / 3600) % 24, 'hour'],
+    [Math.floor(seconds / 60) % 60, 'minute'],
+    [seconds % 60, 'second'],
+  ]
+  const first = parts.findIndex(([value]) => value > 0)
+  return parts.slice(first, first + 2).filter(([value]) => value > 0).map(([value, unit]) =>
+    new Intl.NumberFormat(locale, { style: 'unit', unit, unitDisplay: 'narrow' }).format(value),
+  ).join(' ')
+}
+
 export function shareError(t: TFunction, code?: string) {
   if (code && resourceErrors.has(code)) return t('deviceSharing.errors.share_waiting_resources')
   return t(`deviceSharing.errors.${code ?? 'unavailable'}`, { defaultValue: t('deviceSharing.errors.unavailable') })

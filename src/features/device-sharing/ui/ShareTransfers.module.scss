@@ -168,6 +168,11 @@
   white-space: nowrap;
 }
 
+.remaining {
+  color: var(--text-primary);
+  font-weight: 550;
+}
+
 .progress,
 .reason {
   margin-inline-start: 47px;

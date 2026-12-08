@@ -111,7 +111,8 @@ export function DeviceSharingWorkspace({ bridge, generation, status, initialTab 
             onCreate={() => setEditor('new')} onManage={manage} onDownload={downloadChanged} onRefresh={() => void refresh()} />,
         })),
         { key: 'transfers', icon: <ArrowDownToLine size={15} aria-hidden="true" />, label: t('deviceSharing.transfers'), children:
-          <ShareTransferList bridge={bridge} generation={generation} tasks={view.tasks ?? []} peers={view.peers ?? []} changed={synchronize} /> },
+          <ShareTransferList bridge={bridge} generation={generation} tasks={view.tasks ?? []} peers={view.peers ?? []}
+            estimatesAvailable={!error} changed={synchronize} /> },
       ]} />
     {editor && <ShareEditor bridge={bridge} generation={generation} peers={view.peers ?? []}
       item={editor === 'new' ? undefined : editor} close={() => setEditor(undefined)} saved={saved} />}

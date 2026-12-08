@@ -203,16 +203,18 @@ describe('设备共享工作区', () => {
     expect(overflow).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('接收速度与确认写入状态来自任务快照', async () => {
+  it('按任务阶段展示接收速度和预计时间，兼容旧快照', async () => {
     const task = { source_id: 'peer', share_id: 'share', bytes: '4', total_bytes: '12', state: 'running' }
     const tasks: DeviceShareTask[] = [
       { ...task, id: 'receiving', name: 'Receiving file', speed_bps: 1024, receive_speed_bps: 0 },
-      { ...task, id: 'checkpoint', name: 'On disk', phase: 'checkpointing', receive_speed_bps: 1024 },
+      { ...task, id: 'estimate', name: 'Active file', receive_speed_bps: 2048, remaining_seconds: 65 },
+      { ...task, id: 'checkpoint', name: 'On disk', phase: 'checkpointing', receive_speed_bps: 1024, remaining_seconds: 10 },
       { ...task, id: 'legacy', name: 'Legacy file', speed_bps: 1024 },
     ]
-    const snapshot = (): RemoteResult<DeviceShareView> => ({
+    let snapshotAvailable = true
+    const snapshot = (): RemoteResult<DeviceShareView> => snapshotAvailable ? ({
       ok: true, value: { available: true, peers: [], published: [], received: [], tasks },
-    })
+    }) : { ok: false, code: 'remote_request_failed' }
     vi.stubGlobal('termous', { deviceSharing: { view: async () => snapshot(), refresh: async () => snapshot() } })
     const user = userEvent.setup()
     render(mount('cloud_current'))
@@ -221,7 +223,18 @@ describe('设备共享工作区', () => {
     expect(screen.getByText('Receiving at 0 B/s')).toBeVisible()
     expect(screen.getByText('Confirming writes')).toBeVisible()
     expect(screen.getByText('1.0 KB/s')).toBeVisible()
+    expect(screen.getByText('About 1m 5s left')).toHaveAttribute('datetime', 'PT65S')
+    expect(screen.queryByText('About 10s left')).not.toBeInTheDocument()
     expect(screen.queryByText('Receiving at 1.0 KB/s')).not.toBeInTheDocument()
+
+    snapshotAvailable = false
+    await user.click(screen.getByRole('button', { name: 'Refresh shares' }))
+    await waitFor(() => expect(screen.queryByText('About 1m 5s left')).not.toBeInTheDocument())
+    expect(screen.getByText('Active file')).toBeVisible()
+
+    snapshotAvailable = true
+    await user.click(screen.getByRole('button', { name: 'Refresh shares' }))
+    expect(await screen.findByText('About 1m 5s left')).toBeVisible()
   })
 
   it('复制草稿选区，并将粘贴文本插入选区且保留其余正文', async () => {

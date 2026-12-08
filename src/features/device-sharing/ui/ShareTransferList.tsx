@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next'
 import type { DeviceSharePeer, DeviceShareTask, DeviceShareTaskAction, DeviceSharingBridge } from '#common/contracts'
 import { formatBytes, formatDate } from '#shared/format'
 import { ConfirmDialog, FeedbackMessage } from '#shared/ui'
-import { shareError, shareTaskInHistory, shareTaskState } from '../model/presentation'
+import { formatShareRemaining, shareError, shareTaskInHistory, shareTaskState } from '../model/presentation'
 import { shareResult } from '../model/useDeviceShares'
 import { ShareOverflowMenu } from './ShareOverflowMenu'
 import { SharePathTag } from './SharePathTag'
@@ -23,10 +23,11 @@ interface Props {
   generation: string
   tasks: DeviceShareTask[]
   peers: DeviceSharePeer[]
+  estimatesAvailable: boolean
   changed(): Promise<void>
 }
 
-export function ShareTransferList({ bridge, generation, tasks, peers, changed }: Props) {
+export function ShareTransferList({ bridge, generation, tasks, peers, estimatesAvailable, changed }: Props) {
   const { t } = useTranslation()
   const current = tasks.filter(task => !shareTaskInHistory(task))
   const history = tasks.filter(shareTaskInHistory)
@@ -65,7 +66,7 @@ export function ShareTransferList({ bridge, generation, tasks, peers, changed }:
       ]} />
     {list.length ? <ul className={styles.list}>
       {list.map(task => <ShareTransferRow key={task.id} task={task} source={sources.get(task.source_id) || task.source_id}
-        bridge={bridge} generation={generation} changed={changed} askDelete={() => setRemoval(task)}
+        bridge={bridge} generation={generation} estimatesAvailable={estimatesAvailable} changed={changed} askDelete={() => setRemoval(task)}
         showCurrent={() => setFilter('current')} />)}
     </ul> : <div className={styles.empty} role="status">
       {section === 'current' ? <ArrowDownToLine size={26} aria-hidden="true" /> : <History size={26} aria-hidden="true" />}
@@ -78,13 +79,13 @@ export function ShareTransferList({ bridge, generation, tasks, peers, changed }:
   </section>
 }
 
-function ShareTransferRow({ bridge, generation, task, source, changed, askDelete, showCurrent }: Pick<Props, 'bridge' | 'generation' | 'changed'> & {
+function ShareTransferRow({ bridge, generation, task, source, estimatesAvailable, changed, askDelete, showCurrent }: Pick<Props, 'bridge' | 'generation' | 'estimatesAvailable' | 'changed'> & {
   task: DeviceShareTask
   source: string
   askDelete(): void
   showCurrent(): void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const busy = useRef(false)
   const [working, setWorking] = useState<DeviceShareTaskAction | 'reveal'>()
   const [feedback, setFeedback] = useState<{ type: 'info' | 'error'; text: string }>()
@@ -97,6 +98,9 @@ function ShareTransferRow({ bridge, generation, task, source, changed, askDelete
   const receiving = task.state === 'running' && !task.phase
   const receiveSpeed = task.receive_speed_bps
   const speed = receiveSpeed ?? task.speed_bps ?? 0
+  const remaining = receiving && estimatesAvailable
+    ? formatShareRemaining(task.remaining_seconds, i18n.resolvedLanguage)
+    : undefined
   const name = files.length === 1 ? files[0].name : task.name || t('deviceSharing.transfer')
   const timestamp = history ? task.finished_at || task.created_at : undefined
   const timeLabel = timestamp ? formatDate(timestamp) : ''
@@ -182,6 +186,9 @@ function ShareTransferRow({ bridge, generation, task, source, changed, askDelete
         {receiving && (receiveSpeed !== undefined || speed > 0) && <span>
           {receiveSpeed === undefined ? `${formatBytes(speed)}/s` : t('deviceSharing.receiveSpeed', { rate: `${formatBytes(speed)}/s` })}
         </span>}
+        {remaining && <time className={styles.remaining} dateTime={`PT${task.remaining_seconds}S`}>
+          {t('deviceSharing.timeRemaining', { duration: remaining })}
+        </time>}
         <SharePathTag path={path} preference={preference} />
       </div>
     </div>}

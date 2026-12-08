@@ -107,6 +107,7 @@ export interface DeviceShareTask {
   total_bytes: string
   speed_bps?: number
   receive_speed_bps?: number
+  remaining_seconds?: number
   path?: string
   transport_policy?: string
   error_code?: string

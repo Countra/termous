@@ -100,6 +100,7 @@
   "reconcile": "核对保存结果",
   "progress": "进度",
   "receiveSpeed": "接收速度 {{rate}}",
+  "timeRemaining": "预计剩余 {{duration}}",
   "sourceOffline": "来源离线",
   "syncing": "正在同步分享",
   "preparation": {
