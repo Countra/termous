@@ -2,27 +2,30 @@ import { Button, Spin, Tabs, Tooltip } from 'antd'
 import { ArrowDownToLine, Inbox, Plus, RefreshCw, Send, Share2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DeviceShareItem, DeviceSharingBridge } from '#common/contracts'
+import type { DeviceShareConnectionStatus, DeviceShareItem, DeviceSharingBridge } from '#common/contracts'
 import { ConfirmDialog, FeedbackMessage } from '#shared/ui'
 import { shareError, shareItemKey } from '../model/presentation'
 import { shareResult, useDeviceShares } from '../model/useDeviceShares'
 import { ShareEditor } from './ShareEditor'
 import { ShareCatalog, type CatalogTab, type ShareManageAction } from './ShareCatalog'
+import { ShareConnections } from './ShareConnections'
 import { ShareTransferList } from './ShareTransferList'
 import styles from './DeviceSharing.module.scss'
 
 interface Props {
   bridge: DeviceSharingBridge
   generation: string
+  status?: DeviceShareConnectionStatus
+  initialTab?: Tab
 }
 
 type Tab = CatalogTab | 'transfers'
 type Editor = 'new' | DeviceShareItem
 
-export function DeviceSharingWorkspace({ bridge, generation }: Props) {
+export function DeviceSharingWorkspace({ bridge, generation, status, initialTab = 'received' }: Props) {
   const { t } = useTranslation()
   const { view, error, refreshing, refresh, synchronize, applyPublication } = useDeviceShares(bridge, generation)
-  const [tab, setTab] = useState<Tab>('received')
+  const [tab, setTab] = useState<Tab>(initialTab)
   const [selected, setSelected] = useState<Partial<Record<CatalogTab, string>>>({})
   const [editor, setEditor] = useState<Editor>()
   const [revoke, setRevoke] = useState<DeviceShareItem>()
@@ -89,6 +92,7 @@ export function DeviceSharingWorkspace({ bridge, generation }: Props) {
     <Tabs className={styles.tabs} activeKey={tab} destroyOnHidden animated={false} tabBarGutter={16}
       onChange={value => { if (value === 'received' || value === 'published' || value === 'transfers') setTab(value) }}
       tabBarExtraContent={<div className={styles['toolbar-actions']}>
+        <ShareConnections status={status} />
         <Tooltip title={t('deviceSharing.refresh')}>
           <Button type="text" icon={<RefreshCw size={16} />} aria-label={t('deviceSharing.refresh')} loading={refreshing}
             onClick={() => void (tab === 'transfers' ? synchronize() : refresh())} />

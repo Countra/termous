@@ -1,11 +1,11 @@
 import { Tooltip } from 'antd'
-import { CircleDashed, Network, Route } from 'lucide-react'
+import { CircleDashed, Network, Route, Waypoints } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { termousPopupProps } from '#shared/ui'
 import { sharePathKind } from '../model/presentation'
 import styles from './SharePathTag.module.scss'
 
-const pathIcon = { direct: Route, relay: Network, pending: CircleDashed }
+const pathIcon = { direct: Route, relay: Network, mixed: Waypoints, pending: CircleDashed }
 
 export function SharePathTag({ path, preference }: { path?: string; preference?: string }) {
   const { t } = useTranslation()

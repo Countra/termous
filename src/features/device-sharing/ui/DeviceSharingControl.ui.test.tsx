@@ -2,7 +2,7 @@ import { App, ConfigProvider } from 'antd'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DeviceShareItem, DeviceSharePeerRoster, DeviceShareSelection, DeviceShareTask, DeviceShareView, DeviceSharingBridge, RemoteResult } from '#common/contracts'
+import type { DeviceShareConnectionStatus, DeviceShareItem, DeviceSharePeerRoster, DeviceShareSelection, DeviceShareTask, DeviceShareView, DeviceSharingBridge, RemoteResult } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import { DeviceSharingControl } from './DeviceSharingControl'
@@ -31,6 +31,55 @@ describe('设备共享工作区', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+  })
+
+  it('在工具栏悬停预览共享连接，固定后可用键盘或点击外部收起', async () => {
+    const rates = { upload_bytes_per_second: 12 * 1024 * 1024, download_bytes_per_second: 2 * 1024 * 1024 }
+    const activity: DeviceShareConnectionStatus = {
+      ...rates, signaling_online: true, connections: [{
+        ...rates, device_id: 'peer', device_name: 'Studio laptop', state: 'connected', path: 'mixed',
+      }],
+    }
+    const status = vi.fn<DeviceSharingBridge['status']>(async () => ({ ok: true, value: activity }))
+    const refresh = vi.fn(async () => view())
+    vi.stubGlobal('termous', { deviceSharing: { status, refresh } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    const trigger = screen.getByRole('button', { name: 'Sharing' })
+    await waitFor(() => expect(trigger).toHaveAttribute('data-phase', 'transferring'))
+    expect(status).toHaveBeenCalledWith('cloud_current')
+    expect(refresh).not.toHaveBeenCalled()
+    await user.click(trigger)
+    expect(await screen.findByRole('tab', { name: 'Transfers' })).toHaveAttribute('aria-selected', 'true')
+    const button = screen.getByRole('button', { name: 'Sharing connections' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('region', { name: 'Sharing connections' })).not.toBeInTheDocument()
+
+    await user.hover(button)
+    const connections = await screen.findByRole('region', { name: 'Sharing connections' })
+    await waitFor(() => expect(connections).toBeVisible())
+    expect(within(connections).getAllByText('12 MB/s')).toHaveLength(2)
+    expect(within(connections).getAllByText('2.0 MB/s')).toHaveLength(2)
+    expect(within(connections).getByText('1 device')).toBeVisible()
+    expect(within(connections).getAllByRole('listitem')).toHaveLength(1)
+    expect(within(connections).getByText('Studio laptop')).toBeVisible()
+    expect(within(connections).getByText('Direct + relay')).toBeVisible()
+    await user.click(button)
+    await user.unhover(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('tab', { name: 'Transfers' }))
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('region', { name: 'Sharing connections' })).not.toBeInTheDocument()
+    })
+
+    button.focus()
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.getByRole('region', { name: 'Sharing connections' })).toHaveFocus())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(button).toHaveAttribute('aria-expanded', 'false'))
+    expect(button).toHaveFocus()
+    expect(screen.getByRole('dialog', { name: 'Sharing' })).toBeVisible()
   })
 
   it('在独立的传输历史内定位完成文件并确认删除记录', async () => {

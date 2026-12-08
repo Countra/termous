@@ -89,7 +89,7 @@
   "transferFilter": "Filter transfers",
   "transferCurrent": "In progress ({{count}})",
   "transferHistory": "History ({{count}})",
-  "noCurrentTransfers": "No transfers in progress",
+  "noCurrentTransfers": "No downloads in progress",
   "noTransferHistory": "No transfer history",
   "transferActions": "Transfer actions",
   "cancelTransfer": "Cancel transfer",
@@ -125,9 +125,27 @@
     "failed": "Preparation failed",
     "revoked": "Stopped"
   },
+  "connection": {
+    "title": "Sharing connections",
+    "upload": "Upload",
+    "download": "Download",
+    "count_one": "{{count}} device",
+    "count_other": "{{count}} devices",
+    "device": "Device {{id}}",
+    "state": {
+      "transferring": "Transferring",
+      "connecting": "Connecting",
+      "reconnecting": "Reconnecting",
+      "connected": "Connected",
+      "idle": "No connections",
+      "offline": "Signaling offline",
+      "unavailable": "Connection status unavailable"
+    }
+  },
   "path": {
     "direct": "Direct",
     "relay": "Relayed",
+    "mixed": "Direct + relay",
     "pending": "Unconfirmed"
   },
   "policy": {

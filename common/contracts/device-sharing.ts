@@ -2,6 +2,7 @@ import type { RemoteResult } from './remote-control'
 
 export const deviceShareChannels = {
   view: 'device-sharing:view',
+  status: 'device-sharing:status',
   refresh: 'device-sharing:refresh',
   watchPeers: 'device-sharing:watch-peers',
   stopPeerWatch: 'device-sharing:stop-peer-watch',
@@ -38,6 +39,25 @@ export interface DeviceSharePeer {
 export interface DeviceSharePeerRoster {
   cursor: string
   peers: DeviceSharePeer[]
+}
+
+export interface DeviceShareRates {
+  upload_bytes_per_second: number
+  download_bytes_per_second: number
+}
+
+export interface DeviceShareConnection extends DeviceShareRates {
+  device_id: string
+  device_name?: string
+  platform?: string
+  state: 'connecting' | 'connected' | 'reconnecting'
+  path?: 'direct' | 'relay' | 'mixed'
+}
+
+export interface DeviceShareConnectionStatus extends DeviceShareRates {
+  signaling_online: boolean
+  // 每个对端设备一条，同设备的链路速率已汇总。
+  connections: DeviceShareConnection[]
 }
 
 export interface DeviceShareRef {
@@ -126,6 +146,7 @@ export type DeviceSharePublish = {
 
 export interface DeviceSharingBridge {
   view(generation: string): Promise<RemoteResult<DeviceShareView>>
+  status(generation: string): Promise<RemoteResult<DeviceShareConnectionStatus>>
   refresh(generation: string): Promise<RemoteResult<DeviceShareView>>
   watchPeers(generation: string, watchID: string, after?: string): Promise<RemoteResult<DeviceSharePeerRoster>>
   stopPeerWatch(generation: string, watchID: string): Promise<RemoteResult<void>>

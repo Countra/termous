@@ -85,7 +85,7 @@
   "transferFilter": "筛选传输记录",
   "transferCurrent": "进行中（{{count}}）",
   "transferHistory": "历史（{{count}}）",
-  "noCurrentTransfers": "暂无进行中的传输",
+  "noCurrentTransfers": "暂无进行中的下载",
   "noTransferHistory": "暂无传输记录",
   "transferActions": "传输操作",
   "cancelTransfer": "取消传输",
@@ -121,9 +121,26 @@
     "failed": "准备失败",
     "revoked": "已停止"
   },
+  "connection": {
+    "title": "共享连接",
+    "upload": "上传",
+    "download": "下载",
+    "count_other": "{{count}} 台设备",
+    "device": "设备 {{id}}",
+    "state": {
+      "transferring": "传输中",
+      "connecting": "连接中",
+      "reconnecting": "正在重连",
+      "connected": "已连接",
+      "idle": "暂无连接",
+      "offline": "信令未连接",
+      "unavailable": "连接状态暂不可用"
+    }
+  },
   "path": {
     "direct": "直连",
     "relay": "中继",
+    "mixed": "直连 + 中继",
     "pending": "尚未确认"
   },
   "policy": {

@@ -4,6 +4,7 @@ import { deviceShareChannels as channels, type DeviceSharingBridge } from '#comm
 export function createDeviceSharingBridge(): DeviceSharingBridge {
   return {
     view: generation => ipcRenderer.invoke(channels.view, generation),
+    status: generation => ipcRenderer.invoke(channels.status, generation),
     refresh: generation => ipcRenderer.invoke(channels.refresh, generation),
     watchPeers: (generation, watchID, after) => ipcRenderer.invoke(channels.watchPeers, generation, watchID, after),
     stopPeerWatch: (generation, watchID) => ipcRenderer.invoke(channels.stopPeerWatch, generation, watchID),

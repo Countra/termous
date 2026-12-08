@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next'
-import type { DeviceShareItem, DeviceSharePeer, DeviceShareTask } from '#common/contracts'
+import type { DeviceShareConnectionStatus, DeviceShareItem, DeviceSharePeer, DeviceShareTask } from '#common/contracts'
 
 const resourceErrors = new Set([
   'share_capacity', 'remote_capacity_exceeded', 'remote_connection_limit', 'turn_capacity_exceeded',
@@ -25,9 +25,18 @@ export function sharePeerOnline(peer: DeviceSharePeer) {
 }
 
 export function sharePathKind(path?: string) {
-  if (path === 'direct') return 'direct'
+  if (path === 'direct' || path === 'mixed') return path
   if (path === 'relay' || path === 'relayed') return 'relay'
   return 'pending'
+}
+
+export function shareConnectionPhase(status?: DeviceShareConnectionStatus) {
+  if (!status) return 'unavailable'
+  if (status.upload_bytes_per_second > 0 || status.download_bytes_per_second > 0) return 'transferring'
+  if (status.connections.some(connection => connection.state === 'reconnecting')) return 'reconnecting'
+  if (status.connections.some(connection => connection.state === 'connecting')) return 'connecting'
+  if (status.connections.length) return 'connected'
+  return status.signaling_online ? 'idle' : 'offline'
 }
 
 export function shareTaskState(t: TFunction, task: DeviceShareTask) {

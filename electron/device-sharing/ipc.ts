@@ -86,6 +86,9 @@ export function registerDeviceSharingIPC({ ipc, core, trusted, warn }: Options) 
   }
 
   handle(channels.view, generation => core.request(`${base}?generation=${encodeURIComponent(generation)}`))
+  handle(channels.status, generation => core.request(
+    `${base}/status?generation=${encodeURIComponent(generation)}`, undefined, 'GET', AbortSignal.timeout(4_000),
+  ))
   handle(channels.refresh, generation => core.request(`${base}/refresh`, { generation }))
   handle(channels.watchPeers, async (generation, event, watchID: string, after?: string) => {
     const query = new URLSearchParams({ generation })
