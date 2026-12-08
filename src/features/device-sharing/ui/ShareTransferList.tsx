@@ -94,7 +94,9 @@ function ShareTransferRow({ bridge, generation, task, source, changed, askDelete
   const bytes = Number(task.bytes)
   const percent = total > 0 && Number.isFinite(bytes) ? Math.min(100, Math.max(0, Math.floor(100 * bytes / total))) : 0
   const files = task.saved_files ?? []
-  const speed = task.speed_bps ?? 0
+  const receiving = task.state === 'running' && !task.phase
+  const receiveSpeed = task.receive_speed_bps
+  const speed = receiveSpeed ?? task.speed_bps ?? 0
   const name = files.length === 1 ? files[0].name : task.name || t('deviceSharing.transfer')
   const timestamp = history ? task.finished_at || task.created_at : undefined
   const timeLabel = timestamp ? formatDate(timestamp) : ''
@@ -177,7 +179,9 @@ function ShareTransferRow({ bridge, generation, task, source, changed, askDelete
       {total > 0 && <Progress percent={percent} size="small" showInfo={false} aria-label={t('deviceSharing.progress')} />}
       <div className={styles.metrics}>
         {total > 0 && <span>{formatBytes(bytes)} / {formatBytes(total)}</span>}
-        {speed > 0 && <span>{formatBytes(speed)}/s</span>}
+        {receiving && (receiveSpeed !== undefined || speed > 0) && <span>
+          {receiveSpeed === undefined ? `${formatBytes(speed)}/s` : t('deviceSharing.receiveSpeed', { rate: `${formatBytes(speed)}/s` })}
+        </span>}
         <SharePathTag path={path} preference={preference} />
       </div>
     </div>}

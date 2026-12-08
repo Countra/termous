@@ -103,6 +103,7 @@
   "resume": "Resume",
   "reconcile": "Check save result",
   "progress": "Progress",
+  "receiveSpeed": "Receiving at {{rate}}",
   "sourceOffline": "Source offline",
   "syncing": "Syncing shares",
   "preparation": {
@@ -113,6 +114,7 @@
   "operationFailed": "Action incomplete",
   "resultUnknown": "Confirmation is pending. Refresh to check the result.",
   "taskStates": {
+    "checkpointing": "Confirming writes",
     "verifying": "Verifying file",
     "pending": "Pending",
     "queued": "Queued",

@@ -99,6 +99,7 @@
   "resume": "继续",
   "reconcile": "核对保存结果",
   "progress": "进度",
+  "receiveSpeed": "接收速度 {{rate}}",
   "sourceOffline": "来源离线",
   "syncing": "正在同步分享",
   "preparation": {
@@ -109,6 +110,7 @@
   "operationFailed": "操作未完成",
   "resultUnknown": "暂未收到确认，请刷新查看结果。",
   "taskStates": {
+    "checkpointing": "正在确认写入",
     "verifying": "校验文件",
     "pending": "等待处理",
     "queued": "等待传输",

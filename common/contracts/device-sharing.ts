@@ -101,11 +101,12 @@ export interface DeviceShareTask {
   source_id: string
   share_id: string
   state: string
-  phase?: 'verifying' | 'saving'
+  phase?: 'checkpointing' | 'verifying' | 'saving'
   name: string
   bytes: string
   total_bytes: string
   speed_bps?: number
+  receive_speed_bps?: number
   path?: string
   transport_policy?: string
   error_code?: string

@@ -203,6 +203,27 @@ describe('设备共享工作区', () => {
     expect(overflow).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('接收速度与确认写入状态来自任务快照', async () => {
+    const task = { source_id: 'peer', share_id: 'share', bytes: '4', total_bytes: '12', state: 'running' }
+    const tasks: DeviceShareTask[] = [
+      { ...task, id: 'receiving', name: 'Receiving file', speed_bps: 1024, receive_speed_bps: 0 },
+      { ...task, id: 'checkpoint', name: 'On disk', phase: 'checkpointing', receive_speed_bps: 1024 },
+      { ...task, id: 'legacy', name: 'Legacy file', speed_bps: 1024 },
+    ]
+    const snapshot = (): RemoteResult<DeviceShareView> => ({
+      ok: true, value: { available: true, peers: [], published: [], received: [], tasks },
+    })
+    vi.stubGlobal('termous', { deviceSharing: { view: async () => snapshot(), refresh: async () => snapshot() } })
+    const user = userEvent.setup()
+    render(mount('cloud_current'))
+    await user.click(screen.getByRole('button', { name: 'Sharing' }))
+    await user.click(await screen.findByRole('tab', { name: 'Transfers' }))
+    expect(screen.getByText('Receiving at 0 B/s')).toBeVisible()
+    expect(screen.getByText('Confirming writes')).toBeVisible()
+    expect(screen.getByText('1.0 KB/s')).toBeVisible()
+    expect(screen.queryByText('Receiving at 1.0 KB/s')).not.toBeInTheDocument()
+  })
+
   it('复制草稿选区，并将粘贴文本插入选区且保留其余正文', async () => {
     const writeText = vi.fn(async () => undefined)
     const readText = vi.fn(async () => 'new\r\nline')
