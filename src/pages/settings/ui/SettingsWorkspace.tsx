@@ -55,6 +55,7 @@ export interface SettingsWorkspaceProps {
   analysisGateway?: AnalysisGateway
   aiRuntimeGateway?: AIRuntimeGateway
   settingsGateway?: SettingsGateway
+  transferGeneration?: string
   localConnections?: ReactNode
   codingAgentGateway?: CodingAgentGateway
   onCodingAgentSettingsSaved?: () => void
@@ -94,6 +95,7 @@ export function SettingsWorkspace({
   integrationsGateway,
   aiRuntimeGateway, analysisGateway,
   settingsGateway,
+  transferGeneration,
   localConnections,
   codingAgentGateway, onCodingAgentSettingsSaved,
   initialTab = 'general',
@@ -209,7 +211,7 @@ export function SettingsWorkspace({
     connection: (
       <div className={styles['tab-scroll']} data-tour="settings-connection">
         <LocalNetworkSettings />
-        <RemoteConnectionSettings />
+        <RemoteConnectionSettings transferGeneration={transferGeneration} />
         <ConnectionSettingsPanel
           value={connectionSettings}
           disabled={actionBusy}

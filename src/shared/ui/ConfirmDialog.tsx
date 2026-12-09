@@ -1,5 +1,5 @@
 import { AlertTriangle, X } from 'lucide-react'
-import { Button, Modal } from 'antd'
+import { Button, Modal, type ModalProps } from 'antd'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import styles from './ConfirmDialog.module.scss'
@@ -19,6 +19,7 @@ interface ConfirmDialogProps {
   showCancelButton?: boolean
   showCloseButton?: boolean
   zIndex?: number
+  getContainer?: ModalProps['getContainer']
   onConfirm: () => void
   onSecondary?: () => void
   onCancel: () => void
@@ -39,6 +40,7 @@ export function ConfirmDialog({
   showCancelButton = true,
   showCloseButton = false,
   zIndex = 3600,
+  getContainer = () => document.body,
   onConfirm,
   onSecondary,
   onCancel,
@@ -65,7 +67,7 @@ export function ConfirmDialog({
       className={`${styles.modal} ${styles['dialog-modal']} confirm-modal`}
       wrapClassName={`${styles['modal-wrap']} confirm-modal-wrap`}
       rootClassName={`${styles['modal-root']} ${modalSurfaceStyles.root} termous-modal-root`}
-      getContainer={() => document.body}
+      getContainer={getContainer}
       onCancel={() => {
         if (!busy) {
           onCancel()

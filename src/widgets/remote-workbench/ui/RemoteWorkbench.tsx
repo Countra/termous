@@ -3,7 +3,7 @@ import { RemoteConnectionStatus } from './RemoteConnectionStatus'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfigProvider, Spin, Tooltip, type GetRef } from 'antd'
 import { ArrowDown, ArrowUp, CircleAlert, Monitor, RefreshCw, ShieldCheck, Unplug } from 'lucide-react'
-import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteWindowBridge, RemoteLocalTask } from '#common/contracts'
+import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteConnectionStatusState, RemoteWindowBridge, RemoteLocalTask } from '#common/contracts'
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
 import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, RemoteNotesWorkspace, RemoteSnippetsWorkspace, remoteCopy, remoteErrorText, snippetsCapability } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
@@ -21,6 +21,9 @@ import { RemoteForwarding } from './RemoteForwarding'
 import { NoteForwardContext, NoteForwardMonitor } from '#entities/note'
 import { noteForwardingCapability, remoteNoteForwarding } from '../model/noteForwarding'
 import type { RemoteResourceFilters, RemoteResourceTab } from '../model/resources'
+import { remoteFileTransferCapability } from '#common/contracts'
+import { DirectTransferAction, DirectTransferContext } from '#features/remote-control'
+import { RemoteFileTransferPanel } from '#features/remote-control'
 
 const tooltipConfig = { classNames: { root: uiStyles.tooltip } }
 const selectConfig = { className: customSelectStyles.select, classNames: { popup: { root: customSelectStyles['select-popup'] } } }
@@ -337,14 +340,28 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const visibleMedia = Object.entries(mediaDetails).filter(([key, value]) => key !== 'host' && value.connectionId === connection?.id)
   const currentMedia = !ready ? undefined : activeView === 'desktop' ? mediaDetails.host : activeView === 'session'
     ? mediaDetails[selected] ?? (visibleMedia.length === 1 ? visibleMedia[0][1] : undefined) : undefined
+  const [transferOpen, setTransferOpen] = useState<string>()
+  const [transferStatus, setTransferStatus] = useState<RemoteConnectionStatusState>()
+  const transferBridge = bridge.remoteFileTransfer
+  const canTransfer = !!transferBridge && !!connection?.capabilities?.includes(remoteFileTransferCapability)
+  useEffect(() => transferBridge ? bridge.connectionStatus?.(setTransferStatus) : undefined, [bridge, transferBridge])
+  const transferKey = connection && `${bootstrap.generation}/${connection.id}/${connection.scope.generation}`
+  const transferVisible = !!transferKey && transferOpen === transferKey
+  const transferActivity = !transferStatus?.stale && transferStatus?.snapshot?.generation === bootstrap.generation
+    ? transferStatus.snapshot.connections.find(row => row.connection_id === connection?.id && row.connection_generation === connection?.scope.generation)?.transfer_activity
+    : undefined
 
-  return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><NoteForwardContext.Provider value={noteForwarding}><div className={styles.workbench}>
+  return <ConfigProvider tooltip={tooltipConfig} select={selectConfig}><NoteForwardContext.Provider value={noteForwarding}>
+    <DirectTransferContext.Provider value={canTransfer && ready && transferKey ? {
+      open: () => setTransferOpen(transferKey), expanded: transferVisible, activity: transferActivity,
+    } : undefined}><div className={styles.workbench}>
     <header ref={header} className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
       <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} trigger={['hover', 'focus']}><PanelToggleButton ref={sidebarToggle} side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
         aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
         onClick={() => setSidebarCollapsed(value => !value)} /></Tooltip>
       <div className={styles.identity}><span className={styles['device-icon']}><Monitor size={19} /></span><div><strong title={bootstrap.deviceName}>{bootstrap.deviceName}</strong><small>{copy.title}</small></div></div>
       <div className={styles['header-actions']}>
+        <DirectTransferAction compact={workbenchWidth < 920} />
         <NoteForwardMonitor showPending />
         {client && ready ? <RemoteRetainedFiles client={client} copy={copy} localTasks={localTasks} changed={() => void refresh()} getContainer={() => content.current ?? document.body} /> : null}
         <RemoteConnectionStatus connection={connection} media={currentMedia} ready={ready} closed={closed} path={path} copy={copy} zh={bootstrap.language.startsWith('zh')} />
@@ -404,6 +421,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       {readError && (inventory || activeView === 'agent') && !closed ? <RemoteFeedback message={inventory && (isTransientRemoteReadError(readError) || readMessage === copy.error) ? copy.syncUnavailable : readMessage} action={<Button size="small" aria-label={copy.refresh} loading={refreshing} onClick={() => void refresh()}>{copy.refresh}</Button>} /> : null}
     </RemoteFeedbackStack>
     {client && !closed ? <RemoteTransfers client={client} tasks={inventory?.transfers ?? []} localTasks={localTasks} operations={inventory?.operations ?? []} sessions={inventory?.sessions ?? []} copy={copy} changed={() => void refresh()} /> : null}
+    {transferVisible && transferBridge && connection && canTransfer && <RemoteFileTransferPanel
+      key={`${connection.id}/${connection.scope.generation}`} bridge={transferBridge} peer={bootstrap.deviceName}
+      parent={{ generation: bootstrap.generation, connection_id: connection.id, connection_generation: connection.scope.generation }}
+      onClose={() => setTransferOpen(undefined)} />}
     <footer className={styles.footer}>
       <span><ShieldCheck size={12} />{ready ? copy.encrypted : path}</span>
       <div className={styles['footer-metrics']}>
@@ -412,5 +433,5 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         <span>{copy.sessions}<strong>{inventory?.sessions.length ?? 0}</strong></span>
       </div>
     </footer>
-  </div></NoteForwardContext.Provider></ConfigProvider>
+  </div></DirectTransferContext.Provider></NoteForwardContext.Provider></ConfigProvider>
 }

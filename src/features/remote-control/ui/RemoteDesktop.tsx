@@ -20,6 +20,7 @@ import { RemoteDesktopToolbar } from './desktop/RemoteDesktopToolbar'
 import { DesktopMediaStatusBar } from './desktop/DesktopMediaStatusBar'
 import { DesktopAudioButton } from './desktop/DesktopAudioButton'
 import { DesktopWindowActions } from './desktop/DesktopWindowActions'
+import { DirectTransferAction } from './direct-transfer/DirectTransferAction'
 import { desktopAudioPreference } from '../model/desktopAudioPreference'
 import type { DesktopAudioView } from '@termous/remote-protocol/desktop'
 
@@ -249,6 +250,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       onScale={fit => { setFit(fit); runtime.current?.display(fit) }} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
       onFullscreen={() => void act(async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen() })}
       audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={toggleAudio} />}
+      directTransfer={fullscreen ? <DirectTransferAction compact /> : undefined}
       windowActions={windowManagement && <DesktopWindowActions window={state?.window} disabled={!windowManagementAvailable || !holdsControl || working} zh={zh} onAction={action => void act(async () => { await runtime.current!.windowAction(action) })} />}
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
       presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}

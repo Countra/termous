@@ -20,7 +20,10 @@ export function decodeConnectionStatus(data: string): RemoteConnectionStatusSnap
     && typeof row.phase === 'string' && ['connecting', 'connected', 'recovering', 'closing'].includes(row.phase)
     && (row.operation_id === undefined || validId(row.operation_id))
     && (row.connection_id === undefined ? row.direction === 'outbound' && validId(row.operation_id) : validId(row.connection_id) && linkGeneration(row.connection_generation))
-    && [row.viewing, row.controlling, row.desktop_access].every(flag => flag === undefined || typeof flag === 'boolean'))) return
+    && [row.viewing, row.controlling, row.desktop_access, row.file_transfer].every(flag => flag === undefined || typeof flag === 'boolean')
+    && (row.transfer_activity === undefined || record(row.transfer_activity) && typeof row.transfer_activity.tasks === 'number'
+      && Number.isSafeInteger(row.transfer_activity.tasks) && row.transfer_activity.tasks > 0
+      && typeof row.transfer_activity.transferring === 'boolean'))) return
   if (!value.close_results.every(item => record(item) && validId(item.connection_id) && typeof item.closed === 'boolean'
     && typeof item.notification === 'string' && ['pending', 'sent', 'unconfirmed'].includes(item.notification))) return
   return value as unknown as RemoteConnectionStatusSnapshot

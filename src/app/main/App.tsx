@@ -1936,6 +1936,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
                     {accountAuthOpen && page !== 'account' ? <AccountAuthDialog api={gateways.cloud} onClose={closeAccountAuth} onAuthenticated={completeAccountAuth}
                       guided={productTourGuided} onBusyChange={setAccountAuthBusy} /> : null}
                     <SettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} guided={productTourGuided}
+                      transferGeneration={inboxGeneration}
                       settingsGateway={gateways.settings} aiRuntimeGateway={gateways.aiRuntime} analysisGateway={gateways.desktopWorkflow} initialTab={settingsInitialTab}
                        localConnections={<LocalConnectionsSettings gateway={gateways.settings} access={hostAccessGateway}
                          data={hostManagementData} getHostIconUrl={getHostIconUrl} disabled={actionBusy}

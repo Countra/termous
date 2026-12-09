@@ -8,11 +8,11 @@ const resourceErrors = new Set([
 const activeTaskStates = new Set(['queued', 'connecting', 'running', 'reconnecting', 'waiting_resources', 'saving'])
 const historyTaskStates = new Set(['completed', 'cancelled', 'failed'])
 
-export function shareTaskActive(task: DeviceShareTask) {
+export function shareTaskActive(task: Pick<DeviceShareTask, 'state'>) {
   return activeTaskStates.has(task.state)
 }
 
-export function shareTaskInHistory(task: DeviceShareTask) {
+export function shareTaskInHistory(task: Pick<DeviceShareTask, 'state'>) {
   return historyTaskStates.has(task.state)
 }
 
@@ -60,7 +60,7 @@ export function formatShareRemaining(seconds: number | undefined, locale?: strin
   ).join(' ')
 }
 
-export function shareError(t: TFunction, code?: string) {
+export function shareError(t: TFunction, code?: string, fallback?: string) {
   if (code && resourceErrors.has(code)) return t('deviceSharing.errors.share_waiting_resources')
-  return t(`deviceSharing.errors.${code ?? 'unavailable'}`, { defaultValue: t('deviceSharing.errors.unavailable') })
+  return t(`deviceSharing.errors.${code ?? 'unavailable'}`, { defaultValue: fallback ?? t('deviceSharing.errors.unavailable') })
 }

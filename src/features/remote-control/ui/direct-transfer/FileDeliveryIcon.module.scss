@@ -1,0 +1,30 @@
+.icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+
+  &[data-phase='moving'] { color: var(--accent); }
+}
+
+.indicator {
+  position: absolute;
+  inset-inline-end: -3px;
+  inset-block-end: -2px;
+  display: grid;
+  width: 8px;
+  height: 8px;
+  place-items: center;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--app-bg-elevated);
+  box-shadow: 0 0 0 1px var(--app-bg-elevated);
+  pointer-events: none;
+}
+
+.icon[data-phase='moving'] .indicator {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}

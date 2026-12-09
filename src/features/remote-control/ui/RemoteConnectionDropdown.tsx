@@ -9,6 +9,8 @@ import { RemoteConnectionDevices } from './RemoteConnectionDevices'
 import { RemoteConnectionRow } from './RemoteConnectionRow'
 import type { DeviceDetailsMode, DeviceDetailsSelection } from './RemoteConnectionDeviceDetails'
 import { useRemoteConnectionFeedback } from './useRemoteConnectionFeedback'
+import { RemoteFileTransferPanel } from './direct-transfer/RemoteFileTransferPanel'
+import type { RemoteTransferParent } from '#common/contracts'
 import styles from './RemoteConnectionDropdown.module.scss'
 
 const directions = ['inbound', 'outbound'] as const
@@ -26,10 +28,12 @@ interface Props {
 export function RemoteConnectionDropdown({ generation, account, onOpenAccount, onView }: Props) {
   const { t } = useTranslation()
   const api = getTermousBridge()?.remoteControl
+  const transferBridge = getTermousBridge()?.remoteFileTransfer
   const status = useRemoteConnectionStatus(!!generation && !!api?.connectionStatus)
   const snapshot = generation && status.snapshot?.generation === generation ? status.snapshot : null
   const scope = snapshot ? JSON.stringify([snapshot.instance_id, snapshot.generation]) : ''
   const [open, setOpen] = useState(false)
+  const [transfer, setTransfer] = useState<{ parent: RemoteTransferParent; name: string }>()
   const [tab, setTab] = useState<ConnectionTab>('devices')
   const [stopping, setStopping] = useState<{ scope: string; key: string }>()
   const [confirmation, setConfirmation] = useState<{ key: string; target: RemoteConnectionSelection }>()
@@ -240,6 +244,11 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
               confirming={confirmationKey === key} hoverEnabled={open && !confirmationKey} stopDisabled={!!stoppingKey}
               details={connectionDetails?.key === key ? connectionDetails.mode : undefined} onDetailsChange={mode => changeDetails(key, mode)}
               onView={name => void view(row, name)} onConfirmChange={visible => changeConfirmation(row, visible)}
+              onTransfer={transferBridge && generation && row.file_transfer && row.phase === 'connected' &&
+                row.connection_id && row.connection_generation ? name => {
+                  setTransfer({ name, parent: { generation, connection_id: row.connection_id!, connection_generation: row.connection_generation! } })
+                  dismiss()
+                } : undefined}
               onStop={name => { if (row.phase === 'connecting' || confirmationKey === key) void stop(row, name) }} />
           })}</ul>
         </section>
@@ -247,7 +256,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
     </div>
   </>
 
-  return <Tooltip title={open ? null : title} placement="bottom">
+  return <><Tooltip title={open ? null : title} placement="bottom">
     <Dropdown open={open} trigger={['click']} placement="bottomRight" destroyOnHidden
       align={{ overflow: { shiftX: true, adjustY: true } }} classNames={{ root: styles.dropdown }}
       onOpenChange={next => { if (next) showMenu(); else dismiss() }} popupRender={() =>
@@ -321,4 +330,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
       </button>
     </Dropdown>
   </Tooltip>
+    {transferBridge && transfer?.parent.generation === generation && transfer && <RemoteFileTransferPanel
+      bridge={transferBridge} parent={transfer.parent} peer={transfer.name} onClose={() => { setTransfer(undefined); trigger.current?.focus({ preventScroll: true }) }} />}
+  </>
 }

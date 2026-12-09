@@ -4,7 +4,9 @@ export { windowTitleMatches, type WindowAnchor, type WindowRule, type WindowReso
 export { elementActionKinds, elementScrollDirections, type ElementAction, type ElementActionKind, type ElementSelector, type ElementWrite, type WorkflowElementRequest } from './workflow-elements.ts'
 export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity } from './agent-progress.ts'
 export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge } from './notification.ts'
-export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
+export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
+export type { RemoteResult } from './remote-result'
+export { remoteFileTransferCapability, remoteFileTransferChannel, type RemoteFileTransferBridge, type RemoteTransferDestination, type RemoteTransferDirectory, type RemoteTransferParent, type RemoteTransferSnapshot, type RemoteTransferTask } from './remote-file-transfer'
 export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
 export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
@@ -178,7 +180,7 @@ export { isImageResourceReference, isTextResourceReference, type ContentResource
 
 export type { HostDesktopAccess } from './remote-control'
 export { remoteConnectionKey } from './remote-connection-status.ts'
-export type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDeviceIdentity } from './remote-connection-status'
+export type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDeviceIdentity, RemoteTransferActivity } from './remote-connection-status'
 export * from './desktop-controls.ts'
 
 export type * from './agent-integrations.ts'

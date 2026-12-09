@@ -5,7 +5,7 @@ import { SelectControl } from '#shared/ui'
 import type { DesktopCopy } from '../../model/desktopCopy'
 import styles from './RemoteDesktopToolbar.module.scss'
 
-export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, audio, presentation, windowActions }: {
+export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, audio, presentation, windowActions, directTransfer }: {
   copy: DesktopCopy
   label: string
   status: string
@@ -23,6 +23,7 @@ export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsContro
   onFullscreen(): void
   audio?: ReactNode
   files?: ReactNode
+  directTransfer?: ReactNode
   windowActions?: ReactNode
   presentation: ReactNode
 }) {
@@ -40,6 +41,7 @@ export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsContro
         <Tooltip title={copy.keyboard}><Button size="small" type="text" disabled={!keyboardAvailable || working} icon={<Keyboard size={16} />} aria-label={copy.keyboard} onClick={() => onTool('text')} /></Tooltip>
         <Tooltip title={copy.clipboard}><Button size="small" type="text" disabled={!clipboardAvailable || working} icon={<Clipboard size={16} />} aria-label={copy.clipboard} onClick={() => onTool('clipboard')} /></Tooltip>
         {files}
+        {directTransfer}
       </div>
       <div className={styles.group} role="group" aria-label={copy.displayTools}>
         <SelectControl className={styles.scale} size="small" value={fit ? 'fit' : 'actual'} aria-label={copy.displayMode} options={[{ value: 'fit', label: copy.fit }, { value: 'actual', label: copy.actual }]} onChange={mode => onScale(mode === 'fit')} />

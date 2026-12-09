@@ -17,7 +17,6 @@ import type {
   CoreStartupSnapshot,
   DataPortabilityProgress,
   ExternalUrlOpenResult,
-  RemoteConnectionStatusState,
   FilePickerOptions,
   TermousBridge,
   TerminalAICompletionRequest,
@@ -34,6 +33,8 @@ import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
 import { settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
 import { createDesktopFileBridge } from './desktopFilesPreload'
 import { createDeviceSharingBridge } from './device-sharing/preload'
+import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 import { createDetachedOwnerBridge } from './detached-windows/preload'
 import { terminalCompletionIPCChannels } from './terminalCompletion/ipc.ts'
 import {
@@ -129,16 +130,9 @@ const bridge = {
   },
   desktopFiles: createDesktopFileBridge(),
   deviceSharing: createDeviceSharingBridge(),
+  remoteFileTransfer: remoteFileTransferBridge,
   remoteControl: {
-    connectionStatus: receive => {
-      let active = true, observed = false
-      const listener = (_event: unknown, state: RemoteConnectionStatusState) => { observed = true; receive(state) }
-      ipcRenderer.on('remote:connection-status-changed', listener)
-      void ipcRenderer.invoke('remote:connection-status').then(state => {
-        if (active && !observed) receive(state)
-      }).catch(() => { if (active && !observed) receive({ snapshot: null, stale: true }) })
-      return () => { active = false; ipcRenderer.removeListener('remote:connection-status-changed', listener) }
-    },
+    connectionStatus: subscribeRemoteConnectionStatus,
     viewConnection: target => ipcRenderer.invoke('remote:view-connection-status', target),
     stopConnection: target => ipcRenderer.invoke('remote:stop-connection-status', target),
     editPolicy: (generation, editor) => ipcRenderer.invoke('remote:edit-policy', generation, editor),

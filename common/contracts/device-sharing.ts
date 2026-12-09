@@ -1,4 +1,4 @@
-import type { RemoteResult } from './remote-control'
+import type { RemoteResult } from './remote-result'
 
 export const deviceShareChannels = {
   view: 'device-sharing:view',

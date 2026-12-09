@@ -25,15 +25,17 @@ import zhCNAgentNavigation from './locales/zh-CN/agent-navigation.json'
 import enUSAgentNavigation from './locales/en-US/agent-navigation.json'
 import zhCNDeviceSharing from './locales/zh-CN/device-sharing.json'
 import enUSDeviceSharing from './locales/en-US/device-sharing.json'
+import zhCNRemoteFileTransfer from './locales/zh-CN/remote-file-transfer.json'
+import enUSRemoteFileTransfer from './locales/en-US/remote-file-transfer.json'
 
 export const defaultNamespace = 'translation'
 
 export const resources = {
   'zh-CN': {
-    [defaultNamespace]: { ...zhCNTranslation, appSearch: zhCNAppSearch, deviceSharing: zhCNDeviceSharing, notes: zhCNNotes, codingAgent: zhCNCodingAgent, nav: { notes: zhCNNotes.title, ...zhCNTranslation.nav, 'coding-agent': zhCNCodingAgent.title }, agentNavigation: zhCNAgentNavigation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
+    [defaultNamespace]: { ...zhCNTranslation, appSearch: zhCNAppSearch, deviceSharing: zhCNDeviceSharing, remoteFileTransfer: zhCNRemoteFileTransfer, notes: zhCNNotes, codingAgent: zhCNCodingAgent, nav: { notes: zhCNNotes.title, ...zhCNTranslation.nav, 'coding-agent': zhCNCodingAgent.title }, agentNavigation: zhCNAgentNavigation, webSearch: zhCNWebSearch, fileReview: zhCNFileReview, localTools: zhCNLocalTools, mcpPreparation: zhCNPreparation, extensions: zhCNExtensions, settings: { ...zhCNTranslation.settings, tabMcp: 'MCP 服务', descriptions: { ...zhCNTranslation.settings.descriptions, extensions: zhCNExtensions.description } }, desktopWorkflow: { ...zhCNDesktopWorkflow, analysisWorkspace: zhCNAnalysisWorkspace } },
   },
   'en-US': {
-    [defaultNamespace]: { ...enUSTranslation, appSearch: enUSAppSearch, deviceSharing: enUSDeviceSharing, notes: enUSNotes, codingAgent: enUSCodingAgent, nav: { notes: enUSNotes.title, ...enUSTranslation.nav, 'coding-agent': enUSCodingAgent.title }, agentNavigation: enUSAgentNavigation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
+    [defaultNamespace]: { ...enUSTranslation, appSearch: enUSAppSearch, deviceSharing: enUSDeviceSharing, remoteFileTransfer: enUSRemoteFileTransfer, notes: enUSNotes, codingAgent: enUSCodingAgent, nav: { notes: enUSNotes.title, ...enUSTranslation.nav, 'coding-agent': enUSCodingAgent.title }, agentNavigation: enUSAgentNavigation, webSearch: enUSWebSearch, fileReview: enUSFileReview, localTools: enUSLocalTools, mcpPreparation: enUSPreparation, extensions: enUSExtensions, settings: { ...enUSTranslation.settings, tabMcp: 'MCP server', descriptions: { ...enUSTranslation.settings.descriptions, extensions: enUSExtensions.description } }, desktopWorkflow: { ...enUSDesktopWorkflow, analysisWorkspace: enUSAnalysisWorkspace } },
   },
 } as const satisfies Record<AppLanguage, Record<typeof defaultNamespace, object>>
 

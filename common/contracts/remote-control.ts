@@ -7,6 +7,7 @@ import type { RemoteDisconnectPromptBridge } from './remote-disconnect'
 import type { SettingsSnapshot } from './settings-center'
 import type { DesktopControlTarget } from './desktop-controls'
 import type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusState, RemoteDeviceIdentity } from './remote-connection-status'
+import type { RemoteResult } from './remote-result'
 
 export interface HostDesktopAccess {
   id: string; device_id: string; target: DesktopControlTarget; title: string
@@ -55,7 +56,6 @@ export interface RemoteBootstrap {
   generation: string; deviceId: string; deviceName: string
   language: AppLanguage; theme: AppTheme
 }
-export type RemoteResult<T> = { ok: true; value: T } | { ok: false; code: string; uncertain?: boolean }
 export interface RemoteLocalTask {
   id: string; state: string; error_code?: string; remote_id: string; name: string
   direction: 'upload' | 'download'; confirmed_bytes: number; total_bytes: number; resumable: boolean
@@ -135,6 +135,8 @@ export interface RemotePolicyReceipt {
   coding_scope?: RemoteCodingScopeView
 }
 export interface RemoteWindowBridge {
+  connectionStatus?(receive: (state: RemoteConnectionStatusState) => void): () => void
+  remoteFileTransfer?: import('./remote-file-transfer').RemoteFileTransferBridge
   disconnectPrompt?: RemoteDisconnectPromptBridge
   desktopReceiverPolicy?: 'native' | 'prefer_level_51'
   desktopQualityDefaults?(connectionId: string): Promise<RemoteResult<SettingsSnapshot>>

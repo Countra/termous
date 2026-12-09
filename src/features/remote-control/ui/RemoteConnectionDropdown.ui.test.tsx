@@ -2,13 +2,15 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { App, ConfigProvider } from 'antd'
 import type { ComponentProps } from 'react'
 import { beforeAll, expect, test, vi } from 'vitest'
-import type { RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDevice, RemoteLauncher, RemoteResult } from '#common/contracts'
+import type { RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDevice, RemoteFileTransferBridge, RemoteLauncher, RemoteResult, RemoteTransferDestination } from '#common/contracts'
 import { changeLanguage } from '#shared/i18n'
 import { deferred, ok } from '../../../test/remotePolicyEditor'
 import { RemoteConnectionDropdown } from './RemoteConnectionDropdown'
 
-const bridge = vi.hoisted(() => ({ api: {} as Partial<RemoteLauncher>, copy: vi.fn() }))
-vi.mock('#shared/bridge', () => ({ getTermousBridge: () => ({ remoteControl: bridge.api, clipboard: { writeText: bridge.copy } }) }))
+const bridge = vi.hoisted(() => ({ api: {} as Partial<RemoteLauncher>, copy: vi.fn(), transfer: undefined as Partial<RemoteFileTransferBridge> | undefined }))
+vi.mock('#shared/bridge', () => ({
+  getTermousBridge: () => ({ remoteControl: bridge.api, remoteFileTransfer: bridge.transfer, clipboard: { writeText: bridge.copy } }),
+}))
 beforeAll(async () => { await changeLanguage('zh-CN') })
 
 function renderConnections(props: Partial<ComponentProps<typeof RemoteConnectionDropdown>> = {}) {
@@ -422,4 +424,46 @@ test('刷新失败保留列表和焦点，恢复在线状态后可重新发起�
   expect(connect).toHaveFocus()
   fireEvent.click(connect)
   expect(open).toHaveBeenCalledExactlyOnceWith('account', 'target', '开发电脑')
+})
+
+test('同名设备的直传入口只标识活跃连接并打开选中的连接', async ({ onTestFinished }) => {
+  const inbound: RemoteConnectionStatusRow = {
+    direction: 'inbound', phase: 'connected', file_transfer: true, connection_id: 'link-a', connection_generation: '1',
+    device: { id: 'a', name: '开发电脑' }, transfer_activity: { tasks: 2, transferring: true },
+  }
+  const outbound: RemoteConnectionStatusRow = {
+    ...inbound, direction: 'outbound', connection_id: 'link-b', connection_generation: '2', device: { id: 'b', name: '开发电脑' },
+    transfer_activity: undefined,
+  }
+  quickConnect({ connections: [inbound, outbound] })
+  const view = vi.fn<RemoteFileTransferBridge['view']>().mockResolvedValue(ok({ available: true, tasks: [] }))
+  const result = deferred<RemoteResult<RemoteTransferDestination>>()
+  const destination = vi.fn<RemoteFileTransferBridge['destination']>().mockReturnValue(result.promise)
+  bridge.transfer = { view, destination, directory: async () => ok({ path: '/home/local/Downloads', default: true }) }
+  onTestFinished(() => { bridge.transfer = undefined })
+  renderConnections()
+
+  const trigger = screen.getByRole('button', { name: '远控连接，已连接 2 条' })
+  fireEvent.click(trigger)
+  const transfers = await screen.findAllByRole('button', { name: '文件直传 · 开发电脑' })
+  expect(transfers[0]).toHaveAttribute('aria-description', '传输中 · 2 项任务')
+  expect(transfers[1]).not.toHaveAttribute('aria-description')
+  fireEvent.click(transfers[1])
+  const dialog = await screen.findByRole('dialog', { name: '文件直传 开发电脑' })
+  const selected = { generation: 'account', connection_id: 'link-b', connection_generation: '2' }
+  expect(view).toHaveBeenCalledWith(selected)
+  expect(destination).toHaveBeenCalledWith(selected)
+  const remoteFolder = within(dialog).getByRole('region', { name: '远程目标目录' })
+  const localFolder = within(dialog).getByRole('region', { name: '本机接收目录' })
+  expect(await within(localFolder).findByText('/home/local/Downloads')).toBeInTheDocument()
+  expect(within(remoteFolder).getByText('正在读取目录…')).toBeInTheDocument()
+  expect(await within(dialog).findByRole('button', { name: '发送文件' })).toBeEnabled()
+  const path = 'D:\\Team projects\\December releases\\Remote delivery\\Final archives'
+  await act(async () => result.resolve(ok({ path })))
+  expect(within(remoteFolder).getByText(path)).toBeInTheDocument()
+  expect(within(remoteFolder).queryByRole('button')).not.toBeInTheDocument()
+  expect(within(localFolder).getByRole('button', { name: '更换目录' })).toBeEnabled()
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
+  expect(trigger).toHaveFocus()
 })

@@ -15,6 +15,7 @@ import { DesktopDiagnosticLog } from './desktopDiagnostics'
 import { DesktopAudioLifecycle } from './desktopAudioLifecycle'
 import { desktopDiagnosticLevel } from '@termous/remote-protocol/desktop-diagnostics'
 import { RemoteConnectionPresentation, type RemoteConnectionWindow } from './connectionPresentation'
+import { registerDirectTransferIPC, supportsFileTransfer } from './directTransfer'
 
 interface Options {
   core: RemoteCore
@@ -51,6 +52,19 @@ export class RemoteControlRuntime {
       }
     })
     this.register()
+    registerDirectTransferIPC(options.core, async (event, generation, parent) => {
+      if (options.trusted(event)) {
+        if (parent) this.connectionPresentation.authorizeTransfer(parent)
+        return
+      }
+      const entry = this.own(event)
+      if (entry.bootstrap.generation !== generation) throw new RemoteCoreError('remote_account_unavailable')
+      if (!parent) return
+      const { connection } = await this.active(event, parent.connection_id)
+      if (connection.scope.generation !== parent.connection_generation || !supportsFileTransfer(connection)) {
+        throw new RemoteCoreError('remote_file_transfer_unsupported')
+      }
+    }, options.warn)
     this.timer = setInterval(() => { void this.checkAccount() }, 3000)
     this.timer.unref()
   }
@@ -98,8 +112,8 @@ export class RemoteControlRuntime {
 
   private register() {
     ipcMain.handle('remote:connection-status', event => {
-      this.main(event)
-      return this.connectionPresentation.subscribe(event.sender)
+      const entry = this.options.trusted(event) ? undefined : this.own(event)
+      return this.connectionPresentation.subscribe(event.sender, entry)
     })
     ipcMain.handle('remote:view-connection-status', (event, target: unknown) => result(async () => {
       this.main(event)

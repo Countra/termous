@@ -4,6 +4,11 @@ export interface RemoteDeviceIdentity {
   platform?: string
 }
 
+export interface RemoteTransferActivity {
+  tasks: number
+  transferring: boolean
+}
+
 export interface RemoteConnectionStatusRow {
   connection_id?: string
   connection_generation?: string
@@ -14,6 +19,8 @@ export interface RemoteConnectionStatusRow {
   viewing?: boolean
   controlling?: boolean
   desktop_access?: boolean
+  file_transfer?: boolean
+  transfer_activity?: RemoteTransferActivity
   can_focus?: boolean
 }
 

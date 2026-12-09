@@ -41,6 +41,14 @@
 
 .commands { gap: 6px; }
 
+.transfer-indicator {
+  display: grid;
+  width: 28px;
+  height: 30px;
+  place-items: center;
+  color: var(--text-secondary);
+}
+
 .phase {
   display: inline-flex;
   min-height: 22px;

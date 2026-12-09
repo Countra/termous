@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { RemoteBootstrap, RemoteDisconnectPromptMessage, RemoteWindowBridge } from '#common/contracts'
 import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
+import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 
 const bridge: RemoteWindowBridge = {
+  remoteFileTransfer: remoteFileTransferBridge,
+  connectionStatus: subscribeRemoteConnectionStatus,
   desktopReceiverPolicy: 'prefer_level_51',
   debugMode: process.argv.includes(appDebugModeArgument),
   disconnectPrompt: {
