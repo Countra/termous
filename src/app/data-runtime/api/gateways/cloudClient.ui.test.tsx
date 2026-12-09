@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { CloudLoginChallenge, CloudStatus } from '#common/contracts'
 import { CloudClient } from './cloudClient'
@@ -72,31 +73,67 @@ test('云状态请求在账号切换后才返回时，调用方同样获得当�
 
 test('密码阶段只交付二步验证挑战，不切换账号状态或泄露远端令牌', async () => {
   const challenge: CloudLoginChallenge = { id: 'local-fixture', server_time: '2040-01-01T00:00:00Z', expires_at: '2040-01-01T00:05:00Z', methods: ['totp', 'backup_code'] }
-  const fetch = vi.fn(async () => Response.json({ state: 'mfa_required', challenge }))
+  vi.stubGlobal('crypto', webcrypto)
+  const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ challenge: 'A'.repeat(43) }))
+    .mockResolvedValueOnce(Response.json({ state: 'mfa_required', challenge }))
   vi.stubGlobal('fetch', fetch)
   const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
   const current: CloudStatus = { generation: 'fixture', revision: 1, configured: true, authenticated: true, phase: 'ready', confirmed: true, auto_sync: true, pending: 0, conflicts: 0 }
   api.acceptStatus(current)
   expect(await api.login('fixture', 'fixture@example.test', 'synthetic-password')).toEqual({ state: 'mfa_required', challenge })
   expect(api.getStatus()).toEqual(current)
-  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({ generation: 'fixture', email: 'fixture@example.test', purpose: 'login' })
+  expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({ generation: 'fixture', email: 'fixture@example.test', encrypted_password: expect.stringMatching(/^[A-Za-z0-9_-]{512}$/) })
 })
 
 test('迟到登录挑战不能用于切换后的账号，验证码失败不自动重放', async () => {
   let respond!: (response: Response) => void
+  vi.stubGlobal('crypto', webcrypto)
   const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(() => new Promise<Response>((done) => { respond = done }))
   vi.stubGlobal('fetch', fetch)
   const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
   const status: CloudStatus = { generation: 'before', revision: 1, configured: true, authenticated: false, phase: 'signed_out', confirmed: false, auto_sync: false, pending: 0, conflicts: 0 }
   api.acceptStatus(status)
   const pending = api.login('before', 'fixture@example.test', 'synthetic-password')
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
   api.acceptStatus({ ...status, generation: 'after', revision: 2 })
-  const challenge: CloudLoginChallenge = { id: 'fixture', server_time: '2040-01-01T00:00:00Z', expires_at: '2040-01-01T00:05:00Z', methods: ['totp'] }
-  respond(Response.json({ state: 'mfa_required', challenge }))
+  respond(Response.json({ challenge: 'A'.repeat(43) }))
   await expect(pending).rejects.toThrow('CLOUD_STALE')
   const verification = api.verifyLogin('after', 'fixture', 'totp', '123456')
   respond(Response.json({ error: { code: 'CLOUD_OPERATION_FAILED', message: 'mfa_invalid_code' } }, { status: 400 }))
   await expect(verification).rejects.toThrow('mfa_invalid_code')
   expect(fetch).toHaveBeenCalledTimes(2)
   expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({ generation: 'after', challenge_id: 'fixture', method: 'totp', code: '123456' })
+})
+
+test('注册只将挑战和密文提交给本机 Core', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ challenge: 'A'.repeat(43) }))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
+  const email = 'synthetic-registration@example.test'
+  await api.auth('register', { generation: 'fixture', email, password: ' Synthetic-password! ' })
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(JSON.parse(fetch.mock.calls[0]![1]!.body as string)).toEqual({ generation: 'fixture', email, purpose: 'register' })
+  expect(new URL(String(fetch.mock.calls[1]![0])).pathname).toBe('/api/v1/cloud/auth/register')
+  expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({ generation: 'fixture', email, encrypted_password: expect.stringMatching(/^[A-Za-z0-9_-]{512}$/) })
+})
+
+test('邮箱验证相关操作只提交各自需要的字段', async () => {
+  const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }))
+  vi.stubGlobal('fetch', fetch)
+  const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
+  const form = { generation: 'fixture', email: 'synthetic@example.test', password: ' Synthetic-password! ', token: 'synthetic-proof' }
+  await api.auth('resend-verification', form)
+  await api.auth('verify-email', form)
+  await api.auth('password-reset/confirm', form)
+  expect(fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string))).toEqual([
+    { generation: form.generation, email: form.email },
+    { generation: form.generation, token: form.token },
+    { generation: form.generation, token: form.token, password: form.password },
+  ])
 })

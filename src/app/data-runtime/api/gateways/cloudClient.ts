@@ -9,6 +9,7 @@ import { TermousApiTransport } from '#shared/api'
 import type { CloudAuthorizationKind, CloudAuthorizationAction, CloudAuthorizationInput } from '#common/contracts'
 import { decodeCloudAuthorization, decodeCloudSecurity, decodeCloudRecoveryStatus, decodeCloudDeviceManagement } from '#entities/cloud'
 import { decodePersonalStatus, decodePersonalSetup, decodePersonalOperation, decodeWorkspaceRestart, decodeArchive, decodeArchivePreview } from '#entities/cloud'
+import { encryptPassword } from './passwordEncryption'
 
 export class CloudClient extends TermousApiTransport implements CloudGateway {
   qrLogin(input: CloudQRLoginInput) { return this.request('/api/v1/cloud/auth/qr-login', { method: 'POST', body: input, timeoutMs: 125_000 }).then(decodeCloudQRLogin) }
@@ -101,7 +102,9 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
     throw new Error('CLOUD_STALE')
   }
   login(generation: string, email: string, password: string) {
-    return this.readLogin(this.request('/api/v1/cloud/auth/login', { method: 'POST', body: { generation, email, password }, timeoutMs: 125_000 }))
+    const request = this.passwordInput(generation, email, password, 'login')
+      .then(body => this.request('/api/v1/cloud/auth/login', { method: 'POST', body, timeoutMs: 125_000 }))
+    return this.readLogin(request)
   }
   verifyLogin(generation: string, challengeId: string, method: CloudMFAMethod, code: string) {
     return this.readLogin(this.request('/api/v1/cloud/auth/login/verify', { method: 'POST', body: { generation, challenge_id: challengeId, method, code }, timeoutMs: 125_000 }))
@@ -111,7 +114,32 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
   }
   logout(generation: string) { return this.readStatus(this.request('/api/v1/cloud/auth/logout', { method: 'POST', body: { generation }, timeoutMs: 125_000 })) }
   async auth(action: CloudAuthAction, input: { generation: string; email?: string; password?: string; token?: string }) {
-    await this.request(`/api/v1/cloud/auth/${action}`, { method: 'POST', body: input, timeoutMs: 125_000 })
+    const { generation, email, password, token } = input
+    let body
+    switch (action) {
+      case 'register':
+        body = await this.passwordInput(generation, email ?? '', password ?? '', action)
+        break
+      case 'password-reset/confirm':
+        body = { generation, token, password }
+        break
+      case 'verify-email':
+        body = { generation, token }
+        break
+      case 'resend-verification':
+      case 'password-reset/request':
+        body = { generation, email }
+        break
+    }
+    await this.request(`/api/v1/cloud/auth/${action}`, { method: 'POST', body, timeoutMs: 125_000 })
+  }
+  private async passwordInput(generation: string, email: string, password: string, purpose: 'login' | 'register') {
+    const epoch = this.state.epoch
+    const encrypted_password = await encryptPassword(password, () => this.request('/api/v1/cloud/auth/password-challenge', {
+      method: 'POST', body: { generation, email, purpose }, timeoutMs: 50_000,
+    }))
+    if (epoch !== this.state.epoch) throw new Error('CLOUD_STALE')
+    return { generation, email, encrypted_password }
   }
   reauthenticate(generation: string, proof: CloudMFAProof) {
     return this.request('/api/v1/cloud/auth/reauthenticate', { method: 'POST', body: { generation, ...proof }, timeoutMs: 125_000 }).then(decodeCloudReauthentication)

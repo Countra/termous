@@ -666,6 +666,8 @@
       "mfa_invalid_code": "The verification or backup code is invalid. Check it and try again.",
       "mfa_code_reused": "This code was already used. Wait for the next authenticator code.",
       "mfa_challenge_expired": "The sign-in challenge expired. Sign in again.",
+      "password_challenge_invalid": "This submission expired. Try again.",
+      "password_encryption_unavailable": "Could not submit your password securely. Try again later.",
       "mfa_challenge_exhausted": "Too many attempts. Sign in again.",
       "mfa_setup_expired": "Authenticator setup expired. Start again.",
       "mfa_setup_exhausted": "Too many attempts. Start authenticator setup again.",

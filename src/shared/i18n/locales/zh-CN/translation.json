@@ -665,6 +665,8 @@
       "mfa_invalid_code": "验证码或备用码不正确，请检查后重试。",
       "mfa_code_reused": "此验证码已使用，请等待验证器生成下一枚验证码。",
       "mfa_challenge_expired": "登录验证已过期，请重新登录。",
+      "password_challenge_invalid": "提交已失效，请重试。",
+      "password_encryption_unavailable": "暂时无法安全提交密码，请稍后重试。",
       "mfa_challenge_exhausted": "尝试次数过多，请重新登录。",
       "mfa_setup_expired": "绑定申请已过期，请重新开始。",
       "mfa_setup_exhausted": "尝试次数过多，请重新申请绑定验证器。",
