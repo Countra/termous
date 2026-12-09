@@ -128,32 +128,42 @@ test('注册必须确认密码，密码变化后重新校验确认值，协议�
   expect(screen.getByLabelText('邮件验证串')).toHaveValue('')
 })
 
-test('注册空密码只显示必填错误，不叠加长度提示；新密码长度错误只显示一次', async () => {
-  const api = { auth: vi.fn() } as unknown as CloudGateway
+test('注册显示新密码规范，按不足和超限分别提示', async () => {
+  const auth = vi.fn(async () => undefined)
+  const api = { auth } as unknown as CloudGateway
   render(<AccountAuth api={api} generation="fixture" busy={false} run={run} />)
   fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
+  expect(screen.getByText(/^密码长度须为 12–256 字节/)).toBeInTheDocument()
+  fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
   fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
   expect(await screen.findByText('请输入密码')).toBeInTheDocument()
-  expect(screen.queryByText('密码太短，请再加几个字符。')).not.toBeInTheDocument()
-  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'short' } })
-  expect(await screen.findAllByText('密码太短，请再加几个字符。')).toHaveLength(1)
-  expect(api.auth).not.toHaveBeenCalled()
+  expect(screen.queryByText('密码长度不得少于 12 字节。')).not.toBeInTheDocument()
+  const password = screen.getByLabelText('密码')
+  const confirm = screen.getByLabelText('确认密码')
+  fireEvent.change(password, { target: { value: 'short' } })
+  expect(await screen.findAllByText('密码长度不得少于 12 字节。')).toHaveLength(1)
+  const oversized = '中'.repeat(86)
+  fireEvent.change(password, { target: { value: oversized } })
+  fireEvent.change(confirm, { target: { value: oversized } })
+  fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
+  expect(await screen.findAllByText('密码长度不得超过 256 字节。')).toHaveLength(1)
+  expect(auth).not.toHaveBeenCalled()
+  fireEvent.change(password, { target: { value: '密码测试' } })
+  fireEvent.change(confirm, { target: { value: '密码测试' } })
+  fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
+  await waitFor(() => expect(auth).toHaveBeenCalledExactlyOnceWith('register', expect.objectContaining({ password: '密码测试' })))
 })
 
 test.each([
-  { name: '过短', password: 'a'.repeat(11), error: '密码太短，请再加几个字符。' },
-  { name: '过长', password: 'a'.repeat(257), error: '密码太长，请缩短后重试。' },
-  { name: '中文密码', password: '密码测试', error: undefined },
-])('登录长度校验与提示 $name', async ({ password, error }) => {
+  { name: '短密码', password: 'short' },
+  { name: '包含空格的中文密码', password: ' 密码测试 ' },
+])('登录提交 $name 时不显示新密码规范', async ({ password }) => {
   const login = vi.fn(async (): Promise<CloudLoginResult> => ({ state: 'authenticated', status: {} as CloudStatus }))
   const api = { login } as unknown as CloudGateway
   render(<AccountAuth api={api} generation="fixture" busy={false} run={run} />)
   fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
-  if (!error) await waitFor(() => expect(login).toHaveBeenCalledWith('fixture', 'fixture@example.test', password))
-  else {
-    expect(await screen.findAllByText(error)).toHaveLength(1)
-    expect(login).not.toHaveBeenCalled()
-  }
+  await waitFor(() => expect(login).toHaveBeenCalledWith('fixture', 'fixture@example.test', password))
+  expect(screen.queryByText(/密码长度/)).not.toBeInTheDocument()
 })

@@ -47,13 +47,15 @@ test('切页从正文顶部展示，输入与普通重绘不打断当前滚动�
 
 test('失败只在表单内提示一次，切换流程清除旧错误并保留邮箱', async () => {
   const { api, login } = fixture()
-  login.mockRejectedValue(new Error('invalid_credentials'))
+  login.mockRejectedValueOnce(new Error('password_submission_invalid'))
+    .mockRejectedValueOnce(new Error('unauthorized'))
   render(<AccountAuthDialog api={api} onClose={vi.fn()} />)
   fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
-  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'synthetic-password' } })
+  fireEvent.change(screen.getByLabelText('密码'), { target: { value: '中'.repeat(86) } })
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
   expect(await screen.findAllByRole('alert')).toHaveLength(1)
-  expect(within(screen.getByRole('dialog')).getByRole('alert')).toBeInTheDocument()
+  expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('无法提交密码，请核对输入后重试。')
   expect(document.querySelector('.ant-notification')).toBeNull()
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'another-synthetic-password' } })
   await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())

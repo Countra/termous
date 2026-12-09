@@ -1,3 +1,5 @@
+import { cloudPasswordByteLimits } from '#entities/cloud'
+
 const publicKey = 'MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt16hcZ0ZjJbRRkMue89sC_U5uM2_wTi8iEwuvgVAiV-DUHUwwyVOLxGjmGjckjRCtbA3bo-mafzgMhDJRj5Y-N9lOifTYvoLaQn094ufT6tkndTEcd9jFmBp-EyC--X02_NgfTke9kRNBKocSeUjjB5OVyChSnA0pBkXc7KmRYljrqFffX6fD5knuSC69iWU6u0ZjQVjTOvPf9Rn81HPwouswAsX_sbE5FGLAA8VQhfljtEvY8cV2QNfjEvljl87wgmOlpuxvqanQ02NemT58dZ-0i8aUUAGHAUEjH0bo46h_kErMdPHnra3xUvwx1xDk9dXmIO3WdQ1bUiLi0u7KNFTRgCZ5leCz3ZBGKzKblmB3cTCKEyt3B_6WTmn7KpsEAGnjN5rxWWHqdjVrp4g4W1uEN2QLZBG_rgzmW9gpvo9n7xNbYmsXO--LxDSb5n6_8qK0sGZKt12Ejl-Zso5rhmc4eWZyhuBXMSU3z4rwese4wx4pPer-cV1SaT3EHwVAgMBAAE'
 
 function decode(value: string) {
@@ -11,7 +13,7 @@ function encode(value: Uint8Array) {
 export async function encryptPassword(password: string, getChallenge: () => Promise<unknown>) {
   const bytes = new TextEncoder().encode(password)
   try {
-    if (!bytes.length || bytes.length > 256) throw new Error('password_policy')
+    if (!bytes.length || bytes.length > cloudPasswordByteLimits.max) throw new Error('password_submission_invalid')
     let key: CryptoKey
     try {
       key = await globalThis.crypto.subtle.importKey('spki', decode(publicKey), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt'])

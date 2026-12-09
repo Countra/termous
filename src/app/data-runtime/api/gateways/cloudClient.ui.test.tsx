@@ -88,6 +88,14 @@ test('密码阶段只交付二步验证挑战，不切换账号状态或泄露�
   expect(JSON.parse(fetch.mock.calls[1]![1]!.body as string)).toEqual({ generation: 'fixture', email: 'fixture@example.test', encrypted_password: expect.stringMatching(/^[A-Za-z0-9_-]{512}$/) })
 })
 
+test('登录密码超过加密提交长度时不获取挑战', async () => {
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
+  await expect(api.login('fixture', 'fixture@example.test', '中'.repeat(86))).rejects.toThrow('password_submission_invalid')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 test('迟到登录挑战不能用于切换后的账号，验证码失败不自动重放', async () => {
   let respond!: (response: Response) => void
   vi.stubGlobal('crypto', webcrypto)
