@@ -20,7 +20,8 @@ export function AccountAuthFields({ mode, reauthenticate, passwordAction }: { mo
       { required: true, message: t('cloud.passwordRequired') },
       { validator: async (_: unknown, value: string) => {
         const size = new TextEncoder().encode(value).length
-        if (size < 12 || size > 256) throw new Error(t('cloud.passwordRule'))
+        if (size < 12) throw new Error(t('cloud.passwordTooShort'))
+        if (size > 256) throw new Error(t('cloud.passwordTooLong'))
       } },
     ]}><Input.Password size="large" prefix={<LockKeyhole size={16} aria-hidden="true" />} placeholder={t(mode === 'login' ? 'cloud.login.passwordPlaceholder' : 'cloud.login.newPasswordPlaceholder')} autoComplete={newPassword ? 'new-password' : 'current-password'} /></Form.Item>
       {passwordAction ? <div className={styles['password-action']}>{passwordAction}</div> : null}

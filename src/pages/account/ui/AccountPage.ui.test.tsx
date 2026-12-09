@@ -26,7 +26,7 @@ function setup(value = initial) {
   const api = {
     getStatus: state.snapshot, subscribeStatus: state.subscribe, acceptStatus: state.accept.bind(state),
     status: vi.fn(async () => state.snapshot()!),
-    login: vi.fn(async () => { const next = { ...value, generation: 'logged-in', revision: 2, phase: 'ready' as const, error_code: undefined, authenticated: true, device_status: 'active' as const, email: 'fixture@example.test' }; state.accept(next); return { state: 'authenticated' as const, status: next } }),
+    login: vi.fn(async () => { const next = { ...value, generation: 'logged-in', revision: 2, phase: 'ready' as const, error_code: undefined, authenticated: true, current_session_id: 'fixture-session', device_status: 'active' as const, email: 'fixture@example.test' }; state.accept(next); return { state: 'authenticated' as const, status: next } }),
     logout: vi.fn(async () => initial), emergencyFreeze: vi.fn<(generation: string) => Promise<void>>(async () => undefined), devices: vi.fn(async () => []), sessionPage: vi.fn(async () => ({ items: [], next: '', has_more: false, server_time: new Date().toISOString() })),
     auth: vi.fn(async () => undefined),
     security: vi.fn(async () => ({ account: { contract: 'cloud-authorization-v1', managed_recovery: false, mfa_enabled: false, mfa_revision: '0' }, recovery: { policy: { workspace_id: 'fixture', revision: '0', status: 'disabled', updated_at: '2026-10-01T00:00:00Z' }, available: false }, membership_initialized: false, keys_verified: false })), deviceRequests: vi.fn(async () => []), recoveryOperations: vi.fn(async () => []), createDeviceRequest: vi.fn(), createRecovery: vi.fn(),
@@ -235,6 +235,7 @@ describe('云账号页', () => {
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: ' synthetic-password ' } })
     fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
     await screen.findByText('fixture@example.test')
+    expect(await screen.findByText('登录成功')).toBeInTheDocument()
     expect(api.login).toHaveBeenCalledWith('initial', 'fixture@example.test', ' synthetic-password ')
     expect(api.preview).not.toHaveBeenCalled()
     expect(api.confirm).not.toHaveBeenCalled()

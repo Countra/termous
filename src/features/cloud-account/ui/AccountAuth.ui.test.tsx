@@ -134,26 +134,26 @@ test('注册空密码只显示必填错误，不叠加长度提示；新密码�
   fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
   fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
   expect(await screen.findByText('请输入密码')).toBeInTheDocument()
-  expect(screen.queryByText('密码需要 12～256 个 UTF-8 字节')).not.toBeInTheDocument()
+  expect(screen.queryByText('密码太短，请再加几个字符。')).not.toBeInTheDocument()
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'short' } })
-  expect(await screen.findAllByText('密码需要 12～256 个 UTF-8 字节')).toHaveLength(1)
+  expect(await screen.findAllByText('密码太短，请再加几个字符。')).toHaveLength(1)
   expect(api.auth).not.toHaveBeenCalled()
 })
 
 test.each([
-  { name: '不足 12 字节', password: 'a'.repeat(11), accepted: false },
-  { name: '超过 256 字节', password: 'a'.repeat(257), accepted: false },
-  { name: '汉字按 UTF-8 字节计数', password: '密码测试', accepted: true },
-])('登录遵循 Core 密码边界：$name', async ({ password, accepted }) => {
+  { name: '过短', password: 'a'.repeat(11), error: '密码太短，请再加几个字符。' },
+  { name: '过长', password: 'a'.repeat(257), error: '密码太长，请缩短后重试。' },
+  { name: '中文密码', password: '密码测试', error: undefined },
+])('登录长度校验与提示 $name', async ({ password, error }) => {
   const login = vi.fn(async (): Promise<CloudLoginResult> => ({ state: 'authenticated', status: {} as CloudStatus }))
   const api = { login } as unknown as CloudGateway
   render(<AccountAuth api={api} generation="fixture" busy={false} run={run} />)
   fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
   fireEvent.change(screen.getByLabelText('密码'), { target: { value: password } })
   fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
-  if (accepted) await waitFor(() => expect(login).toHaveBeenCalledWith('fixture', 'fixture@example.test', password))
+  if (!error) await waitFor(() => expect(login).toHaveBeenCalledWith('fixture', 'fixture@example.test', password))
   else {
-    expect(await screen.findAllByText('密码需要 12～256 个 UTF-8 字节')).toHaveLength(1)
+    expect(await screen.findAllByText(error)).toHaveLength(1)
     expect(login).not.toHaveBeenCalled()
   }
 })

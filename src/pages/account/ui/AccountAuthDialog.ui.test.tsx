@@ -107,15 +107,41 @@ test('登录在途禁止关闭与重复提交，二步验证挑战不会关闭�
   expect(await screen.findByLabelText('验证器验证码')).toBeInTheDocument()
   expect(login).toHaveBeenCalledOnce()
   expect(close).not.toHaveBeenCalled()
+  expect(screen.queryByText('登录成功')).not.toBeInTheDocument()
 })
 
-test('扫码等通道确认登录后才关闭弹层，不触发配置同步', async () => {
+test('扫码完成后关闭弹层并显示一次全局提示', async () => {
   const { api, state, login } = fixture()
+  const qrLogin = vi.fn(async () => ({ id: 'synthetic', revision: '1', state: 'pending', remaining_seconds: 60 }))
+  Object.assign(api, { qrLogin })
   const close = vi.fn()
   render(<AccountAuthDialog api={api} onClose={close} />)
-  act(() => { state.accept({ ...initial, generation: 'authenticated', revision: 2, authenticated: true, phase: 'ready' }) })
+  fireEvent.click(screen.getByText('扫码登录'))
+  await waitFor(() => expect(qrLogin).toHaveBeenCalled())
+  const signedIn: CloudStatus = { ...initial, generation: 'authenticated', revision: 2, authenticated: true, phase: 'ready', current_session_id: 'fixture-session' }
+  act(() => { state.accept(signedIn) })
   await waitFor(() => expect(close).toHaveBeenCalledOnce())
+  const notice = await screen.findByText('登录成功')
+  expect(notice.closest('[role="dialog"]')).toBeNull()
+  act(() => { state.accept({ ...signedIn, revision: 3 }) })
+  expect(screen.getAllByText('登录成功')).toHaveLength(1)
   expect(login).not.toHaveBeenCalled()
+})
+
+test('失败的登录尝试收口后，后续后台会话变更不再消费旧尝试', async () => {
+  const { api, state, login } = fixture()
+  login.mockRejectedValue(new Error('invalid_credentials'))
+  const close = vi.fn()
+  render(<AccountAuthDialog api={api} onClose={close} />)
+  fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
+  fireEvent.change(screen.getByLabelText('密码'), { target: { value: 'synthetic-password' } })
+  const submit = screen.getByRole('button', { name: /^登\s*录$/ })
+  fireEvent.click(submit)
+  await screen.findByRole('alert')
+  await waitFor(() => expect(submit).toBeEnabled())
+  await act(async () => { state.accept({ ...initial, generation: 'other', revision: 3, authenticated: true, phase: 'ready', current_session_id: 'other-session' }) })
+  expect(close).toHaveBeenCalledOnce()
+  expect(screen.queryByText('登录成功')).not.toBeInTheDocument()
 })
 
 test('账号已登录但工作区仍需处理时也结束认证，不把同步阻塞当成登录失败', async () => {
@@ -126,4 +152,5 @@ test('账号已登录但工作区仍需处理时也结束认证，不把同步�
   act(() => { state.accept({ ...initial, generation: 'authenticated', revision: 2, authenticated: true, phase: 'blocked', error_code: 'workspace_replaced' }) })
   await waitFor(() => expect(authenticated).toHaveBeenCalledOnce())
   expect(close).not.toHaveBeenCalled()
+  expect(screen.queryByText('登录成功')).not.toBeInTheDocument()
 })
