@@ -1,6 +1,6 @@
 import { BrowserWindow, dialog, shell, type IpcMain, type IpcMainInvokeEvent, type OpenDialogOptions } from 'electron'
 import { dirname, isAbsolute, normalize } from 'node:path'
-import { deviceShareChannels as channels, deviceShareTextBytes, type DeviceShareAudience, type DeviceShareFileKind, type DeviceSharePublish, type DeviceShareRef, type DeviceShareSelection, type DeviceShareTextEdit } from '#common/contracts'
+import { deviceShareChannels as channels, deviceShareTextBytes, isTransferCompletionOperation, isTransferNoticeScope, type DeviceShareAudience, type DeviceShareFileKind, type DeviceSharePublish, type DeviceShareRef, type DeviceShareSelection, type DeviceShareTextEdit, type TransferCompletionTarget } from '#common/contracts'
 import { RemoteCore, RemoteCoreError, result, validId } from '../remoteControl/core'
 import { previewSelectedText } from './textPreview'
 
@@ -231,17 +231,31 @@ export function registerDeviceSharingIPC({ ipc, core, trusted, warn }: Options) 
       `${base}/tasks/${encodeURIComponent(id(taskID))}/location?${query}`,
     )
     assertSender(event)
-    if (!location || typeof location.directory !== 'string' || !isAbsolute(location.directory)) {
+    return revealLocation(location)
+  })
+  handle(channels.revealCompletion, async (generation, event, target: TransferCompletionTarget) => {
+    if (target?.kind !== 'device_transfer' || !isTransferCompletionOperation(target.operation) ||
+      !isTransferNoticeScope(target.scope)) invalid()
+    const query = new URLSearchParams({ generation, scope: target.scope, operation: target.operation })
+    const location = await core.request<{ directory: string; file?: string }>(
+      `/device-transfer-completions/${encodeURIComponent(id(target.transfer_id))}/location?${query}`,
+    )
+    assertSender(event)
+    return revealLocation(location)
+  })
+}
+
+async function revealLocation(location: { directory: string; file?: string }) {
+  if (!location || typeof location.directory !== 'string' || !isAbsolute(location.directory)) {
+    throw new RemoteCoreError('share_location_unavailable')
+  }
+  if (location.file) {
+    if (typeof location.file !== 'string' || !isAbsolute(location.file) || dirname(location.file) !== normalize(location.directory)) {
       throw new RemoteCoreError('share_location_unavailable')
     }
-    if (location.file) {
-      if (typeof location.file !== 'string' || !isAbsolute(location.file) || dirname(location.file) !== normalize(location.directory)) {
-        throw new RemoteCoreError('share_location_unavailable')
-      }
-      shell.showItemInFolder(location.file)
-      return { selected: true }
-    }
-    if (await shell.openPath(location.directory)) throw new RemoteCoreError('share_location_unavailable')
-    return { selected: false }
-  })
+    shell.showItemInFolder(location.file)
+    return { selected: true }
+  }
+  if (await shell.openPath(location.directory)) throw new RemoteCoreError('share_location_unavailable')
+  return { selected: false }
 }

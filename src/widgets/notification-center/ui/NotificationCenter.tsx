@@ -81,7 +81,8 @@ export function NotificationCenter(props: NotificationCenterProps) {
       </div>
       <div className={styles.scroll}>
         {(error || state.error) && <Alert className={styles.notice} type="warning" title={t(error ? 'notifications.operationFailed' : 'notifications.reconnecting')} />}
-        {unavailable && selectedText && <Alert className={styles.notice} type="info" title={selectedText.title} description={<>{selectedText.body}<br /><span>{t(selected?.kind === 'approval' ? 'notifications.approvalMissing' : 'notifications.targetMissing')}</span></>} />}
+        {unavailable && selectedText && (!selected?.transfer_scope || state.items.some(message => message.id === selected.id)) &&
+          <Alert className={styles.notice} type="info" title={selectedText.title} description={<>{selectedText.body}<br /><span>{t(selected?.kind === 'approval' ? 'notifications.approvalMissing' : 'notifications.targetMissing')}</span></>} />}
         {!state.loaded && !state.error ? <div className={styles.loading}><Spin /></div> : filtered.length === 0 ? state.loaded && <div className={styles.empty}>
           <WorkspaceEmptyState className={styles['empty-state']} icon={<Bell size={22} strokeWidth={1.6} aria-hidden="true" />}
             title={t(emptyTitle)} description={t(state.items.length ? 'notifications.emptyFilteredHint' : 'notifications.emptyHint')}

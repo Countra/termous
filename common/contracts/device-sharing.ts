@@ -21,6 +21,7 @@ export const deviceShareChannels = {
   taskAction: 'device-sharing:task-action',
   deleteTask: 'device-sharing:delete-task',
   revealTask: 'device-sharing:reveal-task',
+  revealCompletion: 'device-sharing:reveal-completion',
 } as const
 
 export const deviceShareTextBytes = 4 * 1024 * 1024
@@ -184,4 +185,5 @@ export interface DeviceSharingBridge {
   taskAction(generation: string, id: string, action: DeviceShareTaskAction): Promise<RemoteResult<DeviceShareTask>>
   deleteTask(generation: string, id: string): Promise<RemoteResult<{ deleted: boolean }>>
   revealTask(generation: string, id: string, fileID?: string): Promise<RemoteResult<{ selected: boolean }>>
+  revealCompletion?(generation: string, target: import('./notification.ts').TransferCompletionTarget): Promise<RemoteResult<{ selected: boolean }>>
 }

@@ -2,6 +2,10 @@
 
 Core 是消息事实和已读状态的唯一来源。Renderer 与 Electron 分别订阅 Core WebSocket，不通过页面组件互相转发完成事件。现有 Agent 和文件任务执行、重试和 Toast 保持原有职责。
 
+共享文件领取与远控直传复用文件通知。接收端在保存确认后记录完成，直传发送端在收到对端的保存回执后记录送达。传输任务持久化时保留待投递的完成事实，消息中心按任务与账号去重。消息在实际参与设备上生成，按本机账号和工作区同步到桌面界面与系统提醒。点击可定位本机文件，文件或原授权失效时仍可查看完成摘要。
+
+设备传输的批量已读和清理使用点击时消息快照的账号范围与水位。账号切换后，Core 校验批量操作的范围，Electron 清理对应的系统通知和待处理点击。
+
 `common/contracts/notification.ts` 定义纯合同、解码、展示模板和受控跳转目标。`entities/notification` 合并权威快照与增量；`features/notifications` 负责订阅协调和本机偏好；`widgets/notification-center` 展示顶部铃铛和右侧抽屉；`app/notification-runtime` 装配订阅、状态操作与激活交接。设置页面以插槽装配通知设置，避免 feature 横向依赖。
 
 `common/notification-stream` 是 Renderer 和 Electron 共用的消息订阅连接模块，仅处理既有通知协议。每次连接须在 10 秒内收到首个 `snapshot`，增量不能代替首帧；失败后按 1～30 秒有界退避重连，并在有效快照后重置退避。错误、首帧超时和停用都会立即隔离旧回调、释放定时器及连接，不等待浏览器迟迟不来的 `close`。Core 的 WS Ping／Pong 负责空闲探活，不产生业务消息；已经就绪且空闲的连接不会因首帧期限重连。主进程重连仍重新读取 Core 配置，不缓存过期地址或凭据。

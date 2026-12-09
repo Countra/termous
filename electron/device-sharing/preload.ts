@@ -23,5 +23,6 @@ export function createDeviceSharingBridge(): DeviceSharingBridge {
     taskAction: (generation, id, action) => ipcRenderer.invoke(channels.taskAction, generation, id, action),
     deleteTask: (generation, id) => ipcRenderer.invoke(channels.deleteTask, generation, id),
     revealTask: (generation, id, fileID) => ipcRenderer.invoke(channels.revealTask, generation, id, fileID),
+    revealCompletion: (generation, target) => ipcRenderer.invoke(channels.revealCompletion, generation, target),
   }
 }

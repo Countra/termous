@@ -3,6 +3,20 @@ import { validCodingAgentEngineId } from '#common/coding-agent'
 export type NotificationKind = 'agent' | 'file' | 'approval' | 'cloud' | 'coding_agent'
 export type NotificationOutcome = 'success' | 'failed' | 'partial' | 'uncertain' | 'attention' | 'stopped'
 
+const transferCompletionOperations = ['share_received', 'direct_received', 'direct_sent'] as const
+export type TransferCompletionOperation = typeof transferCompletionOperations[number]
+export type TransferCompletionTarget = {
+  kind: 'device_transfer'; operation: TransferCompletionOperation; scope: string; transfer_id: string
+}
+
+export function isTransferCompletionOperation(value: unknown): value is TransferCompletionOperation {
+  return transferCompletionOperations.some(operation => operation === value)
+}
+
+export function isTransferNoticeScope(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+}
+
 export interface NotificationMessage {
   coding_agent?: { engine: string; data_source_id: string; generation: string; session_id: string; turn_id?: string; interaction_id?: string }
   remote?: { account: string; device_id: string; device_name: string; instance_id: string; approval_id?: string }
@@ -19,6 +33,7 @@ export interface NotificationMessage {
   target_count?: number
   expires_at?: string
   operation: string
+  transfer_scope?: string
   authorization_id?: string
   authorization_kind?: 'approval' | 'recovery' | 'enablement'
   name?: string
@@ -36,7 +51,10 @@ export interface NotificationPage {
   watermark: number
   unread_count: number
   next_before: number
+  transfer_scope?: string
 }
+
+export type NotificationMutation = { ids: string[] } | { watermark: number; transfer_scope?: string }
 
 export type NotificationEvent =
   | { type: 'snapshot'; page: NotificationPage }
@@ -47,6 +65,7 @@ export type NotificationTarget =
   | { kind: 'remote_agent'; account: string; device_id: string; device_name: string; session_id: string; approval_id?: string }
   | { kind: 'agent'; session_id: string }
   | { kind: 'transfer'; transfer_id: string }
+  | TransferCompletionTarget
   | { kind: 'approval'; approval_id: string }
   | { kind: 'cloud'; binding_id: string; tab: 'sync' | 'devices' | 'security'; authorization?: { id: string; kind: 'approval' | 'recovery' | 'enablement' } }
   | { kind: 'centre'; filter: NotificationKind }
@@ -111,6 +130,12 @@ export function decodeNotification(value: unknown): NotificationMessage {
   if (!Number.isFinite(Date.parse(occurred))) throw new Error('NOTIFICATION_INVALID')
   const id = text(r.id), source = text(r.source_id, 128)
   if (!id || !source) throw new Error('NOTIFICATION_INVALID')
+  const transferScope = r.transfer_scope === undefined ? undefined : text(r.transfer_scope, 64)
+  const transferCompletion = isTransferCompletionOperation(r.operation)
+  if ((transferScope !== undefined || transferCompletion) && (r.kind !== 'file' || r.outcome !== 'success' ||
+      !transferCompletion || r.remote !== undefined || !isTransferNoticeScope(transferScope) || !/^[a-zA-Z0-9_.:-]{1,128}$/.test(source))) {
+    throw new Error('NOTIFICATION_INVALID')
+  }
   const expires = r.expires_at === undefined ? undefined : text(r.expires_at)
   const authorizationId = r.authorization_id === undefined ? undefined : text(r.authorization_id, 128)
   const authorizationKind = r.authorization_kind
@@ -125,6 +150,7 @@ export function decodeNotification(value: unknown): NotificationMessage {
     ...(r.remote === undefined ? {} : { remote: decodeRemoteSource(r.remote) }),
     id, source_id: source, kind: r.kind, outcome: r.outcome, occurred_at: occurred,
     sequence: integer(r.sequence), operation: text(r.operation),
+    ...(transferScope === undefined ? {} : { transfer_scope: transferScope }),
     authorization_id: authorizationId, authorization_kind: authorizationKind,
     ...(r.session_id === undefined ? {} : { session_id: text(r.session_id, 128) }),
     ...(r.name === undefined ? {} : { name: text(r.name) }),
@@ -150,7 +176,10 @@ function decodeRemoteSource(value: unknown): NonNullable<NotificationMessage['re
 export function decodeNotificationPage(value: unknown): NotificationPage {
   const r = record(value)
   if (!Array.isArray(r.items) || r.items.length > 1000) throw new Error('NOTIFICATION_INVALID')
-  return { items: r.items.map(decodeNotification), watermark: integer(r.watermark), unread_count: integer(r.unread_count), next_before: integer(r.next_before) }
+  const scope = r.transfer_scope
+  if (scope !== undefined && !isTransferNoticeScope(scope)) throw new Error('NOTIFICATION_INVALID')
+  return { items: r.items.map(decodeNotification), watermark: integer(r.watermark), unread_count: integer(r.unread_count), next_before: integer(r.next_before),
+    ...(scope === undefined ? {} : { transfer_scope: scope }) }
 }
 export function decodeNotificationEvent(value: unknown): NotificationEvent {
   const r = record(value)
@@ -171,11 +200,27 @@ export function notificationTarget(message: NotificationMessage): NotificationTa
   if (message.kind === 'cloud') return { kind: 'cloud', binding_id: message.source_id, tab: message.authorization_id && message.authorization_kind || message.operation.startsWith('cloud_device') ? 'devices' : ['cloud_rekey', 'cloud_auth', 'cloud_security', 'cloud_recovery'].includes(message.operation) ? 'security' : 'sync', authorization: message.authorization_id && message.authorization_kind ? { id: message.authorization_id, kind: message.authorization_kind } : undefined }
   if (message.kind === 'approval') return { kind: 'approval', approval_id: message.source_id }
   if (message.kind === 'agent') return message.session_id ? { kind: 'agent', session_id: message.session_id } : { kind: 'centre', filter: 'agent' }
+  if (message.kind === 'file' && message.transfer_scope && isTransferCompletionOperation(message.operation)) {
+    return { kind: 'device_transfer', operation: message.operation, scope: message.transfer_scope, transfer_id: message.source_id }
+  }
   return { kind: 'transfer', transfer_id: message.source_id }
 }
 
 export function notificationText(message: NotificationMessage, language: string): { title: string; body: string; subject: string; summary: string } {
   const zh = language.startsWith('zh')
+  if (message.kind === 'file' && isTransferCompletionOperation(message.operation)) {
+    const titles: Record<TransferCompletionOperation, [string, string]> = {
+      share_received: ['共享文件已保存', 'Shared files saved'],
+      direct_received: ['直传文件已接收', 'Direct transfer received'],
+      direct_sent: ['直传文件已送达', 'Direct transfer delivered'],
+    }
+    const title = titles[message.operation][zh ? 0 : 1]
+    const subject = message.name || (zh ? '文件传输' : 'File transfer')
+    const count = message.total_files
+    const summary = [count ? (zh ? `${count} 个文件` : `${count} ${count === 1 ? 'file' : 'files'}`) : '',
+      message.total_bytes ? formatBytes(message.total_bytes) : ''].filter(Boolean).join(' · ')
+    return { title, subject, summary, body: summary ? `${subject}\n${summary}` : subject }
+  }
   if (message.kind === 'coding_agent') {
     const labels: Record<NotificationOutcome, [string, string]> = { success: ['本轮完成', 'Turn completed'], failed: ['本轮失败', 'Turn failed'], partial: ['部分完成', 'Partially completed'], uncertain: ['结果待确认', 'Outcome unknown'], attention: ['需要处理', 'Needs attention'], stopped: ['本轮已停止', 'Turn stopped'] }
     const summary = labels[message.outcome][zh ? 0 : 1]

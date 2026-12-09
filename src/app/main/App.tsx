@@ -479,6 +479,12 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   useCloudSubscription(gateways.cloud, apiReady, hostsDirty || vaultDirty || snippetsDirty || hostNavigationBlocked, reloadCloudDatasets)
   useEffect(() => { notificationNavigationBlocked.current = hostsDirty || vaultDirty || snippetsDirty || workflowNavigationBlocked || settingsOpen || accountAuthOpen }, [hostsDirty, vaultDirty, snippetsDirty, workflowNavigationBlocked, settingsOpen, accountAuthOpen])
   const navigateNotification = useCallback(async (target: NotificationTarget): Promise<boolean> => {
+    if (target.kind === 'device_transfer') {
+      const status = gateways.cloud.getStatus()
+      const reveal = getTermousBridge()?.deviceSharing?.revealCompletion
+      if (!status?.authenticated || !status.generation || !reveal) return false
+      try { return (await reveal(status.generation, target)).ok } catch { return false }
+    }
     if (target.kind === 'remote_agent') {
       const generation = gateways.cloud.getStatus()?.generation
       const remote = getTermousBridge()?.remoteControl

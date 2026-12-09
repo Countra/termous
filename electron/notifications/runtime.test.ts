@@ -14,6 +14,44 @@ class Native extends EventEmitter {
   close() { this.closed++ }
 }
 
+test('切换账号后撤回已发布的传输通知与原生定位', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const native = new Native()
+  let id = ''
+  const runtime = new NotificationRuntime({ background: () => true, supported: () => true,
+    preferences: () => ({ enabled: true, agent: true, file: true, cloud: true, approval: true }), language: () => 'zh-CN',
+    create: (_title, _body, value) => { id = value; return native }, activate() {}, warn() {} })
+  t.after(() => runtime.close())
+  runtime.accept({ type: 'snapshot', page: { items: [], watermark: 0, unread_count: 0, next_before: 0 } })
+  runtime.accept({ type: 'upsert', message: message(1, { operation: 'direct_sent', transfer_scope: 'a'.repeat(64) }) })
+  t.mock.timers.tick(2000)
+  assert.equal(native.shown, 1)
+  runtime.accept({ type: 'snapshot', page: { items: [], watermark: 1, unread_count: 0, next_before: 0 } })
+  assert.equal(native.closed, 1)
+  runtime.activateNative(id)
+  assert.deepEqual(runtime.pending(), [])
+})
+
+test('换号后已点击的混合提醒保留通用文件消息', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const native = new Native()
+  const runtime = new NotificationRuntime({ background: () => true, supported: () => true,
+    preferences: () => ({ enabled: true, agent: true, file: true, cloud: true, approval: true }), language: () => 'zh-CN',
+    create: () => native, activate() {}, warn() {} })
+  t.after(() => runtime.close())
+  const transfer = message(1, { operation: 'direct_sent', transfer_scope: 'a'.repeat(64) })
+  const local = message(2)
+  runtime.accept({ type: 'snapshot', page: { items: [], watermark: 0, unread_count: 0, next_before: 0 } })
+  runtime.accept({ type: 'upsert', message: transfer })
+  runtime.accept({ type: 'upsert', message: local })
+  t.mock.timers.tick(2000)
+  native.emit('click')
+  assert.deepEqual(runtime.pending()[0]?.messages, [transfer, local])
+  runtime.accept({ type: 'snapshot', page: { items: [local], watermark: 2, unread_count: 1, next_before: 0 } })
+  assert.deepEqual(runtime.pending()[0]?.messages, [local])
+  assert.deepEqual(runtime.pending()[0]?.target, { kind: 'centre', filter: 'file' })
+})
+
 test('普通点击和应用级激活只消费一次，失去映射只唤起窗口', () => {
   const native = new Native()
   let id = ''

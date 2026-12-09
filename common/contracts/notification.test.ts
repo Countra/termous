@@ -4,6 +4,19 @@ import { decodeNotification, notificationTarget, notificationText, validateNotif
 
 const base: NotificationMessage = { id: 'n', sequence: 1, kind: 'agent', outcome: 'success', occurred_at: new Date().toISOString(), source_id: 'run', session_id: 'session', operation: 'run', completed_files: 0, total_files: 0, skipped_items: 0, native_eligible: true, read: false }
 
+test('共享和直传完成消息使用文件分类并携带绑定至当前账号的本机定位', () => {
+  const scope = 'a'.repeat(64)
+  const titles = { share_received: '共享文件已保存', direct_received: '直传文件已接收', direct_sent: '直传文件已送达' }
+  for (const [operation, title] of Object.entries(titles)) {
+    const message = decodeNotification({ ...base, kind: 'file', operation, transfer_scope: scope, name: 'report.txt', total_files: 2, completed_files: 2, total_bytes: 1024 })
+    assert.deepEqual(notificationTarget(message), { kind: 'device_transfer', transfer_id: 'run', scope, operation })
+    assert.deepEqual(notificationText(message, 'zh-CN'), { title, subject: 'report.txt', summary: '2 个文件 · 1 KiB', body: 'report.txt\n2 个文件 · 1 KiB' })
+    assert.throws(() => decodeNotification({ ...message, transfer_scope: undefined }))
+    assert.throws(() => decodeNotification({ ...message, source_id: '../file' }))
+    assert.throws(() => decodeNotification({ ...message, kind: 'agent' }))
+  }
+})
+
 test('Coding Agent 通知来源隔离，停止与成功分别展示', () => {
   const message = decodeNotification({ ...base, kind: 'coding_agent', outcome: 'stopped', operation: 'turn', coding_agent: { engine: 'codex', data_source_id: 'run', session_id: 'session', generation: 'one', turn_id: 'turn' } })
   assert.deepEqual(notificationTarget(message), { kind: 'coding_agent', engine_id: 'codex', source_id: 'run', session_id: 'session' })

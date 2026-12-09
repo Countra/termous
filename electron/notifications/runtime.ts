@@ -40,12 +40,18 @@ export class NotificationRuntime {
       this.files = this.files.filter((m) => unread.has(m.id))
       if (!this.files.length) this.clearPending()
       const visible = new Set(event.page.items.map((m) => m.id))
+      const detached = (m: NotificationMessage) => (m.kind === 'approval' || m.transfer_scope) && !visible.has(m.id)
       for (const [native, delivered] of this.active) {
-        if (delivered.some((m) => m.kind === 'approval' && !visible.has(m.id))) this.release(native)
+        if (delivered.some(detached)) this.release(native)
       }
       for (const [id, delivery] of this.deliveries) {
-        if (delivery.messages.some(m => m.kind === 'approval' && !visible.has(m.id))) this.deliveries.delete(id)
+        if (delivery.messages.some(detached)) this.deliveries.delete(id)
       }
+      // 点击后的意图可能还在等待 Renderer 接收，账号切换同样要清除其中的旧传输消息。
+      this.activations = this.activations.flatMap(intent => {
+        const messages = intent.messages.filter(m => !m.transfer_scope || visible.has(m.id))
+        return messages.length ? [{ ...intent, messages }] : []
+      })
     }
     if (this.watermark === null) {
       // 首次连接只建立历史水位，Renderer 重载不影响主进程投递记录。
