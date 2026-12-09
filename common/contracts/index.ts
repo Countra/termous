@@ -6,7 +6,7 @@ export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity
 export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge } from './notification.ts'
 export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
 export type { RemoteResult } from './remote-result'
-export { remoteFileTransferCapability, remoteFileTransferChannel, type RemoteFileTransferBridge, type RemoteTransferDestination, type RemoteTransferDirectory, type RemoteTransferParent, type RemoteTransferSnapshot, type RemoteTransferTask } from './remote-file-transfer'
+export { remoteFileTransferCapability, remoteFileTransferChannel, type RemoteFileTransferBridge, type RemoteTransferDestination, type RemoteTransferDirectory, type RemoteTransferParent, type RemoteTransferSnapshot, type RemoteTransferTask } from './remote-file-transfer.ts'
 export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
 export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
