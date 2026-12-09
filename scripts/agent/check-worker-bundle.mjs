@@ -5,7 +5,7 @@ import ts from 'typescript'
 import { buildOutputPaths } from '../build/output-paths.mjs'
 
 // 体积仅提示复查，不以固定字节数限制功能；依赖与产物完整性检查仍会阻断构建。
-// 参考值按 Worker 职责分别维护，调整依据见 docs/worker-bundle-budget.md。
+// 参考值按 Worker 职责分别维护，调整依据见 docs/dev/ai/worker-bundle-budget.md。
 export const workerBundleSizeReferences = Object.freeze({
   agent: 2 * 1024 * 1024,
   terminalCompletion: 768 * 1024,
@@ -63,7 +63,7 @@ export async function checkAgentWorkerBundle(filePath, {
   if (size > referenceBytes) {
     onWarning(`Worker 体积提示：${path.basename(filePath)} 的完整依赖闭包为 ${size} bytes，`
       + `超过参考值 ${referenceBytes} bytes（+${((size / referenceBytes - 1) * 100).toFixed(1)}%）。`
-      + '依赖检查已通过，构建继续。请复查增长来源与启动性能；必要时按 docs/worker-bundle-budget.md 手动调整参考值，'
+      + '依赖检查已通过，构建继续。请复查增长来源与启动性能；必要时按 docs/dev/ai/worker-bundle-budget.md 手动调整参考值，'
       + '不要为满足体积数字删减功能或牺牲可维护性。')
   }
   return size

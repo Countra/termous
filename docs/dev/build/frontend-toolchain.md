@@ -19,7 +19,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-开发启动器同时支持 pnpm 的 JavaScript 入口和独立原生程序入口。JavaScript 由当前 Node 执行，`pnpm.exe` 直接启动；参数通过数组传递，路径中的空格或中文无需额外转义。开发环境及数据隔离见 [桌面环境](desktop-environments.md)。
+开发启动器同时支持 pnpm 的 JavaScript 入口和独立原生程序入口。JavaScript 由当前 Node 执行，`pnpm.exe` 直接启动；参数通过数组传递，路径中的空格或中文无需额外转义。开发环境及数据隔离见 [桌面环境](../platform/desktop-environments.md)。
 
 `pnpm run test:node` 将文件级并发限制为 4，避免高核心数 Windows 主机按默认 CPU 数同时启动过多测试进程而出现 `spawn EBUSY`。测试范围不变，CI 和本地共用这一入口。
 

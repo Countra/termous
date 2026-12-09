@@ -42,4 +42,4 @@ pnpm run test:agent-workers:electron
 
 隔离生产构建测得 Agent Worker 完整依赖闭包为 1,712,009 字节，终端补全 Worker 为 476,082 字节。Agent 比旧硬上限多 8,073 字节，无需删减功能或增加运行时解压逻辑。依赖允许名单未扩大。
 
-生产构建、依赖检查和 Electron 开发／ASAR 实际加载均通过；本次未测量启动耗时和长期内存，体积结果不代表性能结论。验证明细见 [本地工具复查记录](../../backend/docs/agent-local-tools-validation.md)。
+生产构建、依赖检查和 Electron 开发／ASAR 实际加载均通过；本次未测量启动耗时和长期内存，体积结果不代表性能结论。验证明细见 [本地工具复查记录](../../../../backend/docs/agent-local-tools-validation.md)。

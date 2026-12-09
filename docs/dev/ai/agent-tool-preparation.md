@@ -6,7 +6,7 @@
 
 `tool_progress` 复用工具行显示 preparing/waiting/executing。前端只保留每个活动调用最后阶段，忽略私有准备正文，审批和终态优先。历史消息、图片资源以及既有有界缓存机制不变。
 
-完整架构、错误恢复和控制规则见相邻 Backend 文档 `docs/agent-tool-preparation.md`；实际验收及未执行项见 `docs/agent-tool-preparation-acceptance.md`。不得将定向测试结果表述为真实 Agent 成功率。
+完整架构、错误恢复、控制规则和验收范围由 Core 文档维护。定向测试结论仅适用于记录中的场景。[工具准备](../../../../backend/docs/agent-tool-preparation.md) · [验收记录](../../../../backend/docs/agent-tool-preparation-acceptance.md)
 
 ## 本机桌面审批展示
 

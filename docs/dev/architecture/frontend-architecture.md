@@ -2,7 +2,7 @@
 
 ## 目标与边界
 
-远程桌面呈现沿用 FSD：`entities/remote-desktop` 提供公共模型和受控“显示与画质”组件，`features/remote-desktop` 与 `features/remote-control` 接入共享协调器及适配器，工作区负责组合。目标尺寸、本地缩放、视频/RFB 参数独立调用，界面依据能力展示。合同、会话偏好与兼容规则见 [统一呈现设计](../../termous-remote/docs/desktop-presentation.md)。
+远程桌面呈现沿用 FSD：`entities/remote-desktop` 提供公共模型和受控“显示与画质”组件，`features/remote-desktop` 与 `features/remote-control` 接入共享协调器及适配器，工作区负责组合。目标尺寸、本地缩放、视频/RFB 参数独立调用，界面依据能力展示。合同、会话偏好与兼容规则见 [统一呈现设计](../../../../termous-remote/docs/desktop-presentation.md)。
 
 Termous Web 采用 FSD 启发式模块化单体。目录调整不得改变 API、IPC、WebSocket、存储键、错误语义或交互行为。
 
@@ -88,9 +88,9 @@ import { HostsPage, type HostLauncherIntent } from '#features/hosts'
 
 ## 运行时不变量
 
-Electron Agent 的模块归属、进程边界和外部入口见 [Electron Agent 架构](./electron-agent-architecture.md)。
+Electron Agent 的模块归属、进程边界和外部入口见 [Electron Agent 架构](../ai/electron-agent-architecture.md)。
 
-助手独立窗口采用独立 Renderer 与主 Renderer 唯一状态宿主。通用窗口层、消息协议、交接与后续模块接入见 [独立窗口与助手状态宿主](./detached-windows.md)。
+助手独立窗口采用独立 Renderer 与主 Renderer 唯一状态宿主。通用窗口层、消息协议、交接与后续模块接入见 [独立窗口与助手状态宿主](../platform/detached-windows.md)。
 
 结构迁移必须保持以下合同：
 
@@ -165,10 +165,10 @@ node scripts/architecture/check.mjs --report-json
 
 ## 统一设置中心
 
-`common` 定义纯模块合同，`entities/settings` 管理模块确认快照、revision、草稿和提交队列，`app/data-runtime` 按 Core／Electron／浏览器归属装配统一 Gateway；`features` 保留领域面板与资源操作，`pages/settings` 用注册项组合现有页签。桌面设置通过统一受控 IPC 接入，不迁入 Core；通知激活、更新执行及资源 CRUD 独立。详见[设置中心接入](settings-center.md)。
+`common` 定义纯模块合同，`entities/settings` 管理模块确认快照、revision、草稿和提交队列，`app/data-runtime` 按 Core／Electron／浏览器归属装配统一 Gateway；`features` 保留领域面板与资源操作，`pages/settings` 用注册项组合现有页签。桌面设置通过统一受控 IPC 接入，不迁入 Core；通知激活、更新执行及资源 CRUD 独立。详见[设置中心接入](../workspace/settings-center.md)。
 
 ## 云账号
 
-common 定义纯云合同，entities/cloud 负责解码和代次／版本状态，features/cloud-account 实现领域操作，pages/account 组合面板，app/data-runtime 访问本地 Core。全局订阅仅按受影响数据集刷新配置，遇到草稿延迟；通知通过受控账号目标直达页签。详见[云账号设计](cloud-account.md)。
+common 定义纯云合同，entities/cloud 负责解码和代次／版本状态，features/cloud-account 实现领域操作，pages/account 组合面板，app/data-runtime 访问本地 Core。全局订阅仅按受影响数据集刷新配置，遇到草稿延迟；通知通过受控账号目标直达页签。详见[云账号设计](../workspace/cloud-account.md)。
 
-云账号实时更新复用 Core 本地 WS。`CloudState.acceptEvent` 分别合并状态版本和账号失效：同 generation 的失效不因 HTTP 状态较新而丢弃，旧 generation 继续拒绝。`useCloudChanges` 按固定区域及必要的操作 ID 订阅，页面补读权威状态，不触发安全写入。资料、MFA、设备、会话、审批、恢复、轮换与归档定向刷新；竞争响应按页面请求序号丢弃，资料草稿保留编辑 revision。云连接、Kafka 和令牌由 Core 管理，Renderer 不直接访问云 WS。详见[实时架构](../../termous-service/doc/31-cloud-realtime.md)。
+云账号实时更新复用 Core 本地 WS。`CloudState.acceptEvent` 分别合并状态版本和账号失效：同 generation 的失效不因 HTTP 状态较新而丢弃，旧 generation 继续拒绝。`useCloudChanges` 按固定区域及必要的操作 ID 订阅，页面补读权威状态，不触发安全写入。资料、MFA、设备、会话、审批、恢复、轮换与归档定向刷新；竞争响应按页面请求序号丢弃，资料草稿保留编辑 revision。云连接、Kafka 和令牌由 Core 管理，Renderer 不直接访问云 WS。详见[实时架构](../../../../termous-service/doc/31-cloud-realtime.md)。
