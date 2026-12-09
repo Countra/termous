@@ -427,6 +427,8 @@ test('刷新失败保留列表和焦点，恢复在线状态后可重新发起�
 })
 
 test('同名设备的直传入口只标识活跃连接并打开选中的连接', async ({ onTestFinished }) => {
+  const directoryPreference = 'termous.remote-file-transfer.directories-collapsed.v1'
+  localStorage.removeItem(directoryPreference)
   const inbound: RemoteConnectionStatusRow = {
     direction: 'inbound', phase: 'connected', file_transfer: true, connection_id: 'link-a', connection_generation: '1',
     device: { id: 'a', name: '开发电脑' }, transfer_activity: { tasks: 2, transferring: true },
@@ -440,7 +442,7 @@ test('同名设备的直传入口只标识活跃连接并打开选中的连接',
   const result = deferred<RemoteResult<RemoteTransferDestination>>()
   const destination = vi.fn<RemoteFileTransferBridge['destination']>().mockReturnValue(result.promise)
   bridge.transfer = { view, destination, directory: async () => ok({ path: '/home/local/Downloads', default: true }) }
-  onTestFinished(() => { bridge.transfer = undefined })
+  onTestFinished(() => { bridge.transfer = undefined; localStorage.removeItem(directoryPreference) })
   renderConnections()
 
   const trigger = screen.getByRole('button', { name: '远控连接，已连接 2 条' })
@@ -464,6 +466,35 @@ test('同名设备的直传入口只标识活跃连接并打开选中的连接',
   expect(within(remoteFolder).queryByRole('button')).not.toBeInTheDocument()
   expect(within(localFolder).getByRole('button', { name: '更换目录' })).toBeEnabled()
   expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+  const folders = within(dialog).getByRole('button', { name: '传输目录' })
+  expect(folders).toHaveAttribute('aria-expanded', 'true')
+  fireEvent.click(folders)
+  expect(folders).toHaveAttribute('aria-expanded', 'false')
+  expect(within(dialog).queryByText(path)).not.toBeInTheDocument()
+  expect(within(dialog).queryByRole('button', { name: '更换目录' })).not.toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: '发送文件' })).toBeEnabled()
+  expect(localStorage.getItem(directoryPreference)).toBe('true')
+
   fireEvent.click(within(dialog).getByRole('button', { name: '关闭' }))
   expect(trigger).toHaveFocus()
+  fireEvent.click(trigger)
+  fireEvent.click((await screen.findAllByRole('button', { name: '文件直传 · 开发电脑' }))[0])
+  const reopened = within(await screen.findByRole('dialog', { name: '文件直传 开发电脑' }))
+  const reopenFolders = reopened.getByRole('button', { name: '传输目录' })
+  expect(reopenFolders).toHaveAttribute('aria-expanded', 'false')
+  expect(destination).toHaveBeenCalledTimes(1)
+  fireEvent.click(reopenFolders)
+  expect(reopenFolders).toHaveAttribute('aria-expanded', 'true')
+  expect(await reopened.findByText(path)).toBeInTheDocument()
+  expect(destination).toHaveBeenLastCalledWith({ generation: 'account', connection_id: 'link-a', connection_generation: '1' })
+  expect(localStorage.getItem(directoryPreference)).toBe('false')
+
+  act(() => {
+    localStorage.setItem(directoryPreference, 'true')
+    window.dispatchEvent(new StorageEvent('storage', { key: directoryPreference, newValue: 'true', storageArea: localStorage }))
+  })
+  expect(reopenFolders).toHaveAttribute('aria-expanded', 'false')
+  expect(reopened.queryByText(path)).not.toBeInTheDocument()
+  expect(reopened.getByRole('button', { name: '发送文件' })).toBeEnabled()
 })

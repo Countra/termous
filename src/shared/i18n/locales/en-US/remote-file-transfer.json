@@ -9,6 +9,7 @@
   "sent": "Sent",
   "received": "Received",
   "directory": "Transfer folder",
+  "directories": "Transfer folders",
   "remoteDestination": "Remote destination",
   "localDirectory": "Local receiving folder",
   "loadingDirectory": "Reading folder…",
