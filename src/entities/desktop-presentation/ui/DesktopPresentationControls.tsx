@@ -39,8 +39,11 @@ export function DesktopPresentationControls({ state, sessionKey = '', onChange, 
   const [open, setOpen] = useState(false)
   // 忽略状态保留在弹窗之外，不同会话和新建议不能继承旧的选择。
   const [dismissed, setDismissed] = useState('')
-  const adviceKey = `${sessionKey}:${state?.stability?.adviceRevision}:${state?.stability?.phase}`
-  const showAdvice = dismissed !== adviceKey && Boolean(state?.stability?.pressure || state?.stability?.phase === 'attention')
+  const stability = state?.stability
+  const adviceKey = `${sessionKey}:${stability?.adviceRevision}:${stability?.phase}`
+  const needsAttention = stability?.phase === 'attention' || Boolean(stability?.suggested)
+  const showAdvice = dismissed !== adviceKey && (needsAttention ||
+    state?.capabilities.videoQualityVersion === 1 && Boolean(stability?.pressure))
   const { i18n } = useTranslation()
   const zh = i18n?.language?.startsWith('zh')
   const text = (cn: string, en: string) => zh ? cn : en
@@ -48,7 +51,7 @@ export function DesktopPresentationControls({ state, sessionKey = '', onChange, 
   const caps = state?.capabilities, settings = state?.requested
   const status = qualityStatus(state, text)
   return <>
-    <Button size="small" type="text" icon={<Settings2 size={16} />} aria-label={title} title={title} onClick={() => setOpen(true)}>{showAdvice && (caps?.videoQualityVersion !== 1 || state?.stability?.phase === 'attention') ? text('画质需确认', 'Quality needs attention') : null}</Button>
+    <Button size="small" type="text" icon={<Settings2 size={16} />} aria-label={title} title={title} onClick={() => setOpen(true)}>{showAdvice && needsAttention ? text('画质需确认', 'Quality needs attention') : null}</Button>
     <Modal getContainer={getContainer} open={open} title={title} width={580} centered onCancel={() => setOpen(false)} footer={null} destroyOnHidden>
       <div className={`${styles.controls} ${styles.dialog}`}>
         <p className={styles.intro}>{text('仅用于当前会话，不修改默认设置。', 'Applies to this session only. Your defaults stay unchanged.')}</p>
