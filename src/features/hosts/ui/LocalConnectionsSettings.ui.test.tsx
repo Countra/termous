@@ -85,7 +85,7 @@ function renderSettings(configurations: RemoteDesktopAccessProfile[] = [], candi
 async function deleteProfile() {
   fireEvent.click(await screen.findByRole('button', { name: 'app.edit Local viewer' }))
   fireEvent.click(await screen.findByRole('button', { name: 'app.delete' }))
-  const dialog = await screen.findByRole('region', { name: 'hosts.access.deleteProfileTitle' })
+  const dialog = await screen.findByRole('dialog', { name: 'hosts.access.deleteProfileTitle' })
   fireEvent.click(within(dialog).getByRole('button', { name: 'app.delete' }))
 }
 
@@ -175,7 +175,7 @@ test('添加菜单只提供三类配置，远程桌面在表单中切换协议�
 
   fireEvent.click(screen.getByRole('button', { name: 'localConnections.profileActions' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'app.delete' }))
-  const dialog = await screen.findByRole('region', { name: 'hosts.access.deleteProfileTitle' })
+  const dialog = await screen.findByRole('dialog', { name: 'hosts.access.deleteProfileTitle' })
   expect(dialog).toHaveTextContent('将删除 RDP 连接「Windows」。')
   fireEvent.click(within(dialog).getByRole('button', { name: 'app.delete' }))
   await waitFor(() => expect(access.deleteRemoteDesktopProfile).toHaveBeenCalledWith('profile-rdp', time))

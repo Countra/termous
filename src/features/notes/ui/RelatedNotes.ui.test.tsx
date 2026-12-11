@@ -232,7 +232,7 @@ it('列表快捷编辑会读取主机级笔记的正文和版本，保存时保�
 
   fireEvent.click(screen.getByRole('button', { name: 'notes.workbench.more' }))
   fireEvent.click(await screen.findByRole('menuitem', { name: 'notes.removeNote' }))
-  const confirmation = await screen.findByRole('region', { name: 'notes.deleteNote' })
+  const confirmation = await screen.findByRole('dialog', { name: 'notes.deleteNote' })
   expect(api.remove).not.toHaveBeenCalled()
   fireEvent.click(within(confirmation).getByRole('button', { name: 'notes.remove' }))
   await waitFor(() => expect(api.remove).toHaveBeenCalledExactlyOnceWith('n', 4))

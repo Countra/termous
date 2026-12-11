@@ -60,7 +60,7 @@ it('锁定的历史版本可预览和导出，按原版本展示图片限制', a
     const history = await screen.findByRole('dialog')
     fireEvent.click(await within(history).findByRole('button', { name: /^v1/ }))
     expect(within(history).getByRole('checkbox', { name: 'desktopWorkflow.versionHistory.selectPage' })).toBeDisabled()
-    expect(await within(history).findByText('desktopWorkflow.versionHistory.protectedHint')).toBeVisible()
+    await waitFor(() => expect(within(history).getByText('desktopWorkflow.versionHistory.protectedHint')).toBeVisible())
     expect(within(history).queryByRole('button', { name: 'desktopWorkflow.versionHistory.delete' })).not.toBeInTheDocument()
     fireEvent.click(await within(history).findByRole('button', { name: 'desktopWorkflow.exchange.export' }))
     const json = await screen.findByRole('radio', { name: /desktopWorkflow.exchange.formats.json.title/ })

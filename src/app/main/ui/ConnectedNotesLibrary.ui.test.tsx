@@ -112,7 +112,7 @@ it('完整编辑接管工作台草稿，笔记页已有未保存内容时先确�
   act(() => source.dispatch({changes: {from: 0, to: source.state.doc.length, insert: '# Updated steps'}}))
   fireEvent.click(within(form).getByRole('button', { name: 'notes.workbench.fullEditor' }))
 
-  const prompt = () => screen.findByRole('region', { name: 'notes.discard' })
+  const prompt = () => screen.findByRole('dialog', { name: 'notes.discard' })
   fireEvent.click(within(await prompt()).getByRole('button', { name: 'notes.cancel' }))
   expect(screen.getByRole('textbox', { name: 'notes.name' })).toHaveValue('Existing library draft')
   fireEvent.click(screen.getByRole('button', { name: 'Workbench' }))

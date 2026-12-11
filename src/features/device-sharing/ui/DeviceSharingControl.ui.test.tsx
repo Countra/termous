@@ -169,7 +169,8 @@ describe('设备共享工作区', () => {
     expect(revealTask).toHaveBeenCalledWith('cloud_current', 'done', undefined)
     await user.click(within(row).getByRole('button', { name: 'Transfer actions' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Delete record' }))
-    const confirmation = await screen.findByRole('region', { name: 'Delete this transfer record?' })
+    const title = await screen.findByRole('heading', { name: 'Delete this transfer record?' })
+    const confirmation = title.closest<HTMLElement>('[role="dialog"]')!
     expect(within(confirmation).getByText('Saved files will be kept.')).toBeInTheDocument()
     expect(deleteTask).not.toHaveBeenCalled()
     await user.click(within(confirmation).getByRole('button', { name: 'Delete record' }))
