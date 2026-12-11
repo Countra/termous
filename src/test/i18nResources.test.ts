@@ -15,12 +15,13 @@ import { mcpScopeGroups } from '../features/mcp-access/model/mcpScopeCatalog.ts'
 import { buildProductTourSteps } from '../features/product-tour/model/productTourSteps.ts'
 import { productTourTopics } from '../features/product-tour/model/productTourTopics.ts'
 import { portabilityDatasets } from '../features/settings/model/dataPortability.ts'
+import { defaultNamespace, resources } from '../shared/i18n/resources.ts'
 
 type TranslationTree = Record<string, unknown>
 
 const sourceRoot = fileURLToPath(new URL('../', import.meta.url))
-const zhCN = readTranslations('zh-CN')
-const enUS = readTranslations('en-US')
+const zhCN = resources['zh-CN'][defaultNamespace]
+const enUS = resources['en-US'][defaultNamespace]
 const zhCNPluralRules = new Intl.PluralRules('zh-CN').resolvedOptions().pluralCategories
 const enUSPluralRules = new Intl.PluralRules('en-US').resolvedOptions().pluralCategories
 
@@ -357,19 +358,6 @@ test('快捷键动作目录、作用域和管理交互拥有完整双语文案',
     assertBilingualString(`settings.shortcuts.reserved.${reason}`)
   }
 })
-
-function readTranslations(locale: string) {
-  const path = join(sourceRoot, 'shared', 'i18n', 'locales', locale, 'translation.json')
-  const workflow = join(sourceRoot, 'shared', 'i18n', 'locales', locale, 'desktop-workflow.json')
-  const analysis = join(sourceRoot, 'shared', 'i18n', 'locales', locale, 'analysis-workspace.json')
-  const readModule = (name: string) => JSON.parse(readFileSync(join(sourceRoot, 'shared', 'i18n', 'locales', locale, `${name}.json`), 'utf8'))
-  return { ...JSON.parse(readFileSync(path, 'utf8')),
-    appSearch: readModule('app-search'), notes: readModule('notes'), codingAgent: readModule('coding-agent'), extensions: readModule('extensions'), localTools: readModule('local-tools'), webSearch: readModule('web-search'),
-    mcpPreparation: readModule('mcp-preparation'), fileReview: readModule('file-review'), agentNavigation: readModule('agent-navigation'),
-    deviceSharing: readModule('device-sharing'), desktopWorkflow: {
-    ...JSON.parse(readFileSync(workflow, 'utf8')), analysisWorkspace: JSON.parse(readFileSync(analysis, 'utf8')),
-  } } as TranslationTree
-}
 
 function sourceFiles(directory: string): string[] {
   const files: string[] = []

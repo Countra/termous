@@ -76,10 +76,10 @@
   --confirm-copy-indent: 52px;
 
   min-width: 0;
+}
 
-  :global(.ant-modal-container) {
-    padding: 0;
-  }
+.dialog-modal:global(.ant-modal) :global(.ant-modal-container) {
+  padding: 0;
 }
 
 .modal-wrap .dialog-modal:global(.ant-modal) {
