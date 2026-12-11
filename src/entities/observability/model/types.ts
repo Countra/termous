@@ -1,4 +1,4 @@
-export type LinuxMonitorStatus = 'warming' | 'ready' | 'paused' | 'failed' | 'unsupported'
+export type MonitorStatus = 'warming' | 'ready' | 'paused' | 'failed' | 'unsupported'
 
 export interface LinuxMonitorCPU {
   usage_percent: number
@@ -53,7 +53,7 @@ export interface LinuxMonitorDiskIODevice {
 }
 
 export interface LinuxMonitorDiskIO {
-  status: LinuxMonitorStatus
+  status: MonitorStatus
   devices: LinuxMonitorDiskIODevice[]
 }
 
@@ -68,8 +68,11 @@ export interface LinuxMonitorDisk {
   severity: 'normal' | 'warning' | 'critical'
 }
 
-export interface LinuxMonitorSnapshot {
-  status: LinuxMonitorStatus
+export interface MonitorSnapshot {
+  platform?: 'windows'
+  cpu_unavailable?: boolean
+  network_warming?: boolean
+  status: MonitorStatus
   collected_at: string
   interval_seconds: number
   cpu: LinuxMonitorCPU
@@ -102,6 +105,8 @@ export interface RemoteProcessPort {
 }
 
 export interface RemoteProcessSummary {
+  platform?: 'windows'
+  runtime_unavailable?: boolean
   pid: number
   ppid: number
   user: string

@@ -19,7 +19,7 @@ import type { TFunction } from 'i18next'
 import type { RemoteProcessDetail, RemoteProcessPort, RemoteProcessSort, RemoteProcessSummary } from '#entities/observability'
 import { FilterPopover, uiStyles, WorkspaceEmptyState, termousNotificationClassName } from '#shared/ui'
 import type { ObservabilityGateway, ObservabilitySessionContext } from '../model/contracts'
-import { defaultProcessQuery, type ProcessAutoRefreshSeconds, type SessionProcessQueryState, useSessionProcesses } from '../model/useSessionProcesses'
+import { type ProcessAutoRefreshSeconds, type SessionProcessQueryState, useSessionProcesses } from '../model/useSessionProcesses'
 import styles from './Observability.module.scss'
 
 export interface ProcessPanelProps {
@@ -28,13 +28,13 @@ export interface ProcessPanelProps {
   enabled: boolean
 }
 
-const sortOptions: RemoteProcessSort[] = ['cpu', 'memory', 'runtime', 'pid', 'name']
 const autoRefreshOptions: ProcessAutoRefreshSeconds[] = [0, 5, 10, 30]
 
 export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
   const { t } = useTranslation()
   const { notification } = App.useApp()
   const processes = useSessionProcesses({ api, session, enabled })
+  const { capabilities } = processes
   const items = processes.list?.items ?? []
   const detail = processes.detail
   const selectedPid = processes.selectedPid
@@ -42,9 +42,9 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
   const hasActiveFilters = Boolean(
       processes.query.pid ||
       processes.query.port ||
-      processes.query.autoRefreshSeconds !== defaultProcessQuery.autoRefreshSeconds,
+      processes.query.autoRefreshSeconds !== processes.defaultQuery.autoRefreshSeconds,
   )
-  const canTerminate = Boolean(detail && processes.terminatingPid !== detail.summary.pid)
+  const canTerminate = Boolean(capabilities.terminate && detail && processes.terminatingPid !== detail.summary.pid)
   const updatedText = processes.lastUpdatedAt
     ? t('workbench.processes.collectedAt', { time: formatTime(processes.lastUpdatedAt) })
     : t('workbench.processes.updatedNever')
@@ -94,7 +94,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
 
   const resetFilters = () => {
     processes.resetQuery()
-    void processes.refresh(defaultProcessQuery)
+    void processes.refresh(processes.defaultQuery)
   }
 
   const refreshWithQuery = (patch: Partial<SessionProcessQueryState>) => {
@@ -120,7 +120,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
         <div className={styles['process-toolbar-status']}>
           <span className={[
             styles['process-status-dot'],
-            styles[processes.error ? 'is-danger' : processes.loading ? 'is-loading' : 'is-ready'],
+            styles[processes.error !== null ? 'is-danger' : processes.loading ? 'is-loading' : 'is-ready'],
           ].join(' ')} />
           <div>
             <strong>{listSummary}</strong>
@@ -170,7 +170,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
                   onChange={(event) => processes.updateQuery({ pid: event.target.value.replace(/[^\d]/g, '') })}
                   onPressEnter={(event) => refreshWithQuery({ pid: event.currentTarget.value.replace(/[^\d]/g, '') })}
                 />
-                <Input
+                {capabilities.port_filter && <Input
                   className={styles['process-compact-input']}
                   value={processes.query.port}
                   allowClear
@@ -179,7 +179,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
                   placeholder={t('workbench.processes.portPlaceholder')}
                   onChange={(event) => processes.updateQuery({ port: event.target.value.replace(/[^\d]/g, '') })}
                   onPressEnter={(event) => refreshWithQuery({ port: event.currentTarget.value.replace(/[^\d]/g, '') })}
-                />
+                />}
               </div>
               <label className={styles['process-filter-field']}>
                 <span>{t('workbench.processes.refreshEvery')}</span>
@@ -208,7 +208,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
         <div className={styles['process-sort-strip']} aria-label={t('workbench.processes.sort')}>
           <span className={styles['process-sort-label']}>{t('workbench.processes.sort')}</span>
           <div className={styles['process-sort-options']} role="radiogroup">
-            {sortOptions.map((sort) => (
+            {capabilities.sort_options.map((sort) => (
               <button
                 key={sort}
                 type="button"
@@ -227,13 +227,13 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
         </div>
       </div>
 
-      {processes.error ? (
+      {processes.error !== null ? (
         <WorkspaceEmptyState
           className={styles['process-error-state']}
           tone="danger"
           icon={<AlertTriangle size={20} />}
           title={t('workbench.processes.loadFailed')}
-          description={processes.error}
+          description={processes.error || undefined}
         />
       ) : null}
 
@@ -246,13 +246,14 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
             selectedPid={selectedPid}
             terminatingPid={processes.terminatingPid}
             canTerminate={canTerminate}
+            capabilities={capabilities}
             onBack={processes.clearSelection}
             onTerminate={() => void terminateProcess('term')}
             onForceTerminate={() => void terminateProcess('kill')}
           />
         ) : (
           <div className={styles['process-list']} aria-label={t('workbench.processes.processList')}>
-            {items.length === 0 && !processes.loading ? (
+            {items.length === 0 && !processes.loading && processes.error === null ? (
               <WorkspaceEmptyState
                 className={styles['process-empty-list']}
                 icon={<ListFilter size={20} />}
@@ -261,7 +262,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
               />
             ) : null}
             {items.map((item) => (
-              <ProcessRow key={item.pid} item={item} selected={selectedPid === item.pid} onSelect={() => void processes.selectProcess(item.pid)} />
+              <ProcessRow key={item.pid} item={item} showUsagePercent={capabilities.usage_percent} selected={selectedPid === item.pid} onSelect={() => void processes.selectProcess(item.pid)} />
             ))}
           </div>
         )}
@@ -272,11 +273,12 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
 
 interface ProcessRowProps {
   item: RemoteProcessSummary
+  showUsagePercent: boolean
   selected: boolean
   onSelect: () => void
 }
 
-function ProcessRow({ item, selected, onSelect }: ProcessRowProps) {
+function ProcessRow({ item, showUsagePercent, selected, onSelect }: ProcessRowProps) {
   const { t } = useTranslation()
   const ports = item.listening_ports ?? []
   const visiblePorts = ports.slice(0, 2)
@@ -316,8 +318,8 @@ function ProcessRow({ item, selected, onSelect }: ProcessRowProps) {
       ) : null}
       <div className={styles['process-row-statline']}>
         <span>{`PID ${item.pid}`}</span>
-        <span>{`${t('workbench.processes.cpu')} ${formatPercent(item.cpu_percent)}`}</span>
-        <span>{`${t('workbench.processes.memory')} ${formatPercent(item.memory_percent)}`}</span>
+        {showUsagePercent && <span>{`${t('workbench.processes.cpu')} ${formatPercent(item.cpu_percent)}`}</span>}
+        <span>{`${t('workbench.processes.memory')} ${showUsagePercent ? formatPercent(item.memory_percent) : formatBytes(item.rss_bytes)}`}</span>
       </div>
     </button>
   )
@@ -326,10 +328,11 @@ function ProcessRow({ item, selected, onSelect }: ProcessRowProps) {
 interface ProcessDetailViewProps {
   detail: RemoteProcessDetail | null
   loading: boolean
-  error: string
+  error: string | null
   selectedPid: number | null
   terminatingPid: number | null
   canTerminate: boolean
+  capabilities: ReturnType<typeof useSessionProcesses>['capabilities']
   onBack: () => void
   onTerminate: () => void
   onForceTerminate: () => void
@@ -342,12 +345,13 @@ function ProcessDetailView({
   selectedPid,
   terminatingPid,
   canTerminate,
+  capabilities,
   onBack,
   onTerminate,
   onForceTerminate,
 }: ProcessDetailViewProps) {
   const { t } = useTranslation()
-  if (!detail && !loading && !error) {
+  if (!detail && !loading && error === null) {
     return (
       <WorkspaceEmptyState
         className={styles['process-detail-empty']}
@@ -368,7 +372,7 @@ function ProcessDetailView({
       </div>
     )
   }
-  if (error) {
+  if (error !== null) {
     return (
       <div className={styles['process-detail-card']}>
         <Button type="text" className={styles['process-detail-back']} icon={<ArrowLeft size={14} />} onClick={onBack}>
@@ -379,7 +383,7 @@ function ProcessDetailView({
           tone="danger"
           icon={<AlertTriangle size={20} />}
           title={t('workbench.processes.loadFailed')}
-          description={error}
+          description={error || undefined}
         />
       </div>
     )
@@ -399,36 +403,38 @@ function ProcessDetailView({
       <div className={styles['process-detail-head']}>
         <div>
           <strong>{summary.name || `PID ${summary.pid}`}</strong>
-          <small>{`PID ${summary.pid} · ${summary.user || t('fields.none')}`}</small>
+          <small>{capabilities.context_details ? `PID ${summary.pid} · ${summary.user || t('fields.none')}` : `PID ${summary.pid}`}</small>
         </div>
-        <Tooltip
+        {capabilities.context_details && <Tooltip
           title={stateTooltip}
           placement="left"
           classNames={{ root: `${uiStyles.tooltip} termous-tooltip ${styles['process-state-tooltip-root']}` }}
         >
           <Tag className={styles['process-state-tag']}>{stateText}</Tag>
-        </Tooltip>
+        </Tooltip>}
       </div>
       <div className={styles['process-detail-kpis']}>
-        <ProcessKpi label={t('workbench.processes.cpu')} value={formatPercent(summary.cpu_percent)} />
-        <ProcessKpi label={t('workbench.processes.memory')} value={formatPercent(summary.memory_percent)} />
-        <ProcessKpi label={t('workbench.processes.runtime')} value={formatDuration(summary.runtime_seconds)} />
+        {capabilities.usage_percent && <ProcessKpi label={t('workbench.processes.cpu')} value={formatPercent(summary.cpu_percent)} />}
+        <ProcessKpi label={t('workbench.processes.memory')} value={capabilities.usage_percent ? formatPercent(summary.memory_percent) : formatBytes(summary.rss_bytes)} />
+        <ProcessKpi label={t('workbench.processes.runtime')} value={summary.runtime_unavailable ? t('fields.none') : formatDuration(summary.runtime_seconds)} />
       </div>
       <dl className={styles['process-detail-list']}>
         <ProcessDetailItem label={t('workbench.processes.parentPid')} value={String(summary.ppid || '-')} />
-        <ProcessDetailItem label={t('workbench.processes.memory')} value={formatBytes(summary.rss_bytes)} />
-        <ProcessDetailItem label={t('workbench.processes.workingDirectory')} value={detail.cwd || t('fields.none')} />
+        {capabilities.context_details && <>
+          <ProcessDetailItem label={t('workbench.processes.memory')} value={formatBytes(summary.rss_bytes)} />
+          <ProcessDetailItem label={t('workbench.processes.workingDirectory')} value={detail.cwd || t('fields.none')} />
+        </>}
         <ProcessDetailItem label={t('workbench.processes.executable')} value={detail.executable || t('fields.none')} />
         <ProcessDetailItem label={t('workbench.processes.commandLine')} value={detail.full_command_line || summary.command_line || t('fields.none')} />
       </dl>
-      <ProcessPorts ports={detail.ports ?? []} />
+      {capabilities.port_filter && <ProcessPorts ports={detail.ports ?? []} />}
       {warnings.length > 0 ? (
         <div className={styles['process-warning-strip']}>
           <AlertTriangle size={14} />
           <span>{warnings.join(' · ')}</span>
         </div>
       ) : null}
-      <div className={styles['process-detail-actions']}>
+      {capabilities.terminate && <div className={styles['process-detail-actions']}>
         <Popconfirm
           title={t('workbench.processes.terminateTitle', { pid: summary.pid })}
           description={t('workbench.processes.terminateContent', { pid: summary.pid })}
@@ -463,7 +469,7 @@ function ProcessDetailView({
             {t('workbench.processes.forceTerminate')}
           </Button>
         </Popconfirm>
-      </div>
+      </div>}
     </article>
   )
 }

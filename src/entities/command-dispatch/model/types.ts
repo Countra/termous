@@ -51,6 +51,7 @@ export interface CommandDispatchOutputStream {
 }
 
 export interface CommandDispatchTarget {
+  execution_mode?: 'isolated'
   session_id: string
   session_name?: string
   host_id?: string

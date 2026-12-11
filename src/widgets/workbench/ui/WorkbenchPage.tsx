@@ -79,7 +79,7 @@ import {
 } from '#features/session-tabs'
 import snippetStyles from './SnippetWorkbench.module.scss'
 import pageStyles from './WorkbenchPage.module.scss'
-import { parseDetailsTabKey, type DetailsTabKey } from '../model/workbenchDetails'
+import { isWorkbenchDetailsTabAvailable, parseDetailsTabKey, type DetailsTabKey } from '../model/workbenchDetails'
 import { formatWorkbenchTime } from '../model/workbenchFormatters'
 import type {
   WorkbenchFilesView,
@@ -255,7 +255,7 @@ export function WorkbenchPage({
     cssVariableName: '--workbench-details-width',
     onExpand: expandDetailsPanel,
   })
-  const [detailsActiveTab, setDetailsActiveTab] = usePersistentJsonState<DetailsTabKey>(
+  const [preferredDetailsTab, setDetailsActiveTab] = usePersistentJsonState<DetailsTabKey>(
     'termous.ui.workbench.detailsActiveTab.v1',
     'overview',
     parseDetailsTabKey,
@@ -316,6 +316,9 @@ export function WorkbenchPage({
     baselineSignature: '',
   })
   const selectedHost = hostView.hosts.find((host) => host.id === selectedHostId) ?? hostView.hosts[0]
+  const runtime = activeSession?.ssh_runtime
+  const detailsActiveTab = isWorkbenchDetailsTabAvailable(preferredDetailsTab, runtime)
+    ? preferredDetailsTab : 'overview'
   const activeSessionId = activeSession?.id
   const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, detailsCollapsed)
   const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, detailsCollapsed)
@@ -352,7 +355,7 @@ export function WorkbenchPage({
   )
   const aliasSessionIds = useMemo(
     () => sessionView.sessions
-      .filter((session) => session.kind === 'ssh')
+      .filter((session) => session.kind === 'ssh' && session.ssh_runtime?.linux_tools !== false)
       .map((session) => session.id),
     [sessionView.sessions],
   )
@@ -1370,6 +1373,7 @@ export function WorkbenchPage({
 
       <WorkbenchDetailsPanel
         activeKey={detailsActiveTab}
+        runtime={runtime}
         collapsed={detailsCollapsed}
         resizing={detailsPanelResize.resizing}
         onActiveKeyChange={setDetailsActiveTab}
@@ -1634,6 +1638,7 @@ function sessionInventoryViewSignature(session: Session | null) {
   return [
     session?.inventory_status ?? 'idle',
     session?.inventory_message ?? '',
-    session?.linux_system_info?.collected_at ?? '',
+    session?.linux_system_info?.collected_at ?? session?.windows_system_info?.collected_at ?? '',
+    session?.ssh_runtime?.status ?? '',
   ].join('\u0000')
 }

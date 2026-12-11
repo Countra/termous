@@ -6,6 +6,7 @@ import type { ThemeMode } from '#shared/theme'
 import { SelectControl, WorkspaceEmptyState } from '#shared/ui'
 import type { ObservabilityGateway, ObservabilitySessionContext } from '../model/contracts'
 import { useSessionMonitor } from '../model/useSessionMonitor'
+import { hasMonitorSource, monitorCapabilities } from '../model/capabilities'
 import { MonitorFilesystems } from './MonitorFilesystems'
 import { MonitorResources, type CPUView } from './MonitorResources'
 import { MonitorDiskIO, MonitorNetwork } from './MonitorThroughput'
@@ -31,7 +32,7 @@ export function SystemMonitorPanel({
   inventoryRequesting, inventoryRequestError, onRetryInventory,
 }: SystemMonitorPanelProps) {
   const { t } = useTranslation()
-  const connectedSessions = sessions.filter((session) => session.kind === 'ssh' && session.status === 'connected')
+  const connectedSessions = sessions.filter((session) => session.kind === 'ssh' && session.status === 'connected' && hasMonitorSource(session.ssh_runtime))
   return (
     <>
       {connectedSessions.map((session) => {
@@ -95,6 +96,7 @@ const SessionMonitor = memo(function SessionMonitor({
   if (!visible) return null
 
   const latest = monitor.sample
+  const capabilities = monitorCapabilities(session.ssh_runtime, latest?.platform)
   const unsupported = monitor.status === 'unsupported'
   const paused = monitor.paused || monitor.status === 'paused'
   const retryable = monitor.connection === 'closed' && !unsupported
@@ -144,7 +146,7 @@ const SessionMonitor = memo(function SessionMonitor({
               aria-label={t('workbench.systemMonitor.interval')}
               value={intervalSeconds}
               onChange={setIntervalSeconds}
-              options={intervalOptions.map((seconds) => ({
+              options={intervalOptions.filter((seconds) => seconds >= capabilities.minimum_interval_seconds).map((seconds) => ({
                 value: seconds,
                 label: t('workbench.systemMonitor.intervalSeconds', { seconds }),
               }))}
@@ -176,13 +178,13 @@ const SessionMonitor = memo(function SessionMonitor({
             <div className={styles['throughput-grid']}>
               <MonitorNetwork
                 networks={latest.networks} defaultRouteInterface={latest.default_route_interface}
-                warming={latest.status === 'warming'} totals={monitor.networkTotals}
+                warming={latest.status === 'warming' || Boolean(latest.network_warming)} totals={monitor.networkTotals}
                 history={monitor.history} theme={theme} preferredName={networkName} onSelect={setNetworkName}
               />
-              <MonitorDiskIO
+              {capabilities.disk_io && <MonitorDiskIO
                 diskIO={latest.disk_io} history={monitor.history} theme={theme}
                 preferredName={diskName} onSelect={setDiskName}
-              />
+              />}
             </div>
             <MonitorFilesystems disks={latest.disks} />
           </>

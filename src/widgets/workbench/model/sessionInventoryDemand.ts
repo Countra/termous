@@ -28,7 +28,8 @@ export function getAutomaticSessionInventoryDemand(
   collapsed: boolean,
 ): string {
   const sessionId = getSessionInventoryVisibleScope(session, activeTab, collapsed)
-  if (!sessionId || (session?.inventory_status ?? 'idle') !== 'idle') {
+  if (!sessionId || (session?.inventory_status ?? 'idle') !== 'idle' ||
+      (session?.ssh_runtime && session.ssh_runtime.status !== 'ready')) {
     return ''
   }
   return sessionId
@@ -39,7 +40,7 @@ export function canRetrySessionInventory(session: Session | null): boolean {
     session &&
       session.kind === 'ssh' &&
       session.status === 'connected' &&
-      session.inventory_status === 'failed',
+      (session.inventory_status === 'failed' || session.ssh_runtime?.status === 'unknown'),
   )
 }
 

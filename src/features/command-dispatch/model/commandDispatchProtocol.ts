@@ -167,6 +167,7 @@ function decodeTarget(value: unknown): CommandDispatchTarget {
     host_id: optionalString(target.host_id),
     host_name: optionalString(target.host_name),
     endpoint: optionalString(target.endpoint),
+    execution_mode: target.execution_mode === 'isolated' ? target.execution_mode : undefined,
     index: requireNonNegativeInteger(target.index, '命令目标序号无效'),
     status: requireEnum(target.status, targetStatuses, '命令目标状态无效'),
     status_message: optionalString(target.status_message),

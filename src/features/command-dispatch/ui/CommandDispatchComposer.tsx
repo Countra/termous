@@ -16,6 +16,7 @@ interface CommandDispatchComposerProps {
   invalid: boolean
   validationMessage: string
   targetCount: number
+  hasIndependentTargets?: boolean
 }
 
 const tooltipClassNames = { root: `${uiStyles.tooltip} termous-tooltip` }
@@ -30,6 +31,7 @@ export function CommandDispatchComposer({
   invalid,
   validationMessage,
   targetCount,
+  hasIndependentTargets = false,
 }: CommandDispatchComposerProps) {
   const { t } = useTranslation()
   const { message } = AntdApp.useApp()
@@ -83,6 +85,11 @@ export function CommandDispatchComposer({
       <footer className={styles.footer}>
         <span className={styles.count}>
           {targetCount ? t('commandDispatch.targetCount', { count: targetCount }) : t('commandDispatch.noTargets')}
+          {hasIndependentTargets && (
+            <Tooltip title={t('commandDispatch.isolatedHint')} trigger={['hover', 'focus']} classNames={tooltipClassNames}>
+              <small tabIndex={0}>{` · ${t('commandDispatch.isolatedExecution')}`}</small>
+            </Tooltip>
+          )}
         </span>
         {validationMessage ? (
           <Tooltip title={validationMessage} classNames={tooltipClassNames} trigger={['hover', 'focus']}>

@@ -3087,6 +3087,10 @@
       "transferMetricsAria": "进度 {{progress}}%，已传输 {{done}}，总大小 {{total}}，速度 {{speed}}"
     },
     "systemInfo": {
+      "runtimeUnknown": "无法识别 SSH 运行环境，请重试检测。",
+      "osVersion": "系统版本",
+      "logicalProcessors": "逻辑处理器",
+      "bootedAt": "启动时间",
       "emptyTitle": "暂无系统信息",
       "emptyHint": "连接 Linux 主机后会在这里显示后台采集结果。",
       "loadingTitle": "正在读取系统信息",
@@ -3124,6 +3128,7 @@
       "uptimeMinutes": "{{minutes}} 分钟"
     },
     "systemMonitor": {
+      "cpuUnavailable": "CPU 数据暂不可用",
       "title": "性能监控",
       "emptyTitle": "等待 SSH 连接",
       "emptyHint": "Linux SSH 连通后自动开始采样。",
@@ -7458,6 +7463,8 @@
     }
   },
   "commandDispatch": {
+    "isolatedExecution": "独立执行",
+    "isolatedHint": "在独立 SSH 通道中运行，使用服务端默认 Shell，不继承当前终端的目录和环境。",
     "editor": "命令编辑",
     "enterToSend": "回车执行",
     "execute": "执行",

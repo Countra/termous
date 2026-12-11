@@ -81,6 +81,7 @@ export function WorkbenchConnectionOverview({
   const credentialLabel = credential
     ? `${credential.name} (${t(`vault.typeName.${credential.type}`)})`
     : t('fields.none')
+  const platform = session?.ssh_runtime ? session.ssh_runtime.platform : host.platform
   const sessionEnded = session?.status === 'disconnected' || session?.status === 'failed'
   const canOpenFiles = session?.status === 'connected' && Boolean(session.host_id)
   const canReconnect = Boolean(session?.ssh_profile_id && sessionEnded)
@@ -112,7 +113,7 @@ export function WorkbenchConnectionOverview({
         </div>
         <div>
           <dt>{t('hosts.platform.label')}</dt>
-          <dd>{t(`hosts.platform.${host.platform}`, { defaultValue: t('fields.none') })}</dd>
+          <dd>{platform ? t(`hosts.platform.${platform}`, { defaultValue: t('fields.none') }) : t('fields.none')}</dd>
         </div>
         <div>
           <dt>{t('hosts.group')}</dt>

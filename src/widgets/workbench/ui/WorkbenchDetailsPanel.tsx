@@ -16,11 +16,13 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { FeatureSidePanel } from '#shared/ui'
-import type { DetailsTabKey } from '../model/workbenchDetails'
+import type { Session } from '#entities/session'
+import { isWorkbenchDetailsTabAvailable, type DetailsTabKey } from '../model/workbenchDetails'
 import snippetStyles from './SnippetWorkbench.module.scss'
 
 interface WorkbenchDetailsPanelProps {
   activeKey: DetailsTabKey
+  runtime?: Session['ssh_runtime']
   collapsed: boolean
   resizing: boolean
   panels: Record<DetailsTabKey, ReactNode>
@@ -31,6 +33,7 @@ interface WorkbenchDetailsPanelProps {
 
 export function WorkbenchDetailsPanel({
   activeKey,
+  runtime,
   collapsed,
   resizing,
   panels,
@@ -52,7 +55,7 @@ export function WorkbenchDetailsPanel({
       onActiveKeyChange={onActiveKeyChange}
       onCollapsedChange={onCollapsedChange}
       onResizePointerDown={onResizePointerDown}
-      tabs={[
+      tabs={([
         {
           key: 'overview',
           label: t('workbench.detailsTabs.overview'),
@@ -132,7 +135,7 @@ export function WorkbenchDetailsPanel({
           icon: <Code2 size={17} aria-hidden="true" />,
           children: panels.snippets,
         },
-      ]}
+      ] satisfies Parameters<typeof FeatureSidePanel<DetailsTabKey>>[0]['tabs']).filter(({ key }) => isWorkbenchDetailsTabAvailable(key, runtime))}
     />
   )
 }

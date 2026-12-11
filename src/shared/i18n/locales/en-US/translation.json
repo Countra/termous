@@ -3093,6 +3093,10 @@
       "transferMetricsAria": "{{progress}}% complete, {{done}} transferred of {{total}} at {{speed}}"
     },
     "systemInfo": {
+      "runtimeUnknown": "The SSH runtime could not be identified. Try detecting it again.",
+      "osVersion": "OS version",
+      "logicalProcessors": "Logical processors",
+      "bootedAt": "Boot time",
       "emptyTitle": "No system info",
       "emptyHint": "Connect to a Linux host to show background-collected details here.",
       "loadingTitle": "Reading system info",
@@ -3130,6 +3134,7 @@
       "uptimeMinutes": "{{minutes}}m"
     },
     "systemMonitor": {
+      "cpuUnavailable": "CPU data is unavailable",
       "title": "Performance",
       "emptyTitle": "Waiting for SSH",
       "emptyHint": "Sampling starts when a Linux SSH session connects.",
@@ -7493,6 +7498,8 @@
     }
   },
   "commandDispatch": {
+    "isolatedExecution": "Independent execution",
+    "isolatedHint": "Runs in a separate SSH channel using the server’s default shell, with its own working directory and environment.",
     "editor": "Command editor",
     "enterToSend": "Press Enter to execute",
     "execute": "Execute",

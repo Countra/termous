@@ -163,6 +163,9 @@ export function CommandDispatchResults({
           </SessionTabStrip>
           <div className={styles['target-detail']}>
             <span>{activeTarget?.endpoint || (activeTarget ? targetTitle(activeTarget, sessions, resolveSessionTitle) : '')}</span>
+            {activeTarget?.execution_mode === 'isolated' && (
+              <span title={t('commandDispatch.isolatedHint')}>{t('commandDispatch.isolatedExecution')}</span>
+            )}
             {activeTarget ? <Tooltip title={targetStatusLabel(activeTarget, t)} classNames={tooltipClassNames}><small>{targetStatusLabel(activeTarget, t)}</small></Tooltip> : null}
           </div>
           <section

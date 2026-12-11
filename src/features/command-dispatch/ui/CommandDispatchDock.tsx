@@ -93,6 +93,9 @@ export function CommandDispatchDock({
     }
   }, [activeResultSessionId, task])
 
+  const hasIndependentTargets = sessions.some((session) => (
+    session.ssh_runtime?.isolated_command && targetSessionIds.includes(session.id)
+  ))
   const commandTooLarge = commandDispatchUTF8ByteLength(command) > maximumCommandDispatchBytes
   const tooManyTargets = targetSessionIds.length > maximumCommandDispatchTargets
   const validationMessage = tooManyTargets
@@ -196,6 +199,7 @@ export function CommandDispatchDock({
           invalid={commandTooLarge}
           validationMessage={validationMessage}
           targetCount={targetSessionIds.length}
+          hasIndependentTargets={hasIndependentTargets}
         />
         <CommandDispatchResults
           state={state}

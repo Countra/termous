@@ -224,6 +224,8 @@ export interface Session {
   inventory_status?: InventoryStatus
   inventory_message?: string
   linux_system_info?: LinuxSystemInfo
+  ssh_runtime?: SSHRuntime
+  windows_system_info?: WindowsSystemInfo
   started_at: string
   connected_at?: string
   ended_at?: string
@@ -231,4 +233,45 @@ export interface Session {
   exit_code?: number
   pty_cols: number
   pty_rows: number
+}
+
+export interface SSHRuntime {
+  status: 'probing' | 'unknown' | 'ready'
+  platform?: 'linux' | 'windows'
+  directory_follow: boolean
+  isolated_command: boolean
+  linux_tools: boolean
+  observability?: {
+    monitor?: MonitorCapabilities
+    process?: ProcessCapabilities
+  }
+}
+
+export interface MonitorCapabilities {
+  minimum_interval_seconds: number
+  cpu_cores: boolean
+  load_average: boolean
+  swap: boolean
+  disk_io: boolean
+}
+
+export interface ProcessCapabilities {
+  port_filter: boolean
+  sort_options: ('cpu' | 'memory' | 'pid' | 'name' | 'runtime')[]
+  default_sort: 'cpu' | 'memory' | 'pid' | 'name' | 'runtime'
+  terminate: boolean
+  usage_percent: boolean
+  context_details: boolean
+}
+
+export interface WindowsSystemInfo {
+  hostname: string
+  os_name: string
+  os_version: string
+  build: string
+  architecture: string
+  logical_processors: number
+  memory_total_bytes: number
+  booted_at?: string
+  collected_at: string
 }

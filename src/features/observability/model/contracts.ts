@@ -5,6 +5,7 @@ import type {
   RemoteProcessTerminateResult,
   RemoteProcessTerminateSignal,
 } from '#entities/observability'
+import type { Session } from '#entities/session'
 
 interface ObservabilityRequestOptions {
   signal?: AbortSignal
@@ -31,6 +32,8 @@ export interface ObservabilityGateway {
 }
 
 export interface ObservabilitySessionContext {
+  ssh_runtime?: Session['ssh_runtime']
+  windows_system_info?: Session['windows_system_info']
   id: string
   kind: 'ssh' | 'local'
   status: string

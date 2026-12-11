@@ -1,3 +1,5 @@
+import type { Session } from '#entities/session'
+
 export type DetailsTabKey =
   | 'overview'
   | 'files'
@@ -29,4 +31,17 @@ export function parseDetailsTabKey(value: unknown): DetailsTabKey {
     value === 'overview'
     ? value
     : 'overview'
+}
+
+const linuxToolTabs = new Set<DetailsTabKey>(['services', 'crontab', 'docker', 'firewall', 'aliases'])
+
+export function isWorkbenchDetailsTabAvailable(tab: DetailsTabKey, runtime?: NonNullable<Session['ssh_runtime']>) {
+  if (!runtime) return true
+  if (linuxToolTabs.has(tab)) return runtime.linux_tools
+  if (tab === 'monitor' || tab === 'processes') {
+    return runtime.status === 'ready' && (!runtime.observability || Boolean(
+      tab === 'monitor' ? runtime.observability.monitor : runtime.observability.process,
+    ))
+  }
+  return true
 }

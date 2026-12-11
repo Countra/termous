@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
-import type { LinuxMonitorSnapshot, LinuxMonitorStatus } from '#entities/observability'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { MonitorSnapshot, MonitorStatus } from '#entities/observability'
 import type { ObservabilityGateway } from './contracts'
 
 type MonitorMessage =
-  | { type: 'status' | 'error'; status?: LinuxMonitorStatus; message?: string; code?: string }
-  | { type: 'sample'; sample?: LinuxMonitorSnapshot }
+  | { type: 'status' | 'error'; status?: MonitorStatus; message?: string; code?: string }
+  | { type: 'sample'; sample?: MonitorSnapshot }
   | { type: 'pong' }
 
 export interface MonitorTrendSample {
@@ -22,9 +22,9 @@ interface NetworkTotals {
 
 interface MonitorState {
   connection: 'connecting' | 'open' | 'reconnecting' | 'closed'
-  status: LinuxMonitorStatus
+  status: MonitorStatus
   message: string
-  sample: LinuxMonitorSnapshot | null
+  sample: MonitorSnapshot | null
   history: MonitorTrendSample[]
   networkTotals: ReadonlyMap<string, NetworkTotals>
 }
@@ -54,6 +54,15 @@ export function useSessionMonitor(
   const [paused, setPaused] = useState(false)
   const [state, setState] = useState(initialState)
   const [attempt, setAttempt] = useState(0)
+
+  useLayoutEffect(() => {
+    // 切换采集源时清除本地基线。当前来源的重连和手动重试仍保留历史。
+    pausedRef.current = null
+    pauseConfirmedRef.current = false
+    latestSampleAtRef.current = null
+    setPaused(false)
+    setState(initialState)
+  }, [api, sessionId])
 
   useEffect(() => {
     intervalRef.current = intervalSeconds
@@ -133,7 +142,7 @@ export function useSessionMonitor(
           const terminal = message.status === 'unsupported' ||
             message.code === 'SESSION_NOT_FOUND' || message.code === 'SSH_CONNECT_FAILED'
           setState((current) => ({
-            ...current,
+            ...(terminal ? initialState : current),
             connection: terminal ? 'closed' : current.connection,
             status: message.status ?? current.status,
             message: message.message ?? '',
@@ -200,7 +209,7 @@ function parseMonitorMessage(data: unknown): MonitorMessage | null {
   }
 }
 
-function normalizeSnapshot(sample: LinuxMonitorSnapshot): LinuxMonitorSnapshot | null {
+function normalizeSnapshot(sample: MonitorSnapshot): MonitorSnapshot | null {
   if (!sample.cpu || !sample.memory || !Number.isFinite(Date.parse(sample.collected_at))) return null
   const diskIO = sample.disk_io
   return {
@@ -215,7 +224,7 @@ function normalizeSnapshot(sample: LinuxMonitorSnapshot): LinuxMonitorSnapshot |
   }
 }
 
-function appendSample(current: MonitorState, sample: LinuxMonitorSnapshot): MonitorState {
+function appendSample(current: MonitorState, sample: MonitorSnapshot): MonitorState {
   const time = Date.parse(sample.collected_at)
   if (current.sample?.collected_at === sample.collected_at) {
     return { ...current, status: sample.status, message: '' }
@@ -224,8 +233,8 @@ function appendSample(current: MonitorState, sample: LinuxMonitorSnapshot): Moni
   const point: MonitorTrendSample = {
     time,
     intervalSeconds: sample.interval_seconds,
-    cpuPercent: sample.status === 'ready' ? sample.cpu.usage_percent : null,
-    networks: sample.status === 'ready' ? sample.networks.map((network) => ({
+    cpuPercent: sample.status === 'ready' && !sample.cpu_unavailable ? sample.cpu.usage_percent : null,
+    networks: sample.status === 'ready' && !sample.network_warming ? sample.networks.map((network) => ({
       name: network.name,
       rxRate: network.rx_bytes_per_sec,
       txRate: network.tx_bytes_per_sec,

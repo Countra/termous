@@ -1645,7 +1645,7 @@ function WorkbenchFilesPanelContent({
               loading={pastePending}
             />
           </Tooltip>
-          <Tooltip title={followTooltip}>
+          {session?.ssh_runtime?.directory_follow !== false && <Tooltip title={followTooltip}>
             <div
               className={controlsClassName('workbench-files-follow')}
               data-state={followVisualState}
@@ -1668,7 +1668,7 @@ function WorkbenchFilesPanelContent({
                 onChange={files.setFollowTerminal}
               />
             </div>
-          </Tooltip>
+          </Tooltip>}
           <Dropdown
             menu={{
               items: [

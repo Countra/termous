@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
-  LinuxMonitorSnapshot,
+  MonitorSnapshot,
   RemoteProcessListResult,
   RemoteProcessTerminateResult,
 } from '#entities/observability'
@@ -59,7 +59,7 @@ const connectedSession = {
   pty_rows: 32,
 } as ObservabilitySessionContext
 
-function monitorSample(index: number): LinuxMonitorSnapshot {
+function monitorSample(index: number): MonitorSnapshot {
   return {
     status: 'ready',
     collected_at: new Date(Date.UTC(2026, 0, 1, 0, 0, index * 5)).toISOString(),
@@ -161,6 +161,37 @@ describe('会话监控运行时合同', () => {
     expect(view.result.current.history[0].cpuPercent).toBe(2)
     expect(view.result.current.history[0]).not.toHaveProperty('cpu')
     expect(view.result.current.sample?.cpu.cores).toEqual([{ name: 'cpu0', usage_percent: 121 }])
+  })
+
+  it('切换采集源时清除快照、历史和暂停状态', () => {
+    const api = {
+      sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
+    } as unknown as ObservabilityGateway
+    const view = renderHook(({ id }) => useSessionMonitor(api, id, 5), { initialProps: { id: 'session-a' } })
+    const first = FakeWebSocket.instances[0]
+    act(() => {
+      first.open()
+      first.emit({ type: 'sample', sample: monitorSample(1) })
+      view.result.current.setSamplingPaused(true)
+    })
+    expect(view.result.current.history).toHaveLength(1)
+    expect(view.result.current.paused).toBe(true)
+
+    view.rerender({ id: 'session-b' })
+    expect(first.closeCalls).toBe(1)
+    expect(view.result.current.sample).toBeNull()
+    expect(view.result.current.history).toEqual([])
+    expect(view.result.current.paused).toBe(false)
+
+    const second = FakeWebSocket.instances[1]
+    act(() => {
+      second.open()
+      first.emit({ type: 'sample', sample: monitorSample(2) })
+      const sample = monitorSample(1)
+      sample.cpu.usage_percent = 37
+      second.emit({ type: 'sample', sample })
+    })
+    expect(view.result.current.history.map((point) => point.cpuPercent)).toEqual([37])
   })
 
   it('更改间隔复用通道，监控通道重连时保留暂停与快照', () => {
@@ -291,6 +322,47 @@ describe('会话监控运行时合同', () => {
 })
 
 describe('远端进程运行时合同', () => {
+  it('首次请求缺少错误详情时停止自动重试，仍可手动恢复', async () => {
+    const sessionProcesses = vi.fn()
+      .mockRejectedValueOnce(undefined)
+      .mockResolvedValueOnce(processList(42))
+    const api = { sessionProcesses } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionProcesses({ api, session: connectedSession, enabled: true }))
+    await waitFor(() => expect(view.result.current.error).toBe(''))
+    expect(view.result.current.loading).toBe(false)
+    expect(sessionProcesses).toHaveBeenCalledTimes(1)
+
+    await act(async () => view.result.current.refresh())
+    expect(sessionProcesses).toHaveBeenCalledTimes(2)
+    expect(view.result.current.error).toBeNull()
+    expect(view.result.current.list?.items[0].pid).toBe(42)
+  })
+
+  it('按采集源能力选择初始排序并禁用终止操作', async () => {
+    const sessionProcesses = vi.fn(async () => processList(42))
+    const terminateSessionProcess = vi.fn()
+    const api = { sessionProcesses, terminateSessionProcess } as unknown as ObservabilityGateway
+    const session: ObservabilitySessionContext = {
+      ...connectedSession,
+      ssh_runtime: {
+        status: 'ready', platform: 'linux', directory_follow: true, isolated_command: false, linux_tools: true,
+        observability: {
+          process: {
+            default_sort: 'memory', sort_options: ['memory'], terminate: false,
+            port_filter: false, usage_percent: false, context_details: false,
+          },
+        },
+      },
+    }
+    const view = renderHook(() => useSessionProcesses({ api, session, enabled: true }))
+    await waitFor(() => expect(view.result.current.list?.items[0].pid).toBe(42))
+    expect(sessionProcesses).toHaveBeenCalledWith(
+      session.id, expect.objectContaining({ sort: 'memory' }), expect.anything(),
+    )
+    expect(await view.result.current.terminateProcess(42)).toBeNull()
+    expect(terminateSessionProcess).not.toHaveBeenCalled()
+  })
+
   it('禁用时不请求，并将合法 PID、端口和排序转换为 API 查询', async () => {
     const sessionProcesses = vi.fn(async () => processList(42))
     const api = { sessionProcesses } as unknown as ObservabilityGateway

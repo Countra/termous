@@ -44,6 +44,8 @@ export function WorkbenchSystemInfoPanel({
 }: WorkbenchSystemInfoPanelProps) {
   const status = session?.inventory_status ?? 'idle'
   const info = session?.linux_system_info
+  const windows = session?.windows_system_info
+  const runtimeUnknown = session?.ssh_runtime?.status === 'unknown'
   const [expandedKeys, setExpandedKeys] = useState(() => new Set<string>())
   if (!session || session.kind !== 'ssh' || session.status !== 'connected') {
     return (
@@ -54,7 +56,7 @@ export function WorkbenchSystemInfoPanel({
       />
     )
   }
-  if ((status === 'collecting' || status === 'idle') && !requestError) {
+  if ((status === 'collecting' || status === 'idle') && !requestError && !runtimeUnknown) {
     return (
       <div className={styles['system-info-loading']}>
         <div>
@@ -65,15 +67,15 @@ export function WorkbenchSystemInfoPanel({
       </div>
     )
   }
-  if (status !== 'ready' || !info) {
-    const failed = status === 'failed' || Boolean(requestError)
+  if (status !== 'ready' || (!info && !windows)) {
+    const failed = status === 'failed' || Boolean(requestError) || runtimeUnknown
     return (
       <WorkbenchEmptyState
         className={`system-info-message is-${status}`}
         tone={failed ? 'danger' : 'warning'}
         icon={<TriangleAlert size={18} />}
         title={status === 'unsupported' ? t('workbench.systemInfo.unsupportedTitle') : t('workbench.systemInfo.failedTitle')}
-        description={requestError || session.inventory_message || t('workbench.systemInfo.failedHint')}
+        description={requestError || (runtimeUnknown ? t('workbench.systemInfo.runtimeUnknown') : session.inventory_message) || t('workbench.systemInfo.failedHint')}
         action={failed ? (
           <Button
             size="small"
@@ -89,7 +91,9 @@ export function WorkbenchSystemInfoPanel({
       />
     )
   }
-  const nodes = buildSystemInfoTree(info, t)
+  const nodes = windows ? buildWindowsInfoTree(windows, t) : info ? buildSystemInfoTree(info, t) : []
+  const osName = info?.os_pretty_name || info?.os_name || windows?.os_name || t('workbench.systemInfo.unknownOS')
+  const collectedAt = info?.collected_at || windows?.collected_at
   const toggleNode = (key: string) => {
     setExpandedKeys((current) => {
       const next = new Set(current)
@@ -106,12 +110,12 @@ export function WorkbenchSystemInfoPanel({
       <div className={styles['system-info-summary']}>
         <span className={styles['system-info-platform']}>
           <Server size={14} />
-          {t('hosts.platform.linux')}
+          {t(windows ? 'hosts.platform.windows' : 'hosts.platform.linux')}
         </span>
-        <Tooltip title={info.os_pretty_name || info.os_name || t('workbench.systemInfo.unknownOS')}>
-          <strong>{info.os_pretty_name || info.os_name || t('workbench.systemInfo.unknownOS')}</strong>
+        <Tooltip title={osName}>
+          <strong>{osName}</strong>
         </Tooltip>
-        <span>{info.collected_at ? t('workbench.systemInfo.collectedAt', { time: formatWorkbenchTime(info.collected_at) }) : t('fields.none')}</span>
+        <span>{collectedAt ? t('workbench.systemInfo.collectedAt', { time: formatWorkbenchTime(collectedAt) }) : t('fields.none')}</span>
       </div>
       <div className={styles['system-info-tree']} role="tree">
         {nodes.map((node) => (
@@ -192,6 +196,17 @@ function buildSystemInfoTree(info: NonNullable<Session['linux_system_info']>, t:
     buildSystemNetworkNode(info, t),
     { key: 'architecture', icon: <Cable size={15} />, label: t('workbench.systemInfo.architecture'), value: valueOrNone(info.architecture, t) },
     { key: 'uptime', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.uptime'), value: formatUptime(info.uptime_seconds, t) },
+  ]
+}
+
+function buildWindowsInfoTree(info: NonNullable<Session['windows_system_info']>, t: WorkbenchTranslate): SystemInfoTreeNode[] {
+  return [
+    { key: 'hostname', icon: <Monitor size={15} />, label: t('workbench.systemInfo.hostname'), value: valueOrNone(info.hostname, t) },
+    { key: 'version', icon: <Layers size={15} />, label: t('workbench.systemInfo.osVersion'), value: valueOrNone([info.os_version, info.build].filter(Boolean).join(' · '), t) },
+    { key: 'cpu', icon: <Cpu size={15} />, label: t('workbench.systemInfo.logicalProcessors'), value: info.logical_processors > 0 ? String(info.logical_processors) : t('fields.none') },
+    { key: 'memory', icon: <HardDrive size={15} />, label: t('workbench.systemInfo.memory'), value: formatMemory(info.memory_total_bytes, t) },
+    { key: 'architecture', icon: <Cable size={15} />, label: t('workbench.systemInfo.architecture'), value: valueOrNone(info.architecture, t) },
+    { key: 'booted', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.bootedAt'), value: info.booted_at ? formatWorkbenchTime(info.booted_at) : t('fields.none') },
   ]
 }
 
