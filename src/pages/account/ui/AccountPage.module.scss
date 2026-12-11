@@ -126,7 +126,7 @@
   font-size: 13px;
   font-weight: 550;
 
-  &:enabled:not([aria-busy='true']):is(:hover, :active) {
+  &:enabled:is(:hover, :active) {
     border-color: color-mix(in srgb, var(--danger) 42%, var(--border));
     background: color-mix(in srgb, var(--danger) 8%, transparent);
     color: color-mix(in srgb, var(--danger) 85%, var(--text-primary));
@@ -191,4 +191,11 @@
   align-items: center;
   gap: 7px;
   white-space: nowrap;
+}
+
+.logout-account {
+  overflow-wrap: anywhere;
+  margin-bottom: 8px;
+  color: var(--text-primary);
+  font-weight: 600;
 }

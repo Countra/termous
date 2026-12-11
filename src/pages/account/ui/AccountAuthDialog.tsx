@@ -52,11 +52,17 @@ export function AccountAuthDialog({ api, onClose, onAuthenticated, reauthenticat
     if (attempt?.api !== api || !current?.current_session_id || !signInComplete(current)
       || current.generation === attempt.generation || current.current_session_id === attempt.sessionId) return
     signInAttempt.current = undefined
+    const summary = reauthenticate
+      ? current.email || t('cloud.reauthWelcome')
+      : current.email ? t('cloud.loginWelcomeAccount', { email: current.email }) : t('cloud.loginWelcome')
     notification.success({
-      key: 'cloud-login-success', title: t('cloud.loginSuccess'), duration: 4, role: 'status',
-      style: { width: 'max-content' }, closable: { 'aria-label': t('app.close') },
+      key: 'cloud-login-success',
+      title: t(reauthenticate ? 'cloud.reauthSuccess' : 'cloud.loginSuccess'),
+      description: <div className={styles['sign-in-summary']} title={summary}>{summary}</div>,
+      duration: 5, role: 'status',
+      style: { width: 320 }, closable: { 'aria-label': t('app.close') },
     })
-  }), [api, notification, t])
+  }), [api, notification, reauthenticate, t])
   useEffect(() => {
     // 密码和扫码都以 Core 的最终认证状态为准，不把二步验证挑战视为登录成功。
     if (signInComplete(status)) (onAuthenticated ?? onClose)()

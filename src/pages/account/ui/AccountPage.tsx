@@ -7,7 +7,7 @@ import type { CloudGateway } from '#entities/cloud'
 import { isCloudConnectionError } from '#entities/cloud'
 import { SettingsGatewayContext, type SettingsGateway } from '#entities/settings'
 import { AccountDevices, AccountEmergencyRecovery, AccountProfile, AccountSecurity, AccountSync, useCloudAccount, type CloudProfileController } from '#features/cloud-account'
-import { FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
+import { ConfirmDialog, FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
 import { RemoteAccountAccess } from '#features/remote-control'
 import { AccountAuthDialog } from './AccountAuthDialog'
 import styles from './AccountPage.module.scss'
@@ -42,6 +42,7 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
   const { t } = useTranslation()
   const { status, busy, error, run } = useCloudAccount(api)
   const [reauthGeneration, setReauthGeneration] = useState<string>()
+  const [logoutTarget, setLogoutTarget] = useState<{ api: CloudGateway; generation: string }>()
   const loggedIn = status?.authenticated
   const emergencyAvailable = status?.device_status === 'active' && Boolean(status.binding_id)
     && (!loggedIn || status.error_code === 'login_required' || status.error_code === 'refresh_unconfirmed')
@@ -54,6 +55,15 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
     /> : null
 
   if (!status || !loggedIn) return null
+
+  const logoutOpen = logoutTarget?.api === api && logoutTarget.generation === status.generation
+  function confirmLogout() {
+    const current = api.getStatus()
+    if (busy || logoutTarget?.api !== api || !current?.authenticated || current.generation !== logoutTarget.generation) return
+    void run(() => api.logout(logoutTarget.generation)).then(result => {
+      if (result) setLogoutTarget(target => target === logoutTarget ? undefined : target)
+    })
+  }
 
   const name = profile.profile?.name || status.email || t('nav.account')
   const remoteLocation = remoteAccessLocation?.generation === status.generation && activeTab === 'devices' ? remoteAccessLocation : undefined
@@ -79,7 +89,7 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
       </div>
       <div className={styles['header-actions']}>
         {needsVerification ? <Button icon={<KeyRound size={15} />} disabled={busy} onClick={() => setReauthGeneration(status.generation)}>{t('cloud.reconnectAccount')}</Button> : null}
-        <Button className={styles.logout} icon={<LogOut size={15} aria-hidden="true" />} loading={busy} aria-busy={busy} onClick={() => void run(() => api.logout(status.generation))}>
+        <Button className={styles.logout} icon={<LogOut size={15} aria-hidden="true" />} disabled={busy} aria-haspopup="dialog" onClick={() => setLogoutTarget({ api, generation: status.generation })}>
           {t('cloud.logout')}
         </Button>
         {emergencyAvailable ? <AccountEmergencyRecovery key={status.generation} api={api} generation={status.generation} busy={busy} run={run}>
@@ -87,6 +97,20 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
         </AccountEmergencyRecovery> : null}
       </div>
     </header>
+    <ConfirmDialog
+      open={logoutOpen}
+      title={t('cloud.logoutTitle')}
+      description={<>
+        {status.email && <div className={styles['logout-account']} title={status.email}>{status.email}</div>}
+        {t('cloud.logoutDescription')}
+      </>}
+      icon={<LogOut size={20} />}
+      confirmLabel={t('cloud.logout')}
+      confirmLoading={busy}
+      danger
+      onCancel={() => setLogoutTarget(undefined)}
+      onConfirm={confirmLogout}
+    />
     {reauthGeneration !== status.generation ? feedback : null}
     {reauthGeneration === status.generation ? <AccountAuthDialog key={`reauth-${status.generation}`} api={api} reauthenticate onClose={() => setReauthGeneration(undefined)} /> : null}
     <Tabs className={styles.tabs} key={`tabs-${status.generation}`} activeKey={activeTab} onChange={(tab) => {

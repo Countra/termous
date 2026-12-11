@@ -64,7 +64,30 @@ describe('云账号页', () => {
     await waitFor(() => expect(toggle).toBeChecked())
     await waitFor(() => expect(toggle).toBeEnabled())
     fireEvent.click(logout)
+    const dialog = within(await screen.findByRole('dialog', { name: '退出当前账号？' }))
+    expect(dialog.getByText('退出当前账号？')).toBeInTheDocument()
+    expect(api.logout).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole('button', { name: /取\s*消/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.logout).not.toHaveBeenCalled()
+    fireEvent.click(logout)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '退出登录' }))
     await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1))
+  })
+
+  it('切换 Core 连接后，旧弹窗不能确认退出新连接中的账号', async () => {
+    const logged: CloudStatus = { ...initial, authenticated: true, phase: 'ready', email: 'old@example.test' }
+    const first = setup(logged)
+    const next = setup({ ...logged, email: 'new@example.test' })
+    const view = render(<AccountPage api={first.cloud} />)
+    fireEvent.click(screen.getByRole('button', { name: '退出登录' }))
+    const dialog = await screen.findByRole('dialog', { name: '退出当前账号？' })
+    const oldConfirm = within(dialog).getByRole('button', { name: '退出登录' })
+    view.rerender(<AccountPage api={next.cloud} />)
+    fireEvent.click(oldConfirm)
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(first.api.logout).not.toHaveBeenCalled()
+    expect(next.api.logout).not.toHaveBeenCalled()
   })
 
   it('正式页面显式接入设置网关，已确认设备可直接开启自动同步', async () => {

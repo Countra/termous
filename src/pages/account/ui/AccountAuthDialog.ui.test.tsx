@@ -120,11 +120,16 @@ test('扫码完成后关闭弹层并显示一次全局提示', async () => {
   render(<AccountAuthDialog api={api} onClose={close} />)
   fireEvent.click(screen.getByText('扫码登录'))
   await waitFor(() => expect(qrLogin).toHaveBeenCalled())
-  const signedIn: CloudStatus = { ...initial, generation: 'authenticated', revision: 2, authenticated: true, phase: 'ready', current_session_id: 'fixture-session' }
+  const signedIn: CloudStatus = { ...initial, generation: 'authenticated', revision: 2, authenticated: true, phase: 'ready',
+    current_session_id: 'fixture-session', email: 'signed-in@example.test' }
   act(() => { state.accept(signedIn) })
   await waitFor(() => expect(close).toHaveBeenCalledOnce())
   const notice = await screen.findByText('登录成功')
   expect(notice.closest('[role="dialog"]')).toBeNull()
+  const content = within(notice.closest<HTMLElement>('[role="status"]')!)
+  const summary = '欢迎你，signed-in@example.test'
+  expect(content.getByText(summary)).toHaveAttribute('title', summary)
+  expect(content.queryByText('欢迎使用 Termous。')).not.toBeInTheDocument()
   act(() => { state.accept({ ...signedIn, revision: 3 }) })
   expect(screen.getAllByText('登录成功')).toHaveLength(1)
   expect(login).not.toHaveBeenCalled()
