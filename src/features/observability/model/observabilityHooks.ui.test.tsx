@@ -190,6 +190,39 @@ describe('会话监控运行时合同', () => {
     expect(socket.sent).toEqual([])
   })
 
+  it('网卡和磁盘重建基准时仅对应设备趋势断开，其他设备保留真实零值', () => {
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5, true))
+    const socket = FakeWebSocket.instances[0]
+    const sample = (index: number) => ({
+      type: 'sample',
+      sample: {
+        ...monitorSample(index),
+        disk_io: {
+          status: 'ready', throughput_only: true,
+          devices: ['c', 'd'].map((name) => ({
+            name, read_bytes_per_sec: 0, write_bytes_per_sec: 5, warming: index === 2 && name === 'd',
+          })),
+        },
+        networks: ['a', 'b'].map((name) => ({
+          name, rx_bytes: index * 20, tx_bytes: index * 10, rx_bytes_per_sec: 0, tx_bytes_per_sec: 2,
+          warming: index === 2 && name === 'b',
+        })),
+      },
+    })
+    act(() => {
+      socket.open()
+      socket.emit(sample(1))
+      socket.emit(sample(2))
+      socket.emit(sample(3))
+    })
+    expect(view.result.current.history[1].networks).toEqual([{ name: 'a', rxRate: 0, txRate: 2 }])
+    expect(view.result.current.history[1].devices).toEqual([{ name: 'c', readRate: 0, writeRate: 5 }])
+    expect(view.result.current.history[2].devices).toHaveLength(2)
+    expect(view.result.current.networkTotals.get('a')?.rxBytes).toBe(40)
+    expect(view.result.current.networkTotals.get('b')?.rxBytes).toBe(20)
+    expect(view.result.current.sample?.disk_io.throughput_only).toBe(true)
+  })
+
   it('主动退订立即移除监听，迟到的建连、采样和关闭事件不能触发回调', () => {
     const listener = { open: vi.fn(), message: vi.fn(), close: vi.fn() }
     const subscription = api.subscribeMonitor('session-a', listener)
@@ -402,6 +435,63 @@ describe('会话监控运行时合同', () => {
 })
 
 describe('远端进程运行时合同', () => {
+  it('同一会话 ID 更换实例后，旧详情和操作回调不能影响新实例', async () => {
+    const pending = deferred<unknown>()
+    const sessionProcessDetail = vi.fn().mockReturnValueOnce(pending.promise)
+    const terminateSessionProcess = vi.fn()
+    const sessionProcesses = vi.fn().mockResolvedValueOnce(processList(11)).mockResolvedValueOnce(processList(22))
+    const api = { sessionProcesses, sessionProcessDetail, terminateSessionProcess } as unknown as ObservabilityGateway
+    const view = renderHook(({ session }) => useSessionProcesses({ api, session, enabled: true }), {
+      initialProps: { session: connectedSession },
+    })
+    await waitFor(() => expect(view.result.current.list?.items[0].pid).toBe(11))
+    act(() => { void view.result.current.selectProcess(11) })
+    const previous = view.result.current
+    view.rerender({ session: { ...connectedSession, started_at: '2026-01-02T00:00:00Z' } })
+    expect(sessionProcessDetail.mock.calls[0][2].signal.aborted).toBe(true)
+    await act(async () => {
+      pending.resolve({ summary: processList(11).items[0] })
+      await previous.refresh()
+      await previous.terminateProcess(11)
+    })
+    expect(sessionProcesses).toHaveBeenCalledTimes(2)
+    expect(terminateSessionProcess).not.toHaveBeenCalled()
+    expect(sessionProcessDetail).toHaveBeenCalledOnce()
+    expect(view.result.current.detail).toBeNull()
+    expect(view.result.current.list?.items[0].pid).toBe(22)
+  })
+
+  it('进入详情取消列表更新，手动与定时刷新只请求当前 PID，返回后恢复列表刷新', async () => {
+    vi.useFakeTimers()
+    try {
+      const late = deferred<RemoteProcessListResult>()
+      const sessionProcesses = vi.fn().mockResolvedValue(processList(42))
+      const sessionProcessDetail = vi.fn().mockResolvedValue({ summary: processList(42).items[0] })
+      const api = { sessionProcesses, sessionProcessDetail } as unknown as ObservabilityGateway
+      const view = renderHook(() => useSessionProcesses({ api, session: connectedSession, enabled: true }))
+      await act(async () => view.result.current.updateQuery({ autoRefreshSeconds: 5 }))
+      sessionProcesses.mockReturnValueOnce(late.promise)
+      act(() => { void view.result.current.refresh() })
+      await act(async () => view.result.current.selectProcess(42))
+      expect(sessionProcesses.mock.calls[1][2].signal.aborted).toBe(true)
+      await act(async () => {
+        late.resolve(processList(99))
+        await late.promise
+      })
+      await act(async () => view.result.current.refresh())
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(sessionProcesses).toHaveBeenCalledTimes(2)
+      expect(sessionProcessDetail).toHaveBeenCalledTimes(3)
+      expect(view.result.current.list?.items[0].pid).toBe(42)
+      act(() => view.result.current.clearSelection())
+      await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+      expect(sessionProcesses).toHaveBeenCalledTimes(3)
+      expect(sessionProcessDetail).toHaveBeenCalledTimes(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('重复下发等价能力快照不会推迟自动刷新，切换后旧会话不能再终止进程', async () => {
     vi.useFakeTimers()
     try {

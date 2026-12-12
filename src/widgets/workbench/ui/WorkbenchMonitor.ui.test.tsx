@@ -140,4 +140,8 @@ it('首次进入监控页前已采样，切换会话和折叠面板不重启采�
   view.rerender(details('monitor', 'ssh-b', false, sessions.slice(1)))
   expect(first.close).toHaveBeenCalledOnce()
   expect(second.close).not.toHaveBeenCalled()
+  view.rerender(details('monitor', 'ssh-b', false, [{ ...sessions[1], started_at: '2026-01-02T00:00:00Z' }]))
+  expect(second.close).toHaveBeenCalledOnce()
+  expect(MonitorTestSocket.sockets).toHaveLength(3)
+  expect(screen.queryByRole('region', { name: '内存使用' })).toBeNull()
 })

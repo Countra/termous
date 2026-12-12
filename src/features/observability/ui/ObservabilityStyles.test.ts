@@ -10,6 +10,7 @@ const processSource = readFileSync(
   fileURLToPath(new URL('./ProcessPanel.tsx', import.meta.url)),
   'utf8',
 )
+const resultsSource = readFileSync(new URL('./ProcessResults.tsx', import.meta.url), 'utf8')
 const throughputSource = readFileSync(new URL('./MonitorThroughput.tsx', import.meta.url), 'utf8')
 const monitorSelectSource = readFileSync(new URL('./monitorSelect.ts', import.meta.url), 'utf8')
 const chartSource = readFileSync(new URL('./monitorChartOptions.ts', import.meta.url), 'utf8')
@@ -21,7 +22,7 @@ test('监控与进程面板使用私有 Module 类并局部约束 Portal', () =>
   assert.match(monitorStyles, /\.select-menu :global\(\.ant-select-item-option-content\)/)
   assert.match(monitorStyles, /\.time-chart:global\(\.echart-view\)/)
   assert.match(processSource, /<FilterPopover/)
-  assert.match(processSource, /styles\['process-state-tooltip-root'\]/)
+  assert.match(resultsSource, /styles\['process-state-tooltip-root'\]/)
   assert.match(monitorSelectSource, /popupClassName: styles\['select-menu'\]/)
   assert.match(chartSource, /className: styles\['chart-tooltip'\]/)
 })

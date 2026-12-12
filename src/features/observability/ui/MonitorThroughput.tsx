@@ -100,6 +100,7 @@ export function MonitorNetwork({
 }: NetworkMonitorProps) {
   const { t, i18n } = useTranslation()
   const device = selectMonitorNetwork(networks, preferredName, defaultRouteInterface)
+  const waiting = warming || device?.warming
   const name = device?.name
   const total = name ? totals.get(name) : undefined
   const download = t('workbench.systemMonitor.download')
@@ -134,8 +135,8 @@ export function MonitorNetwork({
       {device ? (
         <>
           <Rates
-            first={{ label: download, icon: <ArrowDown size={12} aria-hidden="true" />, value: warming ? null : device.rx_bytes_per_sec, detail: t('workbench.systemMonitor.networkTotal', { value: formatBytes(total?.rxBytes ?? 0) }) }}
-            second={{ label: upload, icon: <ArrowUp size={12} aria-hidden="true" />, value: warming ? null : device.tx_bytes_per_sec, detail: t('workbench.systemMonitor.networkTotal', { value: formatBytes(total?.txBytes ?? 0) }) }}
+            first={{ label: download, icon: <ArrowDown size={12} aria-hidden="true" />, value: waiting ? null : device.rx_bytes_per_sec, detail: t('workbench.systemMonitor.networkTotal', { value: formatBytes(total?.rxBytes ?? 0) }) }}
+            second={{ label: upload, icon: <ArrowUp size={12} aria-hidden="true" />, value: waiting ? null : device.tx_bytes_per_sec, detail: t('workbench.systemMonitor.networkTotal', { value: formatBytes(total?.txBytes ?? 0) }) }}
           />
           <EChartView className={styles['time-chart']} theme={theme} option={option} />
         </>
@@ -166,7 +167,7 @@ export function MonitorDiskIO({ diskIO, preferredName, onSelect, history, theme 
     'rate',
   ), [history, locale, name, read, theme, write])
   const label = t('workbench.systemMonitor.diskIO')
-  const warming = diskIO.status === 'warming'
+  const warming = diskIO.status === 'warming' || device?.warming
 
   return (
     <section className={styles['metric-card']} aria-label={label}>
@@ -181,7 +182,7 @@ export function MonitorDiskIO({ diskIO, preferredName, onSelect, history, theme 
             second={{ label: write, value: warming ? null : device.write_bytes_per_sec }}
           />
           <EChartView className={styles['time-chart']} theme={theme} option={option} />
-          {!warming ? (
+          {warming ? <p className={styles['metric-state']}>{t('workbench.systemMonitor.baseline')}</p> : !diskIO.throughput_only && (
             <dl className={styles['disk-facts']}>
               <div>
                 <dt>{t('workbench.systemMonitor.diskIOPS')}</dt>
@@ -200,7 +201,7 @@ export function MonitorDiskIO({ diskIO, preferredName, onSelect, history, theme 
                 <dd>{device.in_flight}</dd>
               </div>
             </dl>
-          ) : <p className={styles['metric-state']}>{t('workbench.systemMonitor.baseline')}</p>}
+          )}
         </>
       ) : (
         <p className={styles['metric-state']}>

@@ -1,5 +1,11 @@
 import type { Session } from './types.ts'
 
+// 平台扩展沿用各自的快照字段，界面统一读取型号与网络，也兼容不包含它们的旧快照。
+export function sessionInventoryDetails(session: Session) {
+  const details = session.linux_system_info ?? session.windows_system_info
+  return { cpuModel: details?.cpu_model, network: details?.network }
+}
+
 // 旧版 Core 没有观测修订号。请求防护和页面错误提示共用同一份状态签名。
 export function sessionInventorySignature(session: Partial<Session> | null) {
   if (session?.observation_revision !== undefined) return String(session.observation_revision)

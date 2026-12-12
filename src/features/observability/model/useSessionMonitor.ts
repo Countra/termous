@@ -205,6 +205,7 @@ function normalizeSnapshot(sample: MonitorSnapshot): MonitorSnapshot | null {
     networks: Array.isArray(sample.networks) ? sample.networks : [],
     disks: Array.isArray(sample.disks) ? sample.disks : [],
     disk_io: {
+      throughput_only: diskIO?.throughput_only,
       status: diskIO?.status ?? 'unsupported',
       devices: Array.isArray(diskIO?.devices) ? diskIO.devices : [],
     },
@@ -221,12 +222,12 @@ function appendSample(current: MonitorState, sample: MonitorSnapshot): MonitorSt
     time,
     intervalSeconds: sample.interval_seconds,
     cpuPercent: sample.status === 'ready' && !sample.cpu_unavailable ? sample.cpu.usage_percent : null,
-    networks: sample.status === 'ready' && !sample.network_warming ? sample.networks.map((network) => ({
+    networks: sample.status === 'ready' && !sample.network_warming ? sample.networks.filter((network) => !network.warming).map((network) => ({
       name: network.name,
       rxRate: network.rx_bytes_per_sec,
       txRate: network.tx_bytes_per_sec,
     })) : [],
-    devices: sample.disk_io.status === 'ready' ? sample.disk_io.devices.map((device) => ({
+    devices: sample.disk_io.status === 'ready' ? sample.disk_io.devices.filter((device) => !device.warming).map((device) => ({
       name: device.name,
       readRate: device.read_bytes_per_sec,
       writeRate: device.write_bytes_per_sec,
@@ -236,7 +237,7 @@ function appendSample(current: MonitorState, sample: MonitorSnapshot): MonitorSt
   const previousNetworks = new Map(resetBaseline ? [] : current.sample?.networks.map((network) => [network.name, network]))
   const networkTotals = new Map<string, NetworkTotals>()
   for (const network of sample.networks) {
-    const previous = previousNetworks.get(network.name)
+    const previous = network.warming ? undefined : previousNetworks.get(network.name)
     const total = current.networkTotals.get(network.name)
     networkTotals.set(network.name, {
       rxBytes: (total?.rxBytes ?? 0) + counterDelta(previous?.rx_bytes, network.rx_bytes),

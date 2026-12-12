@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type {
   RemoteProcessDetail,
   RemoteProcessListResult,
@@ -7,7 +7,7 @@ import type {
   RemoteProcessTerminateResult,
   RemoteProcessTerminateSignal,
 } from '#entities/observability'
-import type { ObservabilityGateway, ObservabilitySessionContext } from './contracts'
+import { observationSessionKey, type ObservabilityGateway, type ObservabilitySessionContext } from './contracts'
 import { processCapabilities, supportsSessionTool } from '#entities/session'
 
 export type ProcessAutoRefreshSeconds = 0 | 5 | 10 | 30
@@ -23,6 +23,7 @@ export interface SessionProcessQueryState {
 
 export interface SessionProcessState {
   query: SessionProcessQueryState
+  appliedPort?: number
   list: RemoteProcessListResult | null
   detail: RemoteProcessDetail | null
   selectedPid: number | null
@@ -73,18 +74,17 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
   const statesRef = useRef<Record<string, SessionProcessState>>({})
   const listAbortRef = useRef<AbortController | null>(null)
   const detailAbortRef = useRef<AbortController | null>(null)
-  const listRevisionRef = useRef<Record<string, number>>({})
-  const detailRevisionRef = useRef<Record<string, number>>({})
-  const activeSessionIdRef = useRef('')
+  const activeKeyRef = useRef('')
   const [states, setStates] = useState<Record<string, SessionProcessState>>({})
   const sessionId = session?.id ?? ''
+  const sessionKey = session ? observationSessionKey(session) : ''
   const runtime = session?.ssh_runtime
   const capabilities = processCapabilities(runtime)
   const defaultSort = capabilities.default_sort
   const supported = Boolean(sessionId && session?.kind === 'ssh' && session.status === 'connected' &&
     supportsSessionTool(runtime, 'processes'))
   const defaultQuery = useMemo(() => ({ ...defaultProcessQuery, sort: defaultSort }), [defaultSort])
-  const currentState = supported ? states[sessionId] ?? { ...emptyProcessState, query: defaultQuery } : emptyProcessState
+  const currentState = supported ? states[sessionKey] ?? { ...emptyProcessState, query: defaultQuery } : emptyProcessState
 
   const updateSessionState = useCallback((id: string, updater: (current: SessionProcessState) => SessionProcessState) => {
     if (!id) {
@@ -96,29 +96,29 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
       if (next === previous) {
         return current
       }
-      const nextStates = { ...current, [id]: next }
-      statesRef.current = nextStates
-      return nextStates
+      return { ...current, [id]: next }
     })
   }, [defaultQuery])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     statesRef.current = states
   }, [states])
 
-  useEffect(
+  useLayoutEffect(
     () => () => {
-      activeSessionIdRef.current = ''
+      activeKeyRef.current = ''
       listAbortRef.current?.abort()
       detailAbortRef.current?.abort()
+      listAbortRef.current = null
+      detailAbortRef.current = null
     },
     [],
   )
 
-  useEffect(() => {
-    const previousSessionId = activeSessionIdRef.current
-    const nextSessionId = enabled && supported ? sessionId : ''
-    if (previousSessionId === nextSessionId) {
+  useLayoutEffect(() => {
+    const previousKey = activeKeyRef.current
+    const nextKey = enabled && supported ? sessionKey : ''
+    if (previousKey === nextKey) {
       return
     }
 
@@ -127,150 +127,149 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
     listAbortRef.current = null
     detailAbortRef.current = null
 
-    const invalidatedSessionIds = new Set([previousSessionId, sessionId].filter(Boolean))
-    invalidatedSessionIds.forEach((id) => {
-      listRevisionRef.current[id] = (listRevisionRef.current[id] ?? 0) + 1
-      detailRevisionRef.current[id] = (detailRevisionRef.current[id] ?? 0) + 1
-      updateSessionState(id, (current) => {
-        if (!current.loading && !current.detailLoading) {
-          return current
-        }
-        return { ...current, loading: false, detailLoading: false, selectedPid: current.detailLoading ? null : current.selectedPid }
-      })
-    })
-    activeSessionIdRef.current = nextSessionId
-  }, [enabled, sessionId, supported, updateSessionState])
+    activeKeyRef.current = nextKey
+    // 离开面板后只保留筛选条件和在途写操作，不缓存进程列表或详情里的命令行。
+    if (previousKey) {
+      updateSessionState(previousKey, (current) => ({
+        ...createProcessState(current.query), terminatingPid: current.terminatingPid,
+      }))
+    }
+  }, [enabled, sessionKey, supported, updateSessionState])
 
   const updateQuery = useCallback(
     (patch: Partial<SessionProcessQueryState>) => {
-      updateSessionState(sessionId, (current) => ({
+      updateSessionState(sessionKey, (current) => ({
         ...current,
         query: { ...current.query, ...patch },
       }))
     },
-    [sessionId, updateSessionState],
+    [sessionKey, updateSessionState],
   )
 
   const resetQuery = useCallback(() => {
-    updateSessionState(sessionId, (current) => ({
+    updateSessionState(sessionKey, (current) => ({
       ...current,
       query: { ...defaultQuery },
     }))
-  }, [defaultQuery, sessionId, updateSessionState])
+  }, [defaultQuery, sessionKey, updateSessionState])
 
-  const refresh = useCallback(async (queryOverride?: SessionProcessQueryState) => {
-    if (!supported || !enabled || !sessionId) {
+  const refreshList = useCallback(async (queryOverride?: SessionProcessQueryState) => {
+    if (!supported || !enabled || !sessionId || activeKeyRef.current !== sessionKey) {
       return
     }
-    const revision = (listRevisionRef.current[sessionId] ?? 0) + 1
-    listRevisionRef.current[sessionId] = revision
     listAbortRef.current?.abort()
     const controller = new AbortController()
     listAbortRef.current = controller
-    const query = buildProcessQuery(queryOverride ?? statesRef.current[sessionId]?.query ?? defaultQuery, capabilities)
-    updateSessionState(sessionId, (current) => ({ ...current, loading: true, error: null }))
+    const query = buildProcessQuery(queryOverride ?? statesRef.current[sessionKey]?.query ?? defaultQuery, capabilities)
+    // 应用新筛选或排序时移除旧结果，避免用户点击旧行取消新条件下的列表请求。
+    updateSessionState(sessionKey, (current) => ({
+      ...current, loading: true, error: null,
+      list: queryOverride ? null : current.list,
+      lastUpdatedAt: queryOverride ? '' : current.lastUpdatedAt,
+    }))
     try {
       const list = await api.sessionProcesses(sessionId, query, { signal: controller.signal })
-      if (listRevisionRef.current[sessionId] !== revision) {
+      if (listAbortRef.current !== controller) {
         return
       }
-      updateSessionState(sessionId, (current) => ({
+      updateSessionState(sessionKey, (current) => ({
         ...current,
         list,
+        appliedPort: query.port,
         loading: false,
         error: null,
         lastUpdatedAt: list.collected_at,
       }))
     } catch (error) {
-      if (listRevisionRef.current[sessionId] !== revision) {
+      if (listAbortRef.current !== controller) {
         return
       }
       const message = error instanceof Error ? error.message.trim() : ''
-      if (controller.signal.aborted) {
-        updateSessionState(sessionId, (current) => ({ ...current, loading: false }))
-        return
-      }
-      updateSessionState(sessionId, (current) => ({ ...current, loading: false, error: message }))
+      updateSessionState(sessionKey, (current) => ({ ...current, loading: false, list: null, error: message, lastUpdatedAt: '' }))
     } finally {
       if (listAbortRef.current === controller) {
         listAbortRef.current = null
       }
     }
-  }, [api, capabilities, defaultQuery, enabled, sessionId, supported, updateSessionState])
+  }, [api, capabilities, defaultQuery, enabled, sessionId, sessionKey, supported, updateSessionState])
 
   const selectProcess = useCallback(
     async (pid: number) => {
-      if (!supported || !enabled || !sessionId) {
+      if (!supported || !enabled || !sessionId || activeKeyRef.current !== sessionKey) {
         return
       }
-      const revision = (detailRevisionRef.current[sessionId] ?? 0) + 1
-      detailRevisionRef.current[sessionId] = revision
+      listAbortRef.current?.abort()
+      listAbortRef.current = null
       detailAbortRef.current?.abort()
       const controller = new AbortController()
       detailAbortRef.current = controller
-      updateSessionState(sessionId, (current) => ({
+      updateSessionState(sessionKey, (current) => ({
         ...current,
         selectedPid: pid,
-        detail: null,
+        loading: false,
+        detail: current.detail?.summary.pid === pid ? current.detail : null,
         detailLoading: true,
         detailError: null,
       }))
       try {
         const detail = await api.sessionProcessDetail(sessionId, pid, { signal: controller.signal })
-        if (detailRevisionRef.current[sessionId] !== revision) {
+        if (detailAbortRef.current !== controller) {
           return
         }
         if (detail.summary.pid !== pid) {
-          updateSessionState(sessionId, (current) => ({ ...current, detailLoading: false, detailError: '' }))
+          updateSessionState(sessionKey, (current) => ({ ...current, detail: null, detailLoading: false, detailError: '' }))
           return
         }
-        updateSessionState(sessionId, (current) => ({ ...current, detail, detailLoading: false, detailError: null }))
+        updateSessionState(sessionKey, (current) => ({ ...current, detail, detailLoading: false, detailError: null }))
       } catch (error) {
-        if (detailRevisionRef.current[sessionId] !== revision) {
+        if (detailAbortRef.current !== controller) {
           return
         }
         const message = error instanceof Error ? error.message.trim() : ''
-        if (controller.signal.aborted) {
-          updateSessionState(sessionId, (current) => ({ ...current, detailLoading: false }))
-          return
-        }
-        updateSessionState(sessionId, (current) => ({ ...current, detailLoading: false, detailError: message }))
+        updateSessionState(sessionKey, (current) => ({ ...current, detail: null, detailLoading: false, detailError: message }))
       } finally {
         if (detailAbortRef.current === controller) {
           detailAbortRef.current = null
         }
       }
     },
-    [api, enabled, sessionId, supported, updateSessionState],
+    [api, enabled, sessionId, sessionKey, supported, updateSessionState],
   )
 
   const clearSelection = useCallback(() => {
-    if (activeSessionIdRef.current !== sessionId) return
-    detailRevisionRef.current[sessionId] = (detailRevisionRef.current[sessionId] ?? 0) + 1
+    if (activeKeyRef.current !== sessionKey) return
     detailAbortRef.current?.abort()
     detailAbortRef.current = null
-    updateSessionState(sessionId, (current) => ({
+    updateSessionState(sessionKey, (current) => ({
       ...current,
       selectedPid: null,
       detail: null,
       detailLoading: false,
       detailError: null,
     }))
-  }, [sessionId, updateSessionState])
+  }, [sessionKey, updateSessionState])
+
+  const selectedPid = currentState.selectedPid
+  const refresh = useCallback((query?: SessionProcessQueryState) => (
+    selectedPid === null ? refreshList(query) : selectProcess(selectedPid)
+  ), [refreshList, selectProcess, selectedPid])
 
   const terminateProcess = useCallback(
     async (pid: number, signal: RemoteProcessTerminateSignal = 'term'): Promise<RemoteProcessTerminateResult | null> => {
-      if (!supported || !enabled || !sessionId || !capabilities.terminate || activeSessionIdRef.current !== sessionId) {
+      if (!supported || !enabled || !sessionId || !capabilities.terminate || activeKeyRef.current !== sessionKey) {
         return null
       }
-      updateSessionState(sessionId, (current) => ({ ...current, terminatingPid: pid }))
+      updateSessionState(sessionKey, (current) => ({ ...current, terminatingPid: pid }))
       try {
-        const targetSessionId = sessionId
-        const result = await api.terminateSessionProcess(targetSessionId, pid, signal)
-        if (activeSessionIdRef.current === targetSessionId) {
-          await refresh()
+        const result = await api.terminateSessionProcess(sessionId, pid, signal)
+        if (activeKeyRef.current === sessionKey && result.attempted &&
+          statesRef.current[sessionKey]?.selectedPid === pid) {
+          clearSelection()
+          await refreshList()
+        } else if (activeKeyRef.current === sessionKey && !statesRef.current[sessionKey]?.selectedPid) {
+          await refreshList()
         } else {
-          updateSessionState(targetSessionId, (current) => ({
+          updateSessionState(sessionKey, (current) => ({
             ...current,
             list: null,
             lastUpdatedAt: '',
@@ -278,22 +277,22 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
         }
         return result
       } finally {
-        updateSessionState(sessionId, (current) => ({ ...current, terminatingPid: null }))
+        updateSessionState(sessionKey, (current) => ({ ...current, terminatingPid: null }))
       }
     },
-    [api, enabled, refresh, sessionId, supported, updateSessionState, capabilities.terminate],
+    [api, enabled, clearSelection, refreshList, sessionId, sessionKey, supported, updateSessionState, capabilities.terminate],
   )
 
   useEffect(() => {
-    if (!enabled || !supported || currentState.list || currentState.loading || currentState.error !== null) {
+    if (!enabled || !supported || selectedPid !== null || currentState.list || currentState.loading || currentState.error !== null) {
       return
     }
     void refresh()
-  }, [currentState.error, currentState.list, currentState.loading, enabled, refresh, supported])
+  }, [currentState.error, currentState.list, currentState.loading, enabled, refresh, selectedPid, supported])
 
   // 清单快照会重建能力对象，定时器只随采集目标和间隔变化，执行时读取最新查询。
   const refreshOnTick = useEffectEvent(() => {
-    if (!listAbortRef.current) void refresh()
+    if (!listAbortRef.current && !detailAbortRef.current && currentState.terminatingPid === null) void refresh()
   })
   useEffect(() => {
     if (!enabled || !supported || currentState.query.autoRefreshSeconds === 0) {
@@ -301,7 +300,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
     }
     const timer = window.setInterval(() => refreshOnTick(), currentState.query.autoRefreshSeconds * 1000)
     return () => window.clearInterval(timer)
-  }, [currentState.query.autoRefreshSeconds, enabled, sessionId, supported])
+  }, [currentState.query.autoRefreshSeconds, enabled, sessionKey, supported])
 
   return {
     ...currentState,

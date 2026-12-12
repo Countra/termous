@@ -33,6 +33,7 @@ export interface LinuxMonitorMemory {
 
 export interface LinuxMonitorNetwork {
   name: string
+  warming?: boolean
   rx_bytes: number
   tx_bytes: number
   rx_bytes_per_sec: number
@@ -42,6 +43,7 @@ export interface LinuxMonitorNetwork {
 
 export interface LinuxMonitorDiskIODevice {
   name: string
+  warming?: boolean
   read_bytes_per_sec: number
   write_bytes_per_sec: number
   read_iops: number
@@ -54,6 +56,7 @@ export interface LinuxMonitorDiskIODevice {
 
 export interface LinuxMonitorDiskIO {
   status: MonitorStatus
+  throughput_only?: boolean
   devices: LinuxMonitorDiskIODevice[]
 }
 
@@ -70,6 +73,7 @@ export interface LinuxMonitorDisk {
 
 export interface MonitorSnapshot {
   platform?: string
+  partial?: boolean
   cpu_unavailable?: boolean
   network_warming?: boolean
   status: MonitorStatus
@@ -107,6 +111,8 @@ export interface RemoteProcessPort {
 export interface RemoteProcessSummary {
   platform?: string
   runtime_unavailable?: boolean
+  cpu_unavailable?: boolean
+  memory_unavailable?: boolean
   pid: number
   ppid: number
   user: string
@@ -125,6 +131,7 @@ export interface RemoteProcessSummary {
 export interface RemoteProcessListResult {
   items: RemoteProcessSummary[]
   ports: RemoteProcessPort[]
+  ports_status?: 'ready' | 'partial' | 'unavailable'
   total: number
   filtered: number
   collected_at: string
@@ -133,6 +140,7 @@ export interface RemoteProcessListResult {
 
 export interface RemoteProcessDetail {
   summary: RemoteProcessSummary
+  ports_status?: RemoteProcessListResult['ports_status']
   full_command_line?: string
   cwd?: string
   executable?: string

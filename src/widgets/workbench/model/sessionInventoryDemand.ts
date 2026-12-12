@@ -44,6 +44,11 @@ export function canRetrySessionInventory(session: Session | null): boolean {
   )
 }
 
+export function canRefreshSessionInventory(session: Session | null): boolean {
+  return session?.kind === 'ssh' && session.status === 'connected' && session.inventory_status === 'ready' &&
+    supportsSessionTool(session.ssh_runtime, 'inventory')
+}
+
 export function isSessionInventoryRequestCurrent(
   request: SessionInventoryRequestIdentity,
   current: SessionInventoryRequestIdentity | null,

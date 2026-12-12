@@ -177,34 +177,34 @@ export interface LinuxSystemInfo {
   cpu_frequency_mhz?: number
   memory_total_bytes?: number
   uptime_seconds?: number
-  network?: LinuxNetworkInfo | null
+  network?: NetworkInfo | null
   collected_at?: string
 }
 
-export type LinuxNetworkStatus = 'ready' | 'partial' | 'unavailable' | 'failed'
+export type NetworkStatus = 'ready' | 'partial' | 'unavailable' | 'failed'
 
-export type LinuxIPAddressFamily = 'ipv4' | 'ipv6'
+export type IPAddressFamily = 'ipv4' | 'ipv6'
 
-export interface LinuxIPAddress {
-  family: LinuxIPAddressFamily
+export interface IPAddress {
+  family: IPAddressFamily
   address: string
   prefix_length: number
   scope?: string
 }
 
-export interface LinuxNetworkInterface {
+export interface NetworkInterface {
   index: number
   name: string
   oper_state?: string
   mac_address?: string
   mtu?: number
-  addresses: LinuxIPAddress[]
+  addresses: IPAddress[]
 }
 
-export interface LinuxNetworkInfo {
-  status: LinuxNetworkStatus
+export interface NetworkInfo {
+  status: NetworkStatus
   message?: string
-  interfaces: LinuxNetworkInterface[]
+  interfaces: NetworkInterface[]
 }
 
 export interface Session {
@@ -289,4 +289,6 @@ export interface SystemInfo {
 export interface WindowsSystemInfo extends SystemInfo {
   build: string
   booted_at?: string
+  cpu_model?: string
+  network?: NetworkInfo | null
 }

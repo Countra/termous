@@ -34,6 +34,7 @@ export interface ObservabilityGateway {
 }
 
 export interface ObservabilitySessionContext {
+  started_at?: Session['started_at']
   ssh_runtime?: Session['ssh_runtime']
   system_info?: Session['system_info']
   windows_system_info?: Session['windows_system_info']
@@ -46,4 +47,9 @@ export interface ObservabilitySessionContext {
     cpu_cores?: number
     cpu_frequency_mhz?: number
   }
+}
+
+// 同一 ID 在 Core 重启或会话重建后可能对应新的实例，观测数据和操作回调不能跨实例复用。
+export function observationSessionKey(session: ObservabilitySessionContext) {
+  return `${session.id}\u0000${session.started_at ?? ''}`
 }

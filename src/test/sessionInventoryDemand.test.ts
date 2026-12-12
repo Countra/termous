@@ -6,6 +6,7 @@ import {
   mergeTerminalState,
   normalizeSessionResponse,
   sessionCommandMode,
+  sessionInventoryDetails,
   sessionInventorySignature,
   supportsSessionTool,
   type Session,
@@ -16,6 +17,7 @@ import {
   shouldApplySessionInventoryResponse,
 } from '../app/data-runtime/model/sessionInventoryState.ts'
 import {
+  canRefreshSessionInventory,
   canRetrySessionInventory,
   getAutomaticSessionInventoryDemand,
   getSessionInventoryVisibleScope,
@@ -63,6 +65,29 @@ test('仅已连接 SSH 会话的失败状态允许显式重试', () => {
   assert.equal(canRetrySessionInventory(session({ inventory_status: 'ready' })), false)
   assert.equal(canRetrySessionInventory(session({ inventory_status: 'failed', status: 'disconnected' })), false)
   assert.equal(canRetrySessionInventory(session({ inventory_status: 'failed', kind: 'local' })), false)
+})
+
+test('仅采集成功的已连接会话可主动刷新，不改变按需采集条件', () => {
+  const ready = session({ inventory_status: 'ready' })
+  assert.equal(canRefreshSessionInventory(ready), true)
+  assert.equal(getAutomaticSessionInventoryDemand(ready, 'system', false), '')
+  assert.equal(canRefreshSessionInventory({ ...ready, status: 'disconnected' }), false)
+  assert.equal(canRefreshSessionInventory({ ...ready, kind: 'local' }), false)
+  for (const status of ['idle', 'collecting', 'failed', 'unsupported'] as const) {
+    assert.equal(canRefreshSessionInventory({ ...ready, inventory_status: status }), false)
+  }
+})
+
+test('网络及 CPU 型号在两个平台走同一入口，旧版 Windows 仍可缺省明细', () => {
+  const details = { cpu_model: 'Example CPU', network: { status: 'partial' as const, interfaces: [] } }
+  const windows = {
+    hostname: 'test', os_name: 'Windows', os_version: '10', build: '1', logical_processors: 2,
+    architecture: 'x64', memory_total_bytes: 1024, collected_at: '2026-07-22T00:01:00Z',
+  }
+  const expected = { cpuModel: details.cpu_model, network: details.network }
+  assert.deepEqual(sessionInventoryDetails(session({ linux_system_info: details })), expected)
+  assert.deepEqual(sessionInventoryDetails(session({ windows_system_info: { ...windows, ...details } })), expected)
+  assert.deepEqual(sessionInventoryDetails(session({ windows_system_info: windows })), { cpuModel: undefined, network: undefined })
 })
 
 test('请求结果必须同时匹配会话、代际和当前可见 scope', () => {
@@ -150,6 +175,7 @@ test('能力合同独立于平台，缺失的工具不会从旧版布尔值补�
   assert.equal(isWorkbenchDetailsTabAvailable('services', runtime), false)
   assert.equal(isWorkbenchDetailsTabAvailable('system', runtime), false)
   assert.equal(getAutomaticSessionInventoryDemand(session({ ssh_runtime: runtime }), 'monitor', false), '')
+  assert.equal(canRefreshSessionInventory(session({ ssh_runtime: runtime, inventory_status: 'ready' })), false)
   const unknown = { ...runtime, status: 'unknown' as const }
   assert.equal(isWorkbenchDetailsTabAvailable('system', unknown), true)
   assert.equal(supportsSessionTool(unknown, 'monitor'), false)

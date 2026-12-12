@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ThemeMode } from '#shared/theme'
 import { SelectControl, WorkspaceEmptyState } from '#shared/ui'
-import type { ObservabilityGateway, ObservabilitySessionContext } from '../model/contracts'
+import { observationSessionKey, type ObservabilityGateway, type ObservabilitySessionContext } from '../model/contracts'
 import { useSessionMonitor } from '../model/useSessionMonitor'
 import { monitorCapabilities, supportsSessionTool } from '#entities/session'
 import { MonitorFilesystems } from './MonitorFilesystems'
@@ -42,7 +42,7 @@ export function SystemMonitorPanel({
         const show = visible && session.id === activeSessionId
         return (
           <SessionMonitor
-            key={session.id}
+            key={observationSessionKey(session)}
             api={api}
             session={session}
             slot={show ? slot : null}
@@ -87,9 +87,11 @@ const SessionMonitor = memo(function SessionMonitor({
   const waitingForControl = sharedControl && (!monitor.control || monitor.connection !== 'open')
   const disks = monitor.sample?.disk_io.devices
 
-  if (disks?.length && !disks.some((disk) => disk.name === diskName)) {
+  if (disks?.some((disk) => !disk.warming) && !disks.some((disk) => disk.name === diskName)) {
     // 首次按吞吐量选盘，后续保留当前设备，避免数值变化造成图表跳转。
     const busiest = disks.reduce((selected, candidate) => {
+      if (candidate.warming) return selected
+      if (selected.warming) return candidate
       const selectedRate = selected.read_bytes_per_sec + selected.write_bytes_per_sec
       const candidateRate = candidate.read_bytes_per_sec + candidate.write_bytes_per_sec
       return candidateRate > selectedRate ? candidate : selected
@@ -112,7 +114,9 @@ const SessionMonitor = memo(function SessionMonitor({
   const actionLabel = t(retryable
     ? 'workbench.systemMonitor.retry'
     : paused ? 'workbench.systemMonitor.resume' : 'workbench.systemMonitor.pause')
-  const diagnostic = (phase === 'failed' || phase === 'closed' || unsupported) ? monitor.message : ''
+  const diagnostic = (phase === 'failed' || phase === 'closed' || unsupported)
+    ? monitor.message
+    : latest?.partial ? t('workbench.systemMonitor.partial') : ''
   const inventoryFailed = session.inventory_status === 'failed' || Boolean(inventoryRequestError)
   const time = latest ? formatTime(latest.collected_at, i18n.language) : ''
   const title = t('workbench.systemMonitor.title')

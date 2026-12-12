@@ -66,6 +66,7 @@ import {
   type WorkbenchFilesPathNavigationIntent,
 } from '#features/workbench-files'
 import {
+  canRefreshSessionInventory,
   canRetrySessionInventory,
   getAutomaticSessionInventoryDemand,
   getSessionInventoryVisibleScope,
@@ -1439,8 +1440,8 @@ export function WorkbenchPage({
                 requesting={currentInventoryRequestView.loading}
                 requestError={currentInventoryRequestView.error}
                 onRetry={() => {
-                  if (activeSessionId && (
-                    canRetrySessionInventory(activeSession) || currentInventoryRequestView.error
+                  if (activeSessionId && activeSessionId === inventoryVisibleSessionId && !currentInventoryRequestView.loading && (
+                    canRefreshSessionInventory(activeSession) || canRetrySessionInventory(activeSession) || currentInventoryRequestView.error
                   )) {
                     void requestSessionInventory(activeSessionId, true)
                   }

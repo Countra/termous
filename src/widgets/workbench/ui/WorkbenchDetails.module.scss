@@ -257,6 +257,12 @@
   font-weight: 720;
 }
 
+.system-info-tree-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .system-info-tree-toggle {
   display: inline-grid;
   width: 14px;

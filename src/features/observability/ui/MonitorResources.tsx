@@ -82,7 +82,7 @@ export function MonitorResources({ session, sample, history, theme, cpuView, onC
             </ul>
           ) : (
             <div className={styles['cpu-state']}>
-              {t(cpuReady ? 'workbench.systemMonitor.cpuCoresUnavailable' : 'workbench.systemMonitor.baseline')}
+              {t(sample.status === 'warming' ? 'workbench.systemMonitor.baseline' : 'workbench.systemMonitor.cpuCoresUnavailable')}
             </div>
           )
         ) : hasCPUHistory ? (

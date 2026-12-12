@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import type { LinuxMonitorNetwork } from '#entities/observability'
 import { i18n } from '#shared/i18n'
-import { MonitorNetwork } from './MonitorThroughput'
+import { MonitorDiskIO, MonitorNetwork } from './MonitorThroughput'
 
 function network(name: string, loopback = false): LinuxMonitorNetwork {
   return {
@@ -17,6 +17,26 @@ function network(name: string, loopback = false): LinuxMonitorNetwork {
 }
 
 const interfaces = [network('lo', true), network('docker0'), network('eth0'), network('bond0')]
+
+it('只提供吞吐量时保留读写速率并隐藏未采集的磁盘指标', async () => {
+  await i18n.changeLanguage('zh-CN')
+  const devices = [{
+    name: '0 C:', read_bytes_per_sec: 1024, write_bytes_per_sec: 0, read_iops: 0, write_iops: 0,
+    read_latency_ms: 0, write_latency_ms: 0, busy_percent: 0, in_flight: 0,
+  }]
+  const props = { history: [], theme: 'dark' as const, preferredName: undefined, onSelect: vi.fn() }
+  const view = render(<MonitorDiskIO {...props} diskIO={{ status: 'ready', devices, throughput_only: true }} />)
+  expect(screen.getByText('0 C:')).toBeVisible()
+  expect(screen.getByText(/0 B\/s/)).toBeVisible()
+  expect(screen.queryByText(i18n.t('workbench.systemMonitor.diskLatency'))).toBeNull()
+  const mixed = [...devices, { ...devices[0], name: '1 D:', warming: true }]
+  view.rerender(<MonitorDiskIO {...props} preferredName="1 D:" diskIO={{ status: 'ready', devices: mixed, throughput_only: true }} />)
+  expect(screen.getByText('1 D:')).toBeVisible()
+  expect(screen.getByText(i18n.t('workbench.systemMonitor.baseline'))).toBeVisible()
+  expect(screen.queryByText(/0 B\/s/)).toBeNull()
+  view.rerender(<MonitorDiskIO {...props} diskIO={{ status: 'ready', devices }} />)
+  expect(screen.getByText(i18n.t('workbench.systemMonitor.diskLatency'))).toBeVisible()
+})
 
 it('采用默认路由网卡，路由信息缺失时优先常见对外网卡', async () => {
   await i18n.changeLanguage('zh-CN')

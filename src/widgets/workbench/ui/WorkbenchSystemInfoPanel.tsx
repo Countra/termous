@@ -10,10 +10,11 @@ import {
   Server,
   TriangleAlert,
 } from 'lucide-react'
-import { Button, Skeleton, Tooltip } from 'antd'
+import { Button, Flex, Skeleton, Tooltip, Typography } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { DisclosureIcon, uiStyles, WorkspaceEmptyState as WorkbenchEmptyState } from '#shared/ui'
-import type { Session } from '#entities/session'
+import { sessionInventoryDetails, type NetworkInfo, type NetworkInterface, type Session } from '#entities/session'
+import { canRefreshSessionInventory } from '../model/sessionInventoryDemand'
 import { formatWorkbenchTime } from '../model/workbenchFormatters'
 import styles from './WorkbenchDetails.module.scss'
 
@@ -92,9 +93,10 @@ export function WorkbenchSystemInfoPanel({
       />
     )
   }
+  const details = sessionInventoryDetails(session)
   const nodes = linux
-    ? buildSystemInfoTree({ ...linux, ...common, cpu_cores: common?.logical_processors ?? linux.cpu_cores }, t)
-    : common ? buildCommonInfoTree(common, windows, t) : []
+    ? buildSystemInfoTree({ ...linux, ...common, cpu_cores: common?.logical_processors ?? linux.cpu_cores }, details, t)
+    : common ? buildCommonInfoTree(common, windows, details, t) : []
   const osName = linux?.os_pretty_name || common?.os_name || linux?.os_name || t('workbench.systemInfo.unknownOS')
   const collectedAt = common?.collected_at || linux?.collected_at
   const platform = session.ssh_runtime?.platform || (windows ? 'windows' : linux ? 'linux' : '')
@@ -112,15 +114,31 @@ export function WorkbenchSystemInfoPanel({
   return (
     <div className={styles['system-info-panel']}>
       <div className={styles['system-info-summary']}>
-        <span className={styles['system-info-platform']}>
-          <Server size={14} />
-          {platform === 'windows' || platform === 'linux' ? t(`hosts.platform.${platform}`) : platform || t('fields.none')}
-        </span>
+        <Flex align="center" justify="space-between">
+          <span className={styles['system-info-platform']}>
+            <Server size={14} />
+            {platform === 'windows' || platform === 'linux' ? t(`hosts.platform.${platform}`) : platform || t('fields.none')}
+          </span>
+          {canRefreshSessionInventory(session) && (
+            <Tooltip title={t('workbench.systemInfo.refresh')}>
+              <Button
+                type="text"
+                size="small"
+                aria-label={t('workbench.systemInfo.refresh')}
+                loading={requesting}
+                disabled={requesting}
+                icon={<RotateCcw size={15} />}
+                onClick={onRetry}
+              />
+            </Tooltip>
+          )}
+        </Flex>
         <Tooltip title={osName}>
           <strong>{osName}</strong>
         </Tooltip>
         <span>{collectedAt ? t('workbench.systemInfo.collectedAt', { time: formatWorkbenchTime(collectedAt) }) : t('fields.none')}</span>
       </div>
+      {requestError && <Typography.Text type="danger" role="alert">{requestError}</Typography.Text>}
       <div className={styles['system-info-tree']} role="tree">
         {nodes.map((node) => (
           <SystemInfoTreeRow key={node.key} node={node} expandedKeys={expandedKeys} level={0} onToggle={toggleNode} />
@@ -165,7 +183,7 @@ function SystemInfoTreeRow({
             {hasChildren ? <DisclosureIcon expanded={expanded} /> : null}
           </span>
           {node.icon ? <span className={styles['system-info-tree-icon']}>{node.icon}</span> : null}
-          <span>{node.label}</span>
+          <span title={node.label}>{node.label}</span>
         </span>
         <Tooltip title={node.value}>
           <span className={styles['system-info-tree-value']}>{node.value}</span>
@@ -182,7 +200,11 @@ function SystemInfoTreeRow({
   )
 }
 
-function buildSystemInfoTree(info: NonNullable<Session['linux_system_info']>, t: WorkbenchTranslate): SystemInfoTreeNode[] {
+function buildSystemInfoTree(
+  info: NonNullable<Session['linux_system_info']>,
+  details: ReturnType<typeof sessionInventoryDetails>,
+  t: WorkbenchTranslate,
+): SystemInfoTreeNode[] {
   return [
     { key: 'hostname', icon: <Monitor size={15} />, label: t('workbench.systemInfo.hostname'), value: valueOrNone(info.hostname, t) },
     { key: 'kernel', icon: <Layers size={15} />, label: t('workbench.systemInfo.kernel'), value: valueOrNone(info.kernel, t) },
@@ -190,14 +212,14 @@ function buildSystemInfoTree(info: NonNullable<Session['linux_system_info']>, t:
       key: 'cpu',
       icon: <Cpu size={15} />,
       label: t('workbench.systemInfo.cpu'),
-      value: valueOrNone(info.cpu_model, t),
+      value: valueOrNone(details.cpuModel, t),
       children: [
         { key: 'cpu-cores', label: t('workbench.systemInfo.cpuCores'), value: formatCPUCoreCount(info.cpu_cores, t) },
         { key: 'cpu-frequency', label: t('workbench.systemInfo.cpuFrequency'), value: formatCPUFrequency(info.cpu_frequency_mhz, t) },
       ],
     },
     { key: 'memory', icon: <HardDrive size={15} />, label: t('workbench.systemInfo.memory'), value: formatMemory(info.memory_total_bytes, t) },
-    buildSystemNetworkNode(info, t),
+    buildSystemNetworkNode(details.network, t),
     { key: 'architecture', icon: <Cable size={15} />, label: t('workbench.systemInfo.architecture'), value: valueOrNone(info.architecture, t) },
     { key: 'uptime', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.uptime'), value: formatUptime(info.uptime_seconds, t) },
   ]
@@ -206,13 +228,22 @@ function buildSystemInfoTree(info: NonNullable<Session['linux_system_info']>, t:
 function buildCommonInfoTree(
   info: NonNullable<Session['system_info']>,
   windows: Session['windows_system_info'],
+  details: ReturnType<typeof sessionInventoryDetails>,
   t: WorkbenchTranslate,
 ): SystemInfoTreeNode[] {
+  const processors = {
+    key: 'cpu-cores',
+    label: t('workbench.systemInfo.logicalProcessors'),
+    value: info.logical_processors > 0 ? String(info.logical_processors) : t('fields.none'),
+  }
   return [
     { key: 'hostname', icon: <Monitor size={15} />, label: t('workbench.systemInfo.hostname'), value: valueOrNone(info.hostname, t) },
     { key: 'version', icon: <Layers size={15} />, label: t('workbench.systemInfo.osVersion'), value: valueOrNone([info.os_version, windows?.build].filter(Boolean).join(' · '), t) },
-    { key: 'cpu', icon: <Cpu size={15} />, label: t('workbench.systemInfo.logicalProcessors'), value: info.logical_processors > 0 ? String(info.logical_processors) : t('fields.none') },
+    details.cpuModel
+      ? { key: 'cpu', icon: <Cpu size={15} />, label: t('workbench.systemInfo.cpu'), value: details.cpuModel, children: [processors] }
+      : { ...processors, icon: <Cpu size={15} /> },
     { key: 'memory', icon: <HardDrive size={15} />, label: t('workbench.systemInfo.memory'), value: formatMemory(info.memory_total_bytes, t) },
+    ...(details.network ? [buildSystemNetworkNode(details.network, t)] : []),
     { key: 'architecture', icon: <Cable size={15} />, label: t('workbench.systemInfo.architecture'), value: valueOrNone(info.architecture, t) },
     ...(windows ? [{
       key: 'booted', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.bootedAt'),
@@ -221,8 +252,7 @@ function buildCommonInfoTree(
   ]
 }
 
-function buildSystemNetworkNode(info: NonNullable<Session['linux_system_info']>, t: WorkbenchTranslate): SystemInfoTreeNode {
-  const network = info.network
+function buildSystemNetworkNode(network: NetworkInfo | null | undefined, t: WorkbenchTranslate): SystemInfoTreeNode {
   const interfaces = (Array.isArray(network?.interfaces) ? network.interfaces : []).filter(Boolean)
   const addressCount = interfaces.reduce(
     (total, networkInterface) => total + (Array.isArray(networkInterface?.addresses) ? networkInterface.addresses.length : 0),
@@ -231,7 +261,7 @@ function buildSystemNetworkNode(info: NonNullable<Session['linux_system_info']>,
   let value = t('workbench.systemInfo.networkUnavailable')
   if (network?.status === 'failed') {
     value = t('workbench.systemInfo.networkFailed')
-  } else if (network?.status === 'partial') {
+  } else if (network?.status === 'partial' && interfaces.length) {
     value = t('workbench.systemInfo.networkSummaryPartial', { interfaces: interfaces.length, addresses: addressCount })
   } else if (network?.status === 'ready') {
     value = interfaces.length
@@ -247,21 +277,36 @@ function buildSystemNetworkNode(info: NonNullable<Session['linux_system_info']>,
       const addresses = (Array.isArray(networkInterface?.addresses) ? networkInterface.addresses : []).filter(Boolean)
       const rawInterfaceName = networkInterface?.name?.trim() || ''
       const interfaceName = rawInterfaceName || t('workbench.systemInfo.unnamedInterface', { index: interfacePosition + 1 })
-      const interfaceKey = `${networkInterface?.index ?? 0}-${rawInterfaceName || 'unnamed'}-${interfacePosition}`
+      const interfaceKey = `${networkInterface.index ?? 0}-${rawInterfaceName || `unnamed-${interfacePosition}`}`
       return {
         key: `network-interface-${interfaceKey}`,
         label: interfaceName,
         value: addresses.length
           ? t('workbench.systemInfo.interfaceAddressCount', { count: addresses.length })
-          : t('workbench.systemInfo.noAssignedAddress'),
-        children: addresses.map((address, addressPosition) => ({
-          key: `network-address-${interfaceKey}-${address.family}-${address.address}-${address.prefix_length}-${addressPosition}`,
-          label: address.family === 'ipv6' ? t('workbench.systemInfo.ipv6') : t('workbench.systemInfo.ipv4'),
-          value: formatNetworkAddress(address.address, address.prefix_length, t),
-        })),
+          : network?.status === 'partial' ? t('fields.none') : t('workbench.systemInfo.noAssignedAddress'),
+        children: [
+          ...addresses.map((address, addressPosition) => ({
+            key: `network-address-${interfaceKey}-${address.family}-${address.address}-${address.prefix_length}-${addressPosition}`,
+            label: address.family === 'ipv6' ? t('workbench.systemInfo.ipv6') : t('workbench.systemInfo.ipv4'),
+            value: formatNetworkAddress(address.address, address.prefix_length, t),
+          })),
+          ...networkMetadata(networkInterface, t),
+        ],
       }
     }),
   }
+}
+
+function networkMetadata(item: NetworkInterface, t: WorkbenchTranslate): SystemInfoTreeNode[] {
+  const rows: SystemInfoTreeNode[] = []
+  if (item.oper_state) {
+    const state = item.oper_state === 'up' ? t('workbench.systemInfo.networkUp') :
+      item.oper_state === 'down' ? t('workbench.systemInfo.networkDown') : t('workbench.systemInfo.networkUnknown')
+    rows.push({ key: 'state', label: t('workbench.systemInfo.networkState'), value: state })
+  }
+  if (item.mac_address) rows.push({ key: 'mac', label: t('workbench.systemInfo.macAddress'), value: item.mac_address })
+  if (item.mtu) rows.push({ key: 'mtu', label: t('workbench.systemInfo.mtu'), value: String(item.mtu) })
+  return rows
 }
 
 function formatNetworkAddress(address: string, prefixLength: number, t: WorkbenchTranslate): string {
@@ -288,13 +333,9 @@ function formatCPUFrequency(value: number | undefined, t: WorkbenchTranslate) {
     return t('fields.none')
   }
   if (value >= 1000) {
-    return `${trimDecimal(value / 1000, 2)} GHz`
+    return `${Number((value / 1000).toFixed(2))} GHz`
   }
-  return `${trimDecimal(value, 0)} MHz`
-}
-
-function trimDecimal(value: number, digits: number) {
-  return value.toFixed(digits).replace(/\.?0+$/, '')
+  return `${value.toFixed(0)} MHz`
 }
 
 function formatMemory(value: number | undefined, t: WorkbenchTranslate) {
