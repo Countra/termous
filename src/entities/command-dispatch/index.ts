@@ -1,4 +1,9 @@
 export type {
+  CommandContextInput,
+  CommandEnvironmentPreset,
+  CommandEnvironmentValues,
+  CommandExecutionContext,
+  CommandPresetInput,
   CommandDispatchEvent,
   CommandDispatchInputLock,
   CommandDispatchOutputAttachedEvent,

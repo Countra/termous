@@ -149,7 +149,7 @@ export function useAgentResourceWorkspace({ controller, notificationRef, tRef, g
     ssh_profile_id: candidate.ssh_profile_id,
     host_name: candidate.host_name,
     ssh_profile_name: candidate.profile_name,
-    platform: 'linux',
+    platform: candidate.platform ?? 'linux',
     status: candidate.disabled_reason ? 'unavailable' : 'ready',
   })), [slashCandidates.profile.ssh])
   const resources = useMemo(
@@ -176,8 +176,13 @@ export function useAgentResourceWorkspace({ controller, notificationRef, tRef, g
             ? fileResourcesReady
             : binding.kind === 'ssh_profile' ? sshProfileResourcesReady : sshResourcesReady)
       && state.snapshot_complete,
-    )).map((context) => context.binding.kind === 'ssh_session' ? { ...context, recovery: recovery.state } : context),
-    [selected?.resource_bindings, resources, sshResourcesReady, sshProfileResourcesReady,
+    )).map((context) => context.binding.kind === 'ssh_session' || context.binding.kind === 'ssh_profile' ? {
+      ...context,
+      independent_ssh: selected?.independent_ssh,
+      listEnvironmentPresets: remote ? undefined : gateway.listEnvironmentPresets,
+      ...(context.binding.kind === 'ssh_session' ? { recovery: recovery.state } : {}),
+    } : context),
+    [selected?.resource_bindings, selected?.independent_ssh, remote, gateway, resources, sshResourcesReady, sshProfileResourcesReady,
       fileResourcesReady, desktopResourcesReady, workflowResourcesReady, state.snapshot_complete, recovery.state],
   )
 

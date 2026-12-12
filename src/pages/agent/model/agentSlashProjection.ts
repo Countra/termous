@@ -22,8 +22,8 @@ export function projectCurrentAgentSlashCandidates(
       : candidate.kind === 'ssh_session'
       ? sshBinding?.kind === 'ssh_session' && candidate.session_id === sshBinding.session_id
       : candidate.kind === 'ssh_profile'
-        ? candidate.ssh_profile_id === sshBinding?.ssh_profile_id
-          && sshBinding.kind === (connectSSHProfileOnBind ? 'ssh_session' : 'ssh_profile')
+        ? sshBinding?.kind === (connectSSHProfileOnBind ? 'ssh_session' : 'ssh_profile')
+          && slashCandidateMatchesBinding(candidate, sshBinding)
         : candidate.file_access_profile_id === fileBinding?.file_access_profile_id,
   })
   const prioritize = <Candidate extends AgentSlashCandidate>(items: readonly Candidate[]) => (

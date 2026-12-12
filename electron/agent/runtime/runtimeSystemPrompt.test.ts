@@ -39,6 +39,22 @@ test('可信 SSH 资源以安全投影进入系统提示且不包含展示字段
   assert.doesNotMatch(prompt, /bound_at/u)
 })
 
+test('独立执行策略只说明行为，系统提示不携带固定预设标识', () => {
+  const bootstrap = runtimeBootstrap()
+  assert.doesNotMatch(createRuntimeSystemPrompt(bootstrap, testAgentSkillBundle()), /SSH 命令独立执行/u)
+  bootstrap.session.independent_ssh = true
+  assert.match(createRuntimeSystemPrompt(bootstrap, testAgentSkillBundle()), /SSH 命令独立执行/u)
+  bootstrap.session.resource_bindings = [{
+    kind: 'ssh_profile', ssh_profile_id: 'ssh_windows', ssh_profile_name: 'profile', host_id: 'host',
+    host_name: 'host_name', platform: 'windows', bound_at: '2026-09-10T08:00:00Z',
+    environment_preset_id: 'private_preset', environment_preset_revision: 3,
+  }]
+  const prompt = createRuntimeSystemPrompt(bootstrap, testAgentSkillBundle(), true)
+  assert.match(prompt, /环境已由用户固定/u)
+  assert.match(prompt, /"platform":"windows"/u)
+  assert.doesNotMatch(prompt, /private_preset|environment_preset_revision/u)
+})
+
 test('可信 SSH Profile 以 available 身份进入系统提示并说明按需建连流程', () => {
   const bootstrap = runtimeBootstrap()
   bootstrap.session.resource_bindings = [{

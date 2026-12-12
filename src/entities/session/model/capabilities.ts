@@ -2,7 +2,7 @@ import type { SSHRuntime } from './types.ts'
 
 type Runtime = SSHRuntime | undefined
 type Capabilities = NonNullable<SSHRuntime['observability']>
-type Tool = Exclude<keyof NonNullable<SSHRuntime['tools']>, 'command_mode'> | 'monitor' | 'processes' | 'directory_follow'
+type Tool = Exclude<keyof NonNullable<SSHRuntime['tools']>, 'command_mode' | 'shells' | 'supports_isolated' | 'execution_environment'> | 'monitor' | 'processes' | 'directory_follow'
 
 const linuxMonitor: NonNullable<Capabilities['monitor']> = {
   minimum_interval_seconds: 2, cpu_cores: true, load_average: true, swap: true, disk_io: true,

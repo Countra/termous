@@ -98,6 +98,8 @@ export type AgentWorkspaceResourceStatus = 'checking' | 'ready' | 'unavailable' 
 
 export interface AgentWorkspaceResourceContext {
   binding: AgentResourceBinding
+  independent_ssh?: boolean
+  listEnvironmentPresets?: (sshProfileId: string, options?: { signal?: AbortSignal }) => Promise<{ items: import('#entities/command-dispatch').CommandEnvironmentPreset[] }>
   status: AgentWorkspaceResourceStatus
   live_resource?: AgentResourceState
   candidates: AgentResourceState[]

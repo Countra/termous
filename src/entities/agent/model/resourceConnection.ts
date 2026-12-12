@@ -23,7 +23,7 @@ export interface AgentResourceConnectionTarget {
   host_name: string
   ssh_profile_id: string
   profile_name: string
-  platform: 'linux'
+  platform: 'linux' | 'windows'
 }
 
 export interface AgentResourceConnectionOperation {

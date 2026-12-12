@@ -239,10 +239,15 @@ export const agentResourceKinds = ['ssh_session', 'ssh_profile', 'file_profile',
 export type AgentResourceKind = (typeof agentResourceKinds)[number]
 export type AgentResourceSlot = 'ssh' | 'file' | 'desktop' | 'workflow'
 
+interface SSHEnvironmentPreset {
+  environment_preset_id?: string
+  environment_preset_revision?: number
+}
+
 export type AgentResourceReference =
   | { kind: 'host_desktop'; desktop_target: HostDesktopTarget }
-  | { kind: 'ssh_session'; session_id: string }
-  | { kind: 'ssh_profile'; ssh_profile_id: string }
+  | (SSHEnvironmentPreset & { kind: 'ssh_session'; session_id: string; clear_environment_preset?: boolean })
+  | (SSHEnvironmentPreset & { kind: 'ssh_profile'; ssh_profile_id: string; clear_environment_preset?: boolean })
   | { kind: 'file_profile'; file_access_profile_id: string }
   | { kind: 'desktop_session'; session_id: string; connection_generation: number }
   | { kind: 'desktop_profile'; desktop_profile_id: string }
@@ -266,8 +271,8 @@ export type AgentResourceBinding = AgentResourceBindingBase & (
   | { kind: 'desktop_session'; session_id: string; connection_generation: number; desktop_profile_id: string; desktop_profile_name: string; host_id: string; host_name: string; protocol: 'rdp' | 'vnc' }
   | { kind: 'desktop_profile'; desktop_profile_id: string; desktop_profile_name: string; host_id: string; host_name: string; protocol: 'rdp' | 'vnc' }
   | { kind: 'desktop_workflow'; workflow_id: string; workflow_name: string; workflow_version: number; host_id?: never; host_name?: never }
-  | { kind: 'ssh_session'; session_id: string; host_id: string; ssh_profile_id: string; host_name: string; platform: 'linux' }
-  | { kind: 'ssh_profile'; host_id: string; ssh_profile_id: string; host_name: string; ssh_profile_name: string; platform: 'linux' }
+  | (SSHEnvironmentPreset & { kind: 'ssh_session'; session_id: string; host_id: string; ssh_profile_id: string; host_name: string; platform: 'linux' | 'windows' })
+  | (SSHEnvironmentPreset & { kind: 'ssh_profile'; host_id: string; ssh_profile_id: string; host_name: string; ssh_profile_name: string; platform: 'linux' | 'windows' })
   | {
       kind: 'file_profile'
       file_access_profile_id: string
@@ -316,7 +321,7 @@ export interface AgentSSHProfileResourceState {
   ssh_profile_id: string
   host_name: string
   ssh_profile_name: string
-  platform: 'linux'
+  platform: 'linux' | 'windows'
   status: 'ready' | 'unavailable'
 }
 
@@ -352,6 +357,7 @@ export type AgentJsonValue =
   | { [key: string]: AgentJsonValue }
 
 export interface AgentSession {
+  independent_ssh?: boolean
   origin?: 'remote'
   creator_device_id?: string
   id: string

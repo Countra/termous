@@ -84,6 +84,45 @@ vi.mock('#shared/ui', () => ({
 
 import { AgentResourceBindingControl } from './AgentResourceBindingControl.tsx'
 
+describe('Agent SSH 命令环境', () => {
+  it('按当前配置加载，用户确认后才固定预设版本', async () => {
+    const replace = vi.fn(async () => true)
+    const list = vi.fn(async () => ({ items: [
+      { id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' },
+      { id: 'other', name: 'Other', revision: 3, ssh_profile_id: 'ssh-other' },
+    ] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
+    expect(list).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
+    expect(screen.queryByText('Other · v3')).not.toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'one', environment_preset_revision: 2,
+    }))
+  })
+
+  it('过期预设不得跟随新版本，用户可以主动清除', async () => {
+    const replace = vi.fn(async () => true)
+    const binding = { kind: 'ssh_profile' as const, host_id: 'host', host_name: '主机', ssh_profile_id: 'ssh-one',
+      ssh_profile_name: '测试', platform: 'windows' as const, environment_preset_id: 'one', environment_preset_revision: 1,
+      bound_at: '2026-08-31T08:00:00Z' }
+    const list = vi.fn(async () => ({ items: [{ id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ binding, status: 'ready', candidates: [], listEnvironmentPresets: list }} />)
+    fireEvent.click(screen.getByRole('button', { name: /agent.sshProfileResource.aria/ }))
+    expect(await screen.findByRole('status')).toHaveTextContent('agent.resource.staleEnvironment')
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.noEnvironment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_profile', ssh_profile_id: 'ssh-one', clear_environment_preset: true,
+    }))
+  })
+})
+
 describe('Agent 桌面与脚本引用控件', () => {
   it('脚本保留固定版本，只有确认替换后才提交新版，解除不执行目标操作', async () => {
     const binding = { kind: 'desktop_workflow' as const, workflow_id: 'script', workflow_name: '回归', workflow_version: 2, bound_at: '2026-10-14T00:00:00Z' }

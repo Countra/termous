@@ -13,6 +13,10 @@ export interface AppConfig {
   managed?: boolean
 }
 
+export interface RendererConfig extends AppConfig {
+  commandWindowId?: string
+}
+
 export interface AppBuildInfo {
   product_name: string
   version: string

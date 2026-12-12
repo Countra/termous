@@ -9,7 +9,7 @@ import type {
 } from './agent-runtime'
 import type {
   AppBuildInfo,
-  AppConfig,
+  RendererConfig,
   AppTheme,
   CoreFatalEvent,
   CoreStatus,
@@ -71,7 +71,7 @@ export interface TermousBridge {
   notifications?: import('./notification').NotificationBridge
   settings?: DesktopSettingsBridge
   skillInstall?: SkillInstallBridge
-  getConfig: () => Promise<Partial<AppConfig>>
+  getConfig: () => Promise<Partial<RendererConfig>>
   getBuildInfo: () => Promise<AppBuildInfo>
   platform: string
   core?: {

@@ -1586,6 +1586,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           >
             <CommandDispatchRuntimeProvider
               api={gateways.commandDispatch}
+              mcp={gateways.mcpAccess}
               enabled={runtimeConfigReady}
             >
               <McpAccessRuntimeProvider api={gateways.mcpAccess} codexMcp={gateways.codingAgent} enabled={apiReady && !coreFatal}>

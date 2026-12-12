@@ -349,6 +349,17 @@ describe('AgentResourceBindingConnectionCoordinator', () => {
     expect(isAgentResourceBindingConnectionBlocking(coordinator.getSnapshot()[session.id])).toBe(false)
   })
 
+  it('用户已固定环境时，不使用旧连接请求覆盖新绑定', async () => {
+    const { gateway, coordinator } = fixture()
+    coordinator.observe({
+      ...session,
+      revision: session.revision + 1,
+      resource_bindings: [{ ...sourceBinding, environment_preset_id: 'fixed', environment_preset_revision: 3 }],
+    }, false)
+    expect(await coordinator.connect(session, 'profile-new')).toBe(false)
+    expect(gateway.connectResourceBinding).not.toHaveBeenCalled()
+  })
+
   it('异步期间 SSH 槽位已被替换时不采用迟到成功结果', async () => {
     const { gateway, coordinator, accept } = fixture()
     const delayed = deferred<AgentResourceConnectionView>()

@@ -123,7 +123,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     inputSafety.observe('termous.desktops.executions.get', desktopTaskToolResult(receipt), receipt.result.run.state !== 'completed')
     runtimeWait.wake('task_update')
   }, error => { options.onFailure?.(error); agent.abort() }) : undefined
-  const resourceTools = bindRuntimeResourceTools(options.mcp, options.bootstrap.session.resource_bindings)
+  const resourceTools = bindRuntimeResourceTools(options.mcp, options.bootstrap.session.resource_bindings, options.bootstrap.session.independent_ssh)
   const managedTools = options.lookupPreparedCall ? prepareBuiltinTools({ ...options.mcp, tools: resourceTools }, {
     runID: options.bootstrap.run.id, generation: options.bootstrap.run.generation, bindings: options.bootstrap.session.resource_bindings,
     desktop: desktopContext,

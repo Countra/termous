@@ -476,6 +476,116 @@ test('SSH 精确绑定自动补充会话，命令与新请求身份保持显式�
   assert.equal(h.calls.length, 2)
 })
 
+test('SSH 新建连接后必须等到命令运行环境就绪，识别失败时不发送命令', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string }, [], false)
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', { session_id: string, client_request_id: string, cwd: string }, ['session_id', 'client_request_id'], false)
+  const dispatch = definition('termous.commands.dispatch', { session_ids: { type: 'array', items: string }, command: string, client_request_id: string }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host', platform: 'linux', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const ready = { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready' }
+  const states = ['probing', 'ready', 'unknown']
+  const h = harness([list, connect, get, create, dispatch], name => {
+    if (name === list.name) return { sessions: states.length === 3 ? [] : [ready] }
+    if (name === connect.name) return { session: { ...ready, status: 'connecting' } }
+    if (name === get.name) return { session: { ...ready, runtime_status: states.shift() } }
+    return { context: { context_id: 'temporary' } }
+  }, [binding])
+  assert.ok(output(await h.run(create.name, 'create', { cwd: '/tmp' })).context)
+  assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name, get.name, create.name])
+  const result = output(await h.run(dispatch.name, 'dispatch', { command: 'pwd' }))
+  assert.equal((result.error as { code: string }).code, 'AGENT_SSH_NOT_READY')
+  assert.deepEqual(h.calls.slice(5).map(v => v.name), [list.name, get.name])
+})
+
+test('读取历史输出只接受原任务的明确会话，不按当前 SSH 绑定查询或建连', async () => {
+  const read = definition('termous.commands.read_output', { task_id: string, session_id: string }, ['task_id', 'session_id'])
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string, client_request_id: string }, ['client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host',
+    platform: 'windows', environment_preset_id: 'fixed', environment_preset_revision: 3, bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([read, list, connect], () => ({ output: 'done' }), [binding])
+  assert.ok(output(await h.run(read.name, 'missing', { task_id: 'old' })).error)
+  const args = { task_id: 'old', session_id: 'previous' }
+  assert.equal(output(await h.run(read.name, 'history', args)).output, 'done')
+  assert.deepEqual(h.calls, [{ name: read.name, args }])
+})
+
+test('固定环境的 Profile 自动建连后核验探测平台，仅派发原命令及精确会话', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string, client_request_id: string }, ['client_request_id'], false)
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', { session_id: string }, ['session_id'], false)
+  const dispatch = definition('termous.commands.dispatch', {
+    session_ids: { type: 'array', items: string }, command: string, client_request_id: string,
+    context_id: string, target_contexts: { type: 'array' }, execution_mode: string,
+  }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host',
+    platform: 'windows', environment_preset_id: 'fixed', environment_preset_revision: 3, bound_at: 'now' } satisfies RuntimeResourceBinding
+  const ready = { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready', runtime_status: 'ready' }
+  for (const runtime_platform of ['linux', 'windows']) {
+    const h = harness([list, connect, get, create, dispatch], name => {
+      if (name === list.name) return {}
+      if (name === connect.name) return { session: { ...ready, status: 'connecting' } }
+      if (name === get.name) return { session: { ...ready, runtime_platform } }
+      return { task: { id: 'task' } }
+    }, [binding])
+    assert.equal(h.tool(create.name), undefined)
+    assert.doesNotMatch(JSON.stringify(h.tool(dispatch.name).parameters), /context_id|target_contexts|execution_mode/u)
+    assert.ok(output(await h.run(dispatch.name, 'bad', { command: 'pwd', context_id: 'other' })).error)
+    assert.equal(h.calls.length, 0)
+    const result = output(await h.run(dispatch.name, 'send', { command: 'pwd' }))
+    assert.equal(h.calls[1]?.args.ssh_profile_id, 'profile')
+    if (runtime_platform !== binding.platform) {
+      assert.equal((result.error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+      assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name])
+    } else {
+      assert.ok(result.task)
+      assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name, dispatch.name])
+      const args = h.calls[3]!.args
+      assert.match(String(args.client_request_id), /^agt_/u)
+      assert.deepEqual(args, { command: 'pwd', session_ids: ['ssh'], client_request_id: args.client_request_id })
+    }
+  }
+})
+
+test('SSH 预设查询不为绑定的 Profile 自动创建连接', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string }, [], false)
+  const presets = definition('termous.commands.presets.list', { session_id: string }, ['session_id'])
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host', platform: 'linux', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([list, connect, presets], () => ({ sessions: [] }), [binding])
+  const result = output(await h.run(presets.name, 'presets', {}))
+  assert.equal((result.error as { code: string }).code, 'AGENT_TARGET_SELECTION_REQUIRED')
+  assert.deepEqual(h.calls.map(v => v.name), [list.name])
+})
+
+test('SSH 临时环境只接收业务参数，托管身份不得记录变量值或环境标识', async () => {
+  const read = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', {
+    session_id: string, client_request_id: string, preset_id: string, expected_revision: integer, env: { type: 'object' },
+  }, ['session_id', 'client_request_id'], false)
+  create._meta = { 'termous/capability': { version: 1, base_description: '选择 preset_id 与 expected_revision。' } }
+  const dispatch = definition('termous.commands.dispatch', {
+    session_ids: { type: 'array', items: string }, command: string, client_request_id: string, context_id: string,
+  }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_session', session_id: 'ssh', ssh_profile_id: 'profile', host_id: 'host', host_name: 'Host', platform: 'windows', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([read, create, dispatch], name => name === read.name
+    ? { session: { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready' } }
+    : name === create.name ? { context: { context_id: 'temporary_ctx' } } : { task: { id: 'task' } }, [binding])
+  assert.doesNotMatch(JSON.stringify(h.tool(create.name).parameters), /preset_id|expected_revision|client_request_id/u)
+  assert.doesNotMatch(h.tool(create.name).description, /preset_id|expected_revision/u)
+  assert.ok(output(await h.run(create.name, 'bad', { preset_id: 'untrusted', expected_revision: 3 })).error)
+  assert.equal(h.calls.length, 0)
+  const env = { LANG: 'temporary_value' }
+  await h.run(create.name, 'ctx', { env })
+  assert.deepEqual(h.calls[1]?.args.env, env)
+  assert.equal(h.calls[1]?.args.session_id, 'ssh')
+  await h.run(dispatch.name, 'dispatch', { command: 'pwd', context_id: 'temporary_ctx' })
+  assert.equal(h.calls[3]?.args.context_id, 'temporary_ctx')
+  assert.doesNotMatch(JSON.stringify([...h.persisted.values()]), /temporary_value|temporary_ctx/u)
+})
+
 test('文件计划只复用完全相同的路径与删除范围，修改参数必须重新预览', async () => {
   const list = definition('termous.files.sessions.list', {})
   const get = definition('termous.files.sessions.get', { file_session_id: string }, ['file_session_id'])

@@ -53,6 +53,7 @@ export interface RuntimeBootstrap {
   }
   session: {
     id: string
+    independent_ssh?: boolean
     resource_bindings?: RuntimeResourceBinding[]
   }
   messages: RuntimeMessageView[]
@@ -106,6 +107,7 @@ export function isRuntimeBootstrap(value: unknown, start: AgentWorkerStartMessag
     || !validReasoningLevel(value.run.reasoning_level)
     || !isRecord(value.session)
     || value.session.id !== value.run.session_id
+    || value.session.independent_ssh !== undefined && typeof value.session.independent_ssh !== 'boolean'
     || !isRuntimeResourceBindings(value.session.resource_bindings)
     || !Array.isArray(value.messages)
     || !value.messages.every(isRuntimeMessageView)

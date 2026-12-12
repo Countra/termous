@@ -2,7 +2,7 @@ import { Tooltip } from 'antd'
 import { CircleStop, Copy, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppTheme, TerminalSettings } from '#common/contracts'
+import { describeCommandEnvironment, type AppTheme, type TerminalSettings } from '#common/contracts'
 import type { CommandDispatchTarget } from '#entities/command-dispatch'
 import type { Session } from '#entities/session'
 import { SessionTabStrip, uiStyles } from '#shared/ui'
@@ -49,6 +49,8 @@ export function CommandDispatchResults({
   const resultId = useId()
   const task = state.task
   const activeTarget = task?.targets.find(target => target.session_id === activeResultSessionId)
+  const executionMode = activeTarget?.execution_mode ?? task?.execution_mode
+  const environment = activeTarget?.environment && describeCommandEnvironment(activeTarget.environment, t('commandDispatch.environment.temporary'))
   const running = task && !isCommandDispatchTaskTerminal(task.status)
   const activeIndex = task?.targets.findIndex(target => target.session_id === activeResultSessionId) ?? -1
   const resultUnknown = state.errorCode === 'COMMAND_DISPATCH_RESULT_UNKNOWN'
@@ -163,9 +165,15 @@ export function CommandDispatchResults({
           </SessionTabStrip>
           <div className={styles['target-detail']}>
             <span>{activeTarget?.endpoint || (activeTarget ? targetTitle(activeTarget, sessions, resolveSessionTitle) : '')}</span>
-            {activeTarget?.execution_mode === 'isolated' && (
+            {executionMode === 'isolated' && (
               <span title={t('commandDispatch.isolatedHint')}>{t('commandDispatch.isolatedExecution')}</span>
             )}
+            {executionMode === 'interactive' && <span>{t('commandDispatch.environment.interactive')}</span>}
+            {environment && <Tooltip title={environment} classNames={tooltipClassNames} trigger={['hover', 'focus']}>
+              <span tabIndex={0}>{environment}</span>
+            </Tooltip>}
+            {activeTarget?.preparation_stage && <span>{t(`commandDispatch.environment.stage.${activeTarget.preparation_stage}`)}</span>}
+            {(activeTarget?.command_committed === false || activeTarget?.preparation_stage === 'aborted') && <span>{t('commandDispatch.environment.notCommitted')}</span>}
             {activeTarget ? <Tooltip title={targetStatusLabel(activeTarget, t)} classNames={tooltipClassNames}><small>{targetStatusLabel(activeTarget, t)}</small></Tooltip> : null}
           </div>
           <section

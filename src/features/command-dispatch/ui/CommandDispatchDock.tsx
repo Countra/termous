@@ -27,6 +27,8 @@ import { CommandDispatchTargetPicker } from './CommandDispatchTargetPicker'
 import { CommandDispatchResults } from './CommandDispatchResults'
 import { CommandDispatchComposer } from './CommandDispatchComposer'
 import { CommandDispatchHistory } from './CommandDispatchHistory'
+import { useCommandEnvironment } from '../model/useCommandEnvironment'
+import { CommandEnvironmentPicker } from './CommandEnvironmentPicker'
 import styles from './CommandDispatchDock.module.scss'
 
 interface CommandDispatchDockProps {
@@ -93,14 +95,16 @@ export function CommandDispatchDock({
     }
   }, [activeResultSessionId, task])
 
-  const modes = sessions.filter((session) => targetSessionIds.includes(session.id))
-    .map((session) => sessionCommandMode(session.ssh_runtime))
-  const hasIndependentTargets = modes.includes('isolated')
+  const targets = useMemo(() => sessions.filter(session => targetSessionIds.includes(session.id)), [sessions, targetSessionIds])
+  const environment = useCommandEnvironment(runtime, targets)
+  const modes = targets.map(session => sessionCommandMode(session.ssh_runtime))
+  const hasIndependentTargets = environment.mode === 'auto' ? modes.includes('isolated') : environment.options?.execution_mode === 'isolated'
   // 多目标仍提交完整选择，由 Core 逐项返回结果，不能静默跳过不支持的目标。
   const mode = modes.length === 1 ? modes[0] : undefined
   const modeHint = mode === 'probing' ? t('commandDispatch.probing')
     : mode === 'unknown' ? t('workbench.systemInfo.runtimeUnknown')
-    : mode === 'unsupported' ? t('commandDispatch.unsupported') : ''
+    : mode === 'unsupported' && environment.mode === 'auto' ? t('commandDispatch.unsupported')
+    : !environment.options ? t('commandDispatch.environment.incomplete') : ''
   const commandTooLarge = commandDispatchUTF8ByteLength(command) > maximumCommandDispatchBytes
   const tooManyTargets = targetSessionIds.length > maximumCommandDispatchTargets
   const validationMessage = tooManyTargets
@@ -132,21 +136,28 @@ export function CommandDispatchDock({
   }, [activeSession, selectedSessionIds.size])
 
   const submit = useCallback(async () => {
-    if (!canSend) return
+    if (!canSend || !environment.options) return
     try {
       const nextTask = await runtime.start({
         client_request_id: createClientRequestId(),
         scope,
         command,
         target_session_ids: [...targetSessionIds],
+        ...environment.options,
       })
       setActiveResultSessionId(nextTask.targets[0]?.session_id ?? '')
     } catch (error) {
+      if (environment.mode === 'configured' && error instanceof TermousApiError
+        && ['COMMAND_DISPATCH_TARGET_REJECTED', 'COMMAND_DISPATCH_NOT_FOUND'].includes(error.code)) {
+        environment.recheck()
+        void message.error(t('commandDispatch.environment.changed'))
+        return
+      }
       void message.error(error instanceof TermousApiError && error.code === 'COMMAND_DISPATCH_RESULT_UNKNOWN'
         ? t('commandDispatch.resultUnknown')
         : error instanceof Error ? error.message : t('commandDispatch.startFailed'))
     }
-  }, [canSend, command, message, runtime, scope, t, targetSessionIds])
+  }, [canSend, command, environment, message, runtime, scope, t, targetSessionIds])
 
   const interruptAll = useCallback(() => {
     void runtime.interruptTask().catch((error) => {
@@ -189,6 +200,8 @@ export function CommandDispatchDock({
           />
         ) : null}
         <div className={styles['header-actions']}>
+          <CommandEnvironmentPicker environment={environment} targets={targets} resolveTitle={resolveSessionTitle}
+            disabled={state.starting || tooManyTargets} />
           {runtime.tasks.length > 0 ? (
             <CommandDispatchHistory tasks={runtime.tasks} selectedTaskId={task?.id} onSelect={runtime.selectTask} />
           ) : null}
@@ -203,7 +216,7 @@ export function CommandDispatchDock({
           canSend={canSend}
           busy={state.starting}
           invalid={commandTooLarge}
-          validationMessage={validationMessage}
+          validationMessage={validationMessage || (task && state.errorCode === 'COMMAND_DISPATCH_RESULT_UNKNOWN' ? t('commandDispatch.resultUnknown') : '')}
           targetCount={targetSessionIds.length}
           hasIndependentTargets={hasIndependentTargets}
         />

@@ -116,6 +116,93 @@ describe('CommandDispatchRuntimeProvider 创建门禁', () => {
     if (!recoverable) expect(runtime!.state.errorCode).toBe('COMMAND_DISPATCH_RESULT_UNKNOWN')
   })
 
+  it('带环境请求只用原始参数核对回执，不重放、也不从同名任务猜测结果', async () => {
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const createTask = vi.fn().mockRejectedValue(new Error('连接已断开'))
+    const lookupTask = vi.fn().mockResolvedValue({ ...taskFixture(), execution_mode: 'isolated',
+      targets: [{ ...taskFixture().targets[0], environment: { cwd: '/app' } }] })
+    const gateway = createGateway({ createTask, lookupTask, latestTask: vi.fn().mockResolvedValue(null) })
+    let runtime: CommandDispatchRuntimeContextValue | null = null
+    render(<CommandDispatchRuntimeProvider api={gateway}>
+      <RuntimeCapture onRuntime={value => { runtime = value }} />
+    </CommandDispatchRuntimeProvider>)
+    await waitFor(() => expect(runtime!.state.recovering).toBe(false))
+    const input = { ...inputFixture(), execution_mode: 'isolated' as const, context_id: 'context' }
+    await act(async () => { await expect(runtime!.start(input)).resolves.toMatchObject({ id: 'task-1' }) })
+    expect(lookupTask).toHaveBeenCalledExactlyOnceWith(input)
+    expect(createTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('请求在途及多批次共用环境时，切换页面的自动回收等到最后一批放行或终止', async () => {
+    FakeWebSocket.sockets.length = 0
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const queued = (id: string): CommandDispatchTask => ({
+      ...runningTaskFixture(id), client_request_id: id, status: 'queued', execution_mode: 'isolated',
+      targets: [{ ...runningTaskFixture(id).targets[0]!, status: 'queued', environment: { cwd: '/app' } }],
+    })
+    const first = queued('one')
+    const second = queued('two')
+    let finish: (task: CommandDispatchTask) => void = () => undefined
+    const active: CommandDispatchTask[] = []
+    const gateway = createGateway({
+      tasks: async () => ({ revision: 2, items: [...active] }),
+      createTask: vi.fn().mockResolvedValueOnce(first)
+        .mockImplementationOnce(() => new Promise<CommandDispatchTask>(resolve => { finish = resolve })),
+    })
+    let runtime: CommandDispatchRuntimeContextValue | null = null
+    render(<CommandDispatchRuntimeProvider api={gateway}>
+      <RuntimeCapture onRuntime={value => { runtime = value }} />
+    </CommandDispatchRuntimeProvider>)
+    await waitFor(() => expect(runtime!.state.recovering).toBe(false))
+    const socket = FakeWebSocket.sockets[0]!
+    const input = { ...inputFixture(), execution_mode: 'isolated' as const, context_id: 'ctx' }
+    active.push(first)
+    await act(async () => { await runtime!.start({ ...input, client_request_id: 'one' }) })
+    const close = vi.fn()
+    let pending: Promise<CommandDispatchTask>
+    act(() => {
+      pending = runtime!.start({ ...input, client_request_id: 'two' })
+      runtime!.retireContext('ctx', close)
+      socket.receive({ type: 'command_dispatch_collection_snapshot', revision: 2, items: [first] })
+    })
+    expect(runtime!.state.starting).toBe(true)
+    expect(close).not.toHaveBeenCalled()
+    active.push(second)
+    await act(async () => { finish(second); await pending })
+    expect(runtime!.state.starting).toBe(false)
+    const committed = { ...first, revision: 2, status: 'running',
+      targets: [{ ...first.targets[0], status: 'running', preparation_stage: 'committed', command_committed: true }] }
+    act(() => socket.receive({ type: 'command_dispatch_collection_snapshot', revision: 3, items: [second, committed] }))
+    expect(close).not.toHaveBeenCalled()
+    const aborted = { ...second, revision: 2, status: 'failed',
+      targets: [{ ...second.targets[0], status: 'rejected', preparation_stage: 'aborted' }] }
+    act(() => socket.receive({ type: 'command_dispatch_collection_snapshot', revision: 4, items: [aborted, committed] }))
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('精确回执与原请求不符时保持结果未知，其他窗口快照不会解除提醒或重发命令', async () => {
+    FakeWebSocket.sockets.length = 0
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const createTask = vi.fn().mockRejectedValue(new Error('连接中断'))
+    const other = { ...taskFixture(), client_request_id: 'other' }
+    const gateway = createGateway({ createTask, lookupTask: vi.fn().mockResolvedValue(other) })
+    let runtime: CommandDispatchRuntimeContextValue | null = null
+    render(<CommandDispatchRuntimeProvider api={gateway}>
+      <RuntimeCapture onRuntime={value => { runtime = value }} />
+    </CommandDispatchRuntimeProvider>)
+    await waitFor(() => expect(runtime!.state.recovering).toBe(false))
+    await act(async () => {
+      await expect(runtime!.start({ ...inputFixture(), execution_mode: 'isolated', context_id: 'ctx' }))
+        .rejects.toMatchObject({ code: 'COMMAND_DISPATCH_RESULT_UNKNOWN' })
+    })
+    const close = vi.fn()
+    runtime!.retireContext('ctx', close)
+    expect(close).toHaveBeenCalledOnce()
+    act(() => FakeWebSocket.sockets[0]!.receive({ type: 'command_dispatch_collection_snapshot', revision: 1, items: [other] }))
+    expect(runtime!.state.errorCode).toBe('COMMAND_DISPATCH_RESULT_UNKNOWN')
+    expect(createTask).toHaveBeenCalledOnce()
+  })
+
   it('稳定代际的权威空集合 GET 清理旧任务、输出和中断状态', async () => {
     FakeWebSocket.sockets.length = 0
     vi.stubGlobal('WebSocket', FakeWebSocket)
@@ -287,6 +374,9 @@ function createGateway(
   let reads = 0
   return {
     createTask: unsupported,
+    listEnvironmentPresets: unsupported, environmentPreset: unsupported, createEnvironmentPreset: unsupported,
+    updateEnvironmentPreset: unsupported, deleteEnvironmentPreset: unsupported, createExecutionContext: unsupported,
+    executionContext: unsupported, closeExecutionContext: unsupported, lookupTask: unsupported,
     tasks: async () => { const task = await overrides.latestTask?.({ fresh: reads++ > 0 }); return { revision: 0, items: task ? [task] : [] } },
     tasksEventsUrl: () => "ws://termous.test/latest-events",
     latestTask: unsupported,

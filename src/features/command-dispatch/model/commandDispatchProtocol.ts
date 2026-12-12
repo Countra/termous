@@ -1,3 +1,4 @@
+import { decodeCommandEnvironment, decodeCommandExecutionMode } from '#common/contracts'
 import type {
   CommandDispatchInputLock,
   CommandDispatchOutputAttachedEvent,
@@ -60,6 +61,7 @@ const gapReasons = new Set<CommandDispatchOutputGapReason>([
   'offset_ahead',
 ])
 const maximumUint64 = (1n << 64n) - 1n
+const preparationStages = new Set(['validating', 'ready', 'committed', 'aborted'] as const)
 
 export function decodeCommandDispatchTask(value: unknown): CommandDispatchTask {
   const task = requireRecord(value, '命令发送任务快照缺失')
@@ -68,6 +70,7 @@ export function decodeCommandDispatchTask(value: unknown): CommandDispatchTask {
     client_request_id: requireString(task.client_request_id, '命令发送请求 ID 缺失'),
     revision: requireNonNegativeInteger(task.revision, '命令发送任务 revision 无效'),
     scope: requireEnum(task.scope, scopes, '命令发送范围无效'),
+    execution_mode: decodeCommandExecutionMode(task.execution_mode),
     command: requireString(task.command, '命令发送内容缺失', true),
     status: requireEnum(task.status, taskStatuses, '命令发送任务状态无效'),
     status_message: optionalString(task.status_message),
@@ -167,7 +170,12 @@ function decodeTarget(value: unknown): CommandDispatchTarget {
     host_id: optionalString(target.host_id),
     host_name: optionalString(target.host_name),
     endpoint: optionalString(target.endpoint),
-    execution_mode: target.execution_mode === 'isolated' ? target.execution_mode : undefined,
+    execution_mode: decodeCommandExecutionMode(target.execution_mode),
+    environment: decodeCommandEnvironment(target.environment),
+    preparation_stage: target.preparation_stage === undefined ? undefined
+      : requireEnum(target.preparation_stage, preparationStages, '命令准备阶段无效'),
+    command_committed: target.command_committed === undefined ? undefined
+      : requireBoolean(target.command_committed, '命令提交状态无效'),
     index: requireNonNegativeInteger(target.index, '命令目标序号无效'),
     status: requireEnum(target.status, targetStatuses, '命令目标状态无效'),
     status_message: optionalString(target.status_message),

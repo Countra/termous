@@ -19,6 +19,19 @@ test('命令任务协议解码完整任务与单调 revision', () => {
   })?.task.id, 'task-1')
 })
 
+test('命令结果保留执行方式和提交阶段，过滤环境变量值和上下文标识', () => {
+  const task = taskFixture(4)
+  const result = decodeCommandDispatchTask({ ...task, execution_mode: 'isolated', targets: [{ ...task.targets[0],
+    execution_mode: 'isolated', command_committed: false, preparation_stage: 'aborted',
+    environment: { name: 'test', cwd: '/app', shell: 'sh', variable_names: ['DATA'], env: { DATA: 'private' }, context_id: 'internal' },
+  }] })
+  assert.equal(result.execution_mode, 'isolated')
+  assert.equal(result.targets[0]?.preparation_stage, 'aborted')
+  assert.equal(result.targets[0]?.command_committed, false)
+  assert.deepEqual(result.targets[0]?.environment?.variable_names, ['DATA'])
+  assert.doesNotMatch(JSON.stringify(result), /private|internal/)
+})
+
 test('全局命令任务事件接受首帧空快照与外部任务更新', () => {
   assert.deepEqual(decodeCommandDispatchLatestTaskEvent({
     type: 'command_dispatch_latest_snapshot',

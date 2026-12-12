@@ -7,7 +7,7 @@ import type {
   McpApprovalSnapshot,
   McpApprovalState,
 } from '#entities/mcp-access'
-import { elementActionKinds } from '#common/contracts'
+import { decodeCommandEnvironment, decodeCommandExecutionMode, elementActionKinds } from '#common/contracts'
 import { decodeWorkflowExchangeApproval } from './workflowExchangeApproval.ts'
 import { decodeLocalApproval } from './localApproval.ts'
 import {
@@ -117,7 +117,11 @@ export function decodeMcpApproval(value: unknown): McpApproval {
       ? requireArray(approval.targets, 'MCP 审批目标列表无效')
       : optionalArray(approval.targets, 'MCP 审批目标列表无效')).map((targetValue) => {
       const target = requireRecord(targetValue, 'MCP 审批目标无效')
+      const execution_mode = decodeCommandExecutionMode(target.execution_mode)
+      const environment = decodeCommandEnvironment(target.environment)
+      if (environment && execution_mode !== 'isolated') throw new McpAccessProtocolError('命令环境与审批执行方式不匹配')
       return {
+        execution_mode, environment,
         id: requireString(target.id, 'MCP 审批目标 ID 缺失'),
         host_id: requireString(target.host_id, 'MCP 审批目标主机 ID 缺失'),
         host_name: optionalString(target.host_name),
@@ -178,6 +182,13 @@ export function decodeMcpApproval(value: unknown): McpApproval {
       kind: 'snippet',
       command: optionalString(approval.command) ?? '',
       operation: operation!,
+    }
+  }
+  if (common.targets.some(target => target.environment)) {
+    const ids = new Set(common.session_ids)
+    if (ids.size !== common.session_ids.length || common.targets.length !== ids.size
+      || common.targets.some(target => !target.environment || !ids.delete(target.id))) {
+      throw new McpAccessProtocolError('命令环境摘要未完整对应审批目标')
     }
   }
   return {

@@ -191,6 +191,9 @@ function gateway(): CommandDispatchGateway {
   const unsupported = () => Promise.reject(new Error('本测试不调用 HTTP'))
   return {
     createTask: unsupported,
+    listEnvironmentPresets: unsupported, environmentPreset: unsupported, createEnvironmentPreset: unsupported,
+    updateEnvironmentPreset: unsupported, deleteEnvironmentPreset: unsupported, createExecutionContext: unsupported,
+    executionContext: unsupported, closeExecutionContext: unsupported, lookupTask: unsupported,
     tasks: unsupported,
     tasksEventsUrl: () => "ws://termous.test/tasks/events?view=collection",
     latestTask: unsupported,

@@ -4,6 +4,7 @@ import type { AgentEvent } from '@earendil-works/pi-agent-core'
 import { isRecord } from '../contracts/validation.ts'
 import { isMCPToolDetails } from '../contracts/mcpTools.ts'
 import { auditOutcome, auditParameters, auditResult } from './auditProjection.ts'
+import { commandArguments, commandContextResult, contextTool } from './commandToolProjection.ts'
 import { runtimeToolFailureCode } from '../tools/runtimeToolOutcome.ts'
 
 interface Options {
@@ -42,12 +43,12 @@ export class RuntimeAuditWriter {
       if (event.type === 'tool_execution_start') {
         if (this.started.size >= 512) this.started.delete(this.started.keys().next().value ?? '')
         this.started.set(event.toolCallId, now)
-        this.push({ id: `audit_${randomUUID()}`, tool_call_id: event.toolCallId, tool_name: name, phase: 'start', outcome: 'started', occurred_at: new Date(now).toISOString(), duration_ms: 0, parameters: original ? auditParameters(event.args, original) : {} })
+        this.push({ id: `audit_${randomUUID()}`, tool_call_id: event.toolCallId, tool_name: name, phase: 'start', outcome: 'started', occurred_at: new Date(now).toISOString(), duration_ms: 0, parameters: original ? auditParameters(commandArguments(name, event.args), original) : {} })
       } else {
         const start = this.started.get(event.toolCallId) ?? now
         this.started.delete(event.toolCallId)
         const data = isMCPToolDetails(event.result.details) ? event.result.details.result.structuredContent : event.result.details
-        const result = auditResult(data)
+        const result = auditResult(contextTool(name) ? commandContextResult(data, event.isError) : data)
         // 语义失败标记不能覆盖已投影的拒绝、部分失败等终态；异常文本仍不进入审计。
         if (event.isError && !result.error && ['succeeded', 'accepted'].includes(auditOutcome(result))) {
           result.error = auditResult({ error: { code: isRecord(data) ? runtimeToolFailureCode(name, data) ?? 'AGENT_TOOL_FAILED' : 'AGENT_TOOL_FAILED', message: '工具未成功执行' } }).error

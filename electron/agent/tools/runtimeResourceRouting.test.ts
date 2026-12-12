@@ -173,7 +173,31 @@ test('每轮重建目标约束且不污染原工具，解绑或仅文件绑定�
   assert.equal(calls.length, 3)
 })
 
-for (const name of ['termous.sessions.get', 'termous.sessions.close', 'termous.remoteops.processes.terminate',
+test('预设仅由用户固定，模型不能通过上下文或命令参数覆盖执行策略', async () => {
+  const context = fixture('termous.commands.contexts.create', 'session_id', false, {
+    type: 'object', properties: { session_id: { type: 'string' }, preset_id: { type: 'string' }, expected_revision: { type: 'integer' } },
+    required: ['session_id'], additionalProperties: false,
+  })
+  const pinned = { ...ssh, environment_preset_id: 'preset', environment_preset_revision: 2 }
+  assert.equal(bindRuntimeResourceTools(context.mcp, [pinned]).length, 0)
+  for (const bindings of [[], [ssh]]) {
+    const tool = bindRuntimeResourceTools(context.mcp, bindings)[0]!
+    assert.doesNotMatch(JSON.stringify(tool.parameters), /preset_id|expected_revision/u)
+    await assert.rejects(tool.execute('bad', { session_id: ssh.session_id, preset_id: 'other' }), /AGENT_RESOURCE_BINDING_MISMATCH/u)
+  }
+  assert.equal(context.calls.length, 0)
+  const { mcp, calls } = fixture()
+  const command = bindRuntimeResourceTools(mcp, [pinned])[0]!
+  for (const override of [{ context_id: 'ctx' }, { target_contexts: [] }, { execution_mode: 'interactive' }]) {
+    await assert.rejects(command.execute('bad', { session_ids: [ssh.session_id], ...override }), /AGENT_RESOURCE_BINDING_MISMATCH/u)
+  }
+  const independent = bindRuntimeResourceTools(mcp, [ssh], true)[0]!
+  await assert.rejects(independent.execute('bad', { session_ids: [ssh.session_id], execution_mode: 'interactive' }), /AGENT_RESOURCE_BINDING_MISMATCH/u)
+  await command.execute('valid', { session_ids: [ssh.session_id], command: 'pwd' })
+  assert.deepEqual(calls, [{ session_ids: [ssh.session_id], command: 'pwd' }])
+})
+
+for (const name of ['termous.commands.contexts.create', 'termous.commands.presets.list', 'termous.sessions.get', 'termous.sessions.close', 'termous.remoteops.processes.terminate',
   'termous.remoteops.crontab.jobs.update', 'termous.forwarding.instances.start']) {
   test(`${name} 的新目标遵循精确 SSH 绑定`, async () => {
     const optional = name === 'termous.forwarding.instances.start'

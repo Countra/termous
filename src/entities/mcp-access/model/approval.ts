@@ -69,6 +69,8 @@ export interface McpApprovalOperation {
 }
 
 export interface McpApprovalTarget {
+  execution_mode?: import('#common/contracts').CommandExecutionMode
+  environment?: import('#common/contracts').CommandEnvironmentSummary
   id: string
   host_id: string
   host_name?: string

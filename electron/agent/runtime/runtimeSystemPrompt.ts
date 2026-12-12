@@ -70,6 +70,14 @@ export function createRuntimeSystemPrompt(
     sections.push(`本地文件和命令使用 termous.local 工具，与 SSH 远程命令独立；可见应用操作按目标发现桌面能力。本轮已验证本地环境：${JSON.stringify(localContext)}。相对路径基于本轮目录，工作目录不是操作系统沙箱。外部 Skill 读取返回的执行上下文可用于 termous.local.commands.execute；传入固定 skill_uri，通过正常命令审批执行工作副本。读取或启用 Skill 不构成执行或安装依赖的授权。命令返回进行中时查询或等待原任务；结束本轮会取消仍在运行的本地命令。`)
   }
   if (managedTools) sections.push(managedToolRules)
+  const fixedEnvironment = bootstrap.session.resource_bindings?.some(binding =>
+    (binding.kind === 'ssh_session' || binding.kind === 'ssh_profile') && binding.environment_preset_id)
+  if (fixedEnvironment || bootstrap.session.independent_ssh) {
+    sections.push('本轮 SSH 命令独立执行，无法继承交互终端的当前目录、变量或上次命令的进程状态。独立执行不可用时停止该命令，不得改用交互终端。')
+  }
+  if (fixedEnvironment) {
+    sections.push('本轮 SSH 环境已由用户固定。Core 自动应用指定版本，不得选择或覆盖预设。预设失效时请用户在 SSH 引用中重新选择。')
+  }
   const policy = bootstrap.model.snapshot.execution_budget ?? defaultExecutionBudget
   if (policy.enabled) {
     const limits = policy.limits

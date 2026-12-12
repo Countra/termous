@@ -9,6 +9,7 @@ import type { AgentWorkspaceResourceContext, AgentWorkspaceSSHProfileAssociation
 import styles from './AgentResourceBindingControl.module.scss'
 import { AgentResourceRecoveryActions } from './AgentResourceRecoveryActions.tsx'
 import { AgentDesktopReferenceControl } from './AgentDesktopReferenceControl.tsx'
+import { AgentSSHEnvironmentControl } from './AgentSSHEnvironmentControl.tsx'
 
 const resourceTooltipClassNames = { root: `${uiStyles.tooltip} termous-tooltip` }
 
@@ -118,7 +119,19 @@ function ConnectionResourceBindingControl({
           <div><dt>{t(`${copy}.session`)}</dt><dd title={bindingId}>{sessionLabel}</dd></div>
         ) : null}
         <div><dt>{t('agent.resource.boundAt')}</dt><dd>{formatDate(context.binding.bound_at, i18n.language)}</dd></div>
+        {!file && context.independent_ssh !== undefined && (
+          <div><dt>{t('agent.resource.execution')}</dt><dd>{context.independent_ssh || 'environment_preset_id' in context.binding && context.binding.environment_preset_id
+            ? t('agent.resource.isolated') : t('agent.resource.legacy')}</dd></div>
+        )}
       </dl>
+      {open && !editing && context.listEnvironmentPresets && (context.binding.kind === 'ssh_session' || context.binding.kind === 'ssh_profile') && (
+        <AgentSSHEnvironmentControl
+          binding={context.binding}
+          list={context.listEnvironmentPresets}
+          disabled={disabled || pending || context.status !== 'ready'}
+          onSelect={reference => void run(() => onReplace(reference), () => setOpen(false))}
+        />
+      )}
       {context.status !== 'ready' && !hasRecovery ? (
         <p className={styles.warning} role="status">{t(`${copy}.hint.${context.status}`)}</p>
       ) : null}

@@ -1,0 +1,122 @@
+.trigger {
+  display: inline-flex;
+  height: 28px;
+  min-width: 30px;
+  max-width: 164px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  padding: 0 8px;
+
+  svg { flex: none; }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &:hover { background: var(--row-hover-bg); }
+
+  &[data-active='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  &:focus-visible { outline: 2px solid var(--accent); }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+@container command-console (width <= 630px) {
+  .trigger span { display: none; }
+}
+
+.content,
+.form {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.content {
+  max-height: calc(100dvh - 132px);
+  overflow: auto;
+  padding: 6px 4px 4px;
+  scrollbar-width: thin;
+}
+
+.form {
+  border-block: 1px solid var(--border);
+  padding-block: 14px;
+}
+
+.form label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-weight: 550;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(124px, 1fr);
+  gap: 10px;
+}
+
+.row,
+.actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.flex {
+  min-width: 0;
+  flex: 1;
+}
+
+.row .key {
+  width: 38%;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.active,
+.summary {
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+}
+
+.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.error {
+  color: var(--danger);
+}

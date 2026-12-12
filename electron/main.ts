@@ -7,6 +7,7 @@ import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelop
 import { prepareNativeNotifications } from './platform/nativeNotifications'
 import { nativeNotificationOptions } from './notifications/nativeOptions'
 import { registerFileSystemClipboardIPC } from './fileSystemClipboardIPC'
+import { createCommandWindowOwner } from './commandWindow'
 import { registerSystemClipboardCapabilities } from './system-clipboard/lifecycle'
 import { registerTextClipboardIPC } from './system-clipboard/text-ipc'
 import { DesktopSettingsRuntime, registerSettingsIPC } from './settings/runtime'
@@ -1330,7 +1331,13 @@ function registerWindowControls() {
 }
 
 function registerCoreProcessControls() {
-  ipcMain.handle('core:get-config', () => coreProcess.initialize())
+  const owner = createCommandWindowOwner(() => reportElectronProcessEvent('command_window_cleanup_failed', {}, 'warn'))
+  ipcMain.handle('core:get-config', async event => {
+    if (!isTrustedMainIPCEvent(event)) throw new Error('CORE_CONFIG_SENDER_INVALID')
+    const config = await coreProcess.initialize()
+    if (event.sender.isDestroyed() || !isTrustedMainIPCEvent(event)) throw new Error('CORE_CONFIG_SENDER_INVALID')
+    return { ...config, commandWindowId: owner(event.sender, config) }
+  })
   ipcMain.handle('core:status', () => coreProcess.status())
   ipcMain.handle('core:get-fatal', () => coreProcess.getFatal())
   ipcMain.handle('desktop-workflow:grant-foreground', event => isTrustedMainIPCEvent(event) && coreProcess.grantWorkflowForeground())

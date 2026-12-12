@@ -1,0 +1,75 @@
+import { Button, Select } from 'antd'
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { AgentResourceReference, AgentSSHSlotResourceBinding } from '#entities/agent'
+import type { CommandEnvironmentPreset } from '#entities/command-dispatch'
+import { customSelectStyles, uiStyles } from '#shared/ui'
+import type { AgentWorkspaceResourceContext } from '../model/types.ts'
+import styles from './AgentResourceBindingControl.module.scss'
+
+interface Props {
+  binding: AgentSSHSlotResourceBinding
+  list: NonNullable<AgentWorkspaceResourceContext['listEnvironmentPresets']>
+  disabled: boolean
+  onSelect: (reference: AgentResourceReference) => void
+}
+
+export function AgentSSHEnvironmentControl({ binding, list, disabled, onSelect }: Props) {
+  const { t } = useTranslation()
+  const [presets, setPresets] = useState<CommandEnvironmentPreset[]>()
+  const [failed, setFailed] = useState(false)
+  const [choice, setChoice] = useState<string>()
+  const profile = binding.ssh_profile_id
+  useEffect(() => {
+    const controller = new AbortController()
+    setPresets(undefined)
+    setFailed(false)
+    setChoice(undefined)
+    void list(profile, { signal: controller.signal }).then(({ items }) => {
+      if (!controller.signal.aborted) setPresets(items.filter(item => item.ssh_profile_id === profile))
+    }, () => {
+      if (!controller.signal.aborted) setFailed(true)
+    })
+    return () => controller.abort()
+  }, [list, profile])
+
+  const pinned = binding.environment_preset_id ? `${binding.environment_preset_id}:${binding.environment_preset_revision}` : ''
+  const key = (preset: CommandEnvironmentPreset) => `${preset.id}:${preset.revision}`
+  const stale = Boolean(pinned && presets && !presets.some(preset => key(preset) === pinned))
+  const selected = presets?.find(preset => key(preset) === choice)
+  const changed = choice !== pinned && (choice === '' || Boolean(selected))
+  const apply = () => {
+    if (disabled || !changed) return
+    const fields = selected
+      ? { environment_preset_id: selected.id, environment_preset_revision: selected.revision }
+      : { clear_environment_preset: true }
+    onSelect(binding.kind === 'ssh_session'
+      ? { kind: binding.kind, session_id: binding.session_id, ...fields }
+      : { kind: binding.kind, ssh_profile_id: profile, ...fields })
+  }
+  return (
+    <div className={styles.rebind}>
+      <span className={styles['reference-hint']}>{t('agent.resource.environment')}</span>
+      <Select
+        aria-label={t('agent.resource.environment')}
+        className={`${customSelectStyles.select} ${styles.select} termous-select`}
+        classNames={{ popup: { root: `${customSelectStyles['select-popup']} termous-select-popup` } }}
+        loading={!presets && !failed}
+        disabled={disabled || !presets && !pinned}
+        value={choice ?? pinned}
+        onChange={setChoice}
+        options={[
+          { value: '', label: t('agent.resource.noEnvironment') },
+          ...(pinned && (stale || !presets)
+            ? [{ value: pinned, label: `${binding.environment_preset_id} · v${binding.environment_preset_revision}`, disabled: true }] : []),
+          ...(presets ?? []).map(preset => ({ value: key(preset), label: `${preset.name} · v${preset.revision}` })),
+        ]}
+      />
+      {failed || stale ? <p role="status" className={styles.warning}>{t(failed
+        ? 'agent.resource.loadEnvironmentFailed' : 'agent.resource.staleEnvironment')}</p> : null}
+      {changed && <Button size="small" className={uiStyles['secondary-button']} disabled={disabled} onClick={apply}>
+        {t('agent.resource.applyEnvironment')}
+      </Button>}
+    </div>
+  )
+}

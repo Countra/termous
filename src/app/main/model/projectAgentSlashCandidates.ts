@@ -15,6 +15,7 @@ import type { HostAsset } from '#entities/host-asset'
 import type { Host } from '#entities/host'
 import type { Session } from '#entities/session'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
+import { agentSSHRuntimeReady } from './projectAgentSSHResources.ts'
 
 export interface ProjectAgentSlashCandidatesInput {
   sessions: readonly Session[]
@@ -50,7 +51,7 @@ export function projectAgentSlashSSHSessionCandidates(
   return input.sessions.flatMap((session): AgentSlashSSHSessionCandidate[] => {
     if (session.kind !== 'ssh' || !session.host_id || !session.ssh_profile_id) return []
     const host = hostAssets.get(session.host_id) ?? hosts.get(session.host_id)
-    if (host && String(host.platform) !== 'linux') return []
+    if (host && host.platform !== 'linux' && host.platform !== 'windows') return []
     const profile = profiles.get(session.ssh_profile_id)
     const status = sshSessionStatus(session)
     const disabledReason: AgentSlashCandidateDisabledReason | undefined = !host
@@ -60,7 +61,7 @@ export function projectAgentSlashSSHSessionCandidates(
         : profile.host_id !== session.host_id
           ? 'profile_host_mismatch'
           : sshProfileDisabledReason(profile, host, profiles)
-            ?? (status === 'ready' ? undefined : 'session_not_ready')
+            ?? (status === 'ready' && agentSSHRuntimeReady(session) ? undefined : 'session_not_ready')
     return [{
       id: `session:ssh:${session.id}`,
       kind: 'ssh_session',
@@ -140,6 +141,7 @@ export function projectAgentSlashSSHProfileCandidates(
       return {
         id: `profile:ssh:${profile.id}`,
         kind: 'ssh_profile',
+        platform: host?.platform,
         resource_kind: 'ssh',
         host_id: profile.host_id ?? '',
         host_name: host?.name ?? profile.host_id ?? profile.name,
@@ -199,7 +201,7 @@ function sshProfileDisabledReason(
   profiles: ReadonlyMap<string, SSHAccessProfile>,
 ): AgentSlashCandidateDisabledReason | undefined {
   if (!host) return 'host_missing'
-  if (String(host.platform) !== 'linux') return 'unsupported_platform'
+  if (host.platform !== 'linux' && host.platform !== 'windows') return 'unsupported_platform'
   if (!profile.name.trim() || !profile.address.trim() || !profile.username.trim() || !profile.credential_id.trim()
     || !Number.isInteger(profile.port) || profile.port < 1 || profile.port > 65_535) {
     return 'profile_invalid'

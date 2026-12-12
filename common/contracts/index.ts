@@ -1,3 +1,4 @@
+export { decodeCommandEnvironment, decodeCommandExecutionMode, describeCommandEnvironment, type CommandEnvironmentSummary, type CommandExecutionMode } from './command-environment.ts'
 export { defaultExecutionBudget, isExecutionBudget, maxAgentMessageRequestUsage, type ExecutionBudget, type ExecutionLimits } from './agent-execution.ts'
 export { isHostDesktopTarget, hostDesktopTargetKey, type HostDesktopTarget, type HostDesktopSource } from './desktop-target.ts'
 export { windowTitleMatches, type WindowAnchor, type WindowRule, type WindowResolveQuery, type WindowResolution, type WorkflowWindowTarget, type WorkflowWindowSelection } from './workflow-windows.ts'
@@ -53,6 +54,7 @@ export type {
 export type {
   AppBuildInfo,
   AppConfig,
+  RendererConfig,
   AppLanguage,
   AppTheme,
   CoreFatalEvent,

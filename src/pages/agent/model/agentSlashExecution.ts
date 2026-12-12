@@ -122,7 +122,7 @@ export function sameSlashCandidateIdentity(left: AgentSlashCandidate, right: Age
     return left.file_access_profile_id === right.file_access_profile_id
   }
   if (left.kind === 'ssh_profile' && right.kind === 'ssh_profile') {
-    return left.ssh_profile_id === right.ssh_profile_id
+    return left.ssh_profile_id === right.ssh_profile_id && left.platform === right.platform
   }
   return left.kind === 'file_profile'
     && right.kind === 'file_profile'
@@ -146,6 +146,7 @@ export function slashCandidateMatchesBinding(
   }
   if (candidate.kind === 'ssh_profile') {
     return (binding.kind === 'ssh_session' || binding.kind === 'ssh_profile') && candidate.ssh_profile_id === binding.ssh_profile_id
+      && (candidate.platform === undefined || candidate.platform === binding.platform)
   }
   return binding.kind === 'file_profile'
     && candidate.file_access_profile_id === binding.file_access_profile_id

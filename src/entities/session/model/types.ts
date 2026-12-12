@@ -248,6 +248,9 @@ export interface SSHRuntime {
     services: boolean
     firewall: boolean
     command_mode: 'interactive' | 'isolated' | 'unsupported'
+    supports_isolated?: boolean
+    execution_environment?: boolean
+    shells?: string[]
   }
   directory_follow: boolean
   isolated_command: boolean

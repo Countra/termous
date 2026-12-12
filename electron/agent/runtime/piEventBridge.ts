@@ -18,6 +18,7 @@ import {
 } from '../provider/runtimeUsage.ts'
 import { isSkillResourceToolDetails } from '../tools/skillResourceTool.ts'
 import { projectToolTimelineValue } from './toolTimelineProjection.ts'
+import { commandArguments, commandContextResult, contextTool } from './commandToolProjection.ts'
 import { runtimeProviderFailure, sanitizeRuntimeProviderError } from '../provider/runtimeProviderFailure.ts'
 import type { RuntimeEventSink } from '../contracts/runtimeEvents.ts'
 import type { DesktopTaskReceipt } from '../contracts/desktopTasks.ts'
@@ -256,12 +257,13 @@ export class PiEventBridge {
       // 失败请求中的工具尚未执行；名称或 ID 仍未形成时不能伪造合法工具记录。
       if (failure && (!content.id || !this.originalToolName(content.name))) continue
       const part = this.streamPart(contentIndex, 'tool_call')
+      const toolName = this.requireOriginalToolName(content.name)
       this.pushMessagePart(part.id, 'tool_call', {
         tool_call: {
           tool_call_id: content.id,
-          tool_name: this.requireOriginalToolName(content.name),
-          arguments: content.arguments,
-          ...(content.argumentsError ? { arguments_error: content.argumentsError.slice(0, 2048) } : {}),
+          tool_name: toolName,
+          arguments: commandArguments(toolName, content.arguments),
+          ...(content.argumentsError ? { arguments_error: toolName.startsWith('termous.commands.') ? '命令参数无效' : content.argumentsError.slice(0, 2048) } : {}),
         },
         ...metadata,
       })
@@ -273,12 +275,16 @@ export class PiEventBridge {
 
   private persistToolResult(message: ToolResultMessage) {
     const partID = this.newPartID()
+    const toolName = this.requireOriginalToolName(message.toolName)
+    const data = isMCPToolDetails(message.details) ? message.details.result.structuredContent : undefined
     this.pushMessagePart(partID, 'tool_result', {
       tool_result: {
         tool_call_id: message.toolCallId,
-        tool_name: this.requireOriginalToolName(message.toolName),
+        tool_name: toolName,
         // 事件属于持久化记录，不共享运行工作集随后会释放的图片内容块。
-        content: message.content.map(block => ({ ...persistedImage(block) })),
+        content: contextTool(toolName)
+          ? [{ type: 'text', text: JSON.stringify(commandContextResult(data, message.isError)) }]
+          : message.content.map(block => ({ ...persistedImage(block) })),
         is_error: message.isError,
       },
     })
@@ -291,7 +297,7 @@ export class PiEventBridge {
       tool: {
         tool_call_id: toolCallID,
         tool_name: this.requireOriginalToolName(encodedName),
-        arguments: projectToolTimelineValue(args),
+        arguments: projectToolTimelineValue(commandArguments(this.requireOriginalToolName(encodedName), args)),
       },
     })
   }
@@ -315,7 +321,10 @@ export class PiEventBridge {
     const duration = startedAt === undefined
       ? 0
       : Math.max(0, Math.round(this.now() - startedAt.at))
-    const projected = projectToolResult(result)
+    const details = (result as { details?: unknown } | null)?.details
+    const projected = contextTool(this.requireOriginalToolName(encodedName))
+      ? commandContextResult(isMCPToolDetails(details) ? details.result.structuredContent : undefined, !!errorCode)
+      : projectToolResult(result)
     this.writer.push(errorCode ? 'tool_failed' : 'tool_completed', {
       tool: {
         tool_call_id: toolCallID,

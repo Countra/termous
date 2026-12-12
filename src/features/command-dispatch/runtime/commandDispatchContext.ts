@@ -10,9 +10,14 @@ import type {
 } from '#entities/command-dispatch'
 import type { CommandDispatchOutputSnapshot } from '../model/commandDispatchOutputStore'
 import type { CommandDispatchTaskViewState } from '../model/commandDispatchTaskState'
+import type { McpClient } from '#entities/mcp-access'
+import type { CommandDispatchGateway } from '../api/commandDispatchGateway'
 
 export interface CommandDispatchRuntimeContextValue {
+  api: CommandDispatchGateway
+  mcp?: { clients(signal?: AbortSignal): Promise<McpClient[]> }
   tasks: CommandDispatchTask[]
+  retireContext: (id: string, close: () => void) => void
   selectTask: (taskId: string) => void
   state: CommandDispatchTaskViewState
   start: (input: CommandDispatchTaskInput) => Promise<CommandDispatchTask>

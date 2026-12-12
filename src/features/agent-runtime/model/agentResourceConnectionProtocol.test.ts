@@ -57,7 +57,7 @@ test('Profile 连接协议接受空操作、公开目标、可空源引用和成
 test('Profile 连接协议拒绝跨会话、跨实例、敏感或非法目标与错误成功结果', () => {
   for (const patch of [
     { session_id: 'other' }, { instance_id: 'other' }, { kind: 'file_profile' }, { status: 'unknown' },
-    { target: { ...target, platform: 'windows' } }, { source_binding: { ...binding, kind: 'file_profile' } },
+    { target: { ...target, platform: 'unknown' } }, { source_binding: { ...binding, kind: 'file_profile' } },
     { target: { ...target, host_name: '长期生产环境'.repeat(60) } },
     { revision: 0 }, { retryable: 'yes' }, { created_at: 'yesterday' },
     { result_session: agentSessionFixture({ id: 'agent' }) },

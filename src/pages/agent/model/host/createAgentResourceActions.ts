@@ -1,3 +1,4 @@
+import { agentResourceBindingKey, getAgentResourceBindingBySlot } from '#entities/agent'
 import type { AgentSurfaceModel } from '../surface/agentSurfaceModel.ts'
 
 interface Context {
@@ -15,13 +16,17 @@ export function createAgentResourceActions({ selected, controller, readiness, co
       if (!selected) return false
       const latestSession = controller.getSnapshot().sessions.find((session) => session.id === selected.id)
       if (!latestSession || latestSession.archived_at) return false
-      if (reference.kind === 'ssh_profile' && readiness.settings.connect_ssh_profile_on_bind) {
+      const ssh = reference.kind === 'ssh_session' || reference.kind === 'ssh_profile'
+      if (ssh && agentResourceBindingKey(getAgentResourceBindingBySlot(selected.resource_bindings, 'ssh')) !==
+        agentResourceBindingKey(getAgentResourceBindingBySlot(latestSession.resource_bindings, 'ssh'))) return false
+      const changesEnvironment = ssh && (reference.clear_environment_preset || reference.environment_preset_id !== undefined)
+      if (!changesEnvironment && reference.kind === 'ssh_profile' && readiness.settings.connect_ssh_profile_on_bind) {
         return connectSSHProfileBinding(latestSession.id, reference.ssh_profile_id)
       }
       return await performResourceMutation(latestSession.id, async () => {
         await controller.replaceResourceBinding(latestSession.id, {
           ...reference,
-          expected_revision: latestSession.revision,
+          expected_revision: changesEnvironment ? selected.revision : latestSession.revision,
         })
       })
     },

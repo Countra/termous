@@ -2049,6 +2049,23 @@ describe('AgentPage', () => {
     expect(harness.removeResourceBinding).toHaveBeenCalledWith('session-one', 1, 'ssh_session')
   })
 
+  it('开启自动连接时切换或解除预设只提交原 Profile 及用户选择的版本', async () => {
+    const source = profileBoundSession()
+    harness.state = { ...workspaceState(), sessions: [source, sessions[1]!] }
+    renderPage({ readiness: autoConnectReadinessFixture(), sshResourcesReady: true })
+    await waitFor(() => expect(harness.workspaceProps?.onReplaceResourceBinding).toBeTypeOf('function'))
+    const replace = harness.workspaceProps?.onReplaceResourceBinding as NonNullable<AgentWorkspaceProps['onReplaceResourceBinding']>
+    const selection = { kind: 'ssh_profile' as const, ssh_profile_id: 'ssh-one', environment_preset_id: 'fixed', environment_preset_revision: 3 }
+    const clear = { kind: 'ssh_profile' as const, ssh_profile_id: 'ssh-one', clear_environment_preset: true }
+    await act(async () => {
+      expect(await replace(selection)).toBe(true)
+      expect(await replace(clear)).toBe(true)
+    })
+    expect(harness.replaceResourceBinding).toHaveBeenNthCalledWith(1, source.id, { ...selection, expected_revision: source.revision })
+    expect(harness.replaceResourceBinding).toHaveBeenNthCalledWith(2, source.id, { ...clear, expected_revision: source.revision })
+    expect(harness.connectResourceBinding).not.toHaveBeenCalled()
+  })
+
   it('资源卡更换 SSH Profile 时默认只更新 Profile 关联', async () => {
     const candidate = sshProfileSlashCandidate()
     harness.state = { ...workspaceState(), sessions: [profileBoundSession(), sessions[1]!] }
