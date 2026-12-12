@@ -2,7 +2,8 @@ import { expect, test, vi } from 'vitest'
 import { TermousApiError } from '#shared/api'
 import type { FileSession, FileSessionClosureState } from '#entities/file'
 import type { Session } from '../model/sessionTypes'
-import { initialData, sessionInventorySignature } from '../model/appDataState'
+import { sessionInventorySignature } from '#entities/session'
+import { initialData } from '../model/appDataState'
 import type { SetAppData } from '../model/runtimeTypes'
 import { createSessionCommands } from './sessionCommands'
 
@@ -63,7 +64,7 @@ test('精确 SSH Profile 连接复用会话提交逻辑且不回退 Host 默认�
       deleteSession: vi.fn(),
       refreshSessionInventory: vi.fn(),
     },
-    sessions: [],
+    sessionSnapshot: { current: [] },
     fileSessions: [],
     setData: (update) => {
       data = typeof update === 'function' ? update(data) : update
@@ -123,7 +124,7 @@ test('会话删除成功后才清理 inventory、关联文件会话和活动会�
       deleteSession: () => request.promise,
       refreshSessionInventory: vi.fn(),
     },
-    sessions: data.sessions,
+    sessionSnapshot: { current: data.sessions },
     fileSessions: data.fileSessions,
     setData,
     setActiveSession: (update) => {
@@ -190,7 +191,7 @@ test('会话删除失败时不提前清理本地状态和 revision', async () =>
       deleteSession: async () => { throw deleteError },
       refreshSessionInventory: vi.fn(),
     },
-    sessions: data.sessions,
+    sessionSnapshot: { current: data.sessions },
     fileSessions: data.fileSessions,
     setData,
     setActiveSession: vi.fn(),
@@ -232,7 +233,7 @@ test('较新的 inventory 事件使失败请求稳定转换为 REQUEST_SUPERSEDE
       deleteSession: vi.fn(),
       refreshSessionInventory: () => request.promise,
     },
-    sessions: data.sessions,
+    sessionSnapshot: { current: data.sessions },
     fileSessions: [],
     setData,
     setActiveSession: vi.fn(),

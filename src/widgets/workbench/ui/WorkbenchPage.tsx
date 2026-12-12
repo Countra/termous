@@ -33,7 +33,7 @@ import type { AppTheme as ThemeMode } from '#common/contracts'
 import type { CodeSnippet } from '#entities/snippet'
 import type { ForwardInstance, ForwardStartRequest } from '#entities/forward'
 import type { Host } from '#entities/host'
-import type { Session } from '#entities/session'
+import { sessionInventorySignature, supportsSessionTool, type Session } from '#entities/session'
 import type { AgentConnectionReferenceProps } from '#entities/agent'
 import type {
   FileBookmark,
@@ -320,10 +320,11 @@ export function WorkbenchPage({
   const detailsActiveTab = isWorkbenchDetailsTabAvailable(preferredDetailsTab, runtime)
     ? preferredDetailsTab : 'overview'
   const activeSessionId = activeSession?.id
-  const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, detailsCollapsed)
-  const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, detailsCollapsed)
+  const inventoryHidden = !active || detailsCollapsed
+  const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, inventoryHidden)
+  const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, inventoryHidden)
 
-  const activeInventorySignature = sessionInventoryViewSignature(activeSession)
+  const activeInventorySignature = sessionInventorySignature(activeSession)
   inventoryVisibleSessionIdRef.current = inventoryVisibleSessionId
   inventoryVisibleSignatureRef.current = activeInventorySignature
   refreshInventoryRef.current = onRefreshInventory
@@ -355,7 +356,7 @@ export function WorkbenchPage({
   )
   const aliasSessionIds = useMemo(
     () => sessionView.sessions
-      .filter((session) => session.kind === 'ssh' && session.ssh_runtime?.linux_tools !== false)
+      .filter((session) => session.kind === 'ssh' && supportsSessionTool(session.ssh_runtime, 'aliases'))
       .map((session) => session.id),
     [sessionView.sessions],
   )
@@ -469,7 +470,6 @@ export function WorkbenchPage({
       }
     } catch (error) {
       if (
-        !shouldIgnoreInventoryRequestError(error) &&
         isSessionInventoryRequestCurrent(
           request,
           inventoryRequestRef.current,
@@ -480,7 +480,9 @@ export function WorkbenchPage({
         setInventoryRequestView({
           sessionId,
           loading: false,
-          error: error instanceof Error ? error.message : translateRef.current('workbench.systemInfo.requestFailed'),
+          error: shouldIgnoreInventoryRequestError(error)
+            ? ''
+            : error instanceof Error ? error.message : translateRef.current('workbench.systemInfo.requestFailed'),
           baselineSignature: request.baselineSignature,
         })
       }
@@ -1445,8 +1447,9 @@ export function WorkbenchPage({
                 }}
               />
           ),
-          monitor: (
+          monitor: (slot) => (
               <SystemMonitorPanel
+                slot={slot}
                 api={observabilityGateway}
                 sessions={sessionView.sessions}
                 activeSessionId={activeSessionId}
@@ -1632,13 +1635,4 @@ function shouldIgnoreInventoryRequestError(error: unknown): boolean {
   }
   const code = (error as { code?: string }).code
   return code === 'REQUEST_ABORTED' || code === 'REQUEST_SUPERSEDED'
-}
-
-function sessionInventoryViewSignature(session: Session | null) {
-  return [
-    session?.inventory_status ?? 'idle',
-    session?.inventory_message ?? '',
-    session?.linux_system_info?.collected_at ?? session?.windows_system_info?.collected_at ?? '',
-    session?.ssh_runtime?.status ?? '',
-  ].join('\u0000')
 }

@@ -1,12 +1,13 @@
 import { Button, Tooltip } from 'antd'
 import { Activity, CircleAlert, Pause, Play, RotateCw } from 'lucide-react'
 import { memo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ThemeMode } from '#shared/theme'
 import { SelectControl, WorkspaceEmptyState } from '#shared/ui'
 import type { ObservabilityGateway, ObservabilitySessionContext } from '../model/contracts'
 import { useSessionMonitor } from '../model/useSessionMonitor'
-import { hasMonitorSource, monitorCapabilities } from '../model/capabilities'
+import { monitorCapabilities, supportsSessionTool } from '#entities/session'
 import { MonitorFilesystems } from './MonitorFilesystems'
 import { MonitorResources, type CPUView } from './MonitorResources'
 import { MonitorDiskIO, MonitorNetwork } from './MonitorThroughput'
@@ -15,6 +16,7 @@ import { monitorSelectProps } from './monitorSelect'
 import styles from './SystemMonitorPanel.module.scss'
 
 export interface SystemMonitorPanelProps {
+  slot: HTMLDivElement | null
   api: ObservabilityGateway
   sessions: readonly ObservabilitySessionContext[]
   activeSessionId?: string
@@ -28,11 +30,12 @@ export interface SystemMonitorPanelProps {
 const intervalOptions = [2, 5, 10, 30]
 
 export function SystemMonitorPanel({
-  api, sessions, activeSessionId, visible, theme,
+  api, sessions, activeSessionId, visible, theme, slot,
   inventoryRequesting, inventoryRequestError, onRetryInventory,
 }: SystemMonitorPanelProps) {
   const { t } = useTranslation()
-  const connectedSessions = sessions.filter((session) => session.kind === 'ssh' && session.status === 'connected' && hasMonitorSource(session.ssh_runtime))
+  const connectedSessions = sessions.filter((session) => session.kind === 'ssh' && session.status === 'connected' &&
+    supportsSessionTool(session.ssh_runtime, 'monitor'))
   return (
     <>
       {connectedSessions.map((session) => {
@@ -42,7 +45,7 @@ export function SystemMonitorPanel({
             key={session.id}
             api={api}
             session={session}
-            visible={show}
+            slot={show ? slot : null}
             theme={theme}
             inventoryRequesting={show && inventoryRequesting}
             inventoryRequestError={show ? inventoryRequestError : ''}
@@ -50,12 +53,12 @@ export function SystemMonitorPanel({
           />
         )
       })}
-      {visible && !connectedSessions.some((session) => session.id === activeSessionId) ? (
+      {visible && slot && !connectedSessions.some((session) => session.id === activeSessionId) ? createPortal(
         <WorkspaceEmptyState
           icon={<Activity size={20} aria-hidden="true" />}
           title={t('workbench.systemMonitor.emptyTitle')}
           description={t('workbench.systemMonitor.emptyHint')}
-        />
+        />, slot,
       ) : null}
     </>
   )
@@ -64,7 +67,7 @@ export function SystemMonitorPanel({
 interface SessionMonitorProps {
   api: ObservabilityGateway
   session: ObservabilitySessionContext
-  visible: boolean
+  slot: HTMLDivElement | null
   theme: ThemeMode
   inventoryRequesting: boolean
   inventoryRequestError: string
@@ -72,14 +75,16 @@ interface SessionMonitorProps {
 }
 
 const SessionMonitor = memo(function SessionMonitor({
-  api, session, visible, theme, inventoryRequesting, inventoryRequestError, onRetryInventory,
+  api, session, slot, theme, inventoryRequesting, inventoryRequestError, onRetryInventory,
 }: SessionMonitorProps) {
   const { t, i18n } = useTranslation()
   const [intervalSeconds, setIntervalSeconds] = useState(5)
   const [cpuView, setCPUView] = useState<CPUView>('overall')
   const [networkName, setNetworkName] = useState<string>()
   const [diskName, setDiskName] = useState<string>()
-  const monitor = useSessionMonitor(api, session.id, intervalSeconds)
+  const sharedControl = monitorCapabilities(session.ssh_runtime).shared_control === true
+  const monitor = useSessionMonitor(api, session.id, intervalSeconds, sharedControl)
+  const waitingForControl = sharedControl && (!monitor.control || monitor.connection !== 'open')
   const disks = monitor.sample?.disk_io.devices
 
   if (disks?.length && !disks.some((disk) => disk.name === diskName)) {
@@ -93,12 +98,12 @@ const SessionMonitor = memo(function SessionMonitor({
   }
 
   // 会话关闭时释放采样资源，标签页可见性只决定是否创建图表。
-  if (!visible) return null
+  if (!slot) return null
 
   const latest = monitor.sample
   const capabilities = monitorCapabilities(session.ssh_runtime, latest?.platform)
   const unsupported = monitor.status === 'unsupported'
-  const paused = monitor.paused || monitor.status === 'paused'
+  const paused = monitor.control?.paused ?? (monitor.paused || monitor.status === 'paused')
   const retryable = monitor.connection === 'closed' && !unsupported
   const phase = unsupported || monitor.connection === 'open'
     ? (paused && !unsupported ? 'paused' : monitor.status)
@@ -112,7 +117,7 @@ const SessionMonitor = memo(function SessionMonitor({
   const time = latest ? formatTime(latest.collected_at, i18n.language) : ''
   const title = t('workbench.systemMonitor.title')
 
-  return (
+  return createPortal(
     <section className={styles.root} aria-label={title}>
       <header className={styles.toolbar}>
         <div className={styles['toolbar-title']}>
@@ -125,6 +130,7 @@ const SessionMonitor = memo(function SessionMonitor({
                 size="small"
                 className={styles['sampling-action']}
                 aria-label={actionLabel}
+                disabled={!retryable && waitingForControl}
                 icon={retryable ? <RotateCw size={15} /> : paused ? <Play size={15} /> : <Pause size={15} />}
                 onClick={retryable ? monitor.retry : () => monitor.setSamplingPaused(!paused)}
               />
@@ -144,8 +150,9 @@ const SessionMonitor = memo(function SessionMonitor({
               className={styles.interval}
               popupMatchSelectWidth={96}
               aria-label={t('workbench.systemMonitor.interval')}
-              value={intervalSeconds}
-              onChange={setIntervalSeconds}
+              disabled={waitingForControl}
+              value={monitor.control?.interval_seconds ?? (sharedControl ? undefined : intervalSeconds)}
+              onChange={sharedControl ? monitor.setSamplingInterval : setIntervalSeconds}
               options={intervalOptions.filter((seconds) => seconds >= capabilities.minimum_interval_seconds).map((seconds) => ({
                 value: seconds,
                 label: t('workbench.systemMonitor.intervalSeconds', { seconds }),
@@ -199,6 +206,6 @@ const SessionMonitor = memo(function SessionMonitor({
           />
         )}
       </div>
-    </section>
+    </section>, slot,
   )
 })

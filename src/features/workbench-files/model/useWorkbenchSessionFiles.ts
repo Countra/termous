@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { FileGateway } from '#features/files'
-import type { Session, SessionCwdState } from '#entities/session'
+import { supportsSessionTool, type Session, type SessionCwdState } from '#entities/session'
 import type {
   FileSession,
   FileSessionConnectInput,
@@ -157,7 +157,7 @@ export function useWorkbenchSessionFiles({
     [activeSession, data.fileAccessProfiles],
   )
   const sourceFileProfileId = sourceFileProfile?.id ?? ''
-  const supportsDirectoryFollow = activeSession?.ssh_runtime?.directory_follow !== false
+  const supportsDirectoryFollow = supportsSessionTool(activeSession?.ssh_runtime, 'directory_follow')
   const cwdSessionId = supportsDirectoryFollow ? sourceSessionId : null
   const cwdState = useSessionCwdState(cwdSessionId)
   const cwdRequestError = useSessionCwdRequestError(cwdSessionId, 'cwd_change')

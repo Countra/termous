@@ -1,4 +1,4 @@
-import type { Session } from '#entities/session'
+import { supportsSessionTool, type Session } from '#entities/session'
 
 export interface SessionInventoryRequestIdentity {
   sessionId: string
@@ -29,7 +29,7 @@ export function getAutomaticSessionInventoryDemand(
 ): string {
   const sessionId = getSessionInventoryVisibleScope(session, activeTab, collapsed)
   if (!sessionId || (session?.inventory_status ?? 'idle') !== 'idle' ||
-      (session?.ssh_runtime && session.ssh_runtime.status !== 'ready')) {
+      !supportsSessionTool(session?.ssh_runtime, 'inventory')) {
     return ''
   }
   return sessionId

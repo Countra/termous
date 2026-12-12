@@ -43,8 +43,9 @@ export function WorkbenchSystemInfoPanel({
   onRetry,
 }: WorkbenchSystemInfoPanelProps) {
   const status = session?.inventory_status ?? 'idle'
-  const info = session?.linux_system_info
+  const linux = session?.linux_system_info
   const windows = session?.windows_system_info
+  const common = session?.system_info ?? windows
   const runtimeUnknown = session?.ssh_runtime?.status === 'unknown'
   const [expandedKeys, setExpandedKeys] = useState(() => new Set<string>())
   if (!session || session.kind !== 'ssh' || session.status !== 'connected') {
@@ -67,7 +68,7 @@ export function WorkbenchSystemInfoPanel({
       </div>
     )
   }
-  if (status !== 'ready' || (!info && !windows)) {
+  if (status !== 'ready' || (!linux && !common)) {
     const failed = status === 'failed' || Boolean(requestError) || runtimeUnknown
     return (
       <WorkbenchEmptyState
@@ -91,9 +92,12 @@ export function WorkbenchSystemInfoPanel({
       />
     )
   }
-  const nodes = windows ? buildWindowsInfoTree(windows, t) : info ? buildSystemInfoTree(info, t) : []
-  const osName = info?.os_pretty_name || info?.os_name || windows?.os_name || t('workbench.systemInfo.unknownOS')
-  const collectedAt = info?.collected_at || windows?.collected_at
+  const nodes = linux
+    ? buildSystemInfoTree({ ...linux, ...common, cpu_cores: common?.logical_processors ?? linux.cpu_cores }, t)
+    : common ? buildCommonInfoTree(common, windows, t) : []
+  const osName = linux?.os_pretty_name || common?.os_name || linux?.os_name || t('workbench.systemInfo.unknownOS')
+  const collectedAt = common?.collected_at || linux?.collected_at
+  const platform = session.ssh_runtime?.platform || (windows ? 'windows' : linux ? 'linux' : '')
   const toggleNode = (key: string) => {
     setExpandedKeys((current) => {
       const next = new Set(current)
@@ -110,7 +114,7 @@ export function WorkbenchSystemInfoPanel({
       <div className={styles['system-info-summary']}>
         <span className={styles['system-info-platform']}>
           <Server size={14} />
-          {t(windows ? 'hosts.platform.windows' : 'hosts.platform.linux')}
+          {platform === 'windows' || platform === 'linux' ? t(`hosts.platform.${platform}`) : platform || t('fields.none')}
         </span>
         <Tooltip title={osName}>
           <strong>{osName}</strong>
@@ -199,14 +203,21 @@ function buildSystemInfoTree(info: NonNullable<Session['linux_system_info']>, t:
   ]
 }
 
-function buildWindowsInfoTree(info: NonNullable<Session['windows_system_info']>, t: WorkbenchTranslate): SystemInfoTreeNode[] {
+function buildCommonInfoTree(
+  info: NonNullable<Session['system_info']>,
+  windows: Session['windows_system_info'],
+  t: WorkbenchTranslate,
+): SystemInfoTreeNode[] {
   return [
     { key: 'hostname', icon: <Monitor size={15} />, label: t('workbench.systemInfo.hostname'), value: valueOrNone(info.hostname, t) },
-    { key: 'version', icon: <Layers size={15} />, label: t('workbench.systemInfo.osVersion'), value: valueOrNone([info.os_version, info.build].filter(Boolean).join(' · '), t) },
+    { key: 'version', icon: <Layers size={15} />, label: t('workbench.systemInfo.osVersion'), value: valueOrNone([info.os_version, windows?.build].filter(Boolean).join(' · '), t) },
     { key: 'cpu', icon: <Cpu size={15} />, label: t('workbench.systemInfo.logicalProcessors'), value: info.logical_processors > 0 ? String(info.logical_processors) : t('fields.none') },
     { key: 'memory', icon: <HardDrive size={15} />, label: t('workbench.systemInfo.memory'), value: formatMemory(info.memory_total_bytes, t) },
     { key: 'architecture', icon: <Cable size={15} />, label: t('workbench.systemInfo.architecture'), value: valueOrNone(info.architecture, t) },
-    { key: 'booted', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.bootedAt'), value: info.booted_at ? formatWorkbenchTime(info.booted_at) : t('fields.none') },
+    ...(windows ? [{
+      key: 'booted', icon: <Clock3 size={15} />, label: t('workbench.systemInfo.bootedAt'),
+      value: windows.booted_at ? formatWorkbenchTime(windows.booted_at) : t('fields.none'),
+    }] : []),
   ]
 }
 

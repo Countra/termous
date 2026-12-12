@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { subscribeMonitorSocket } from '#entities/observability'
 import type {
   MonitorSnapshot,
   RemoteProcessListResult,
@@ -114,6 +115,10 @@ function deferred<T>() {
 }
 
 describe('会话监控运行时合同', () => {
+  const api = {
+    subscribeMonitor: (id, listener) => subscribeMonitorSocket(`ws://core.test/${id}/monitor`, listener),
+  } as ObservabilityGateway
+
   beforeEach(() => {
     FakeWebSocket.instances = []
     vi.stubGlobal('WebSocket', FakeWebSocket)
@@ -124,10 +129,95 @@ describe('会话监控运行时合同', () => {
     vi.unstubAllGlobals()
   })
 
+  it('新订阅和重连只接收组控制状态，不回写旧窗口偏好', () => {
+    vi.useFakeTimers()
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5, true))
+    const first = FakeWebSocket.instances[0]
+    act(() => {
+      first.open()
+      first.emit({ type: 'status', status: 'paused', control: { paused: true, interval_seconds: 10 } })
+    })
+    expect(view.result.current.paused).toBe(true)
+    expect(view.result.current.control?.interval_seconds).toBe(10)
+    expect(first.sent).toEqual([])
+    act(() => {
+      view.result.current.setSamplingPaused(false)
+      view.result.current.setSamplingInterval(5)
+    })
+    expect(first.sent.map((message) => JSON.parse(message))).toEqual([
+      { type: 'resume' }, { type: 'configure', interval_seconds: 5 },
+    ])
+    act(() => {
+      first.close()
+      vi.advanceTimersByTime(1000)
+    })
+    const next = FakeWebSocket.instances[1]
+    act(() => {
+      next.open()
+      next.emit({ type: 'sample', sample: monitorSample(1), control: { paused: false, interval_seconds: 30 } })
+    })
+    expect(view.result.current.paused).toBe(false)
+    expect(view.result.current.control?.interval_seconds).toBe(30)
+    expect(next.sent).toEqual([])
+  })
+
+  it('其他窗口暂停、调整间隔与恢复仅更新本窗口状态，恢复后的预热不计入暂停期间流量', () => {
+    const view = renderHook(() => useSessionMonitor(api, 'session-a', 5, true))
+    const socket = FakeWebSocket.instances[0]
+    const sample = (index: number, counter: number, warming = false) => ({
+      type: 'sample', control: { paused: false, interval_seconds: 10 },
+      sample: {
+        ...monitorSample(index), status: warming ? 'warming' : 'ready',
+        networks: [{ name: 'eth0', rx_bytes: counter, tx_bytes: counter }],
+      },
+    })
+    act(() => {
+      socket.open()
+      socket.emit(sample(1, 10))
+      socket.emit(sample(2, 15))
+      socket.emit({ type: 'status', status: 'paused', control: { paused: true, interval_seconds: 10 } })
+      socket.emit({ type: 'status', status: 'paused', control: { paused: true, interval_seconds: 30 } })
+    })
+    expect(view.result.current.control).toEqual({ paused: true, interval_seconds: 30 })
+    expect(view.result.current.history).toHaveLength(2)
+    act(() => {
+      socket.emit({ type: 'status', status: 'warming', control: { paused: false, interval_seconds: 10 } })
+      socket.emit(sample(3, 100, true))
+      socket.emit(sample(4, 110))
+    })
+    expect(view.result.current.paused).toBe(false)
+    expect(view.result.current.networkTotals.get('eth0')).toEqual({ rxBytes: 15, txBytes: 15 })
+    expect(socket.sent).toEqual([])
+  })
+
+  it('主动退订立即移除监听，迟到的建连、采样和关闭事件不能触发回调', () => {
+    const listener = { open: vi.fn(), message: vi.fn(), close: vi.fn() }
+    const subscription = api.subscribeMonitor('session-a', listener)
+    const socket = FakeWebSocket.instances[0]
+    subscription.close()
+    subscription.close()
+    socket.open()
+    socket.emit({ type: 'sample', sample: monitorSample(1) })
+    expect(socket.closeCalls).toBe(1)
+    expect(listener.open).not.toHaveBeenCalled()
+    expect(listener.message).not.toHaveBeenCalled()
+    expect(listener.close).not.toHaveBeenCalled()
+  })
+
+  it('连接尚未建立时切换会话，旧连接一旦就绪就关闭且不写入采样配置', () => {
+    const view = renderHook(({ id }) => useSessionMonitor(api, id, 5), { initialProps: { id: 'session-a' } })
+    const first = FakeWebSocket.instances[0]
+    view.rerender({ id: 'session-b' })
+    act(() => {
+      first.open()
+      first.emit({ type: 'sample', sample: monitorSample(1) })
+    })
+    expect(first.closeCalls).toBe(1)
+    expect(first.sent).toEqual([])
+    expect(view.result.current.sample).toBeNull()
+  })
+
   it('归一化可选集合，并仅在最新快照保留逐核心数据', () => {
-    const api = {
-      sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
-    } as unknown as ObservabilityGateway
     const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     const socket = FakeWebSocket.instances[0]
 
@@ -164,9 +254,6 @@ describe('会话监控运行时合同', () => {
   })
 
   it('切换采集源时清除快照、历史和暂停状态', () => {
-    const api = {
-      sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
-    } as unknown as ObservabilityGateway
     const view = renderHook(({ id }) => useSessionMonitor(api, id, 5), { initialProps: { id: 'session-a' } })
     const first = FakeWebSocket.instances[0]
     act(() => {
@@ -196,9 +283,6 @@ describe('会话监控运行时合同', () => {
 
   it('更改间隔复用通道，监控通道重连时保留暂停与快照', () => {
     vi.useFakeTimers()
-    const api = {
-      sessionMonitorUrl: (sessionId: string) => `ws://core.test/${sessionId}/monitor`,
-    } as unknown as ObservabilityGateway
     const view = renderHook(({ interval }) => useSessionMonitor(api, 'session-a', interval), { initialProps: { interval: 5 } })
     const firstSocket = FakeWebSocket.instances[0]
 
@@ -244,7 +328,6 @@ describe('会话监控运行时合同', () => {
 
   it('在 Core 判定不支持后停止监控重连', () => {
     vi.useFakeTimers()
-    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
     const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     act(() => {
       const socket = FakeWebSocket.instances[0]
@@ -259,7 +342,6 @@ describe('会话监控运行时合同', () => {
   })
 
   it('暂停确认前保留快照，其他观察者恢复采样后同步监控状态', () => {
-    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
     const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     const socket = FakeWebSocket.instances[0]
     act(() => {
@@ -281,7 +363,6 @@ describe('会话监控运行时合同', () => {
 
   it('收到终止通知后即使对端未关闭也释放监控通道', () => {
     vi.useFakeTimers()
-    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
     const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     const socket = FakeWebSocket.instances[0]
     act(() => {
@@ -296,7 +377,6 @@ describe('会话监控运行时合同', () => {
 
   it('重放同一快照仍按退避上限停止自动重连', () => {
     vi.useFakeTimers()
-    const api = { sessionMonitorUrl: () => 'ws://core.test/monitor' } as unknown as ObservabilityGateway
     const view = renderHook(() => useSessionMonitor(api, 'session-a', 5))
     const snapshot = monitorSample(1)
     const connectAndDrop = (socket: FakeWebSocket) => {
@@ -322,6 +402,42 @@ describe('会话监控运行时合同', () => {
 })
 
 describe('远端进程运行时合同', () => {
+  it('重复下发等价能力快照不会推迟自动刷新，切换后旧会话不能再终止进程', async () => {
+    vi.useFakeTimers()
+    try {
+      const sessionProcesses = vi.fn(async () => processList(42))
+      const terminateSessionProcess = vi.fn()
+      const api = { sessionProcesses, terminateSessionProcess } as unknown as ObservabilityGateway
+      const view = renderHook(({ id }) => {
+        const session: ObservabilitySessionContext = {
+          ...connectedSession, id,
+          ssh_runtime: {
+            status: 'ready', platform: 'linux', directory_follow: true, isolated_command: false, linux_tools: true,
+            observability: {
+              process: {
+                default_sort: 'cpu', sort_options: ['cpu'], terminate: true,
+                port_filter: true, usage_percent: true, context_details: true,
+              },
+            },
+          },
+        }
+        return useSessionProcesses({ api, session, enabled: true })
+      }, { initialProps: { id: 'session-a' } })
+      await act(async () => view.result.current.updateQuery({ autoRefreshSeconds: 5 }))
+      expect(sessionProcesses).toHaveBeenCalledOnce()
+      act(() => vi.advanceTimersByTime(4000))
+      view.rerender({ id: 'session-a' })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(sessionProcesses).toHaveBeenCalledTimes(2)
+      const previous = view.result.current.terminateProcess
+      await act(async () => view.rerender({ id: 'session-b' }))
+      expect(await previous(42)).toBeNull()
+      expect(terminateSessionProcess).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('首次请求缺少错误详情时停止自动重试，仍可手动恢复', async () => {
     const sessionProcesses = vi.fn()
       .mockRejectedValueOnce(undefined)
@@ -361,6 +477,32 @@ describe('远端进程运行时合同', () => {
     )
     expect(await view.result.current.terminateProcess(42)).toBeNull()
     expect(terminateSessionProcess).not.toHaveBeenCalled()
+    await act(async () => view.result.current.refresh({ ...defaultProcessQuery, port: '80', sort: 'cpu' }))
+    expect(sessionProcesses).toHaveBeenLastCalledWith(
+      session.id, expect.objectContaining({ sort: 'memory', port: undefined }), expect.anything(),
+    )
+  })
+
+  it('切换 PID 立即清除旧详情，返回列表后忽略未响应取消的详情请求', async () => {
+    const late = deferred<unknown>()
+    const sessionProcessDetail = vi.fn()
+      .mockResolvedValueOnce({ summary: processList(1).items[0] })
+      .mockReturnValueOnce(late.promise)
+    const api = { sessionProcessDetail, sessionProcesses: async () => processList(1) } as unknown as ObservabilityGateway
+    const view = renderHook(() => useSessionProcesses({ api, session: connectedSession, enabled: true }))
+    await act(async () => view.result.current.selectProcess(1))
+    expect(view.result.current.detail?.summary.pid).toBe(1)
+    act(() => { void view.result.current.selectProcess(2) })
+    expect(view.result.current.detail).toBeNull()
+    act(() => view.result.current.clearSelection())
+    expect(sessionProcessDetail.mock.calls[1][2].signal.aborted).toBe(true)
+    await act(async () => {
+      late.resolve({ summary: processList(2).items[0] })
+      await late.promise
+    })
+    expect(view.result.current.selectedPid).toBeNull()
+    expect(view.result.current.detail).toBeNull()
+    expect(view.result.current.detailLoading).toBe(false)
   })
 
   it('禁用时不请求，并将合法 PID、端口和排序转换为 API 查询', async () => {

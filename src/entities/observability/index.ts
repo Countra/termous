@@ -1,3 +1,4 @@
+export { subscribeMonitorSocket, type MonitorControl, type MonitorListener, type MonitorSubscription } from './api/monitorSubscription.ts'
 export type {
   LinuxMonitorCPU,
   LinuxMonitorCPUCore,

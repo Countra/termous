@@ -10,7 +10,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import type { AppTheme, TerminalSettings } from '#common/contracts'
 import type { CommandDispatchScope } from '#entities/command-dispatch'
-import type { Session } from '#entities/session'
+import { sessionCommandMode, type Session } from '#entities/session'
 import type { Host } from '#entities/host'
 import { TermousApiError } from '#shared/api'
 import {
@@ -93,9 +93,14 @@ export function CommandDispatchDock({
     }
   }, [activeResultSessionId, task])
 
-  const hasIndependentTargets = sessions.some((session) => (
-    session.ssh_runtime?.isolated_command && targetSessionIds.includes(session.id)
-  ))
+  const modes = sessions.filter((session) => targetSessionIds.includes(session.id))
+    .map((session) => sessionCommandMode(session.ssh_runtime))
+  const hasIndependentTargets = modes.includes('isolated')
+  // 多目标仍提交完整选择，由 Core 逐项返回结果，不能静默跳过不支持的目标。
+  const mode = modes.length === 1 ? modes[0] : undefined
+  const modeHint = mode === 'probing' ? t('commandDispatch.probing')
+    : mode === 'unknown' ? t('workbench.systemInfo.runtimeUnknown')
+    : mode === 'unsupported' ? t('commandDispatch.unsupported') : ''
   const commandTooLarge = commandDispatchUTF8ByteLength(command) > maximumCommandDispatchBytes
   const tooManyTargets = targetSessionIds.length > maximumCommandDispatchTargets
   const validationMessage = tooManyTargets
@@ -105,12 +110,13 @@ export function CommandDispatchDock({
       })
     : commandTooLarge
       ? t('commandDispatch.commandTooLarge', { max: maximumCommandDispatchBytes / 1024 })
-      : ''
+      : modeHint
   const canSend = command.trim().length > 0
     && !containsCommandLineBreak(command)
     && !commandTooLarge
     && targetSessionIds.length > 0
     && !tooManyTargets
+    && !modeHint
     && !state.recovering
     && !state.starting
   const changeScope = useCallback((nextScope: CommandDispatchScope) => {

@@ -81,7 +81,7 @@ import {
 import type { AppTheme as ThemeMode, TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
 import type { FileAccessProfile } from '#entities/file-access-profile'
-import type { Session } from '#entities/session'
+import { supportsSessionTool, type Session } from '#entities/session'
 import type {
   FileBookmark,
   FileBookmarkGroup,
@@ -1645,7 +1645,7 @@ function WorkbenchFilesPanelContent({
               loading={pastePending}
             />
           </Tooltip>
-          {session?.ssh_runtime?.directory_follow !== false && <Tooltip title={followTooltip}>
+          {supportsSessionTool(session?.ssh_runtime, 'directory_follow') && <Tooltip title={followTooltip}>
             <div
               className={controlsClassName('workbench-files-follow')}
               data-state={followVisualState}

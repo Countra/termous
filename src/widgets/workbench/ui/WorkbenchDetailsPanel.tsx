@@ -14,7 +14,8 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
+import styles from './WorkbenchDetails.module.scss'
 import { FeatureSidePanel } from '#shared/ui'
 import type { Session } from '#entities/session'
 import { isWorkbenchDetailsTabAvailable, type DetailsTabKey } from '../model/workbenchDetails'
@@ -25,7 +26,9 @@ interface WorkbenchDetailsPanelProps {
   runtime?: Session['ssh_runtime']
   collapsed: boolean
   resizing: boolean
-  panels: Record<DetailsTabKey, ReactNode>
+  panels: Record<Exclude<DetailsTabKey, 'monitor'>, ReactNode> & {
+    monitor: (slot: HTMLDivElement | null) => ReactNode
+  }
   onActiveKeyChange: (key: DetailsTabKey) => void
   onCollapsedChange: (collapsed: boolean) => void
   onResizePointerDown: (event: ReactPointerEvent<HTMLElement>) => void
@@ -42,7 +45,10 @@ export function WorkbenchDetailsPanel({
   onResizePointerDown,
 }: WorkbenchDetailsPanelProps) {
   const { t } = useTranslation()
-  return (
+  // 当前会话可能没有监控页签，其他会话的预采样仍须保留。
+  const [monitorSlot, setMonitorSlot] = useState<HTMLDivElement | null>(null)
+  return (<>
+    {panels.monitor(monitorSlot)}
     <FeatureSidePanel<DetailsTabKey>
       activeKey={activeKey}
       ariaLabel={t('workbench.currentConnection')}
@@ -84,8 +90,7 @@ export function WorkbenchDetailsPanel({
           key: 'monitor',
           label: t('workbench.detailsTabs.systemMonitor'),
           icon: <Monitor size={17} aria-hidden="true" />,
-          children: panels.monitor,
-          forceRender: true,
+          children: <div className={styles['monitor-slot']} ref={setMonitorSlot} />,
         },
         {
           key: 'processes',
@@ -137,5 +142,5 @@ export function WorkbenchDetailsPanel({
         },
       ] satisfies Parameters<typeof FeatureSidePanel<DetailsTabKey>>[0]['tabs']).filter(({ key }) => isWorkbenchDetailsTabAvailable(key, runtime))}
     />
-  )
+  </>)
 }

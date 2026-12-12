@@ -12,7 +12,7 @@ import type {
   ForwardEvent,
   ForwardInstance,
 } from '#entities/forward'
-import type { SessionSnapshotEvent } from '#entities/session'
+import { mergeSessionSnapshot, sessionInventorySignature, type SessionSnapshotEvent } from '#entities/session'
 import { sortCodeSnippetGroups } from '#entities/snippet'
 import { sortHostAssets } from '#entities/host-asset'
 import { changeLanguage } from '#shared/i18n'
@@ -28,10 +28,7 @@ import {
   filterFileSessionsByActiveSources,
   reconcileFileSessionSnapshotList,
 } from '#entities/file'
-import {
-  mergeSessionReloadSnapshot,
-  sessionChangedSince,
-} from './model/sessionInventoryState'
+import { mergeSessionReloadSnapshot } from './model/sessionInventoryState'
 import {
   affectedSessionIds,
   decideSessionSnapshot,
@@ -57,7 +54,6 @@ import {
   indexHostReachability,
   initialData,
   reconcileActiveSession,
-  sessionInventorySignature,
   sortConnectionProxies,
   sortFileBookmarkGroups,
   sortFileBookmarks,
@@ -150,13 +146,25 @@ export function useTermousData() {
     new Map<string, ForwardStartCompletionWaiter>(),
   )
   const loadRevisionRef = useRef(0)
-  sessionSnapshotSessionsRef.current = data.sessions
   fileSessionSnapshotSessionsRef.current = data.fileSessions
-  data.sessions.forEach((session) => {
-    if (!inventoryStateSignaturesRef.current.has(session.id)) {
-      inventoryStateSignaturesRef.current.set(session.id, sessionInventorySignature(session))
+  // 同一批 React 更新中可能连续收到不同来源的快照，统一按最后一次已接收的状态合并。
+  const acceptSessions = useCallback((next: Session[]) => {
+    const remaining = new Set(next.map((session) => session.id))
+    for (const session of sessionSnapshotSessionsRef.current) {
+      if (remaining.has(session.id)) continue
+      inventoryRequestRevisionsRef.current.delete(session.id)
+      inventoryEventRevisionsRef.current.delete(session.id)
+      inventoryStateSignaturesRef.current.delete(session.id)
     }
-  })
+    for (const session of next) {
+      const signature = sessionInventorySignature(session)
+      if (inventoryStateSignaturesRef.current.get(session.id) !== signature) {
+        inventoryStateSignaturesRef.current.set(session.id, signature)
+        bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
+      }
+    }
+    sessionSnapshotSessionsRef.current = next
+  }, [])
 
   useEffect(() => {
     let language = gateways.settings.currentSettings().language
@@ -299,28 +307,14 @@ export function useTermousData() {
         forwardEventRevisionsRef.current,
         forwards ?? [],
       )
-      const reloadedSessions = sessions ?? []
-      reloadedSessions.forEach((session) => {
-        if (!sessionChangedSince(
-          session.id,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )) {
-          const signature = sessionInventorySignature(session)
-          const previous = inventoryStateSignaturesRef.current.get(session.id)
-          inventoryStateSignaturesRef.current.set(session.id, signature)
-          if (previous !== undefined && previous !== signature) {
-            bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
-          }
-        }
-      })
+      const nextSessions = mergeSessionReloadSnapshot(
+        sessionSnapshotSessionsRef.current,
+        sessions ?? [],
+        sessionRevisionBaseline,
+        sessionEventRevisionsRef.current,
+      )
+      acceptSessions(nextSessions)
       setData((current) => {
-        const nextSessions = mergeSessionReloadSnapshot(
-          current.sessions,
-          reloadedSessions,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )
         const activeSourceSessionIds = new Set(nextSessions.map((session) => session.id))
         const canApplyReloadedSnippets = !snippetStateChangedSince(
           snippetRuntimeCursorRef.current,
@@ -374,16 +368,7 @@ export function useTermousData() {
           hostReachability: indexHostReachability(hostReachability ?? []),
         }
       })
-      setActiveSession((current) => {
-        if (current && sessionChangedSince(
-          current.id,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )) {
-          return current
-        }
-        return reconcileActiveSession(current, reloadedSessions, mode)
-      })
+      setActiveSession((current) => reconcileActiveSession(current, nextSessions, mode))
       setApiReady(true)
       setLastUpdatedAt(new Date().toISOString())
       await changeLanguage(runtimeGateways.settings.currentSettings().language)
@@ -399,7 +384,7 @@ export function useTermousData() {
         setRefreshing(false)
       }
     }
-  }, [credentialCatalog, scheduleSuppressedFileSessionCleanup])
+  }, [acceptSessions, credentialCatalog, scheduleSuppressedFileSessionCleanup])
 
   const load = useCallback(
     (mode: LoadMode = 'background') => loadWithGateways(gateways, mode),
@@ -504,6 +489,7 @@ export function useTermousData() {
     event: SessionSnapshotEvent,
     generation: number,
   ) => {
+    const previousInstance = sessionSnapshotCursorRef.current.instanceId
     const decision = decideSessionSnapshot(
       sessionSnapshotCursorRef.current,
       event,
@@ -515,25 +501,21 @@ export function useTermousData() {
     }
 
     const previousSessions = sessionSnapshotSessionsRef.current
-    const nextSessions = event.sessions
+    const reset = previousInstance !== null && previousInstance !== event.instance_id
+    if (reset) {
+      inventoryRequestRevisionsRef.current.clear()
+      inventoryEventRevisionsRef.current.clear()
+      inventoryStateSignaturesRef.current.clear()
+    }
+    const byId = new Map(previousSessions.map((session) => [session.id, session]))
+    const nextSessions = reset ? event.sessions : event.sessions.map((session) =>
+      mergeSessionSnapshot(byId.get(session.id), session))
     const nextSessionIds = new Set(nextSessions.map((session) => session.id))
     affectedSessionIds(previousSessions, nextSessions).forEach((sessionId) => {
       bumpSessionRevision(sessionEventRevisionsRef.current, sessionId)
-      if (!nextSessionIds.has(sessionId)) {
-        inventoryRequestRevisionsRef.current.delete(sessionId)
-        inventoryEventRevisionsRef.current.delete(sessionId)
-        inventoryStateSignaturesRef.current.delete(sessionId)
-      }
-    })
-    nextSessions.forEach((session) => {
-      const signature = sessionInventorySignature(session)
-      if (inventoryStateSignaturesRef.current.get(session.id) !== signature) {
-        inventoryStateSignaturesRef.current.set(session.id, signature)
-        bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
-      }
     })
 
-    sessionSnapshotSessionsRef.current = nextSessions
+    acceptSessions(nextSessions)
     setData((current) => ({
       ...current,
       sessions: nextSessions,
@@ -544,7 +526,7 @@ export function useTermousData() {
     }))
     setActiveSession((current) => reconcileActiveSession(current, nextSessions, 'initial'))
     return true
-  }, [])
+  }, [acceptSessions])
 
   const applyFileSessionSnapshot = useCallback((
     event: FileSessionSnapshotEvent,
@@ -707,7 +689,7 @@ export function useTermousData() {
       }, () => credentialCatalog.markWrite(gateways.credentials)),
       ...createSessionCommands({
         sessionApi: gateways.sessions,
-        sessions: data.sessions,
+        sessionSnapshot: sessionSnapshotSessionsRef,
         fileSessions: data.fileSessions,
         setData,
         setActiveSession,
@@ -751,7 +733,6 @@ export function useTermousData() {
       data.forwards,
       data.hostAssets,
       data.remoteDesktopProfiles,
-      data.sessions,
       load,
       releaseFileSessionRecoveryEpoch,
       reloadForwards,

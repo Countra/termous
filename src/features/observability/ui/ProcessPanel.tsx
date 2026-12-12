@@ -44,7 +44,7 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
       processes.query.port ||
       processes.query.autoRefreshSeconds !== processes.defaultQuery.autoRefreshSeconds,
   )
-  const canTerminate = Boolean(capabilities.terminate && detail && processes.terminatingPid !== detail.summary.pid)
+  const canTerminate = Boolean(enabled && capabilities.terminate && detail && selectedPid === detail.summary.pid && processes.terminatingPid === null)
   const updatedText = processes.lastUpdatedAt
     ? t('workbench.processes.collectedAt', { time: formatTime(processes.lastUpdatedAt) })
     : t('workbench.processes.updatedNever')
@@ -63,14 +63,16 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
   )
 
   const terminateProcess = async (signal: 'term' | 'kill') => {
-    if (!detail) {
+    if (!detail || !canTerminate) {
       return
     }
     try {
       const result = await processes.terminateProcess(detail.summary.pid, signal)
+      if (!result) return
+      if (!result.attempted) throw new Error(result.message)
       notification.success({
         title: t('workbench.processes.terminateSuccess'),
-        description: result?.message,
+        description: result.message,
         duration: 3,
         role: 'status',
         className: termousNotificationClassName,
@@ -238,8 +240,9 @@ export function ProcessPanel({ api, session, enabled }: ProcessPanelProps) {
       ) : null}
 
       <div className={styles['process-content']}>
-        {showingDetail ? (
+        {!enabled ? null : showingDetail ? (
           <ProcessDetailView
+            key={`${session?.id}:${selectedPid}`}
             detail={detail}
             loading={processes.detailLoading}
             error={processes.detailError}

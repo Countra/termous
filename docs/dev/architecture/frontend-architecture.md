@@ -74,6 +74,14 @@ import { HostsPage, type HostLauncherIntent } from '#features/hosts'
 - 文件配置的 `FileProfileForm`、`FileProfileSection` 和 `FileProfileField` 只在 `manage-file-access` 内共用，统一名称、分区、控件与错误关联。各 Engine 编辑器保留协议专属字段和交互，默认值、校验与秘密提交仍由既有注册表定义负责。
 - 协议选择作为可选 UI 插槽由统一入口提供；新建主机直接使用 SFTP 编辑器时无需该插槽，且固定绑定对应的伴生 SSH 配置，只编辑文件配置名称。已有主机的独立 SFTP 配置仍可改绑同主机 SSH；连接详情不复制认证材料。
 
+## 工作站会话能力与系统观测
+
+- `entities/session` 统一读取 `ssh_runtime.tools`、`observability` 和目录跟随能力。工作站按能力选择页签和命令模式，探测失败时保留系统信息重试入口。旧 Core 缺少能力合同时才使用兼容判断。工具可见性不能替代服务端授权。
+- 会话清单、终端事件和系统信息刷新共用观测合并规则。`observation_revision` 只比较同一会话实例的运行环境、采集状态、`system_info` 和平台扩展。系统信息刷新不能改写连接状态或终端尺寸。清单事件仍按 Core 实例、连接代次和快照修订号验收。
+- `features/observability` 只依赖监控订阅、进程列表、详情和终止操作。应用层网关负责连接 Core，新增来源可实现相同合同。详情切换和返回列表都会丢弃迟到响应，筛选、排序及写操作以当前能力为准。
+- 监控订阅随已连接且支持监控的会话存续。页签只负责挂载可见图表，切换到不支持监控的会话不会中断其他会话的预采样。系统信息只在工作站及相关面板可见时按需请求。
+- `ssh_runtime.observability.monitor.shared_control` 为 `true` 时，首次订阅和重连都从事件的 `control` 恢复同组窗口的采样间隔和暂停状态，只在用户操作时发送变更。未声明时沿用旧版配置流程，工具清单不参与这项判断。
+
 ## Docker 管理
 
 - MCP 接入复用 `entities/mcp-access` 的 Scope 与审批合同、`features/mcp-access` 的权限目录及审批渲染器；Docker 分类内区分容器、镜像、数据卷、网络，读取和管理分别授权。资源审批展示目标标签、容器及内部网络选项，卷删除展示数据影响，标签操作明确已有标签会改指向；中英文工具名称与权限说明同步维护。

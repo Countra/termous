@@ -1,11 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { MonitorSnapshot, MonitorStatus } from '#entities/observability'
+import type { MonitorControl, MonitorListener, MonitorSnapshot, MonitorStatus, MonitorSubscription } from '#entities/observability'
 import type { ObservabilityGateway } from './contracts'
-
-type MonitorMessage =
-  | { type: 'status' | 'error'; status?: MonitorStatus; message?: string; code?: string }
-  | { type: 'sample'; sample?: MonitorSnapshot }
-  | { type: 'pong' }
 
 export interface MonitorTrendSample {
   time: number
@@ -45,8 +40,10 @@ export function useSessionMonitor(
   api: ObservabilityGateway,
   sessionId: string,
   intervalSeconds: number,
+  sharedControl = false,
 ) {
-  const socketRef = useRef<WebSocket | null>(null)
+  const socketRef = useRef<MonitorSubscription | null>(null)
+  const [control, setControl] = useState<MonitorControl>()
   const intervalRef = useRef(intervalSeconds)
   const pausedRef = useRef<boolean | null>(null)
   const pauseConfirmedRef = useRef(false)
@@ -60,14 +57,15 @@ export function useSessionMonitor(
     pausedRef.current = null
     pauseConfirmedRef.current = false
     latestSampleAtRef.current = null
+    setControl(undefined)
     setPaused(false)
     setState(initialState)
-  }, [api, sessionId])
+  }, [api, sessionId, sharedControl])
 
   useEffect(() => {
     intervalRef.current = intervalSeconds
-    sendMonitorCommand(socketRef.current, { type: 'configure', interval_seconds: intervalSeconds })
-  }, [intervalSeconds])
+    if (!sharedControl) socketRef.current?.send({ type: 'configure', interval_seconds: intervalSeconds })
+  }, [intervalSeconds, sharedControl])
 
   useEffect(() => {
     let disposed = false
@@ -96,31 +94,29 @@ export function useSessionMonitor(
 
     function connect() {
       if (disposed) return
-      let socket: WebSocket
-      try {
-        socket = new WebSocket(api.sessionMonitorUrl(sessionId))
-      } catch {
-        scheduleReconnect()
-        return
-      }
-      socketRef.current = socket
+      let socket: MonitorSubscription
       const isCurrent = () => !disposed && socketRef.current === socket
       let openedAt: number | undefined
 
-      socket.addEventListener('open', () => {
+      function open() {
         if (!isCurrent()) return
         openedAt = performance.now()
         pauseConfirmedRef.current = false
         setState((current) => ({ ...current, connection: 'open', status: 'warming', message: '' }))
-        sendMonitorCommand(socket, { type: 'configure', interval_seconds: intervalRef.current })
+        // 新版由 Core 回放同组窗口的控制状态，重连不覆盖其他窗口刚做的调整。
+        if (sharedControl) {
+          setControl(undefined)
+          return
+        }
+        socket.send({ type: 'configure', interval_seconds: intervalRef.current })
         // 仅恢复本面板明确设置过的采样状态，避免挂载时改变共享任务的暂停状态。
         if (pausedRef.current !== null) {
-          sendMonitorCommand(socket, { type: pausedRef.current ? 'pause' : 'resume' })
+          socket.send({ type: pausedRef.current ? 'pause' : 'resume' })
         }
-      })
-      socket.addEventListener('message', (event) => {
+      }
+      const receive: MonitorListener['message'] = (message) => {
         if (!isCurrent()) return
-        const message = parseMonitorMessage(event.data)
+        if (sharedControl && message.control) setControl(message.control)
         if (message?.type === 'sample' && message.sample) {
           // 忽略暂停确认前仍在传输的采样。确认后收到新采样，表示共享任务已恢复。
           if (pausedRef.current && !pauseConfirmedRef.current) return
@@ -152,15 +148,21 @@ export function useSessionMonitor(
             socket.close()
           }
         }
-      })
-      socket.addEventListener('close', () => {
+      }
+      function close() {
         if (!isCurrent()) return
         socketRef.current = null
         if (openedAt !== undefined && performance.now() - openedAt >= stableConnectionMs) {
           reconnectCount = 0
         }
         scheduleReconnect()
-      })
+      }
+      try {
+        socket = api.subscribeMonitor(sessionId, { open, message: receive, close })
+        socketRef.current = socket
+      } catch {
+        scheduleReconnect()
+      }
     }
 
     connect()
@@ -171,41 +173,26 @@ export function useSessionMonitor(
       socketRef.current = null
       socket?.close()
     }
-  }, [api, attempt, sessionId])
+  }, [api, attempt, sessionId, sharedControl])
 
   function setSamplingPaused(value: boolean) {
+    socketRef.current?.send({ type: value ? 'pause' : 'resume' })
+    if (sharedControl) return
     pausedRef.current = value
     pauseConfirmedRef.current = false
     setPaused(value)
     if (!value) {
       setState((current) => ({ ...current, status: 'warming', message: '' }))
     }
-    sendMonitorCommand(socketRef.current, { type: value ? 'pause' : 'resume' })
   }
 
   return {
     ...state,
-    paused,
+    control,
+    paused: control?.paused ?? paused,
     setSamplingPaused,
+    setSamplingInterval: (seconds: number) => socketRef.current?.send({ type: 'configure', interval_seconds: seconds }),
     retry: () => setAttempt((current) => current + 1),
-  }
-}
-
-function sendMonitorCommand(
-  socket: WebSocket | null,
-  command: { type: 'pause' | 'resume' } | { type: 'configure'; interval_seconds: number },
-) {
-  if (socket && socket.readyState === WebSocket.OPEN) {
-    socket.send(JSON.stringify(command))
-  }
-}
-
-function parseMonitorMessage(data: unknown): MonitorMessage | null {
-  if (typeof data !== 'string') return null
-  try {
-    return JSON.parse(data) as MonitorMessage
-  } catch {
-    return null
   }
 }
 
@@ -245,7 +232,8 @@ function appendSample(current: MonitorState, sample: MonitorSnapshot): MonitorSt
       writeRate: device.write_bytes_per_sec,
     })) : [],
   }
-  const previousNetworks = new Map(current.sample?.networks.map((network) => [network.name, network]))
+  const resetBaseline = sample.status === 'warming' || sample.network_warming || (previousTime !== undefined && time < previousTime)
+  const previousNetworks = new Map(resetBaseline ? [] : current.sample?.networks.map((network) => [network.name, network]))
   const networkTotals = new Map<string, NetworkTotals>()
   for (const network of sample.networks) {
     const previous = previousNetworks.get(network.name)

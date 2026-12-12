@@ -1,4 +1,6 @@
 import type {
+  MonitorListener,
+  MonitorSubscription,
   RemoteProcessDetail,
   RemoteProcessListResult,
   RemoteProcessQuery,
@@ -12,7 +14,7 @@ interface ObservabilityRequestOptions {
 }
 
 export interface ObservabilityGateway {
-  sessionMonitorUrl(sessionId: string): string
+  subscribeMonitor(sessionId: string, listener: MonitorListener): MonitorSubscription
   sessionProcesses(
     sessionId: string,
     query?: RemoteProcessQuery,
@@ -33,6 +35,7 @@ export interface ObservabilityGateway {
 
 export interface ObservabilitySessionContext {
   ssh_runtime?: Session['ssh_runtime']
+  system_info?: Session['system_info']
   windows_system_info?: Session['windows_system_info']
   id: string
   kind: 'ssh' | 'local'

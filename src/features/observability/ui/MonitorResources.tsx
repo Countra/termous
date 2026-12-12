@@ -7,7 +7,7 @@ import { EChartView } from '#shared/charts'
 import { formatBytes } from '#shared/format'
 import type { ThemeMode } from '#shared/theme'
 import type { ObservabilitySessionContext } from '../model/contracts'
-import { monitorCapabilities } from '../model/capabilities'
+import { monitorCapabilities } from '#entities/session'
 import type { MonitorTrendSample } from '../model/useSessionMonitor'
 import { monitorTrendOption } from './monitorChartOptions'
 import { clampPercent, formatPercent } from './monitorFormat'
@@ -41,7 +41,7 @@ export function MonitorResources({ session, sample, history, theme, cpuView, onC
   const cpuReady = sample.status === 'ready' && !sample.cpu_unavailable
   const hasCPUHistory = history.some((item) => item.cpuPercent !== null)
   const inventory = session.linux_system_info
-  const coreCount = session.windows_system_info?.logical_processors || inventory?.cpu_cores || cpu.cores.length
+  const coreCount = session.system_info?.logical_processors || session.windows_system_info?.logical_processors || inventory?.cpu_cores || cpu.cores.length
   const frequency = inventory?.cpu_frequency_mhz
 
   return (

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useRef, useState } from 'react'
+import { useCallback, useMemo, useEffect, useEffectEvent, useRef, useState } from 'react'
 import type {
   RemoteProcessDetail,
   RemoteProcessListResult,
@@ -8,7 +8,7 @@ import type {
   RemoteProcessTerminateSignal,
 } from '#entities/observability'
 import type { ObservabilityGateway, ObservabilitySessionContext } from './contracts'
-import { processCapabilities } from './capabilities'
+import { processCapabilities, supportsSessionTool } from '#entities/session'
 
 export type ProcessAutoRefreshSeconds = 0 | 5 | 10 | 30
 
@@ -82,7 +82,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
   const capabilities = processCapabilities(runtime)
   const defaultSort = capabilities.default_sort
   const supported = Boolean(sessionId && session?.kind === 'ssh' && session.status === 'connected' &&
-    (!runtime || (runtime.status === 'ready' && (!runtime.observability || runtime.observability.process))))
+    supportsSessionTool(runtime, 'processes'))
   const defaultQuery = useMemo(() => ({ ...defaultProcessQuery, sort: defaultSort }), [defaultSort])
   const currentState = supported ? states[sessionId] ?? { ...emptyProcessState, query: defaultQuery } : emptyProcessState
 
@@ -108,6 +108,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
 
   useEffect(
     () => () => {
+      activeSessionIdRef.current = ''
       listAbortRef.current?.abort()
       detailAbortRef.current?.abort()
     },
@@ -134,7 +135,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
         if (!current.loading && !current.detailLoading) {
           return current
         }
-        return { ...current, loading: false, detailLoading: false }
+        return { ...current, loading: false, detailLoading: false, selectedPid: current.detailLoading ? null : current.selectedPid }
       })
     })
     activeSessionIdRef.current = nextSessionId
@@ -166,7 +167,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
     listAbortRef.current?.abort()
     const controller = new AbortController()
     listAbortRef.current = controller
-    const query = buildProcessQuery(queryOverride ?? statesRef.current[sessionId]?.query ?? defaultQuery)
+    const query = buildProcessQuery(queryOverride ?? statesRef.current[sessionId]?.query ?? defaultQuery, capabilities)
     updateSessionState(sessionId, (current) => ({ ...current, loading: true, error: null }))
     try {
       const list = await api.sessionProcesses(sessionId, query, { signal: controller.signal })
@@ -195,7 +196,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
         listAbortRef.current = null
       }
     }
-  }, [api, defaultQuery, enabled, sessionId, supported, updateSessionState])
+  }, [api, capabilities, defaultQuery, enabled, sessionId, supported, updateSessionState])
 
   const selectProcess = useCallback(
     async (pid: number) => {
@@ -210,12 +211,17 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
       updateSessionState(sessionId, (current) => ({
         ...current,
         selectedPid: pid,
+        detail: null,
         detailLoading: true,
         detailError: null,
       }))
       try {
         const detail = await api.sessionProcessDetail(sessionId, pid, { signal: controller.signal })
         if (detailRevisionRef.current[sessionId] !== revision) {
+          return
+        }
+        if (detail.summary.pid !== pid) {
+          updateSessionState(sessionId, (current) => ({ ...current, detailLoading: false, detailError: '' }))
           return
         }
         updateSessionState(sessionId, (current) => ({ ...current, detail, detailLoading: false, detailError: null }))
@@ -239,17 +245,22 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
   )
 
   const clearSelection = useCallback(() => {
+    if (activeSessionIdRef.current !== sessionId) return
+    detailRevisionRef.current[sessionId] = (detailRevisionRef.current[sessionId] ?? 0) + 1
+    detailAbortRef.current?.abort()
+    detailAbortRef.current = null
     updateSessionState(sessionId, (current) => ({
       ...current,
       selectedPid: null,
       detail: null,
+      detailLoading: false,
       detailError: null,
     }))
   }, [sessionId, updateSessionState])
 
   const terminateProcess = useCallback(
     async (pid: number, signal: RemoteProcessTerminateSignal = 'term'): Promise<RemoteProcessTerminateResult | null> => {
-      if (!supported || !enabled || !sessionId || !capabilities.terminate) {
+      if (!supported || !enabled || !sessionId || !capabilities.terminate || activeSessionIdRef.current !== sessionId) {
         return null
       }
       updateSessionState(sessionId, (current) => ({ ...current, terminatingPid: pid }))
@@ -280,15 +291,17 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
     void refresh()
   }, [currentState.error, currentState.list, currentState.loading, enabled, refresh, supported])
 
+  // 清单快照会重建能力对象，定时器只随采集目标和间隔变化，执行时读取最新查询。
+  const refreshOnTick = useEffectEvent(() => {
+    if (!listAbortRef.current) void refresh()
+  })
   useEffect(() => {
     if (!enabled || !supported || currentState.query.autoRefreshSeconds === 0) {
       return undefined
     }
-    const timer = window.setInterval(() => {
-      if (!listAbortRef.current) void refresh()
-    }, currentState.query.autoRefreshSeconds * 1000)
+    const timer = window.setInterval(() => refreshOnTick(), currentState.query.autoRefreshSeconds * 1000)
     return () => window.clearInterval(timer)
-  }, [currentState.query.autoRefreshSeconds, enabled, refresh, supported])
+  }, [currentState.query.autoRefreshSeconds, enabled, sessionId, supported])
 
   return {
     ...currentState,
@@ -304,12 +317,12 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
   }
 }
 
-function buildProcessQuery(query: SessionProcessQueryState): RemoteProcessQuery {
+function buildProcessQuery(query: SessionProcessQueryState, capabilities: ReturnType<typeof processCapabilities>): RemoteProcessQuery {
   return {
     query: query.text,
     pid: parsePositiveInt(query.pid),
-    port: parsePositiveInt(query.port),
-    sort: query.sort,
+    port: capabilities.port_filter ? parsePositiveInt(query.port) : undefined,
+    sort: capabilities.sort_options.includes(query.sort) ? query.sort : capabilities.default_sort,
     limit: query.limit,
   }
 }

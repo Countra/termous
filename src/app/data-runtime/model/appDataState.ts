@@ -216,14 +216,6 @@ export function bumpSessionRevision(revisions: Map<string, number>, sessionId: s
   revisions.set(sessionId, (revisions.get(sessionId) ?? 0) + 1)
 }
 
-export function sessionInventorySignature(session: Partial<Session>) {
-  return [
-    session.inventory_status ?? 'idle',
-    session.inventory_message ?? '',
-    session.linux_system_info?.collected_at ?? '',
-  ].join('\u0000')
-}
-
 export function indexHostReachability(states: HostReachability[]) {
   return states.reduce<Record<string, HostReachability>>((acc, state) => {
     acc[state.host_id] = state

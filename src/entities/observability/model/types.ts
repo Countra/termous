@@ -69,7 +69,7 @@ export interface LinuxMonitorDisk {
 }
 
 export interface MonitorSnapshot {
-  platform?: 'windows'
+  platform?: string
   cpu_unavailable?: boolean
   network_warming?: boolean
   status: MonitorStatus
@@ -105,7 +105,7 @@ export interface RemoteProcessPort {
 }
 
 export interface RemoteProcessSummary {
-  platform?: 'windows'
+  platform?: string
   runtime_unavailable?: boolean
   pid: number
   ppid: number

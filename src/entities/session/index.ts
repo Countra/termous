@@ -35,11 +35,14 @@ export type {
   SessionStatus,
 } from './model/types.ts'
 export { normalizeCompletionItem, normalizeCompletionResult } from './model/completionResult.ts'
+export { monitorCapabilities, processCapabilities, sessionCommandMode, supportsSessionTool } from './model/capabilities.ts'
+export { mergeInventoryResponse, mergeSessionSnapshot, mergeTerminalState, sessionInventorySignature } from './model/observation.ts'
 export {
   decodeSessionSnapshotEvent,
   normalizeSessionOrigin,
   normalizeSessionResponse,
   normalizeSessionResponseList,
+  validateObservationRevision,
   SessionSnapshotProtocolError,
   type SessionSnapshotEvent,
 } from './model/sessionSnapshot.ts'

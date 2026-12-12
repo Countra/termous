@@ -406,6 +406,22 @@ describe('工作台终端常驻合同', () => {
     workbenchMocks.detailsTab = 'snippets'
   })
 
+  it('隐藏的工作台不触发系统信息请求，重新显示时才加载', async () => {
+    workbenchMocks.detailsTab = 'monitor'
+    vi.useFakeTimers()
+    try {
+      const view = renderWorkbench([], { active: false })
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(view.props.onRefreshInventory).not.toHaveBeenCalled()
+      view.rerender(<WorkbenchPage {...view.props} active />)
+      await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+      expect(view.props.onRefreshInventory).toHaveBeenCalledExactlyOnceWith(activeSession.id, false, expect.any(AbortSignal))
+      view.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('切换工作台激活状态时只更新 workspaceActive，不卸载终端工作区', () => {
     const view = renderWorkbench([])
     const workspace = screen.getByTestId('terminal-split-workspace')

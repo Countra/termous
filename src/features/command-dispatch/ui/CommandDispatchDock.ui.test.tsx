@@ -96,6 +96,17 @@ describe('会话命令台输入与指定目标交互', () => {
     expect(screen.queryByRole('tablist', { name: 'commandDispatch.results' })).not.toBeInTheDocument()
   })
 
+  it('单个未识别目标禁止发送，多目标仍保留原始选择供逐项处理', () => {
+    renderDock(2, undefined, undefined, undefined, {
+      status: 'unknown', linux_tools: false, isolated_command: false, directory_follow: false,
+    })
+    fireEvent.change(screen.getByLabelText('commandDispatch.commandInput'), { target: { value: 'echo test' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('workbench.systemInfo.runtimeUnknown')
+    expect(screen.getByRole('button', { name: 'commandDispatch.sendToCount:1' })).toBeDisabled()
+    fireEvent.click(document.querySelector('[data-command-dispatch-scope="all"]')!)
+    expect(screen.getByRole('button', { name: 'commandDispatch.sendToCount:2' })).toBeEnabled()
+  })
+
   it('按 UTF-8 8 KiB 与 64 个目标限制发送', () => {
     renderDock()
     const input = screen.getByLabelText('commandDispatch.commandInput')
@@ -319,10 +330,12 @@ function renderDock(
   resolveSessionTitle: (session: Session) => string = (item) => `会话 ${item.id.slice(-1)}`,
   onJumpToSession = vi.fn(),
   onOuterKeyDown?: KeyboardEventHandler<HTMLDivElement>,
+  runtime?: Session['ssh_runtime'],
 ) {
   const sessions: Session[] = Array.from({ length: sessionCount }, (_, index) => (
     session(`session-${index + 1}`, `host-${index + 1}`)
   ))
+  if (sessions[0] && runtime) sessions[0].ssh_runtime = runtime
   const hosts: Host[] = Array.from({ length: sessionCount }, (_, index) => {
     if (index === 0) return host('host-1', '阿里云-上海', 'root', '203.0.113.7', 22)
     if (index === 1) return host('host-2', '测试2', 'tester', '198.51.100.9', 2222)

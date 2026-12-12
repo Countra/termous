@@ -1,5 +1,6 @@
 import {
   normalizeSessionOrigin,
+  validateObservationRevision,
   type Session,
   type SessionCwdChangeRequest,
   type SessionCwdState,
@@ -290,6 +291,11 @@ function decodeSession(value: unknown): Session {
   const session = requireRecord(value, 'Terminal session snapshot is missing')
   requireString(session.id, 'Terminal session id is missing')
   requireString(session.status, 'Terminal session status is missing')
+  try {
+    validateObservationRevision(session.observation_revision)
+  } catch {
+    throw new TerminalProtocolError('Terminal observation revision is invalid')
+  }
   try {
     return {
       ...session,

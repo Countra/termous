@@ -223,6 +223,8 @@ export interface Session {
   host_key_challenge_id?: string
   inventory_status?: InventoryStatus
   inventory_message?: string
+  observation_revision?: number
+  system_info?: SystemInfo
   linux_system_info?: LinuxSystemInfo
   ssh_runtime?: SSHRuntime
   windows_system_info?: WindowsSystemInfo
@@ -237,7 +239,16 @@ export interface Session {
 
 export interface SSHRuntime {
   status: 'probing' | 'unknown' | 'ready'
-  platform?: 'linux' | 'windows'
+  platform?: string
+  tools?: {
+    inventory: boolean
+    aliases: boolean
+    crontab: boolean
+    docker: boolean
+    services: boolean
+    firewall: boolean
+    command_mode: 'interactive' | 'isolated' | 'unsupported'
+  }
   directory_follow: boolean
   isolated_command: boolean
   linux_tools: boolean
@@ -248,6 +259,7 @@ export interface SSHRuntime {
 }
 
 export interface MonitorCapabilities {
+  shared_control?: boolean
   minimum_interval_seconds: number
   cpu_cores: boolean
   load_average: boolean
@@ -264,14 +276,17 @@ export interface ProcessCapabilities {
   context_details: boolean
 }
 
-export interface WindowsSystemInfo {
+export interface SystemInfo {
   hostname: string
   os_name: string
   os_version: string
-  build: string
   architecture: string
   logical_processors: number
   memory_total_bytes: number
-  booted_at?: string
   collected_at: string
+}
+
+export interface WindowsSystemInfo extends SystemInfo {
+  build: string
+  booted_at?: string
 }

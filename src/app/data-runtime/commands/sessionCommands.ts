@@ -1,9 +1,9 @@
 import { TermousApiError } from '#shared/api'
+import { mergeInventoryResponse, mergeTerminalState, sessionInventorySignature } from '#entities/session'
 import type { FileSession, FileSessionClosureState } from '#entities/file'
 import type { SessionCommandGateway } from '../api/runtimeGatewayContracts'
 import {
   bumpSessionRevision,
-  sessionInventorySignature,
   upsertSession,
   type LoadMode,
 } from '../model/appDataState'
@@ -14,7 +14,7 @@ import type { SetAppData, SetRuntimeState } from '../model/runtimeTypes'
 
 interface SessionCommandDependencies {
   sessionApi: SessionCommandGateway
-  sessions: Session[]
+  sessionSnapshot: { current: Session[] }
   fileSessions: FileSession[]
   setData: SetAppData
   setActiveSession: SetRuntimeState<Session | null>
@@ -30,7 +30,7 @@ interface SessionCommandDependencies {
 
 export function createSessionCommands({
   sessionApi,
-  sessions,
+  sessionSnapshot,
   fileSessions,
   setData,
   setActiveSession,
@@ -43,9 +43,12 @@ export function createSessionCommands({
   load,
   supersedeFileSessionRecoveryOperation,
 }: SessionCommandDependencies) {
-  const commitConnectedSession = (session: Session) => {
+  const commitConnectedSession = (created: Session) => {
+    // 创建响应可能比首次已连接快照更晚到达。
+    const session = sessionSnapshot.current.find((item) => item.id === created.id) ?? created
     bumpSessionRevision(sessionEventRevisions, session.id)
     inventoryStateSignatures.set(session.id, sessionInventorySignature(session))
+    sessionSnapshot.current = upsertSession(sessionSnapshot.current, session)
     setActiveSession(session)
     setData((current) => ({ ...current, sessions: upsertSession(current.sessions, session) }))
     void load('silent')
@@ -63,12 +66,7 @@ export function createSessionCommands({
     },
     async openLocalTerminal(shell: LocalShell, cols = 120, rows = 32) {
       const session = await sessionApi.createLocalSession(shell, cols, rows)
-      bumpSessionRevision(sessionEventRevisions, session.id)
-      inventoryStateSignatures.set(session.id, sessionInventorySignature(session))
-      setActiveSession(session)
-      setData((current) => ({ ...current, sessions: upsertSession(current.sessions, session) }))
-      void load('silent')
-      return session
+      return commitConnectedSession(session)
     },
     async disconnect(sessionId: string) {
       const linkedFileSessionIds = fileSessions
@@ -93,7 +91,8 @@ export function createSessionCommands({
         supersedeFileSessionRecoveryOperation(fileSessionId)
         bumpSessionRevision(fileSessionEventRevisions, fileSessionId)
       })
-      const fallbackSession = sessions.find((session) => session.id !== sessionId) ?? null
+      sessionSnapshot.current = sessionSnapshot.current.filter((session) => session.id !== sessionId)
+      const fallbackSession = sessionSnapshot.current[0] ?? null
       setData((current) => ({
         ...current,
         sessions: current.sessions.filter((session) => session.id !== sessionId),
@@ -123,6 +122,8 @@ export function createSessionCommands({
         }
         throw requestError
       }
+      const existing = sessionSnapshot.current.find((item) => item.id === sessionId)
+      if (!existing) return refreshed
       if (!shouldApplySessionInventoryResponse({
         sessionId,
         responseSessionId: refreshed.id,
@@ -130,31 +131,42 @@ export function createSessionCommands({
         latestRequestRevision: inventoryRequestRevisions.get(sessionId) ?? 0,
         baselineEventRevision,
         latestEventRevision: inventoryEventRevisions.get(sessionId) ?? 0,
+        currentObservationRevision: existing.observation_revision,
+        responseObservationRevision: refreshed.observation_revision,
         aborted: Boolean(signal?.aborted),
       })) {
         return refreshed
       }
+      const merged = mergeInventoryResponse(existing, refreshed)
+      if (merged === existing) return existing
       bumpSessionRevision(sessionEventRevisions, sessionId)
       bumpSessionRevision(inventoryEventRevisions, sessionId)
-      inventoryStateSignatures.set(sessionId, sessionInventorySignature(refreshed))
-      setData((current) => ({ ...current, sessions: upsertSession(current.sessions, refreshed) }))
-      setActiveSession((current) => (current?.id === refreshed.id ? refreshed : current))
-      return refreshed
+      inventoryStateSignatures.set(sessionId, sessionInventorySignature(merged))
+      const nextSessions = upsertSession(sessionSnapshot.current, merged)
+      sessionSnapshot.current = nextSessions
+      setData((current) => ({ ...current, sessions: nextSessions }))
+      setActiveSession((current) => (current?.id === sessionId ? merged : current))
+      return merged
     },
     selectSession(sessionId: string) {
-      const next = sessions.find((session) => session.id === sessionId)
+      const next = sessionSnapshot.current.find((session) => session.id === sessionId)
       if (next) {
         setActiveSession(next)
       }
     },
     updateSession(sessionId: string, patch: Partial<Session>) {
+      const existing = sessionSnapshot.current.find((item) => item.id === sessionId)
+      if (!existing) return
+      const merged = mergeTerminalState(existing, patch)
+      if (merged === existing) return
+      sessionSnapshot.current = upsertSession(sessionSnapshot.current, merged)
       bumpSessionRevision(sessionEventRevisions, sessionId)
-      const nextInventorySignature = sessionInventorySignature(patch)
+      const nextInventorySignature = sessionInventorySignature(merged)
       if (inventoryStateSignatures.get(sessionId) !== nextInventorySignature) {
         inventoryStateSignatures.set(sessionId, nextInventorySignature)
         bumpSessionRevision(inventoryEventRevisions, sessionId)
       }
-      setActiveSession((current) => (current?.id === sessionId ? { ...current, ...patch } : current))
+      setActiveSession((current) => (current?.id === sessionId ? merged : current))
       setData((current) => ({
         ...current,
         ...markHostRecentlyConnected(
@@ -162,7 +174,7 @@ export function createSessionCommands({
           current.hostAssets,
           current.sessions,
           sessionId,
-          patch,
+          merged,
         ),
       }))
     },
