@@ -99,6 +99,7 @@ export type AgentWorkspaceResourceStatus = 'checking' | 'ready' | 'unavailable' 
 export interface AgentWorkspaceResourceContext {
   binding: AgentResourceBinding
   independent_ssh?: boolean
+  canUseEnvironmentPresets?: boolean
   subscribeEnvironmentChanges?: (listener: () => void) => () => void
   listEnvironmentPresets?: (sshProfileId: string, options?: { signal?: AbortSignal }) => Promise<{ items: import('#entities/command-dispatch').CommandEnvironmentPreset[] }>
   status: AgentWorkspaceResourceStatus
@@ -144,6 +145,7 @@ export interface AgentWorkspaceReasoningPart {
 }
 
 export interface AgentWorkspaceToolPart {
+  command_environments?: Array<{ session: string; environment: import('#common/contracts').CommandEnvironmentSummary }>
   runtime_wait?: import('#entities/agent').AgentRuntimeWait
   local_file?: import('#entities/agent').AgentLocalFileResult
   tool_call_id?: string

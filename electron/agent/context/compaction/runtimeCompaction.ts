@@ -69,7 +69,7 @@ export interface RuntimeCompactionOptions<TSource> {
   providerErrorSecrets?: readonly string[]
   thinkingLevel?: ThinkingLevel
   initialCheckpoint?: RuntimeCompactionCheckpoint
-  projectMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
+  projectMessages?(messages: AgentMessage[], commit: boolean, forCompaction: boolean): AgentMessage[]
   // 请求补充项参与容量评估，但不参与历史切分、摘要正文或检查点持久化。
   supplementalMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
   projectRequest?(messages: AgentMessage[]): AgentMessage[]
@@ -120,7 +120,8 @@ export function createRuntimeCompactionController<TSource>(
     lastContextUsage = undefined
   }
   const validUsage = (messages: AgentMessage[]) => messages.map((message) => ignoredUsage.has(message) ? clearRuntimeCompactionUsage(message) : message)
-  const projectHistory = (messages: AgentMessage[], commit: boolean) => validUsage(options.projectMessages?.(messages, commit) ?? messages)
+  const projectHistory = (messages: AgentMessage[], commit: boolean, forCompaction = false) =>
+    validUsage(options.projectMessages?.(messages, commit, forCompaction) ?? messages)
   const project = (messages: AgentMessage[], commit: boolean) => {
     const history = projectHistory(messages, commit)
     const request = [...history, ...(options.supplementalMessages?.(history, commit) ?? [])]
@@ -152,12 +153,13 @@ export function createRuntimeCompactionController<TSource>(
   }
 
   const prepareContext = (raw: AgentMessage[], projected: AgentMessage[]) => {
-    let prepared = prepareRuntimeCompaction(raw, checkpoint, budget.settings, (messages) => projectHistory(messages, false), options.retainToolCall, options.retainMessage)
+    const history = (messages: AgentMessage[]) => projectHistory(messages, false, true)
+    let prepared = prepareRuntimeCompaction(raw, checkpoint, budget.settings, history, options.retainToolCall, options.retainMessage)
     if (!hasRuntimeCompactionPrefix(prepared)) {
       const calibratedSettings = runtimeCompactionCalibratedSettings(projected, options.model, budget)
       if (calibratedSettings) {
         // 仅补救用量已过门禁但字符估算尚无切点的情况，仍保持完整工具调用边界。
-        prepared = prepareRuntimeCompaction(raw, checkpoint, calibratedSettings, (messages) => projectHistory(messages, false), options.retainToolCall, options.retainMessage)
+        prepared = prepareRuntimeCompaction(raw, checkpoint, calibratedSettings, history, options.retainToolCall, options.retainMessage)
       }
     }
     return prepared

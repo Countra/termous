@@ -9,23 +9,26 @@ import styles from './AgentResourceBindingControl.module.scss'
 
 interface Props {
   binding: AgentSSHSlotResourceBinding
+  canUse?: boolean
   list: NonNullable<AgentWorkspaceResourceContext['listEnvironmentPresets']>
   subscribe?: AgentWorkspaceResourceContext['subscribeEnvironmentChanges']
   disabled: boolean
   onSelect: (reference: AgentResourceReference) => void
 }
 
-export function AgentSSHEnvironmentControl({ binding, list, subscribe, disabled, onSelect }: Props) {
+export function AgentSSHEnvironmentControl({ binding, canUse, list, subscribe, disabled, onSelect }: Props) {
   const { t } = useTranslation()
   const [presets, setPresets] = useState<CommandEnvironmentPreset[]>()
   const [failed, setFailed] = useState(false)
   const [choice, setChoice] = useState<string>()
   const profile = binding.ssh_profile_id
+  const pinned = binding.environment_preset_id ? `${binding.environment_preset_id}:${binding.environment_preset_revision}` : ''
   useEffect(() => {
     let controller: AbortController | undefined
     setPresets(undefined)
     setFailed(false)
     setChoice(undefined)
+    if (canUse === false && !pinned) return
     function refresh() {
       controller?.abort()
       controller = new AbortController()
@@ -41,14 +44,13 @@ export function AgentSSHEnvironmentControl({ binding, list, subscribe, disabled,
     refresh()
     const unsubscribe = subscribe?.(refresh)
     return () => { unsubscribe?.(); controller?.abort() }
-  }, [list, profile, subscribe])
+  }, [list, profile, subscribe, canUse, pinned])
 
-  const pinned = binding.environment_preset_id ? `${binding.environment_preset_id}:${binding.environment_preset_revision}` : ''
   const key = (preset: CommandEnvironmentPreset) => `${preset.id}:${preset.revision}`
   const active = choice ?? pinned
   const stale = Boolean(active && presets && !presets.some(preset => key(preset) === active && !preset.route_changed))
   const selected = presets?.find(preset => key(preset) === choice && !preset.route_changed)
-  const changed = choice !== pinned && (choice === '' || (!failed && Boolean(selected)))
+  const changed = choice !== pinned && (choice === '' || (canUse !== false && !failed && Boolean(selected)))
   const apply = () => {
     if (disabled || !changed) return
     const fields = selected
@@ -65,8 +67,8 @@ export function AgentSSHEnvironmentControl({ binding, list, subscribe, disabled,
         aria-label={t('agent.resource.environment')}
         className={`${customSelectStyles.select} ${styles.select} termous-select`}
         classNames={{ popup: { root: `${customSelectStyles['select-popup']} termous-select-popup` } }}
-        loading={!presets && !failed}
-        disabled={disabled || !presets && !pinned}
+        loading={!presets && !failed && (canUse !== false || Boolean(pinned))}
+        disabled={disabled || !pinned && (!presets || canUse === false)}
         value={active}
         onChange={setChoice}
         options={[
@@ -75,15 +77,17 @@ export function AgentSSHEnvironmentControl({ binding, list, subscribe, disabled,
             ? [{ value: active, label: active.replace(/:(\d+)$/, ' · v$1'), disabled: true }] : []),
           ...(presets ?? []).map(preset => ({
             value: key(preset),
-            disabled: preset.route_changed,
+            disabled: canUse === false || preset.route_changed,
             label: [preset.name, preset.template_id && t('commandDispatch.environment.global'),
               'v' + (preset.template_revision ?? preset.revision),
               preset.route_changed && t('commandDispatch.environment.routeChanged')].filter(Boolean).join(' · '),
           })),
         ]}
       />
-      {failed || stale ? <p role="status" className={styles.warning}>{t(failed
-        ? 'agent.resource.loadEnvironmentFailed' : 'agent.resource.staleEnvironment')}</p> : null}
+      {canUse === false ? <p role="status" className={styles['reference-hint']}>{t('agent.resource.environmentUnauthorized')}</p>
+        : failed || stale ? <p role="status" className={styles.warning}>{t(failed
+          ? 'agent.resource.loadEnvironmentFailed' : 'agent.resource.staleEnvironment')}</p>
+          : !active && <p className={styles['reference-hint']}>{t('agent.resource.environmentChoiceHint')}</p>}
       {changed && <Button size="small" className={uiStyles['secondary-button']} disabled={disabled} onClick={apply}>
         {t('agent.resource.applyEnvironment')}
       </Button>}

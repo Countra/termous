@@ -18,6 +18,7 @@ import { createSkillResourceTool } from '../tools/skillResourceTool.ts'
 import { localToolNames } from '../contracts/toolNames.ts'
 import { RuntimeToolDiscovery } from '../tools/runtimeToolDiscovery.ts'
 import { runtimeToolNavigation } from '../tools/runtimeToolNavigation.ts'
+import { commandEnvironmentTools } from '../tools/guidance/commandEnvironments.ts'
 import { RuntimeExecutionBudget } from '../execution/runtimeExecutionBudget.ts'
 import { RuntimeInputSafety } from '../execution/runtimeInputSafety.ts'
 import { measuredRuntimeStream } from './runtimeRequestMetrics.ts'
@@ -56,7 +57,9 @@ import { desktopWaitTool } from './desktopTasks/waitTool.ts'
 import { runtimeClientIdentity } from '../provider/runtimeClientIdentity.ts'
 import { RuntimeWait } from './runtimeWait.ts'
 import { RuntimeEnvironmentValues } from './environmentValues.ts'
-import { environmentHistory } from './commandToolProjection.ts'
+import { compactEnvironmentHistory, environmentHistory } from './commandToolProjection.ts'
+import { SSHEnvironmentRefs } from '../tools/preparation/sshEnvironmentRefs.ts'
+import { projectSSHEnvironments, sshEnvironmentReminder } from './sshEnvironmentProjection.ts'
 
 export interface PiAgentController {
   continue(): Promise<PiRunOutcome>
@@ -126,11 +129,13 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     runtimeWait.wake('task_update')
   }, error => { options.onFailure?.(error); agent.abort() }) : undefined
   const environmentValues = new RuntimeEnvironmentValues()
+  const sshEnvironmentRefs = new SSHEnvironmentRefs()
   const resourceTools = bindRuntimeResourceTools(options.mcp, options.bootstrap.session.resource_bindings, options.bootstrap.session.independent_ssh)
     .map(tool => environmentValues.bind(tool))
   const managedTools = options.lookupPreparedCall ? prepareBuiltinTools({ ...options.mcp, tools: resourceTools }, {
     runID: options.bootstrap.run.id, generation: options.bootstrap.run.generation, bindings: options.bootstrap.session.resource_bindings,
     desktop: desktopContext,
+    sshEnvironmentRefs,
     registerBatchObserver: observe => { observeBatch = observe },
     lookup: options.lookupPreparedCall,
     progress: (tool_call_id, _tool_name, phase) => bridge.toolProgress(tool_call_id, phase),
@@ -164,7 +169,8 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     (name) => { toolProgress.rediscover(name); skillContext.activateTool(name) }, skillDirectory, options.mcp.loadTool)
   let discovery = createDiscovery([...boundTools,...waits])
   let tools = options.lookupPreparedCall ? discovery.preload(options.bootstrap.session.resource_bindings ?? [], desktopContext.selected()) : discovery.active()
-  let systemPrompt = createRuntimeSystemPrompt(options.bootstrap, options.skills, Boolean(options.lookupPreparedCall), discovery.index())
+  let environmentTools = options.lookupPreparedCall ? commandEnvironmentTools(discovery, tools) : undefined
+  let systemPrompt = createRuntimeSystemPrompt(options.bootstrap, options.skills, Boolean(options.lookupPreparedCall), discovery.index(), environmentTools)
   let toolDeclarations = tools.map(toToolDeclaration)
   const executionSummary = () => toolProgress.summary(name => discovery.declaration(name, tools))
   const fingerprint = () => runtimeContextFingerprint(model, systemPrompt + imageWorkingSet.key() + supplementalFingerprint, tools.map(({ name, description, parameters }) => ({ name, description, parameters })), options.bootstrap.run.provider_id, options.bootstrap.run.model_id)
@@ -193,9 +199,9 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
   const compaction = createRuntimeContextGate({
     bootstrap: options.bootstrap, model, systemPrompt, tools, streamFn: summaryStream, bridge, images,
     events: options.events, commitCheckpoint: options.commitCheckpoint, now: options.now,
-    projectMessages: (messages, commit) => projectContext(messages, commit),
+    projectMessages: (messages, commit, forCompaction) => projectContext(messages, commit, forCompaction),
     supplementalMessages: (messages, commit) => supplementContext(messages, commit),
-    projectRequest: messages => environmentValues.project(messages),
+    projectRequest: messages => environmentValues.project(projectSSHEnvironments(messages, sshEnvironmentRefs)),
     retainToolCall: pendingPreviewCall,
     retainMessage: message => environmentValues.retains(message) || (desktopTasks?.retainMessage(message) ?? false),
     captureDetails: () => ({ execution_progress: toolProgress.snapshot(), desktop_context: desktopContext.snapshot(), external_skills: skillDirectory.snapshot() }),
@@ -210,7 +216,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     }
     return projected
   }
-  const projectContext = (messages: AgentMessage[], commit: boolean) => {
+  const projectContext = (messages: AgentMessage[], commit: boolean, forCompaction: boolean) => {
     const projected = projectImages(messages, commit).messages.map((message) => {
       const tokens = requestSupplements.get(message)
       if (message.role !== 'assistant' || !tokens || !message.usage.totalTokens) return message
@@ -224,14 +230,15 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       return { ...message, usage }
     }).map(environmentHistory)
     if (commit) modelMessages = projected
-    return projected
+    return forCompaction ? projected.map(compactEnvironmentHistory) : projected
   }
   const supplementContext = (messages: AgentMessage[], commit: boolean): AgentMessage[] => {
     const knowledge = skillContext.content(messages)
     const summary = executionSummary()
     const desktopSummary = options.lookupPreparedCall ? desktopContext.summary(!discovery.available('termous.desktops.capture') ? 'unavailable'
       : tools.some(tool => options.mcp.originalName(tool.name) === 'termous.desktops.capture') ? 'available' : 'deferred') : ''
-    const content = [...knowledge, ...[summary, desktopSummary, skillDirectory.recoveryHint()].filter(Boolean).map(text => ({ type: 'text' as const, text }))]
+    const sshSummary = sshEnvironmentReminder(messages, sshEnvironmentRefs)
+    const content = [...knowledge, ...[summary, desktopSummary, sshSummary, skillDirectory.recoveryHint()].filter(Boolean).map(text => ({ type: 'text' as const, text }))]
     const key = progressDigest(content)
     if (commit && supplementalFingerprint !== key) {
       supplementalFingerprint = key
@@ -280,7 +287,10 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     // pi 在参数准备失败时跳过 before/afterToolCall；用实际阶段区分本地失败，不解析错误文案。
     const preparationCode = isError && !validatedCalls.has(id) && !isMCPToolDetails(result.details)
       ? tools.some((tool) => tool.name === name) ? 'AGENT_TOOL_ARGUMENTS_INVALID' : 'AGENT_TOOL_UNAVAILABLE' : undefined
-    const suggested = runtimeToolNavigation(original, result, options.bootstrap.session.resource_bindings, isError, preparationCode, args)
+    // 仅在本次回执确实分配了引用时提示使用。旧协议或未通过身份核验的结果没有引用。
+    const navigationTools = environmentTools?.reference && (original === 'termous.commands.presets.list' || original === 'termous.commands.contexts.create')
+      && !sshEnvironmentRefs.forCall(id).length ? { ...environmentTools, reference: false } : environmentTools
+    const suggested = runtimeToolNavigation(original, result, options.bootstrap.session.resource_bindings, isError, preparationCode, args, navigationTools)
     const navigation = suggested ? discovery.resolveNavigation(suggested) : undefined
     const guidance = toolProgress.observe(original, args, result, isError, navigation)
     const navigationText = navigation ? discovery.navigate(navigation, Boolean(options.lookupPreparedCall && !isError && !navigation.recovery && runtimeToolOutcome(original, progressData(result), false) === 'settled')) : undefined
@@ -316,7 +326,8 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       await discovery.restoreNames(activeNames,signal)
     }
     const next = discovery.publish().filter((tool) => !toolProgress.hidden(options.mcp.originalName(tool.name) ?? tool.name))
-    const nextPrompt = createRuntimeSystemPrompt(options.bootstrap, options.skills, Boolean(options.lookupPreparedCall), discovery.index(next))
+    environmentTools = options.lookupPreparedCall ? commandEnvironmentTools(discovery, next) : undefined
+    const nextPrompt = createRuntimeSystemPrompt(options.bootstrap, options.skills, Boolean(options.lookupPreparedCall), discovery.index(next), environmentTools)
     if (nextPrompt !== systemPrompt || next.length !== tools.length || next.some((tool,index) => tool !== tools[index])) {
       tools = next
       systemPrompt = nextPrompt
@@ -508,7 +519,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       if (executionFailure() && bridge.outcome() !== 'cancelled') bridge.stopLocally(executionFailure()!)
       return aborted ? 'cancelled' : bridge.outcome()
     },
-    abort: () => { aborted = true; environmentValues.consume(); runtimeWait.close(); desktopTasks?.close(); agent.abort() },
+    abort: () => { aborted = true; environmentValues.consume(); sshEnvironmentRefs.clear(); runtimeWait.close(); desktopTasks?.close(); agent.abort() },
     waitForIdle: () => agent.waitForIdle(),
     steer: (message, source) => {
       toolProgress.reset()
@@ -525,6 +536,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       }
       closed = true
       environmentValues.consume()
+      sshEnvironmentRefs.clear()
       runtimeWait.close()
       desktopTasks?.close()
       unsubscribe()

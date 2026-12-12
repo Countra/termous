@@ -127,6 +127,7 @@ function ConnectionResourceBindingControl({
       {open && !editing && context.listEnvironmentPresets && (context.binding.kind === 'ssh_session' || context.binding.kind === 'ssh_profile') && (
         <AgentSSHEnvironmentControl
           binding={context.binding}
+          canUse={context.canUseEnvironmentPresets}
           list={context.listEnvironmentPresets}
           subscribe={context.subscribeEnvironmentChanges}
           disabled={disabled || pending || context.status !== 'ready'}

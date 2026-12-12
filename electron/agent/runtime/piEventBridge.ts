@@ -18,7 +18,7 @@ import {
 } from '../provider/runtimeUsage.ts'
 import { isSkillResourceToolDetails } from '../tools/skillResourceTool.ts'
 import { projectToolTimelineValue } from './toolTimelineProjection.ts'
-import { commandArguments, commandContextResult, contextTool } from './commandToolProjection.ts'
+import { commandArguments, commandContextResult, contextTool, echoesCommandReference } from './commandToolProjection.ts'
 import { runtimeProviderFailure, sanitizeRuntimeProviderError } from '../provider/runtimeProviderFailure.ts'
 import type { RuntimeEventSink } from '../contracts/runtimeEvents.ts'
 import type { DesktopTaskReceipt } from '../contracts/desktopTasks.ts'
@@ -282,7 +282,7 @@ export class PiEventBridge {
         tool_call_id: message.toolCallId,
         tool_name: toolName,
         // 事件属于持久化记录，不共享运行工作集随后会释放的图片内容块。
-        content: contextTool(toolName, message.isError)
+        content: contextTool(toolName, message.isError) || message.isError && echoesCommandReference(toolName, message)
           ? [{ type: 'text', text: JSON.stringify(commandContextResult(data, message.isError)) }]
           : message.content.map(block => ({ ...persistedImage(block) })),
         is_error: message.isError,
@@ -322,13 +322,14 @@ export class PiEventBridge {
       ? 0
       : Math.max(0, Math.round(this.now() - startedAt.at))
     const details = (result as { details?: unknown } | null)?.details
-    const projected = contextTool(this.requireOriginalToolName(encodedName), !!errorCode)
+    const toolName = this.requireOriginalToolName(encodedName)
+    const projected = contextTool(toolName, !!errorCode) || errorCode && echoesCommandReference(toolName, result)
       ? commandContextResult(isMCPToolDetails(details) ? details.result.structuredContent : undefined, !!errorCode)
       : projectToolResult(result)
     this.writer.push(errorCode ? 'tool_failed' : 'tool_completed', {
       tool: {
         tool_call_id: toolCallID,
-        tool_name: this.requireOriginalToolName(encodedName),
+        tool_name: toolName,
         result: projected,
         ...(errorCode === agentToolInterruptedCode ? {} : { duration_ms: duration }),
         ...(errorCode ? { error_code: errorCode } : {}),

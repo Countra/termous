@@ -15,7 +15,10 @@ export async function prepareSSH(ctx: PreparationContext, args: Arguments) {
     const list = await ctx.invoke('termous.sessions.list', {}, 'ssh_list')
     const candidates = rows(list.sessions).filter((v) => !binding || v.ssh_profile_id === binding.ssh_profile_id && v.host_id === binding.host_id)
       .filter((v) => v.status === 'connected' || v.status === 'connecting')
-    if (candidates.length === 0 && binding?.kind === 'ssh_profile' && !ctx.name.endsWith('.close') && ctx.name !== 'termous.commands.presets.list') {
+    if (!candidates.length && ctx.name === 'termous.commands.presets.list') {
+      fail('AGENT_TARGET_SELECTION_REQUIRED', 'No matching SSH session is connected. No connection was opened. This does not mean there are no saved presets. Check again when the target is ready.', 'correct_parameters', { candidates: [] })
+    }
+    if (candidates.length === 0 && binding?.kind === 'ssh_profile' && !ctx.name.endsWith('.close')) {
       const output = await ctx.invoke('termous.sessions.connect', { ssh_profile_id: binding.ssh_profile_id }, 'ssh_connect')
       ids = [item(output.session, 'session').id]
     } else ids = [unique(candidates, 'session_id').id]

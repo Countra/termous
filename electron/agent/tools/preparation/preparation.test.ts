@@ -686,6 +686,7 @@ test('SSH 预设查询不为绑定的 Profile 自动创建连接', async () => {
   const h = harness([list, connect, presets], () => ({ sessions: [] }), [binding])
   const result = output(await h.run(presets.name, 'presets', {}))
   assert.equal((result.error as { code: string }).code, 'AGENT_TARGET_SELECTION_REQUIRED')
+  assert.match((result.error as { message: string }).message, /No connection was opened/)
   assert.deepEqual(h.calls.map(v => v.name), [list.name])
 })
 

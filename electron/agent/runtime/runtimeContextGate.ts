@@ -23,7 +23,7 @@ interface RuntimeContextGateOptions {
   events: RuntimeEventWriter
   commitCheckpoint(input: RuntimeCheckpointInput, signal?: AbortSignal): Promise<RuntimeCheckpointResult>
   now?: () => number
-  projectMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
+  projectMessages?(messages: AgentMessage[], commit: boolean, forCompaction: boolean): AgentMessage[]
   supplementalMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
   projectRequest?(messages: AgentMessage[]): AgentMessage[]
   retainToolCall?(messages: AgentMessage[]): string | undefined

@@ -14,6 +14,14 @@
   margin-left: 25px;
 }
 
+.environments {
+  display: grid;
+  gap: 3px;
+  max-height: 144px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
 .tool-row summary {
   display: grid;
   min-height: 34px;

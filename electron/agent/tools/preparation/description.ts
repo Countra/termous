@@ -1,8 +1,11 @@
+import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { BuiltinToolAdapter } from '../../contracts/toolCapabilities.ts'
+import { isRecord } from '../../contracts/validation.ts'
 import { desktopBatchDescription } from './desktopBatch/description.ts'
 
-export function builtinDescription(name: string, original: string, adapter: BuiltinToolAdapter): string {
+export function builtinDescription(name: string, original: string, adapter: BuiltinToolAdapter, schema?: AgentTool['parameters']): string {
   const purpose = original.split(/。|\n/u)[0]
+  const fields = isRecord(schema) && isRecord(schema.properties) ? schema.properties : {}
   let usage = 'Specify business choices; request identity is supplied by the runtime.'
   if (name === 'termous.desktop_workflows.imports.commit') usage = 'Choose create or update explicitly. For update provide script_id and expected_revision; neither is inferred. Commit uses the frozen import_id, never rereads files, and does not execute the workflow. Query imports.get for a lost commit receipt.'
   else if (/^termous\.desktop_workflows\.(imports\.preview|exports\.save|assets\.export)$/u.test(name)) usage = 'Paths are absolute paths on the Termous Core host. File access follows current approval policy. Export requires an explicit version where applicable; overwrite is never inferred and directories must be new. Choose configuration files or direct create/update calls, including targeted changes in update, as appropriate.'
@@ -27,6 +30,18 @@ export function builtinDescription(name: string, original: string, adapter: Buil
   else if (name.startsWith('termous.desktops.pointer.')) usage = 'Supply the observed screenshot_id and explicit coordinates; the runtime prepares attachment and control. Original screen-analysis center_xy uses coordinate_space="desktop". A stale screenshot requires a new observation and target location; input is never replayed automatically.'
     + (name === 'termous.desktops.pointer.move' ? ' Optional duration_ms is 0–2000: 0 or omitted keeps immediate movement; a supported host display can use about 250 ms for smooth movement. Do not emulate it with repeated tool calls.' : '')
   else if (adapter.adapter === 'operation') usage = 'Query the original input, window management or semantic action with {"tool_call_id":"original-call-id"}. This reads the outcome of that exact call.'
+  else if (name === 'termous.commands.dispatch') usage = 'Send the exact command. A verified binding supplies the target. Check the original task for completion.'
+    + ('environment_ref' in fields
+      ? ' For a single target, pass the chosen environment_ref on each related command. Omit it for the default.' : '')
+  else if (name === 'termous.commands.presets.list') usage = 'Find reusable environments on one live SSH session without opening a connection. Choose by task and current target. A recent success is only a hint.'
+  else if (name === 'termous.commands.contexts.create') usage = 'Reuse an absolute directory, shell and ordinary variables within this run. Each command starts fresh. Never include secrets.'
+    + ('preset_id' in fields ? ' Alternatively, use the preset_id from presets.list on this session without overrides.' : '')
+  else if (name === 'termous.environments.presets.create' || name === 'termous.environments.templates.create') {
+    // Core 原始说明面向外部 MCP，其中的路由凭据由内置运行时准备。
+    const target = name === 'termous.environments.presets.create' ? 'a preset for one SSH profile' : 'a reusable template for the selected SSH profiles'
+    return `Built-in Agent: Save ${target} for longer-term use. Consider checking saved summaries for a match first. The runtime verifies routes. Use ordinary variables only.`
+  }
+  else if (name === 'termous.environments.list') usage = 'Search saved summaries offline. A catalog item ID is not a live SSH environment reference.'
   else if (name === 'termous.environments.values.read') usage = 'Read the summary first. Request only explicit names or additional paths when strictly necessary. The current manager reads directly. Other reads follow approval policy. The next model request receives the data once. Never echo the values.'
   else if (adapter.adapter === 'environment') usage = 'Use get before editing. The runtime carries observed revisions, impact and route checks. Never fetch values to make a patch. On conflict inspect the original target again.'
   else if (adapter.adapter === 'ssh') usage = 'A unique verified SSH binding supplies the session. Keep commands and operation targets explicit.'

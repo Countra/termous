@@ -179,11 +179,12 @@ export function useAgentResourceWorkspace({ controller, notificationRef, tRef, g
     )).map((context) => context.binding.kind === 'ssh_session' || context.binding.kind === 'ssh_profile' ? {
       ...context,
       independent_ssh: selected?.independent_ssh,
+      canUseEnvironmentPresets: readiness?.mcp_policy?.environments?.use,
       listEnvironmentPresets: remote ? undefined : gateway.listEnvironmentPresets,
       subscribeEnvironmentChanges: remote ? undefined : gateway.subscribeEnvironmentChanges,
       ...(context.binding.kind === 'ssh_session' ? { recovery: recovery.state } : {}),
     } : context),
-    [selected?.resource_bindings, selected?.independent_ssh, remote, gateway, resources, sshResourcesReady, sshProfileResourcesReady,
+    [selected?.resource_bindings, selected?.independent_ssh, readiness?.mcp_policy?.environments?.use, remote, gateway, resources, sshResourcesReady, sshProfileResourcesReady,
       fileResourcesReady, desktopResourcesReady, workflowResourcesReady, state.snapshot_complete, recovery.state],
   )
 

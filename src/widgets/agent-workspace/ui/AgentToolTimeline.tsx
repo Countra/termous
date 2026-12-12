@@ -3,6 +3,7 @@ import { DisclosureIcon } from '#shared/ui'
 import { useTranslation } from 'react-i18next'
 import { memo, useState } from 'react'
 import { Button } from 'antd'
+import { describeCommandEnvironment } from '#common/contracts'
 import type { AgentImageLoader, AgentWorkspaceToolPart } from '../model/types.ts'
 import { AgentImage } from './AgentImage.tsx'
 import { DesktopBatchResult } from './tool-results/desktop-batch/DesktopBatchResult.tsx'
@@ -45,6 +46,14 @@ export const AgentToolTimeline = memo(function AgentToolTimeline({ tool, onLoadT
           ) : null}
         </summary>
         {tool.summary ? <p>{tool.summary}</p> : null}
+        {expanded && tool.command_environments?.length ? (
+          <p className={styles.environments}>
+            <strong>{t('agent.resource.environment')}</strong>
+            {tool.command_environments.map(({ session, environment }, index) => (
+              <span key={index}>{session} · {describeCommandEnvironment(environment, t('commandDispatch.environment.temporary'))}</span>
+            ))}
+          </p>
+        ) : null}
         {expanded && tool.runtime_wait?.reason ? <p>{tool.runtime_wait.reason}</p> : null}
         {tool.cancelDesktop ? <button type="button" disabled={cancelling} onClick={() => {
           setCancelling(true); setCancelError(false)

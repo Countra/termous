@@ -95,12 +95,33 @@ describe('Agent SSH 命令环境', () => {
       context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
     expect(list).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    expect(screen.getByText('agent.resource.environmentChoiceHint')).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
+    expect(screen.queryByText('agent.resource.environmentChoiceHint')).toBeNull()
     expect(screen.queryByText('Other · v3')).not.toBeInTheDocument()
     expect(replace).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
       kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'one', environment_preset_revision: 2,
+    }))
+  })
+
+  it('未授权且未固定时不加载预设，撤权后仍可解除已有绑定', async () => {
+    const replace = vi.fn(async () => true)
+    const list = vi.fn(async () => ({ items: [{ id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }] }))
+    const context = { ...resourceContext(), canUseEnvironmentPresets: false, listEnvironmentPresets: list }
+    const props = { disabled: false, onReplace: replace, onRemove: vi.fn() }
+    const view = render(<AgentResourceBindingControl {...props} context={context} />)
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    expect(screen.getByRole('status')).toHaveTextContent('agent.resource.environmentUnauthorized')
+    expect(list).not.toHaveBeenCalled()
+    const binding = { ...context.binding, environment_preset_id: 'one', environment_preset_revision: 2 }
+    view.rerender(<AgentResourceBindingControl {...props} context={{ ...context, binding }} />)
+    expect(await screen.findByRole('button', { name: 'Node · v2' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.noEnvironment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', clear_environment_preset: true,
     }))
   })
 

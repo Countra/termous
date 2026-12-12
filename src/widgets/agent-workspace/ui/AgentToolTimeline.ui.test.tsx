@@ -5,6 +5,20 @@ import { i18n } from '#shared/i18n'
 import type { AgentWorkspaceToolPart } from '../model/types.ts'
 import { AgentToolTimeline } from './AgentToolTimeline.tsx'
 
+it('展开命令详情后按实际目标展示预设修订和临时目录', async () => {
+  await i18n.changeLanguage('zh-CN')
+  const tool: AgentWorkspaceToolPart = { id: 'ssh', kind: 'tool', name: 'termous.commands.get', status: 'completed',
+    command_environments: [
+      { session: '服务端', environment: { name: '项目', revision: 3 } },
+      { session: '测试机', environment: { cwd: '/app' } },
+    ] }
+  render(<I18nextProvider i18n={i18n}><AgentToolTimeline tool={tool} /></I18nextProvider>)
+  expect(screen.queryByText(/服务端 · 项目/u)).toBeNull()
+  fireEvent.click(screen.getByText(tool.name))
+  expect(await screen.findByText('服务端 · 项目 · v3')).toBeVisible()
+  expect(screen.getByText('测试机 · 临时环境 · /app')).toBeVisible()
+})
+
 it('通用等待显示请求时长、实际耗时和提前唤醒原因', async () => {
   await i18n.changeLanguage('zh-CN')
   const tool: AgentWorkspaceToolPart = { id: 'wait', kind: 'tool', name: 'wait', status: 'completed',

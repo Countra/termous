@@ -13,6 +13,7 @@ import { desktopAttachment, desktopGrantCurrent } from './runtimeDesktopObservat
 import { executionRecovery } from './recovery/execution.ts'
 import { desktopObservationNavigation, minimizedWindowNavigation } from './recovery/desktop.ts'
 import { revisionConflictNavigation } from './recovery/revisions.ts'
+import { commandEnvironmentNavigation, type CommandEnvironmentTools } from './guidance/commandEnvironments.ts'
 import type { ToolNavigation } from './recovery/contracts.ts'
 export type { ToolNavigation } from './recovery/contracts.ts'
 
@@ -26,7 +27,8 @@ function runtimePrerequisiteTools(data: Record<string, unknown>) {
 // 导航解释声明式生命周期，只加载候选声明；执行和授权仍由模型选择及 Core 校验。
 export function runtimeToolNavigation(name: string, result: AgentToolResult<unknown>,
   bindings: RuntimeResourceBinding[] = [], isError = false,
-  preparationCode?: 'AGENT_TOOL_ARGUMENTS_INVALID' | 'AGENT_TOOL_UNAVAILABLE', args?: unknown): ToolNavigation | undefined {
+  preparationCode?: 'AGENT_TOOL_ARGUMENTS_INVALID' | 'AGENT_TOOL_UNAVAILABLE', args?: unknown,
+  environment?: CommandEnvironmentTools): ToolNavigation | undefined {
   const response = isMCPToolDetails(result.details) ? result.details.result : undefined
   let data = response ? isRecord(response.structuredContent) ? response.structuredContent : {} : isError ? progressData(result) : {}
   const attachment = name.startsWith('termous.desktops.') ? desktopAttachment(data) : undefined
@@ -129,6 +131,10 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
       : recovery.guidance }
   }
   if (outcome === 'failed') return fallback()
+  if (environment && (name === 'termous.commands.presets.list' || name === 'termous.commands.contexts.create' || capability.id === 'environments')) {
+    const pinned = bindings.some(binding => (binding.kind === 'ssh_session' || binding.kind === 'ssh_profile') && binding.environment_preset_id)
+    return commandEnvironmentNavigation(name, data, environment, pinned, capabilityTools(capability, step.next ?? []))
+  }
   if (step.role === 'poll' && outcome !== 'settled') return { names: [], guidance: roleGuidance.poll, skill: capability.skill }
   const names = capabilityTools(capability, step.next ?? [])
   if (step.completion && step.next === undefined && data[step.completion.flag] === true) names.push(...capabilityTools(capability, [step.completion.next]))
