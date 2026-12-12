@@ -24,6 +24,10 @@ export function useCommandPresets(profile?: string) {
 
   useEffect(() => {
     setData(undefined)
+    if (profile) return api.subscribeEnvironmentChanges?.(() => setReload(value => value + 1))
+  }, [api, profile])
+
+  useEffect(() => {
     if (!profile) return
     const controller = new AbortController()
     const { signal } = controller
@@ -33,7 +37,8 @@ export function useCommandPresets(profile?: string) {
       const entries = [...items].sort((a, b) => Number(b.id === recent) - Number(a.id === recent))
       setData({ profile, items: entries, failed: false, recent })
     }).catch(() => {
-      if (!signal.aborted) setData({ profile, items: [], failed: true, recent: null })
+      if (!signal.aborted) setData(previous => previous?.profile === profile
+        ? { ...previous, failed: true } : { profile, items: [], failed: true, recent: null })
     })
     return () => controller.abort()
   }, [api, profile, reload])

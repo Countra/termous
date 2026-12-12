@@ -21,7 +21,7 @@ export function templateAvailability(template: CommandTemplateInfo, targets: Ses
 
 export function templatePreset(template: CommandTemplateInfo, binding: CommandTemplateBinding) {
   return { ...binding, name: template.name, cwd: template.cwd, shell: template.shell,
-    variable_names: template.variable_names, platforms: template.platforms,
+    variable_names: template.variable_names, platforms: template.platforms, ownership: template.ownership,
     template_id: template.id, template_revision: template.revision }
 }
 

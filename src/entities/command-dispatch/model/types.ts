@@ -37,7 +37,15 @@ export interface CommandEnvironmentValues {
   path_entries?: string[]
 }
 
+export interface CommandEnvironmentOwnership {
+  source: 'user' | 'external' | 'builtin_agent'
+  creator_name?: string
+  managed_by_user: boolean
+  removed?: boolean
+}
+
 export interface CommandEnvironmentPreset extends CommandEnvironmentSummary {
+  ownership?: CommandEnvironmentOwnership
   route_confirmation?: string
   template_id?: string
   template_revision?: number
@@ -50,6 +58,7 @@ export interface CommandEnvironmentPreset extends CommandEnvironmentSummary {
 }
 
 export interface CommandPresetInput extends CommandEnvironmentValues {
+  keep_manager?: boolean
   route_confirmation?: string
   ssh_profile_id: string
   name: string

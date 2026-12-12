@@ -72,6 +72,7 @@ export interface RuntimeCompactionOptions<TSource> {
   projectMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
   // 请求补充项参与容量评估，但不参与历史切分、摘要正文或检查点持久化。
   supplementalMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
+  projectRequest?(messages: AgentMessage[]): AgentMessage[]
   retainToolCall?(messages: AgentMessage[]): string | undefined
   retainMessage?(message: AgentMessage): boolean
   captureDetails?(): Record<string, unknown>
@@ -122,7 +123,8 @@ export function createRuntimeCompactionController<TSource>(
   const projectHistory = (messages: AgentMessage[], commit: boolean) => validUsage(options.projectMessages?.(messages, commit) ?? messages)
   const project = (messages: AgentMessage[], commit: boolean) => {
     const history = projectHistory(messages, commit)
-    return [...history, ...(options.supplementalMessages?.(history, commit) ?? [])]
+    const request = [...history, ...(options.supplementalMessages?.(history, commit) ?? [])]
+    return options.projectRequest?.(request) ?? request
   }
 
   const publishContext = async (

@@ -24,6 +24,7 @@ export interface CommandDispatchLatestRequestOptions extends CommandDispatchRequ
 
 export interface CommandDispatchGateway {
   subscribeEnvironmentChanges?(listener: () => void): () => void
+  takeOverEnvironment(id: string, revision: number, impactToken?: string): Promise<void>
   environmentCatalog(profileIds?: string[], options?: CommandDispatchRequestOptions & { sessionIds?: string[] }): Promise<CommandEnvironmentCatalog>
   environmentTemplate(id: string): Promise<CommandTemplateDetail>
   saveEnvironmentTemplate(id: string, input: CommandTemplateInput): Promise<CommandTemplateInfo>

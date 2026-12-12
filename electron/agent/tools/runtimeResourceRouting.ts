@@ -48,14 +48,15 @@ export function bindRuntimeResourceTools(mcp: AgentMCPConnection, bindings: Runt
   return bindRuntimeDesktopTools({ ...mcp, tools }, bindings)
 }
 
-// 预设由本机 UI 固定，Worker 仅收窄模型可见参数，实际授权仍由 Core 逐次校验。
+// 预设选择受用户固定版本及本轮可用工具约束，实际授权仍由 Core 逐次校验。
 function restrictCommandEnvironment(mcp: AgentMCPConnection, pinned: boolean, independent: boolean): AgentMCPConnection {
+  const selectable = !pinned && mcp.tools.some(tool => builtinTool(tool) && mcp.originalName(tool.name) === 'termous.commands.presets.list')
   const tools: AgentTool[] = []
   let changed = false
   for (const tool of mcp.tools) {
     const name = builtinTool(tool) && mcp.originalName(tool.name)
     const create = name === 'termous.commands.contexts.create'
-    if (!create && !(name === 'termous.commands.dispatch' && (pinned || independent))) {
+    if ((!create || selectable) && !(name === 'termous.commands.dispatch' && (pinned || independent))) {
       tools.push(tool)
       continue
     }

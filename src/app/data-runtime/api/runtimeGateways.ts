@@ -117,6 +117,7 @@ export function createRuntimeGatewaysFromConfig(
   const commandDispatch = new CommandDispatchClient(config)
   const agentWorkspace = Object.assign(new AgentWorkspaceClient(config), {
     listEnvironmentPresets: commandDispatch.listEnvironmentPresets.bind(commandDispatch),
+    subscribeEnvironmentChanges: commandDispatch.subscribeEnvironmentChanges.bind(commandDispatch),
   })
   const snippets = new SnippetClient(config)
   const fileCatalog = new FileCatalogClient(config)

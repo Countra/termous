@@ -5,6 +5,7 @@ import type {
 } from '#entities/command-dispatch'
 import { TermousApiTransport } from '#shared/api'
 import { bindingList, contextSummary, environmentContent, presetSummary, templateSummary } from './commandEnvironmentData'
+import { CommandEnvironmentEvents } from './commandEnvironmentEvents'
 
 interface RequestOptions {
   signal?: AbortSignal
@@ -15,15 +16,14 @@ const presets = '/api/v1/command-environment-presets'
 const contexts = '/api/v1/command-execution-contexts'
 
 export class CommandEnvironmentClient extends TermousApiTransport {
-  private readonly changes = new EventTarget()
+  private readonly changes = new CommandEnvironmentEvents(() => this.websocketUrl('/api/v1/command-environment-catalog/events'))
 
   subscribeEnvironmentChanges(listener: () => void) {
-    this.changes.addEventListener('change', listener)
-    return () => this.changes.removeEventListener('change', listener)
+    return this.changes.subscribe(listener)
   }
 
   private notify = <T>(value: T) => {
-    this.changes.dispatchEvent(new Event('change'))
+    this.changes.notify()
     return value
   }
 
@@ -45,6 +45,14 @@ export class CommandEnvironmentClient extends TermousApiTransport {
       throw new Error('SSH 配置校验标识无效')
     }
     return { templates: entries, presets: local, route_tokens: Object.fromEntries(tokens) }
+  }
+
+  async takeOverEnvironment(id: string, revision: number, impactToken?: string) {
+    const result = await this.request<{ id: string; revision: number }>('/api/v1/command-environment-catalog/takeover', {
+      method: 'POST', commandWindow: true, body: { id, expected_revision: revision, impact_token: impactToken },
+    })
+    if (result.id !== id || result.revision !== revision + 1) throw new Error('执行环境接管回执不匹配')
+    this.changes.notify()
   }
 
   async environmentTemplate(id: string): Promise<CommandTemplateDetail> {

@@ -232,6 +232,19 @@
   font-weight: 550;
 }
 
+.management {
+  display: grid;
+  gap: 4px;
+
+  label:global(.ant-checkbox-wrapper) {
+    display: inline-flex;
+    width: fit-content;
+    gap: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+}
+
 .row {
   justify-content: space-between;
 

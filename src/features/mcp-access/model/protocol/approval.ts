@@ -10,6 +10,7 @@ import type {
 import { decodeCommandEnvironment, decodeCommandExecutionMode, elementActionKinds } from '#common/contracts'
 import { decodeWorkflowExchangeApproval } from './workflowExchangeApproval.ts'
 import { decodeLocalApproval } from './localApproval.ts'
+import { environmentApprovalOperation } from './environmentApproval.ts'
 import {
   McpAccessProtocolError,
   optionalArray,
@@ -45,6 +46,7 @@ const approvalKinds = new Set<McpApprovalKind>([
   'screen_analysis',
   'desktop',
   'command',
+  'environment',
   'files',
   'remoteops',
   'forwarding',
@@ -96,9 +98,9 @@ export function decodeMcpApproval(value: unknown): McpApproval {
     throw new McpAccessProtocolError('MCP 审批请求类型无效')
   }
   const normalizedKind = kind as McpApprovalKind
-  const operation = approval.operation === undefined
-    ? undefined
-    : decodeMcpApprovalOperation(approval.operation, normalizedKind, state as McpApprovalState)
+  const operation = normalizedKind === 'environment'
+    ? environmentApprovalOperation(approval.operation)
+    : approval.operation === undefined ? undefined : decodeMcpApprovalOperation(approval.operation, normalizedKind, state as McpApprovalState)
   if (normalizedKind !== 'command' && !operation) {
     throw new McpAccessProtocolError(approvalOperationMissingMessage[normalizedKind])
   }
@@ -172,6 +174,10 @@ export function decodeMcpApproval(value: unknown): McpApproval {
   }
   if (normalizedKind === 'desktop') return { ...common, kind: 'desktop', command: '', operation: operation! }
   if (normalizedKind === 'mount') return { ...common, kind: 'mount', command: '', operation: operation! }
+  if (normalizedKind === 'environment') {
+    return { ...common, kind: 'environment', agent_session_id: optionalString(approval.agent_session_id),
+      command: '', operation: operation!, error_message: undefined, targets: [], session_ids: [] }
+  }
   if (normalizedKind === 'external_tool') return { ...common, kind: 'external_tool', command: '', operation: operation! }
   if (normalizedKind === 'local_tool') return { ...common, kind: 'local_tool', command: '', operation: operation! }
   if (normalizedKind === 'desktop_workflow') return { ...common, kind: 'desktop_workflow', command: '', operation: operation! }
@@ -435,5 +441,6 @@ const approvalOperationMissingMessage: Record<Exclude<McpApprovalKind, 'command'
   remoteops: 'MCP 远程运维审批操作缺失',
   forwarding: 'MCP 端口转发审批操作缺失',
   mount: 'MCP 挂载审批操作缺失',
+  environment: 'MCP 执行环境审批操作缺失',
   snippet: 'MCP 代码片段审批操作缺失',
 }

@@ -34,7 +34,7 @@ export function CommandModeIcon({ mode }: { mode: DispatchMode }) {
   return <Icon size={15} aria-hidden="true" />
 }
 
-export function CommandEnvironmentMenu({ trigger, mode, defaultMode, targets, current, presets, busy, setBusy, apply, onClose, onSelect, onConfigure, resolveTitle, applyBatch }: MenuProps) {
+export function CommandEnvironmentMenu({ trigger, mode, defaultMode, targets, current, presets, busy, setBusy, apply, onClose, onSelect, onConfigure, profileLabel, applyBatch }: MenuProps) {
   const { t } = useTranslation()
   const [failure, setFailure] = useState('')
   const space = useCommandPopoverSpace(trigger, true)
@@ -114,7 +114,7 @@ export function CommandEnvironmentMenu({ trigger, mode, defaultMode, targets, cu
         <Link2 size={14} />{t('commandDispatch.environment.linkTemplate')}
       </button>
     </>}
-    {(multi || linking) && <CommandTemplateOptions targets={targets} resolveTitle={resolveTitle} applyBatch={applyBatch}
+    {(multi || linking) && <CommandTemplateOptions targets={targets} profileLabel={profileLabel} applyBatch={applyBatch}
       busy={busy} setBusy={setBusy} onManage={() => onConfigure('manage')} onBack={() => { presets.retry(); setLinking(false) }} />}
     {failure && <div role="alert" className={styles.error}>{t(`commandDispatch.environment.${failure}`)}</div>}
   </div>
@@ -150,7 +150,8 @@ export function CommandPresetList({ presets, selected, revision, disabled, onSel
           : runtime?.platform && item.platforms && !item.platforms.some(p => p === runtime.platform) ? 'incompatible'
           : item.shell && !runtime?.tools?.shells?.includes(item.shell) ? 'invalidShell' : ''
         const source = t(item.template_id ? 'commandDispatch.environment.global' : 'commandDispatch.environment.personal')
-        const detail = blocked ? t(`commandDispatch.environment.${blocked}`) : item.cwd || item.shell || source
+        const origin = item.ownership && item.ownership.source !== 'user' && t(`commandEnvironmentManager.sources.${item.ownership.source}`)
+        const detail = blocked ? t(`commandDispatch.environment.${blocked}`) : [origin, item.cwd || item.shell || source].filter(Boolean).join(' · ')
         const Icon = item.template_id ? Folders : SquareTerminal
         const description = [source, item.shell, item.cwd, blocked && detail].filter(Boolean).join(' · ')
         return <button key={item.id} type="button" className={styles.option} disabled={disabled || !!blocked}

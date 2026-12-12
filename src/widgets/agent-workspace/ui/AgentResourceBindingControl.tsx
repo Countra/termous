@@ -128,6 +128,7 @@ function ConnectionResourceBindingControl({
         <AgentSSHEnvironmentControl
           binding={context.binding}
           list={context.listEnvironmentPresets}
+          subscribe={context.subscribeEnvironmentChanges}
           disabled={disabled || pending || context.status !== 'ready'}
           onSelect={reference => void run(() => onReplace(reference), () => setOpen(false))}
         />

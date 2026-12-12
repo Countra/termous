@@ -19,6 +19,9 @@ export function runtimeProviderClassificationDetail(message: string | undefined)
 }
 
 export function runtimeProviderFailure(message: string | undefined, secrets: readonly string[] = []) {
+  if (message === 'AGENT_MODEL_REQUEST_FAILED') return { code: message, message: '模型请求失败' }
+  const known = failureRules.find(([code]) => code === message)
+  if (known) return { code: known[0], message: known[2] }
   const source = message ?? ''
   const classification = runtimeProviderClassificationDetail(source) ?? ''
   const rule = failureRules.find(([, pattern]) => pattern.test(classification))

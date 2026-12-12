@@ -194,7 +194,7 @@ function gateway(): CommandDispatchGateway {
     listEnvironmentPresets: unsupported, environmentPreset: unsupported, createEnvironmentPreset: unsupported,
     updateEnvironmentPreset: unsupported, deleteEnvironmentPreset: unsupported, createExecutionContext: unsupported,
     environmentCatalog: unsupported, environmentTemplate: unsupported, saveEnvironmentTemplate: unsupported,
-    deleteEnvironmentTemplate: unsupported, templateBindings: unsupported, changeTemplateBindings: unsupported,
+    deleteEnvironmentTemplate: unsupported, templateBindings: unsupported, changeTemplateBindings: unsupported, takeOverEnvironment: unsupported,
     createExecutionContexts: unsupported,
     executionContext: unsupported, closeExecutionContext: unsupported, lookupTask: unsupported,
     tasks: unsupported,

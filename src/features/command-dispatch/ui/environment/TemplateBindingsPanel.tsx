@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next'
 import type { CommandBindingChange, CommandBindingList, CommandTemplateInfo } from '#entities/command-dispatch'
 import { ConfirmDialog, EditorModeContext } from '#shared/ui'
 import { ProfileSelection } from './ProfileSelection'
-import type { Profile } from './catalog'
+import { managerInput, type Profile } from './catalog'
+import { ManagementChoice } from './ManagementChoice'
 import styles from './Manager.module.scss'
 
 interface Props {
@@ -13,16 +14,18 @@ interface Props {
   snapshot: CommandBindingList
   profiles: Map<string, Profile>
   busy: boolean
+  stale: boolean
   onCancel: () => void
   onChange: (dirty: boolean) => void
   onSave: (change: CommandBindingChange) => void
 }
 
-export function TemplateBindingsPanel({ template, snapshot, profiles, busy, onCancel, onChange, onSave }: Props) {
+export function TemplateBindingsPanel({ template, snapshot, profiles, busy, stale, onCancel, onChange, onSave }: Props) {
   const { t } = useTranslation()
   const [add, setAdd] = useState<string[]>([])
   const [remove, setRemove] = useState<string[]>([])
   const [confirm, setConfirm] = useState(false)
+  const [keep, setKeep] = useState(false)
   const available = useMemo(() => {
     const result = new Map(profiles)
     for (const item of snapshot.items) result.delete(item.ssh_profile_id)
@@ -38,7 +41,7 @@ export function TemplateBindingsPanel({ template, snapshot, profiles, busy, onCa
   const save = () => {
     setConfirm(false)
     if (invalidSelection) return
-    onSave({ expected_revision: snapshot.revision, impact_token: snapshot.impact_token, add, remove })
+    if (!stale) onSave({ expected_revision: snapshot.revision, impact_token: snapshot.impact_token, add, remove, ...managerInput(template, keep) })
   }
 
   return <>
@@ -76,6 +79,7 @@ export function TemplateBindingsPanel({ template, snapshot, profiles, busy, onCa
           </div>
         })}
       </section>}
+      <ManagementChoice item={template} keep={keep} disabled={busy} onChange={setKeep} />
     </div>
     <div className={styles.footer}>
       {invalidSelection && <span className={styles.error} role="alert">
@@ -83,7 +87,7 @@ export function TemplateBindingsPanel({ template, snapshot, profiles, busy, onCa
       </span>}
       <Button disabled={busy} onClick={onCancel}>{t('app.cancel')}</Button>
       <Button type="primary" loading={busy} disabled={(!add.length && !remove.length)
-        || invalidSelection} onClick={() => removed.length ? setConfirm(true) : save()}>
+        || stale || invalidSelection} onClick={() => removed.length ? setConfirm(true) : save()}>
         {t('app.save')}
       </Button>
     </div>

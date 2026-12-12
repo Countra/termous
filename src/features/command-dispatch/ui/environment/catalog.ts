@@ -64,14 +64,40 @@ export function entryBindings(item: Entry) {
   return 'bindings' in item ? item.bindings : [item]
 }
 
+export function sameEnvironmentVersion(item: Entry, next?: Entry) {
+  if (!next || next.revision !== item.revision || entryKey(item) !== entryKey(next) ||
+    environmentManager(item) !== environmentManager(next)) return false
+  if ('ssh_profile_id' in item && 'ssh_profile_id' in next && item.route_confirmation !== next.route_confirmation) return false
+  const links = new Map(entryBindings(next).map(link => [link.id, link]))
+  const original = entryBindings(item)
+  return links.size === original.length && original.every(link => {
+    const updated = links.get(link.id)
+    return updated?.revision === link.revision && updated.ssh_profile_id === link.ssh_profile_id &&
+      !!updated.route_changed === !!link.route_changed
+  })
+}
+
+export function environmentManager(item: Entry) {
+  const owner = item.ownership
+  if (!owner || owner.managed_by_user || owner.removed || owner.source === 'user') return 'user'
+  return owner.source
+}
+
+export function managerInput(item: Entry | undefined, keep: boolean) {
+  if (item?.ownership?.removed) return { keep_manager: false }
+  return item && environmentManager(item) !== 'user' ? { keep_manager: keep } : {}
+}
+
 export function initialFilters(profile = '') {
-  return { query: '', kind: 'all', profile, host: '', platform: '', binding: '' }
+  return { query: '', kind: 'all', profile, host: '', platform: '', binding: '', source: '', manager: '' }
 }
 export type Filters = ReturnType<typeof initialFilters>
 
 export function filterCatalog(catalog: CommandEnvironmentCatalog, profiles: Map<string, Profile>, filters: Filters) {
   const tokens = filters.query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   const matches = (item: Entry) => {
+    if (filters.source && filters.source !== (item.ownership?.source ?? 'user')) return false
+    if (filters.manager === 'removed' ? !item.ownership?.removed : filters.manager && filters.manager !== environmentManager(item)) return false
     if (filters.platform && !item.platforms?.some(platform => platform === filters.platform)) return false
     const links = entryBindings(item)
     if (filters.binding === 'unbound' && links.length) return false
@@ -81,7 +107,7 @@ export function filterCatalog(catalog: CommandEnvironmentCatalog, profiles: Map<
       && (filters.binding !== 'changed' || link.route_changed))
     if ((filters.profile || filters.host || filters.binding === 'changed') && !matched.length) return false
     if (!tokens.length) return true
-    const terms = [item.name, item.cwd, item.shell, ...(item.variable_names ?? [])]
+    const terms = [item.name, item.cwd, item.shell, item.ownership?.creator_name, ...(item.variable_names ?? [])]
     for (const link of matched) {
       const profile = profiles.get(link.ssh_profile_id)
       if (profile) terms.push(profile.label, profile.group)

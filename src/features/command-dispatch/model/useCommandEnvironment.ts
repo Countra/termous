@@ -71,7 +71,10 @@ export function useCommandEnvironment({ api, retireContext }: Pick<CommandDispat
       const revisions = new Map(list.filter(item => !item.route_changed).map(item => [item.id, item.revision]))
       const stale = new Set(linked.filter(item => revisions.get(item.context.preset_id!) !== item.context.revision)
         .map(item => item.context))
-      remove(value => stale.has(value), retire)
+      if ([...live.current.values()].some(value => stale.has(value))) {
+        remove(value => stale.has(value), retire)
+        void message.warning(t('commandDispatch.environment.changed'))
+      }
     } catch (error) {
       if (!signal.aborted && !(error instanceof TermousApiError && error.status === 404)) {
         void message.warning(t('commandDispatch.environment.checkFailed'))

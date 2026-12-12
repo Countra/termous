@@ -1,6 +1,6 @@
 import { Button, Modal, Spin } from 'antd'
 import { ChevronDown, ChevronLeft, Folders, HardDrive, Plus, RefreshCw, SearchX, SquareTerminal } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   CommandBindingList,
@@ -14,7 +14,8 @@ import { TermousApiError } from '#shared/api'
 import { ActionDropdown, ConfirmDialog, modalSurfaceStyles, uiStyles, WorkspaceEmptyState } from '#shared/ui'
 import { useCommandDispatchRuntime } from '../../runtime/commandDispatchContext'
 import { selectedRoutes } from '../../model/commandTemplates'
-import { entryBindings, entryKey, filterCatalog, initialFilters, profileDirectory, type CommandEnvironmentDirectory, type EntryKind, type Platform } from './catalog'
+import { entryBindings, entryKey, filterCatalog, initialFilters, profileDirectory, sameEnvironmentVersion,
+  type CommandEnvironmentDirectory, type Entry, type EntryKind, type Platform } from './catalog'
 import { EnvironmentCatalog } from './EnvironmentCatalog'
 import { EnvironmentForm, type EditorSeed } from './EnvironmentForm'
 import { EnvironmentPreview } from './EnvironmentPreview'
@@ -32,7 +33,8 @@ interface Props {
   onClose: () => void
 }
 
-type Panel = { form: EditorSeed } | { template: CommandTemplateInfo; snapshot: CommandBindingList }
+type Panel = ({ form: EditorSeed } | { template: CommandTemplateInfo; snapshot: CommandBindingList }) &
+  { routes?: CommandEnvironmentCatalog['route_tokens'] }
 type Impact = { template: CommandTemplateInfo; snapshot: CommandBindingList; update?: CommandTemplateInput; platforms?: Platform[] }
 
 export function CommandEnvironmentManager({ directory, initialProfileId, initialPresetId, onClose }: Props) {
@@ -60,6 +62,7 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
   const [panel, setPanel] = useState<Panel>()
   const [impact, setImpact] = useState<Impact>()
   const [deleting, setDeleting] = useState<CommandEnvironmentPreset>()
+  const [takeover, setTakeover] = useState<{ item: Entry; snapshot?: CommandBindingList }>()
   const [discard, setDiscard] = useState<'close' | 'cancel'>()
   const [dirty, setDirty] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -74,6 +77,16 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
   const selected = items.find(item => key ? entryKey(item) === key
     : initialPresetId && entryBindings(item).some(binding => binding.id === initialPresetId)) ?? items[0]
   const empty = catalog && !catalog.templates.length && !catalog.presets.length
+  const original = panel && ('form' in panel ? panel.form.original : panel.template)
+  // 创建人改名等变化可能使条目不再匹配搜索，编辑冲突只依据完整目录中的真实版本。
+  const stale = !!original && !sameEnvironmentVersion(original, ('bindings' in original ? catalog?.templates : catalog?.presets)
+    ?.find(item => item.id === original.id))
+  const changed = useEffectEvent(() => {
+    if (selected) setKey(entryKey(selected))
+    setRefresh(value => value + 1)
+  })
+
+  useEffect(() => api.subscribeEnvironmentChanges?.(() => changed()), [api])
 
   useEffect(() => {
     if (api !== currentApi) return
@@ -107,7 +120,7 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
   }
 
   function leave(action: 'cancel' | 'close') {
-    if (running.current || impact || deleting || discard) return
+    if (running.current || impact || deleting || discard || takeover) return
     if (dirty) setDiscard(action)
     else cancel(action === 'close')
   }
@@ -154,7 +167,7 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
 
   function create(kind: EntryKind) {
     setFailure('')
-    setPanel({ form: { kind, profileId: filters.profile || undefined } })
+    setPanel({ form: { kind, profileId: filters.profile || undefined }, routes: catalog?.route_tokens })
   }
 
   async function edit(kind: EntryKind, copy: boolean) {
@@ -166,17 +179,18 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
       return
     }
     const profileId = kind === 'preset' && 'ssh_profile_id' in selected ? selected.ssh_profile_id : filters.profile || undefined
-    setPanel({ form: { kind, profileId, source, original: copy ? undefined : selected } })
+    setPanel({ form: { kind, profileId, source, original: copy ? undefined : selected }, routes: catalog?.route_tokens })
   }
 
-  async function inspect(template: CommandTemplateInfo, action: 'remove' | 'bindings' | { update: CommandTemplateInput; platforms: Platform[] }) {
+  async function inspect(template: CommandTemplateInfo, action: 'remove' | 'bindings' | 'takeover' | { update: CommandTemplateInput; platforms: Platform[] }) {
     // 保存或删除前按本次确认的关联快照提交，避免误改其他窗口刚建立的关联。
     const snapshot = await api.templateBindings(template.id)
     if (snapshot.revision !== template.revision) {
       setFailure(t('commandEnvironmentManager.stale'))
       return
     }
-    if (action === 'bindings') setPanel({ template, snapshot })
+    if (action === 'bindings') setPanel({ template, snapshot, routes: catalog?.route_tokens })
+    else if (action === 'takeover') setTakeover({ item: template, snapshot })
     else setImpact({ template, snapshot, ...(action === 'remove' ? {} : action) })
   }
 
@@ -184,7 +198,7 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
     if (!panel || !('form' in panel)) return
     const original = panel.form.original
     if ('ssh_profile_id' in input) {
-      const route = catalog?.route_tokens?.[input.ssh_profile_id]
+      const route = panel.routes?.[input.ssh_profile_id]
       if (!original && !route) {
         setFailure(t('commandEnvironmentManager.stale'))
         return
@@ -197,25 +211,26 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
       await inspect(original, { update: input, platforms })
     } else {
       const template = await api.saveEnvironmentTemplate('', {
-        ...input, route_tokens: selectedRoutes(catalog?.route_tokens, input.ssh_profile_ids),
+        ...input, route_tokens: selectedRoutes(panel.routes, input.ssh_profile_ids),
       })
       saved('template:' + template.id, true)
     }
   }
 
   function detail() {
-    if (panel && 'form' in panel) return <EnvironmentForm seed={panel.form} profiles={profiles} busy={busy} dirty={dirty}
+    if (panel && 'form' in panel) return <EnvironmentForm seed={panel.form} profiles={profiles} busy={busy} dirty={dirty} stale={stale}
       onCancel={() => leave('cancel')} onChange={change} onSave={(input, platforms) => void run(() => save(input, platforms))} />
-    if (panel) return <TemplateBindingsPanel template={panel.template} snapshot={panel.snapshot} profiles={profiles}
+    if (panel) return <TemplateBindingsPanel template={panel.template} snapshot={panel.snapshot} profiles={profiles} stale={stale}
       busy={busy} onCancel={() => leave('cancel')} onChange={change} onSave={input => void run(async () => {
         await api.changeTemplateBindings(panel.template.id, {
-          ...input, route_tokens: selectedRoutes(catalog?.route_tokens, input.add),
+          ...input, route_tokens: selectedRoutes(panel.routes, input.add),
         })
         saved(entryKey(panel.template))
       })} />
     if (selected) return <EnvironmentPreview item={selected} profiles={profiles} busy={readOnly}
       onEdit={(kind, copy) => void run(() => edit(kind, copy))}
       onBindings={item => void run(() => inspect(item, 'bindings'))}
+      onTakeOver={() => 'bindings' in selected ? void run(() => inspect(selected, 'takeover')) : setTakeover({ item: selected })}
       onDelete={() => 'bindings' in selected ? void run(() => inspect(selected, 'remove')) : setDeleting(selected)} />
     return <WorkspaceEmptyState className={styles.placeholder} icon={<SearchX size={20} />} title={t('commandEnvironmentManager.noMatch')}
       action={<Button onClick={() => setFilters(initialFilters())}>{t('hosts.clearFilters')}</Button>} />
@@ -260,7 +275,7 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
         </ActionDropdown>}
       </div>}
     </div>}
-    footer={null} closable={!busy} keyboard={!busy && !impact && !discard && !deleting}
+    footer={null} closable={!busy} keyboard={!busy && !impact && !discard && !deleting && !takeover}
     mask={{ closable: false }} onCancel={() => leave('close')}>
     {failed && !catalog ? <WorkspaceEmptyState className={styles.placeholder} tone="danger" title={t('commandEnvironmentManager.loadFailed')}
       icon={<Folders size={20} />} action={<Button onClick={reload}>{t('app.retry')}</Button>} />
@@ -288,12 +303,26 @@ export function CommandEnvironmentManager({ directory, initialProfileId, initial
         <div className={styles.detail}>
           {!panel && selected && <Button type="text" size="small" className={styles.back} icon={<ChevronLeft size={14} />}
             disabled={busy} onClick={() => setShowDetail(false)}>{t('app.back')}</Button>}
-          {failure && <div role="alert" className={styles.error}>{failure}</div>}
+          {stale ? <div role="alert" className={styles.warning}>{t('commandEnvironmentManager.draftConflict')}</div>
+            : failure && <div role="alert" className={styles.error}>{failure}</div>}
           {detail()}
         </div>
       </div>}
     {discard && <ConfirmDialog open danger title={t('hosts.unsavedTitle')} description={t('commandEnvironmentManager.discard')}
       confirmLabel={t('hosts.discardAndContinue')} onCancel={() => setDiscard(undefined)} onConfirm={() => cancel(discard === 'close')} />}
+    {takeover && <ConfirmDialog open title={t('commandEnvironmentManager.takeOverTitle', { name: takeover.item.name })}
+      description={<>
+        <p>{t('commandEnvironmentManager.takeOverImpact', { count: takeover.snapshot?.items.length ?? 1 })}</p>
+        <ul className={styles.impact}>
+          {(takeover.snapshot?.items ?? entryBindings(takeover.item)).map(link =>
+            <li key={link.id}>{profiles.get(link.ssh_profile_id)?.label ?? link.ssh_profile_id}</li>)}
+        </ul>
+      </>}
+      onCancel={() => setTakeover(undefined)} confirmLabel={t('commandEnvironmentManager.takeOver')} onConfirm={() => void run(async () => {
+        setTakeover(undefined)
+        await api.takeOverEnvironment(takeover.item.id, takeover.item.revision, takeover.snapshot?.impact_token)
+        saved(entryKey(takeover.item))
+      })} />}
     {deleting && <ConfirmDialog open danger title={t('commandEnvironmentManager.deletePreset')}
       description={t('commandDispatch.environment.confirm', { name: deleting.name })}
       onCancel={() => setDeleting(undefined)} confirmLabel={t('app.delete')} onConfirm={() => void run(async () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { CommandTemplateInfo } from '#entities/command-dispatch'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
@@ -11,6 +11,7 @@ const runtime = vi.hoisted(() => ({
     environmentCatalog: vi.fn(), environmentTemplate: vi.fn(), templateBindings: vi.fn(),
     saveEnvironmentTemplate: vi.fn(), changeTemplateBindings: vi.fn(), deleteEnvironmentTemplate: vi.fn(),
     environmentPreset: vi.fn(), createEnvironmentPreset: vi.fn(), updateEnvironmentPreset: vi.fn(),
+    takeOverEnvironment: vi.fn(), subscribeEnvironmentChanges: vi.fn(),
   },
 }))
 
@@ -58,6 +59,84 @@ it('筛选和计数仅按同一条关联匹配主机、配置和连接状态，�
   expect(filterCatalog(catalog, profiles, { ...filters, binding: '', kind: 'preset' }).counts).toEqual({
     all: 2, template: 1, preset: 1,
   })
+})
+
+const managed = { ...template, ownership: { source: 'builtin_agent' as const, creator_name: 'Review', managed_by_user: false } }
+
+it('创建来源与当前管理者独立筛选，接管后仍能按原来源和名称查找', () => {
+  const taken = { ...managed, ownership: { ...managed.ownership, managed_by_user: true } }
+  const catalog = { presets: [preset], templates: [taken] }
+  const filters = { ...initialFilters(), source: 'builtin_agent', manager: 'user', query: 'review' }
+  expect(filterCatalog(catalog, profileDirectory(directory), filters).items).toEqual([taken])
+  expect(filterCatalog(catalog, profileDirectory(directory), { ...filters, manager: 'builtin_agent' }).items).toEqual([])
+})
+
+it('接管自动化创建的模板须确认影响范围，提交原版本和绑定凭据', async () => {
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [managed], presets: [] })
+  render(<CommandEnvironmentManager directory={directory} onClose={onClose} />)
+  fireEvent.click(await screen.findByLabelText('commandEnvironmentManager.more'))
+  fireEvent.click(await screen.findByText('commandEnvironmentManager.takeOver'))
+  await screen.findByText('commandEnvironmentManager.takeOverImpact')
+  expect(runtime.api.takeOverEnvironment).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'commandEnvironmentManager.takeOver' }))
+  await waitFor(() => expect(runtime.api.takeOverEnvironment).toHaveBeenCalledWith('t', 2, 'current'))
+  expect(runtime.api.environmentTemplate).not.toHaveBeenCalled()
+})
+
+it('修改自动化模板默认接管，保留原管理者必须提示直接读取更新值', async () => {
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [managed], presets: [] })
+  render(<CommandEnvironmentManager directory={directory} onClose={onClose} />)
+  fireEvent.click(await screen.findByText('app.edit'))
+  const option = await screen.findByLabelText('commandEnvironmentManager.manageOnSave')
+  expect(option).toBeChecked()
+  fireEvent.click(option)
+  expect(screen.getByRole('alert')).toHaveTextContent('commandEnvironmentManager.keepManagerWarning')
+  fireEvent.change(screen.getByLabelText('commandDispatch.environment.value'), { target: { value: 'new-value' } })
+  fireEvent.click(screen.getByText('app.save'))
+  fireEvent.click(await screen.findByText('app.update'))
+  await waitFor(() => expect(runtime.api.saveEnvironmentTemplate).toHaveBeenCalledWith('t', expect.objectContaining({
+    keep_manager: true, env: { MODE: 'new-value' }, expected_revision: 2,
+  })))
+})
+
+it('目录事件不重置搜索和草稿，编辑中的版本失效时阻止覆盖', async () => {
+  const unsubscribe = vi.fn()
+  runtime.api.subscribeEnvironmentChanges.mockReturnValue(unsubscribe)
+  const view = render(<CommandEnvironmentManager directory={directory} onClose={onClose} />)
+  const search = await screen.findByLabelText('commandEnvironmentManager.search')
+  fireEvent.change(search, { target: { value: 'build' } })
+  fireEvent.click(screen.getByText('app.edit'))
+  const name = await screen.findByLabelText('commandEnvironmentManager.name')
+  fireEvent.change(name, { target: { value: 'My draft' } })
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [{ ...template, revision: 3 }], presets: [] })
+  act(() => { runtime.api.subscribeEnvironmentChanges.mock.calls[0]![0]() })
+  await screen.findByText('commandEnvironmentManager.draftConflict')
+  expect(name).toHaveValue('My draft')
+  expect(search).toHaveValue('build')
+  expect(screen.getByRole('button', { name: 'app.save' })).toBeDisabled()
+  view.unmount()
+  expect(unsubscribe).toHaveBeenCalledOnce()
+})
+
+it('管理者改名导致条目移出搜索结果时保留编辑资格，原管理者被移除后阻止旧草稿保存', async () => {
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [managed], presets: [] })
+  render(<CommandEnvironmentManager directory={directory} onClose={onClose} />)
+  const search = await screen.findByLabelText('commandEnvironmentManager.search')
+  fireEvent.change(search, { target: { value: 'review' } })
+  fireEvent.click(screen.getByText('app.edit'))
+  const name = await screen.findByLabelText('commandEnvironmentManager.name')
+  fireEvent.change(name, { target: { value: 'Draft' } })
+  const renamed = { ...managed, ownership: { ...managed.ownership, creator_name: 'Another' } }
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [renamed], presets: [] })
+  const refresh = runtime.api.subscribeEnvironmentChanges.mock.calls[0]![0]
+  await act(async () => { refresh() })
+  expect(name).toHaveValue('Draft')
+  expect(screen.getByRole('button', { name: 'app.save' })).toBeEnabled()
+  const removed = { ...renamed, ownership: { ...renamed.ownership, removed: true, managed_by_user: true } }
+  runtime.api.environmentCatalog.mockResolvedValue({ templates: [removed], presets: [] })
+  await act(async () => { refresh() })
+  expect(screen.getByText('commandEnvironmentManager.draftConflict')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'app.save' })).toBeDisabled()
 })
 
 it('按非默认 SSH 配置和变量名筛选，预览不请求正文，取消编辑保护草稿', async () => {

@@ -173,13 +173,18 @@ test('每轮重建目标约束且不污染原工具，解绑或仅文件绑定�
   assert.equal(calls.length, 3)
 })
 
-test('预设仅由用户固定，模型不能通过上下文或命令参数覆盖执行策略', async () => {
+test('没有使用权限时模型不能选择预设，已固定的执行策略禁止覆盖', async () => {
   const context = fixture('termous.commands.contexts.create', 'session_id', false, {
     type: 'object', properties: { session_id: { type: 'string' }, preset_id: { type: 'string' }, expected_revision: { type: 'integer' } },
     required: ['session_id'], additionalProperties: false,
   })
   const pinned = { ...ssh, environment_preset_id: 'preset', environment_preset_revision: 2 }
   assert.equal(bindRuntimeResourceTools(context.mcp, [pinned]).length, 0)
+  const list = fixture('termous.commands.presets.list', 'session_id')
+  const allowed = profileFixture([context.definition, list.definition], () => ({})).mcp
+  const selectable = bindRuntimeResourceTools(allowed, [ssh])
+  assert.match(JSON.stringify(selectable[0]!.parameters), /preset_id/u)
+  assert.deepEqual(bindRuntimeResourceTools(allowed, [pinned]).map(tool => allowed.originalName(tool.name)), [list.definition.name])
   for (const bindings of [[], [ssh]]) {
     const tool = bindRuntimeResourceTools(context.mcp, bindings)[0]!
     assert.doesNotMatch(JSON.stringify(tool.parameters), /preset_id|expected_revision/u)

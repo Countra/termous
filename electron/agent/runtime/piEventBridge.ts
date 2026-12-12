@@ -263,7 +263,7 @@ export class PiEventBridge {
           tool_call_id: content.id,
           tool_name: toolName,
           arguments: commandArguments(toolName, content.arguments),
-          ...(content.argumentsError ? { arguments_error: toolName.startsWith('termous.commands.') ? '命令参数无效' : content.argumentsError.slice(0, 2048) } : {}),
+          ...(content.argumentsError ? { arguments_error: toolName.startsWith('termous.commands.') || toolName.startsWith('termous.environments.') ? '命令参数无效' : content.argumentsError.slice(0, 2048) } : {}),
         },
         ...metadata,
       })
@@ -282,7 +282,7 @@ export class PiEventBridge {
         tool_call_id: message.toolCallId,
         tool_name: toolName,
         // 事件属于持久化记录，不共享运行工作集随后会释放的图片内容块。
-        content: contextTool(toolName)
+        content: contextTool(toolName, message.isError)
           ? [{ type: 'text', text: JSON.stringify(commandContextResult(data, message.isError)) }]
           : message.content.map(block => ({ ...persistedImage(block) })),
         is_error: message.isError,
@@ -322,7 +322,7 @@ export class PiEventBridge {
       ? 0
       : Math.max(0, Math.round(this.now() - startedAt.at))
     const details = (result as { details?: unknown } | null)?.details
-    const projected = contextTool(this.requireOriginalToolName(encodedName))
+    const projected = contextTool(this.requireOriginalToolName(encodedName), !!errorCode)
       ? commandContextResult(isMCPToolDetails(details) ? details.result.structuredContent : undefined, !!errorCode)
       : projectToolResult(result)
     this.writer.push(errorCode ? 'tool_failed' : 'tool_completed', {

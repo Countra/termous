@@ -71,6 +71,7 @@ export interface AgentWorkspaceGateway {
   navigationPreview?(sessionId: string, messageId: string, signal?: AbortSignal): Promise<import('#entities/agent').AgentNavigationPreview>
   fileReview?(sessionId: string, reviewId: string, digest: string, cursor?: string, signal?: AbortSignal): Promise<import('#shared/file-review').FileReviewPage>
   localDirectory?(sessionId: string, signal?: AbortSignal): Promise<import('#entities/agent').AgentLocalDirectory>
+  subscribeEnvironmentChanges?(listener: () => void): () => void
   listEnvironmentPresets?(sshProfileId: string, options?: { signal?: AbortSignal }): Promise<{ items: import('#entities/command-dispatch').CommandEnvironmentPreset[] }>
   setLocalDirectory?(sessionId: string, path: string, expectedRevision: number, signal?: AbortSignal): Promise<import('#entities/agent').AgentLocalDirectory>
   desktopTasks?(runId: string, generation: number, cursor: string, waitMS: number, signal?: AbortSignal): Promise<import('#common/desktop-batch').DesktopTaskSnapshot>
@@ -156,6 +157,7 @@ export interface AgentWorkspaceGateway {
   updateMcpPolicy(input: {
     host_desktop?: { read: boolean; capture: boolean; control: boolean; elements?: boolean; secure_capture?: boolean; secure_control?: boolean }
     mounts?: AgentMcpPolicy['mounts']
+    environments?: AgentMcpPolicy['environments']
     approval_bypass: boolean
     sync_scopes: boolean
     expected_revision: number

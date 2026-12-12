@@ -70,15 +70,19 @@ export function useAgentConfiguration(runtime: AgentSetupController, readiness: 
         ...confirmed, approvalBypass: draft.approvalBypass, hostRead: draft.hostRead, hostCapture: draft.hostCapture,
         hostControl: draft.hostControl, hostElements: draft.hostElements, hostSecureCapture: draft.hostSecureCapture,
         hostSecureControl: draft.hostSecureControl, mountRead: draft.mountRead, mountManage: draft.mountManage,
+        environmentUse: draft.environmentUse, environmentRead: draft.environmentRead, environmentManage: draft.environmentManage,
       }, draft)
       const hostChanged = draft.hostRead !== confirmed.hostRead || draft.hostCapture !== confirmed.hostCapture || draft.hostControl !== confirmed.hostControl || draft.hostElements !== confirmed.hostElements || draft.hostSecureCapture !== confirmed.hostSecureCapture || draft.hostSecureControl !== confirmed.hostSecureControl
       const mountsChanged = draft.mountRead !== confirmed.mountRead || draft.mountManage !== confirmed.mountManage
-      const policyChanged = Boolean(baseline.mcp_policy && (draft.approvalBypass !== confirmed.approvalBypass || hostChanged || mountsChanged))
+      const environmentsChanged = draft.environmentUse !== confirmed.environmentUse || draft.environmentRead !== confirmed.environmentRead
+        || draft.environmentManage !== confirmed.environmentManage
+      const policyChanged = Boolean(baseline.mcp_policy && (draft.approvalBypass !== confirmed.approvalBypass || hostChanged || mountsChanged || environmentsChanged))
       const result = await runtime.saveConfiguration(
         settingsChanged ? { ...agentConfigurationSettings(draft), expected_revision: baseline.settings.revision } : undefined,
         policyChanged ? { approval_bypass: draft.approvalBypass, sync_scopes: false, expected_revision: baseline.mcp_policy!.revision,
           ...(hostChanged ? { host_desktop: { read: draft.hostRead, capture: draft.hostCapture, control: draft.hostControl, ...(draft.hostElements ? { elements: true } : {}), secure_capture: draft.hostSecureCapture, secure_control: draft.hostSecureControl } } : {}),
           ...(mountsChanged ? { mounts: { read: draft.mountRead, manage: draft.mountManage } } : {}),
+          ...(environmentsChanged ? { environments: { use: draft.environmentUse, read: draft.environmentRead, manage: draft.environmentManage } } : {}),
         } : undefined,
       )
       if (!active.current) return false

@@ -91,7 +91,62 @@ describe('CommandDispatchClient', () => {
     for (const [, request] of fetcher.mock.calls) expect(request.headers['X-Termous-Window-ID']).toBe('owner')
   })
 
+  it('目录订阅共用连接，合并事件并在重连时重新核对当前版本', () => {
+    vi.useFakeTimers()
+    const sockets: Socket[] = []
+    class Socket {
+      constructor(readonly url: string) { sockets.push(this) }
+      onmessage?: (event: { data: string }) => void
+      onclose?: () => void
+      close = vi.fn(() => this.onclose?.())
+      changed(revision: number) { this.onmessage?.({ data: JSON.stringify({ instance_id: 'core', revision }) }) }
+    }
+    vi.stubGlobal('WebSocket', Socket)
+    try {
+      const api = createRuntimeGatewaysFromConfig({ commandWindowId: 'owner' }).commandDispatch
+      const changed = vi.fn()
+      const first = api.subscribeEnvironmentChanges?.(changed)
+      const second = api.subscribeEnvironmentChanges?.(vi.fn())
+      expect(sockets).toHaveLength(1)
+      const socket = sockets[0]!
+      expect(socket.url).toContain('/api/v1/command-environment-catalog/events')
+      socket.changed(1)
+      socket.changed(2)
+      vi.advanceTimersByTime(100)
+      socket.changed(2)
+      vi.advanceTimersByTime(100)
+      expect(changed).toHaveBeenCalledTimes(1)
+      socket.close()
+      vi.advanceTimersByTime(1100)
+      expect(sockets).toHaveLength(2)
+      socket.changed(3)
+      sockets[1]!.changed(2)
+      vi.advanceTimersByTime(100)
+      expect(changed).toHaveBeenCalledTimes(2)
+      first?.()
+      expect(sockets[1]!.close).not.toHaveBeenCalled()
+      second?.()
+      expect(sockets[1]!.close).toHaveBeenCalledOnce()
+      vi.advanceTimersByTime(60000)
+      expect(sockets).toHaveLength(2)
+    } finally { vi.useRealTimers() }
+  })
+
+  it('接管使用命令窗口身份和完整影响凭据，拒绝错配的回执', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ id: 'wrong', revision: 3 }))
+      .mockResolvedValueOnce(Response.json({ id: 't', revision: 3 }))
+    vi.stubGlobal('fetch', fetcher)
+    const client = createRuntimeGatewaysFromConfig({ commandWindowId: 'owner' }).commandDispatch
+    await expect(client.takeOverEnvironment('t', 2, 'impact')).rejects.toThrow('回执')
+    await client.takeOverEnvironment('t', 2, 'impact')
+    const [url, request] = fetcher.mock.calls[1]!
+    expect(String(url)).toContain('/api/v1/command-environment-catalog/takeover')
+    expect(request.headers['X-Termous-Window-ID']).toBe('owner')
+    expect(JSON.parse(request.body)).toEqual({ id: 't', expected_revision: 2, impact_token: 'impact' })
+  })
+
   it('关联回执必须匹配确认的模板版本和目标，拒绝重复或未生效的关联', async () => {
+    vi.stubGlobal('WebSocket', class { close() {} })
     const added = { id: 'new', ssh_profile_id: 'a', revision: 1 }
     const removed = { id: 'old', ssh_profile_id: 'b', revision: 2 }
     const receipt = { revision: 3, impact_token: 'next', items: [added] }
@@ -114,6 +169,8 @@ describe('CommandDispatchClient', () => {
     fetcher.mockResolvedValueOnce(Response.json(receipt))
     await expect(client.changeTemplateBindings('tpl', input)).resolves.toEqual(receipt)
     expect(changed).toHaveBeenCalledTimes(1)
+    fetcher.mockResolvedValueOnce(Response.json({ ...receipt, revision: 4 }))
+    await expect(client.changeTemplateBindings('tpl', { ...input, keep_manager: false })).resolves.toMatchObject({ revision: 4 })
     unsubscribe?.()
   })
 

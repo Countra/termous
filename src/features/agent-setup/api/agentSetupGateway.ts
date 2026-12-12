@@ -38,6 +38,7 @@ export interface AgentSetupGateway {
   updateMcpPolicy(input: {
     host_desktop?: { read: boolean; capture: boolean; control: boolean; elements?: boolean; secure_capture?: boolean; secure_control?: boolean }
     mounts?: AgentMcpPolicy['mounts']
+    environments?: AgentMcpPolicy['environments']
     approval_bypass: boolean
     sync_scopes: boolean
     expected_revision: number

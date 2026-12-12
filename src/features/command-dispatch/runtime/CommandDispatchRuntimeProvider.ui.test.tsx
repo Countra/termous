@@ -376,7 +376,7 @@ function createGateway(
     createTask: unsupported,
     listEnvironmentPresets: unsupported, environmentPreset: unsupported, createEnvironmentPreset: unsupported,
     updateEnvironmentPreset: unsupported, deleteEnvironmentPreset: unsupported, createExecutionContext: unsupported,
-    environmentCatalog: unsupported, environmentTemplate: unsupported, saveEnvironmentTemplate: unsupported,
+    environmentCatalog: unsupported, environmentTemplate: unsupported, saveEnvironmentTemplate: unsupported, takeOverEnvironment: unsupported,
     deleteEnvironmentTemplate: unsupported, templateBindings: unsupported, changeTemplateBindings: unsupported,
     createExecutionContexts: unsupported,
     executionContext: unsupported, closeExecutionContext: unsupported, lookupTask: unsupported,

@@ -1,4 +1,4 @@
-import { App as AntdApp } from 'antd'
+import { App as AntdApp, ConfigProvider } from 'antd'
 import {
   createEvent,
   fireEvent,
@@ -72,7 +72,7 @@ describe('会话命令台输入与指定目标交互', () => {
   beforeEach(() => {
     // jsdom 没有滚动接口，标签定位在真实浏览器中另行验证。
     Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
-    vi.clearAllMocks()
+    vi.resetAllMocks()
     runtime.task = null
     runtime.truncated = false
     runtime.start.mockResolvedValue(dispatchTask())
@@ -392,7 +392,8 @@ describe('会话命令台输入与指定目标交互', () => {
     const trigger = screen.getByLabelText('commandDispatch.environment.title')
     fireEvent.click(trigger)
     fireEvent.click(await screen.findByText('Build'))
-    const confirm = await screen.findByText('commandDispatch.environment.linkApply')
+    const confirm = await screen.findByRole('button', { name: 'commandDispatch.environment.linkApply' })
+    await waitFor(() => expect(confirm).toBeEnabled())
     expect(runtime.api.changeTemplateBindings).not.toHaveBeenCalled()
     fireEvent.click(confirm)
     await screen.findByText('commandDispatch.environment.linkedNotApplied')
@@ -433,7 +434,9 @@ describe('会话命令台输入与指定目标交互', () => {
     fireEvent.click(trigger)
     fireEvent.click(await screen.findByText('commandDispatch.environment.linkTemplate'))
     fireEvent.click(await screen.findByText('Release'))
-    fireEvent.click(await screen.findByText('commandDispatch.environment.linkApply'))
+    const confirm = await screen.findByRole('button', { name: 'commandDispatch.environment.linkApply' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
     fireEvent.click(await screen.findByText('app.reload'))
     const retry = await screen.findByText('Release')
     expect(runtime.api.createExecutionContexts).not.toHaveBeenCalled()
@@ -445,7 +448,36 @@ describe('会话命令台输入与指定目标交互', () => {
     localStorage.removeItem('termous.commands.recent.v1.p')
   })
 
-  it('目录核验冲突可重试，确认关联后目标切换不再提交旧批次', async () => {
+  it('接管自动化模板前展示批次之外的关联，确认时仅使用展示过的影响凭据', async () => {
+    const template = { id: 'shared', name: 'Release', revision: 3, platforms: ['linux'], variable_names: [],
+      ownership: { source: 'external', managed_by_user: false }, bindings: [] }
+    runtime.api.listEnvironmentPresets.mockResolvedValue({ items: [] })
+    runtime.api.environmentCatalog.mockResolvedValue({ templates: [template], presets: [], route_tokens: { p: 'route' } })
+    runtime.api.templateBindings.mockResolvedValueOnce({
+      revision: 3, impact_token: 'reviewed', items: [{ id: 'link', ssh_profile_id: 'other-profile', revision: 1 }],
+    })
+    runtime.api.changeTemplateBindings.mockRejectedValueOnce(new TermousApiError('已变化', 'COMMAND_DISPATCH_TARGET_REJECTED', 409))
+    renderDock(1, undefined, undefined, undefined, environmentRuntime(), 'p')
+    fireEvent.click(screen.getByLabelText('commandDispatch.environment.title'))
+    fireEvent.click(await screen.findByText('commandDispatch.environment.linkTemplate'))
+    fireEvent.click(await screen.findByText('Release'))
+    expect(await screen.findByLabelText('commandEnvironmentManager.manageOnSave')).toBeChecked()
+    expect(screen.getByText('commandEnvironmentManager.takeOverImpact:1')).toBeInTheDocument()
+    expect(screen.getByText('other-profile')).toBeInTheDocument()
+    expect(runtime.api.changeTemplateBindings).not.toHaveBeenCalled()
+    const confirm = await screen.findByRole('button', { name: 'commandDispatch.environment.linkApply' })
+    await waitFor(() => expect(confirm).toBeEnabled())
+    fireEvent.click(confirm)
+    await screen.findByText('commandDispatch.environment.changed')
+    expect(runtime.api.templateBindings).toHaveBeenCalledTimes(1)
+    expect(runtime.api.changeTemplateBindings).toHaveBeenCalledWith('shared', {
+      expected_revision: 3, impact_token: 'reviewed', add: ['p'], route_tokens: { p: 'route' }, keep_manager: false,
+    })
+    expect(runtime.api.createExecutionContexts).not.toHaveBeenCalled()
+    expect(runtime.start).not.toHaveBeenCalled()
+  })
+
+  it('目录核验冲突可重试，加载完整关联时切换目标不再提交旧批次', async () => {
     runtime.api.environmentCatalog.mockRejectedValueOnce(new TermousApiError('已变化', 'COMMAND_DISPATCH_TARGET_REJECTED', 409))
       .mockResolvedValueOnce({
         templates: [{ id: 't', name: 'Build', revision: 1, platforms: ['linux'], variable_names: [], bindings: [] }],
@@ -461,7 +493,6 @@ describe('会话命令台输入与指定目标交互', () => {
     await screen.findByText('commandDispatch.environment.changed')
     fireEvent.click(screen.getByText('app.retry'))
     fireEvent.click(await screen.findByText('Build'))
-    fireEvent.click(await screen.findByText('commandDispatch.environment.linkApply'))
     expect(runtime.api.templateBindings).toHaveBeenCalledTimes(1)
     fireEvent.click(screen.getByRole('button', { name: 'commandDispatch.scopeValue.current' }))
     finish()
@@ -824,7 +855,7 @@ function renderDock(
     return host(`host-${index + 1}`, `测试${index + 1}`, 'root', `192.0.2.${index + 1}`, 22)
   })
   return render(
-    <AntdApp>
+    <ConfigProvider theme={{ token: { motion: false } }}><AntdApp>
       <div onKeyDown={onOuterKeyDown}>
         <CommandDispatchDock
           directory={{ sessions, sshAccessProfiles: [], hostAssets: [], groups: [] }}
@@ -842,7 +873,7 @@ function renderDock(
           onJumpToSession={onJumpToSession}
         />
       </div>
-    </AntdApp>,
+    </AntdApp></ConfigProvider>,
   )
 }
 

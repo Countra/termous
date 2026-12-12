@@ -10,6 +10,8 @@ import { environmentDraft, environmentValues, type EnvironmentDraft } from '../m
 import type { CommandPresets } from '../model/useCommandPresets'
 import { useCommandDispatchRuntime } from '../runtime/commandDispatchContext'
 import { EnvironmentDetails } from './environment/EnvironmentDetails'
+import { managerInput, sameEnvironmentVersion } from './environment/catalog'
+import { ManagementChoice } from './environment/ManagementChoice'
 import { environmentDraftChanged, validEnvironmentName } from './environment/formDraft'
 import { CommandEnvironmentFields } from './CommandEnvironmentFields'
 import { CommandPresetList } from './CommandEnvironmentMenu'
@@ -31,7 +33,9 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
   const { t } = useTranslation()
   const { api } = useCommandDispatchRuntime()
   const profile = target.ssh_profile_id
-  const [selected, setSelected] = useState('')
+  const [selection, setSelection] = useState<CommandEnvironmentPreset>()
+  const selected = selection?.id ?? ''
+  const [keep, setKeep] = useState(false)
   const [global, setGlobal] = useState(false)
   // 浏览或编辑已有预设时保留临时草稿，预设中的变量值只在编辑期间持有。
   const [temporary, setTemporary] = useState(() => environmentDraft())
@@ -47,9 +51,10 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
   const currentApi = useRef<typeof api | null>(null)
   const contextRequest = useRef('')
   // 编辑期间固定读取正文时的版本，摘要刷新不能把旧草稿变成新版本的更新请求。
-  const preset = presetDraft?.preset ?? presets.items.find(item => item.id === selected)
+  const preset = presetDraft?.preset ?? selection
+  const stale = !!preset && !sameEnvironmentVersion(preset, presets.items.find(item => item.id === selected))
   const values = environmentValues(draft, target)
-  const locked = busy || presets.loading
+  const locked = busy || presets.loading || stale || (!!preset && presets.failed)
 
   useEffect(() => {
     currentApi.current = api
@@ -58,9 +63,10 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
   // 仅保留请求标识。未收到创建回执时，原样重试可以取回已有环境，不占用新名额。
   useEffect(() => { contextRequest.current = '' }, [api, draft, preset])
 
-  function select(value: string) {
+  function select(value?: CommandEnvironmentPreset) {
     setGlobal(false)
-    setSelected(value)
+    setSelection(value)
+    setKeep(false)
     setEditing(false)
     setFailure(undefined)
     setName('')
@@ -68,7 +74,7 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
   }
 
   async function run(operation: () => Promise<void>) {
-    if (busy) return
+    if (locked) return
     setBusy(true)
     setFailure(undefined)
     try { await operation() }
@@ -107,23 +113,24 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
       if (currentApi.current !== api) return
       const link = template.bindings.find(item => item.ssh_profile_id === profile)
       if (!link) { setFailure({ key: 'changed' }); return }
-      presets.save(templatePreset(template, link))
+      const info = templatePreset(template, link)
+      presets.save(info)
       setTemporary(environmentDraft())
-      select(link.id)
+      select(info)
       return
     }
     const input = { ...values, name: name.trim(), ssh_profile_id: profile }
-    const record = preset ? await api.updateEnvironmentPreset(preset.id, { ...input, expected_revision: preset.revision })
+    const record = preset ? await api.updateEnvironmentPreset(preset.id, { ...input, expected_revision: preset.revision, ...managerInput(preset, keep) })
       : await api.createEnvironmentPreset({ ...input, route_confirmation: routes?.[profile] })
     if (currentApi.current !== api) return
     if (preset) onPresetChanged(preset.id, preset.revision)
     const { id, ssh_profile_id, revision, cwd, shell, platforms } = record
     const names = Object.keys(values.env)
     if (values.path_entries.length) names.push('PATH')
-    const info = { id, ssh_profile_id, revision, name: record.name, cwd, shell, platforms, variable_names: names.sort() }
+    const info = { id, ssh_profile_id, revision, name: record.name, cwd, shell, platforms, variable_names: names.sort(), ownership: record.ownership }
     presets.save(info)
     if (!preset) setTemporary(environmentDraft())
-    select(record.id)
+    select(info)
   }
 
   async function remove() {
@@ -132,7 +139,7 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
     if (currentApi.current !== api) return
     onPresetChanged(preset.id, preset.revision)
     presets.remove(preset.id)
-    select('')
+    select()
   }
 
   async function apply() {
@@ -145,21 +152,21 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
 
   const validName = validEnvironmentName(name)
   const unchanged = !!presetDraft && name.trim() === preset?.name && !environmentDraftChanged(presetDraft.initial, draft)
-  const error = failure?.key || (editing && name && !validName ? 'invalidName'
+  const error = stale ? 'changed' : failure?.key || (editing && name && !validName ? 'invalidName'
     : (!preset || editing) && typeof values === 'string' ? values : '')
   return <>
     <div className={styles.workspace} data-editing={editing}>
       {profile && <aside className={styles.sidebar} aria-label={t('commandDispatch.environment.preset')}>
         <button type="button" className={styles.temporary} disabled={busy || editing} aria-pressed={!preset}
-          onClick={() => { if (preset) select('') }}>
+          onClick={() => { if (preset) select() }}>
           <Clock3 size={16} />{t('commandDispatch.environment.temporary')}
           {!preset && <Check size={14} aria-hidden="true" />}
         </button>
         <strong>{t('commandDispatch.environment.presets')}
           {!!presets.items.length && <span>{presets.items.length}</span>}
         </strong>
-        <CommandPresetList presets={presets} selected={selected} disabled={busy || editing} runtime={target.ssh_runtime}
-          onSelect={item => select(item.id)} />
+        <CommandPresetList presets={presets} selected={selected} revision={preset?.revision} disabled={busy || editing}
+          runtime={target.ssh_runtime} onSelect={select} />
       </aside>}
       <div className={styles.form} key={editing ? 'edit' : 'preview:' + selected}>
         {!editing && !preset && <div className={styles.intro}>
@@ -194,14 +201,15 @@ export function CommandEnvironmentEditor({ target, busy, setBusy, hasNext, onClo
           else setTemporary(next)
         }} />}
         {editing && global && <p className={styles.hint}>{t('commandDispatch.environment.newTemplateHint')}</p>}
+        {editing && <ManagementChoice item={preset} keep={keep} disabled={busy} onChange={setKeep} />}
       </div>
     </div>
     {error && error !== 'missingVariableName' && <div className={styles.error} role="alert">{t(`commandDispatch.environment.${error}`, { variable: failure?.variable })}</div>}
     <div className={styles.actions}>
       {editing ? <>
         <p className={styles.hint}><Info size={14} />{t('commandDispatch.environment.scopeHint')}</p>
-        <Button disabled={busy} onClick={() => select(selected)}>{t('app.cancel')}</Button>
-        <Button type="primary" loading={busy} disabled={!validName || unchanged || typeof values === 'string'}
+        <Button disabled={busy} onClick={() => select(selection)}>{t('app.cancel')}</Button>
+        <Button type="primary" loading={busy} disabled={locked || !validName || unchanged || typeof values === 'string'}
           onClick={() => void run(save)}>{t('app.save')}</Button>
       </> : <>
         {profile && !preset && <Button type="text" icon={<BookmarkPlus size={15} />} className={styles['save-as']}

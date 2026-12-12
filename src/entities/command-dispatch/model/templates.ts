@@ -1,4 +1,4 @@
-import type { CommandEnvironmentPreset, CommandEnvironmentValues } from './types.ts'
+import type { CommandEnvironmentOwnership, CommandEnvironmentPreset, CommandEnvironmentValues } from './types.ts'
 
 export interface CommandTemplateBinding {
   id: string
@@ -8,6 +8,7 @@ export interface CommandTemplateBinding {
 }
 
 export interface CommandTemplateInfo {
+  ownership?: CommandEnvironmentOwnership
   id: string
   revision: number
   name: string
@@ -33,6 +34,7 @@ export interface CommandBindingList {
 }
 
 export interface CommandTemplateInput extends CommandEnvironmentValues {
+  keep_manager?: boolean
   route_tokens?: Record<string, string>
   name: string
   expected_revision?: number
@@ -41,6 +43,7 @@ export interface CommandTemplateInput extends CommandEnvironmentValues {
 }
 
 export interface CommandBindingChange {
+  keep_manager?: boolean
   route_tokens?: Record<string, string>
   expected_revision: number
   impact_token: string

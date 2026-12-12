@@ -55,6 +55,8 @@ import { desktopTaskMessage, desktopTaskToolResult } from '../contracts/desktopT
 import { desktopWaitTool } from './desktopTasks/waitTool.ts'
 import { runtimeClientIdentity } from '../provider/runtimeClientIdentity.ts'
 import { RuntimeWait } from './runtimeWait.ts'
+import { RuntimeEnvironmentValues } from './environmentValues.ts'
+import { environmentHistory } from './commandToolProjection.ts'
 
 export interface PiAgentController {
   continue(): Promise<PiRunOutcome>
@@ -123,7 +125,9 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     inputSafety.observe('termous.desktops.executions.get', desktopTaskToolResult(receipt), receipt.result.run.state !== 'completed')
     runtimeWait.wake('task_update')
   }, error => { options.onFailure?.(error); agent.abort() }) : undefined
+  const environmentValues = new RuntimeEnvironmentValues()
   const resourceTools = bindRuntimeResourceTools(options.mcp, options.bootstrap.session.resource_bindings, options.bootstrap.session.independent_ssh)
+    .map(tool => environmentValues.bind(tool))
   const managedTools = options.lookupPreparedCall ? prepareBuiltinTools({ ...options.mcp, tools: resourceTools }, {
     runID: options.bootstrap.run.id, generation: options.bootstrap.run.generation, bindings: options.bootstrap.session.resource_bindings,
     desktop: desktopContext,
@@ -191,8 +195,9 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     events: options.events, commitCheckpoint: options.commitCheckpoint, now: options.now,
     projectMessages: (messages, commit) => projectContext(messages, commit),
     supplementalMessages: (messages, commit) => supplementContext(messages, commit),
+    projectRequest: messages => environmentValues.project(messages),
     retainToolCall: pendingPreviewCall,
-    retainMessage: message => desktopTasks?.retainMessage(message) ?? false,
+    retainMessage: message => environmentValues.retains(message) || (desktopTasks?.retainMessage(message) ?? false),
     captureDetails: () => ({ execution_progress: toolProgress.snapshot(), desktop_context: desktopContext.snapshot(), external_skills: skillDirectory.snapshot() }),
   })
   const projectImages = (messages: AgentMessage[], commit: boolean) => {
@@ -217,7 +222,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
         usage[key] -= removed; usage.totalTokens -= removed; remaining -= removed
       }
       return { ...message, usage }
-    })
+    }).map(environmentHistory)
     if (commit) modelMessages = projected
     return projected
   }
@@ -236,6 +241,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
     return content.length ? [{ role: 'user', content, timestamp: 0 }] : []
   }
   const retryPositions = new Map<string, number>()
+  const singleUseStream = createRuntimeRetryStreamFunction(streamFn, { singleUse: true })
   const retryStreamFn = createRuntimeRetryStreamFunction(streamFn, {
     providerErrorSecrets: options.bootstrap.model.api_key ? [options.bootstrap.model.api_key] : [],
     onDiscardedUsage: (usage) => bridge.addUsage(usage),
@@ -306,7 +312,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       const removed=new Set([...change.removed,...permanent.map(tool=>tool.name)])
       const activeNames=discovery.retainedNames()
       const retained=discovery.catalogTools().filter(tool=>!removed.has(tool.name))
-      discovery=createDiscovery([...retained,...change.tools])
+      discovery=createDiscovery([...retained,...change.tools.map(tool => environmentValues.bind(tool))])
       await discovery.restoreNames(activeNames,signal)
     }
     const next = discovery.publish().filter((tool) => !toolProgress.hidden(options.mcp.originalName(tool.name) ?? tool.name))
@@ -397,7 +403,8 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       requestSupplementalTokens = supplementalTokens
       // HTTP 失败可能没有 start，必须先隔离上一工具轮已完成的消息片段。
       bridge.beginAssistantRequest()
-      return retryStreamFn(requestModel, context, streamOptions)
+      const send = environmentValues.consume() ? singleUseStream : retryStreamFn
+      return send(requestModel, context, streamOptions)
     },
     sessionId: options.bootstrap.session.id,
     steeringMode: 'one-at-a-time',
@@ -501,7 +508,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
       if (executionFailure() && bridge.outcome() !== 'cancelled') bridge.stopLocally(executionFailure()!)
       return aborted ? 'cancelled' : bridge.outcome()
     },
-    abort: () => { aborted = true; runtimeWait.close(); desktopTasks?.close(); agent.abort() },
+    abort: () => { aborted = true; environmentValues.consume(); runtimeWait.close(); desktopTasks?.close(); agent.abort() },
     waitForIdle: () => agent.waitForIdle(),
     steer: (message, source) => {
       toolProgress.reset()
@@ -517,6 +524,7 @@ export function createPiAgent(options: CreatePiAgentOptions): PiAgentController 
         return
       }
       closed = true
+      environmentValues.consume()
       runtimeWait.close()
       desktopTasks?.close()
       unsubscribe()

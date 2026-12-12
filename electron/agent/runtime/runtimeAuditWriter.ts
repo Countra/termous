@@ -48,7 +48,7 @@ export class RuntimeAuditWriter {
         const start = this.started.get(event.toolCallId) ?? now
         this.started.delete(event.toolCallId)
         const data = isMCPToolDetails(event.result.details) ? event.result.details.result.structuredContent : event.result.details
-        const result = auditResult(contextTool(name) ? commandContextResult(data, event.isError) : data)
+        const result = auditResult(contextTool(name, event.isError) ? commandContextResult(data, event.isError) : data)
         // 语义失败标记不能覆盖已投影的拒绝、部分失败等终态；异常文本仍不进入审计。
         if (event.isError && !result.error && ['succeeded', 'accepted'].includes(auditOutcome(result))) {
           result.error = auditResult({ error: { code: isRecord(data) ? runtimeToolFailureCode(name, data) ?? 'AGENT_TOOL_FAILED' : 'AGENT_TOOL_FAILED', message: '工具未成功执行' } }).error

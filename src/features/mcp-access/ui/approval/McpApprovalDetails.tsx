@@ -11,9 +11,11 @@ import { WorkflowApprovalRenderer } from './WorkflowApprovalRenderer'
 import { AnalysisApprovalRenderer } from './AnalysisApprovalRenderer'
 import { ExternalApprovalRenderer } from './ExternalApprovalRenderer'
 import { LocalApprovalRenderer } from './LocalApprovalRenderer'
+import { EnvironmentApprovalRenderer } from './EnvironmentApprovalRenderer'
 
 export function McpApprovalDetails({ approval, readFileReview }: { approval: McpApproval; readFileReview?: import('../../api/mcpAccessGateway').McpApprovalGateway['readFileReview'] }) {
   if (approval.kind === 'local_tool') return <LocalApprovalRenderer approvalId={approval.id} operation={approval.operation} readFileReview={readFileReview} />
+  if (approval.kind === 'environment') return <EnvironmentApprovalRenderer operation={approval.operation} />
   if (approval.kind==='external_tool') return <ExternalApprovalRenderer operation={approval.operation}/>
   return (
     <>

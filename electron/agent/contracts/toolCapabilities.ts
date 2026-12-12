@@ -64,6 +64,6 @@ export interface CapabilityCatalog {
 }
 
 export interface BuiltinToolAdapter {
-  adapter: 'identity' | 'desktop' | 'desktop_execution' | 'workflow' | 'analysis' | 'ssh' | 'files' | 'revision' | 'operation'
+  adapter: 'identity' | 'desktop' | 'desktop_execution' | 'workflow' | 'analysis' | 'ssh' | 'files' | 'revision' | 'operation' | 'environment'
   managed: string[]
 }

@@ -1,13 +1,14 @@
 import { Folder, Folders, SquareTerminal } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { platformLabel, type Entry } from './catalog'
+import { environmentManager, platformLabel, type Entry } from './catalog'
 import view from './Preview.module.scss'
 
 // 命令台和管理页都只展示摘要，预览不需要加载变量值。
 export function EnvironmentDetails({ item, children }: { item: Entry; children?: ReactNode }) {
   const { t } = useTranslation()
   const template = 'bindings' in item || !!item.template_id
+  const manager = environmentManager(item)
   const revision = 'bindings' in item ? item.revision : item.template_revision ?? item.revision
   return <>
     <div className={view.heading}>
@@ -30,6 +31,11 @@ export function EnvironmentDetails({ item, children }: { item: Entry; children?:
         <dt>{t('commandEnvironmentManager.platform')}</dt>
         <dd>{platformLabel(item.platforms, 'Linux / Windows')}</dd>
       </>}
+      <dt>{t('commandEnvironmentManager.source')}</dt>
+      <dd>{[t(`commandEnvironmentManager.sources.${item.ownership?.source ?? 'user'}`), item.ownership?.creator_name,
+        item.ownership?.removed && t('commandEnvironmentManager.managers.removed')].filter(Boolean).join(' · ')}</dd>
+      <dt>{t('commandEnvironmentManager.manager')}</dt>
+      <dd>{manager !== 'user' && item.ownership?.creator_name || t(`commandEnvironmentManager.managers.${manager}`)}</dd>
       <dt>{t('commandDispatch.environment.variables')}</dt>
       <dd className={view.variables}>{item.variable_names?.length
         ? item.variable_names.map(name => <code key={name}>{name}</code>) : t('commandEnvironmentManager.none')}</dd>

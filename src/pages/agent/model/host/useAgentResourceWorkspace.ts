@@ -180,6 +180,7 @@ export function useAgentResourceWorkspace({ controller, notificationRef, tRef, g
       ...context,
       independent_ssh: selected?.independent_ssh,
       listEnvironmentPresets: remote ? undefined : gateway.listEnvironmentPresets,
+      subscribeEnvironmentChanges: remote ? undefined : gateway.subscribeEnvironmentChanges,
       ...(context.binding.kind === 'ssh_session' ? { recovery: recovery.state } : {}),
     } : context),
     [selected?.resource_bindings, selected?.independent_ssh, remote, gateway, resources, sshResourcesReady, sshProfileResourcesReady,

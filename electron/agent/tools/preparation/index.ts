@@ -11,6 +11,7 @@ import { builtinSchema } from './schema.ts'
 import { argumentDigest, PreparationSnapshots, preparedValues, requestIdentity, restorePreparedValues } from './identity.ts'
 import { desktopAttachment, observeDesktop, prepareDesktop } from './desktop.ts'
 import { prepareSSH } from './ssh.ts'
+import { observeEnvironment, prepareEnvironment } from './environment.ts'
 import { prepareFiles } from './files.ts'
 import { observeWorkflow, prepareWorkflow } from './workflow.ts'
 import { observeRevisions, prepareRevisions } from './revisions.ts'
@@ -82,7 +83,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
             signal?.throwIfAborted()
             const output = body(result)
             // 中间查询尚未通过业务复验，不能提前替换默认目标；成功附着才确认新的观察身份。
-            if (!windowCall || !['termous.desktops.attach', 'termous.desktops.get'].includes(next)) {
+            if (next !== 'termous.environments.targets.check' && (!windowCall || !['termous.desktops.attach', 'termous.desktops.get'].includes(next))) {
               observe({ ...context, name: next, desktop: next === 'termous.desktops.attach' ? context.desktop : undefined }, args, output)
             }
             return output
@@ -156,6 +157,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
               case 'desktop_execution': await prepareDesktopExecution(context, args); break
               case 'workflow': await prepareWorkflow(context, args); break
               case 'ssh': await prepareSSH(context, args); break
+              case 'environment': await prepareEnvironment(context, args); break
               case 'files': await prepareFiles(context, args); break
               case 'analysis':
                 if (name.endsWith('.create') && args.source === undefined) args.source = { kind: 'attachment', id: (await desktopAttachment(context, {})).id }
@@ -175,7 +177,7 @@ export function prepareBuiltinTools(mcp: AgentMCPConnection, options: ManagedToo
                 break
               }
             }
-            prepareRevisions(context, args)
+            if (adapter.adapter !== 'environment' && name !== 'termous.commands.contexts.create') prepareRevisions(context, args)
           }
           progress('executing')
           let result: AgentToolResult<unknown>
@@ -217,4 +219,5 @@ function observe(ctx: PreparationContext, args: Arguments, output: Arguments) {
   observeDesktop(ctx, args, output)
   observeWorkflow(ctx, output)
   observeRevisions(ctx, args, output)
+  observeEnvironment(ctx, args, output)
 }

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentWorkspaceResourceContext } from '../model/types.ts'
@@ -102,6 +102,29 @@ describe('Agent SSH 命令环境', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
       kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'one', environment_preset_revision: 2,
     }))
+  })
+
+  it('选择后收到目录更新时保留原版本并提示失效，重新选择前不能应用', async () => {
+    const replace = vi.fn(async () => true)
+    const item = { id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }
+    const list = vi.fn(async () => ({ items: [item] }))
+    let refresh!: () => void
+    const unsubscribe = vi.fn()
+    const subscribe = vi.fn((listener: () => void) => { refresh = listener; return unsubscribe })
+    const view = render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list, subscribeEnvironmentChanges: subscribe }} />)
+    expect(subscribe).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
+    list.mockResolvedValue({ items: [{ ...item, revision: 3 }] })
+    await act(async () => refresh())
+    expect(screen.getByText('agent.resource.staleEnvironment')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'agent.resource.applyEnvironment' })).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Node · v3' }))
+    expect(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' })).toBeEnabled()
+    view.unmount()
+    expect(unsubscribe).toHaveBeenCalledOnce()
   })
 
   it('全局模板展示配置版本，按关联版本绑定，路由变更时禁用选择', async () => {

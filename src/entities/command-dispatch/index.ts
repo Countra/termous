@@ -1,6 +1,7 @@
 export type {
   CommandContextInput,
   CommandEnvironmentPreset,
+  CommandEnvironmentOwnership,
   CommandEnvironmentValues,
   CommandExecutionContext,
   CommandPresetInput,

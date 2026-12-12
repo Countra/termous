@@ -239,10 +239,14 @@ export function McpAccessRuntimeProvider({ api, codexMcp, enabled, children }: M
     return issued
   }), [api, clients, runMutation])
 
-  const decideApproval = useCallback((approvalId: string, decision: McpApprovalDecision, rememberSession?: boolean) => (
+  const decideApproval = useCallback((approvalId: string, decision: McpApprovalDecision, rememberSession?: boolean, expectedRevision?: number) => (
     runMutation(`approval:${approvalId}`, async (isCurrent) => {
       const approval = approvalSnapshotRef.current.items.find((item) => item.id === approvalId)
       if (!approval) throw new Error('MCP 审批请求不存在')
+      if (expectedRevision !== undefined && expectedRevision !== approval.revision) throw new Error('MCP 审批请求已更新')
+      if (decision === 'approve' && approval.kind === 'environment' && !approval.operation.environment) {
+        throw new Error('执行环境审批摘要不完整')
+      }
       const result = rememberSession && approval.kind==='external_tool'
         ? await api.decideApproval(approvalId, decision, approval.revision, undefined, true)
         : await api.decideApproval(approvalId, decision, approval.revision)
@@ -251,6 +255,7 @@ export function McpAccessRuntimeProvider({ api, codexMcp, enabled, children }: M
       const next = mergeApprovalDecision(current, result.approval)
       approvalSnapshotRef.current = next
       setApprovals(next.items)
+      return result.approval
     })
   ), [api, runMutation])
 

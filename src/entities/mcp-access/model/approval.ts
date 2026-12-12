@@ -8,7 +8,7 @@ export type McpApprovalState =
   | 'dispatch_conflict'
 
 export type McpApprovalDecision = 'approve' | 'reject'
-export type McpApprovalKind = 'command' | 'files' | 'remoteops' | 'forwarding' | 'mount' | 'snippet' | 'desktop' | 'desktop_workflow' | 'screen_analysis' | 'external_tool' | 'local_tool'
+export type McpApprovalKind = 'command' | 'files' | 'remoteops' | 'forwarding' | 'mount' | 'snippet' | 'desktop' | 'desktop_workflow' | 'screen_analysis' | 'external_tool' | 'local_tool' | 'environment'
 
 export interface McpApprovalRenameMapping {
   source_name: string
@@ -16,6 +16,22 @@ export interface McpApprovalRenameMapping {
 }
 
 export interface McpApprovalOperation {
+  environment?: {
+    id?: string
+    kind: 'preset' | 'template'
+    name: string
+    source: 'user' | 'external' | 'builtin_agent'
+    revision: number
+    ssh_profile_ids: string[]
+    profile_names: Record<string, string>
+    add: string[]
+    remove: string[]
+    fields: string[]
+    env_set: string[]
+    env_unset: string[]
+    names: string[]
+    include_path_entries: boolean
+  }
   workflow_windows?: { scope_id: string; scope_name?: string; title: string; application_id?: string; title_match?: string; mode: 'window_observe' | 'window_read' | 'window_write' | 'window_control' }[]
   local?: { session_id: string; tool: string; directory: string; shell?: string; executable?: string; command?: string;
     path?: string; create: boolean; before: string; after: string; before_bytes: number; after_bytes: number; remember_allowed: boolean;
@@ -132,6 +148,7 @@ export interface McpSnippetApproval extends McpApprovalBase {
 }
 
 export type McpApproval =
+  | (McpApprovalBase & { kind: 'environment'; agent_session_id?: string; command: string; operation: McpApprovalOperation })
   | (McpApprovalBase & { kind: 'local_tool'; command: string; operation: McpApprovalOperation })
   | (McpApprovalBase & { kind: 'external_tool'; command: string; operation: McpApprovalOperation })
   | (McpApprovalBase & { kind: 'screen_analysis'; command: string; operation: McpApprovalOperation })

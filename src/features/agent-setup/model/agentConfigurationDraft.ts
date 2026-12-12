@@ -19,6 +19,9 @@ export interface AgentConfigurationDraft {
   hostSecureControl: boolean
   mountRead: boolean
   mountManage: boolean
+  environmentUse: boolean
+  environmentRead: boolean
+  environmentManage: boolean
   budgetEnabled: boolean
   model_requests: number | null
   total_tokens: number | null
@@ -51,6 +54,9 @@ export function createAgentConfigurationDraft(settings: AgentSettings, policy?: 
     hostSecureControl: policy?.host_desktop?.secure_control ?? false,
     mountRead: policy?.mounts?.read ?? false,
     mountManage: policy?.mounts?.manage ?? false,
+    environmentUse: policy?.environments?.use ?? false,
+    environmentRead: policy?.environments?.read ?? false,
+    environmentManage: policy?.environments?.manage ?? false,
     budgetEnabled: budget.enabled,
     ...budget.limits,
   }
@@ -103,6 +109,11 @@ export function rebaseAgentConfiguration(baseline: AgentConfigurationDraft, draf
     if (draft[key] === baseline[key]) continue
     if (latest[key] !== baseline[key] && latest[key] !== draft[key]) conflict = true
     Object.assign(next, { [key]: draft[key] })
+  }
+  // 查看权限被另一个窗口撤销时，不能通过合并草稿隐式恢复它。
+  if (next.environmentManage && !next.environmentRead) {
+    next.environmentManage = false
+    conflict = true
   }
   return { draft: next, conflict }
 }

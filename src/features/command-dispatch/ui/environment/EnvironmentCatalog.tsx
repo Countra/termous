@@ -23,7 +23,7 @@ export function EnvironmentCatalog({ items, counts, profiles, selected, filters,
   const { t } = useTranslation()
   const active = useRef<HTMLButtonElement>(null)
   const [filterOpen, setFilterOpen] = useState(false)
-  const count = [filters.host, filters.profile, filters.platform, filters.binding].filter(Boolean).length
+  const count = [filters.host, filters.profile, filters.platform, filters.binding, filters.source, filters.manager].filter(Boolean).length
   const update = (patch: Partial<Filters>) => onFilter({ ...filters, ...patch })
   const hosts = useMemo(() => [...new Map([...profiles.values()].map(profile => [profile.hostId, profile.host]))]
     .map(([value, label]) => ({ value, label })), [profiles])
@@ -48,6 +48,8 @@ export function EnvironmentCatalog({ items, counts, profiles, selected, filters,
     { key: 'profile', label: profiles.get(filters.profile)?.label ?? t('commandEnvironmentManager.missingProfile') },
     { key: 'platform', label: filters.platform === 'windows' ? 'Windows' : 'Linux' },
     { key: 'binding', label: filters.binding && t(`commandEnvironmentManager.${filters.binding}`) },
+    { key: 'source', label: filters.source && t('commandEnvironmentManager.source') + ' · ' + t(`commandEnvironmentManager.sources.${filters.source}`) },
+    { key: 'manager', label: filters.manager && t('commandEnvironmentManager.manager') + ' · ' + t(`commandEnvironmentManager.managers.${filters.manager}`) },
   ] as const
   const filterPanel = <div className={styles.filters}>
     <div className={styles.heading}>
@@ -74,6 +76,16 @@ export function EnvironmentCatalog({ items, counts, profiles, selected, filters,
     <label>{t('commandEnvironmentManager.binding')}
       <SelectControl allowClear value={filters.binding || undefined} placeholder={t('commandEnvironmentManager.all')}
         options={options(['bound', 'unbound', 'changed'])} onChange={value => update({ binding: value ?? '' })} />
+    </label>
+    <label>{t('commandEnvironmentManager.source')}
+      <SelectControl allowClear value={filters.source || undefined} placeholder={t('commandEnvironmentManager.all')}
+        options={['user', 'external', 'builtin_agent'].map(value => ({ value, label: t(`commandEnvironmentManager.sources.${value}`) }))}
+        onChange={value => update({ source: value ?? '' })} />
+    </label>
+    <label>{t('commandEnvironmentManager.manager')}
+      <SelectControl allowClear value={filters.manager || undefined} placeholder={t('commandEnvironmentManager.all')}
+        options={['user', 'external', 'builtin_agent', 'removed'].map(value => ({ value, label: t(`commandEnvironmentManager.managers.${value}`) }))}
+        onChange={value => update({ manager: value ?? '' })} />
     </label>
   </div>
 
@@ -118,7 +130,7 @@ export function EnvironmentCatalog({ items, counts, profiles, selected, filters,
           </span>
           <span className={styles.identity}>
             <strong>{item.name}</strong>
-            <small>{linkLabel}</small>
+            <small><span className={styles.source}>{t(`commandEnvironmentManager.sources.${item.ownership?.source ?? 'user'}`)}</span>{linkLabel}</small>
           </span>
           {changed ? <span className={styles.warning} title={t('commandEnvironmentManager.changed')}>
             <TriangleAlert size={15} aria-label={t('commandEnvironmentManager.changed')} />

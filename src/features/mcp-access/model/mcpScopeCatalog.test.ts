@@ -17,6 +17,13 @@ test('安全权限依赖只由显式选择建立，撤销观察会移除依赖�
   assert.deepEqual(new Set(toggleMcpScopes(secure, ['host-desktop:secure-capture'], false)), new Set(ordinary))
 })
 
+test('执行环境的管理依赖查看，使用与命令执行独立授权', () => {
+  const selected = toggleMcpScopes([], ['environments:manage'], true)
+  assert.deepEqual(selected, ['environments:read', 'environments:manage'])
+  assert.deepEqual(toggleMcpScopes([...selected, 'environments:use'], ['environments:read'], false), ['environments:use'])
+  assert.ok(defaultMcpScopes.every(scope => !scope.startsWith('environments:')))
+})
+
 test('每个 MCP Scope 恰好归属一个权限组', () => {
   const groupedScopes = mcpScopeGroups.flatMap((group) => group.scopes)
   const counts = new Map(groupedScopes.map((scope) => [

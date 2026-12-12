@@ -7,7 +7,8 @@ import { environmentDraft, environmentValues } from '../../model/commandEnvironm
 import { CommandEnvironmentFields } from '../CommandEnvironmentFields'
 import { environmentDraftChanged, validEnvironmentName } from './formDraft'
 import { ProfileSelection } from './ProfileSelection'
-import { platformLabel, type Entry, type EntryKind, type Platform, type Profile } from './catalog'
+import { managerInput, platformLabel, type Entry, type EntryKind, type Platform, type Profile } from './catalog'
+import { ManagementChoice } from './ManagementChoice'
 import styles from './Manager.module.scss'
 
 export interface EditorSeed {
@@ -21,6 +22,7 @@ interface Props {
   seed: EditorSeed
   profiles: Map<string, Profile>
   busy: boolean
+  stale: boolean
   dirty: boolean
   onCancel: () => void
   onChange: (dirty: boolean) => void
@@ -31,7 +33,7 @@ const linux = { platform: 'linux', shells: ['sh', 'bash', 'zsh'] } as const
 const windows = { platform: 'windows', shells: ['cmd', 'powershell', 'pwsh'] } as const
 const shells = [...linux.shells, ...windows.shells]
 
-export function EnvironmentForm({ seed, profiles, busy, dirty, onCancel, onChange, onSave }: Props) {
+export function EnvironmentForm({ seed, profiles, busy, stale, dirty, onCancel, onChange, onSave }: Props) {
   const { t } = useTranslation()
   const { original, source, kind } = seed
   const template = kind === 'template'
@@ -43,6 +45,7 @@ export function EnvironmentForm({ seed, profiles, busy, dirty, onCancel, onChang
   }))
   const [form, setForm] = useState(initial)
   const [confirm, setConfirm] = useState(false)
+  const [keep, setKeep] = useState(false)
   const { name, draft, targets } = form
 
   function change(patch: Partial<typeof form>) {
@@ -76,8 +79,8 @@ export function EnvironmentForm({ seed, profiles, busy, dirty, onCancel, onChang
     : preset?.route_changed && !preset.route_confirmation ? t('commandEnvironmentManager.stale') : ''
   const save = () => {
     setConfirm(false)
-    if (invalidName || reason || typeof values === 'string') return
-    const input = { ...values, name: name.trim() }
+    if (stale || invalidName || reason || typeof values === 'string') return
+    const input = { ...values, name: name.trim(), ...managerInput(original, keep) }
     if (template) onSave(original ? input : { ...input, ssh_profile_ids: targets }, platforms)
     else if (targets[0]) onSave({
       ...input, ssh_profile_id: targets[0],
@@ -104,12 +107,13 @@ export function EnvironmentForm({ seed, profiles, busy, dirty, onCancel, onChang
       <CommandEnvironmentFields target={{ platform: preferWindows ? 'windows' : 'linux', shells }}
         disabled={busy} value={draft} onChange={draft => change({ draft })} />
       <p className={styles.note}>{t('commandDispatch.environment.scopeHint')}</p>
+      <ManagementChoice item={original} keep={keep} disabled={busy} onChange={setKeep} />
     </div>
     <div className={styles.footer}>
       {reason && <span className={styles.error} role="alert">{reason}</span>}
       <Button disabled={busy} onClick={onCancel}>{t('app.cancel')}</Button>
       <Button type="primary" loading={busy}
-        disabled={typeof values === 'string' || !!reason || invalidName || (!template && !targets.length) || (!!original && !dirty && !preset?.route_changed)}
+        disabled={stale || typeof values === 'string' || !!reason || invalidName || (!template && !targets.length) || (!!original && !dirty && !preset?.route_changed)}
         onClick={() => preset?.route_changed ? setConfirm(true) : save()}>{t('app.save')}</Button>
     </div>
     <ConfirmDialog open={confirm} title={t('commandEnvironmentManager.relinkTitle')}

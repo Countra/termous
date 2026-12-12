@@ -108,9 +108,12 @@ export function CommandEnvironmentPicker({ environment, targets, directory, reso
       onOpenChange={open => { if (!busy && !modal) setView(open ? 'menu' : undefined) }}
       content={<CommandEnvironmentMenu trigger={trigger} mode={mode} defaultMode={defaultMode} targets={targets} current={single ? first : undefined}
         presets={presets} busy={busy} setBusy={setBusy} apply={apply} onClose={close} applyBatch={applyBatch}
-        resolveTitle={session => {
-          const profile = directory.sshAccessProfiles.find(item => item.id === session.ssh_profile_id)
-          return profile ? [resolveTitle(session), profile.name, profile.username + '@' + profile.address + ':' + profile.port].join(' · ') : resolveTitle(session)
+        profileLabel={id => {
+          const session = targets.find(item => item.ssh_profile_id === id)
+          const profile = directory.sshAccessProfiles.find(item => item.id === id)
+          if (!profile) return session ? resolveTitle(session) : id
+          const host = session ? resolveTitle(session) : directory.hostAssets.find(item => item.id === profile.host_id)?.name
+          return [host, profile.name, profile.username + '@' + profile.address + ':' + profile.port].filter(Boolean).join(' · ')
         }}
         onSelect={value => { environment.setDefault(value); close() }}
         onConfigure={value => { if (target) { setTargetId(target.id); setView(value) } }} />}>

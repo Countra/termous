@@ -49,4 +49,13 @@ export async function prepareSSH(ctx: PreparationContext, args: Arguments) {
     }
   }
   defaultValue(args, ctx.has('session_ids') ? 'session_ids' : 'session_id', ctx.has('session_ids') ? ids : ids[0])
+  if (ctx.name === 'termous.commands.contexts.create' && args.preset_id !== undefined) {
+    const revision = ctx.read(`ssh-presets:${args.session_id}`)?.[String(args.preset_id)]
+    if (!Number.isSafeInteger(revision) || args.expected_revision !== undefined && args.expected_revision !== revision) {
+      fail('AGENT_READ_REQUIRED', 'Check the selected preset on this session before use.', {
+        kind: 'reread', tool: 'termous.commands.presets.list', arguments: { session_id: args.session_id },
+      })
+    }
+    args.expected_revision = revision
+  }
 }

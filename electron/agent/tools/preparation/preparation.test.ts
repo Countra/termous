@@ -47,6 +47,135 @@ function harness(definitions: Tool[], respond: (name: string, args: Record<strin
 }
 function output(result: AgentToolResult<unknown>) { assert.ok(isMCPToolDetails(result.details)); return result.details.result.structuredContent as Record<string, unknown> }
 
+test('执行环境修改要求已读版本和完整关联范围，重试沿用原请求且不持久化变量', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const update = definition('termous.environments.templates.update', {
+    id: string, expected_revision: integer, client_request_id: string, impact_token: string,
+    env_set: { type: 'object', additionalProperties: string }, path_entries: { type: 'array', items: string },
+  }, ['id', 'expected_revision', 'client_request_id', 'impact_token'], false)
+  const h = harness([get, update], name => name === get.name
+    ? { item: { id: 'template', revision: 4, impact_token: 'a'.repeat(64) } }
+    : { id: 'template', revision: 5 })
+  const args = { id: 'template', env_set: { FLAG: 'private-value' }, path_entries: ['/private-path'] }
+  assert.equal((output(await h.run(update.name, 'before', args)).error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  await h.run(get.name, 'get', { id: args.id })
+  await h.run(update.name, 'update', args)
+  await h.run(update.name, 'update', args)
+  assert.equal(h.calls[1]?.args.expected_revision, 4)
+  assert.equal(h.calls[1]?.args.impact_token, 'a'.repeat(64))
+  assert.match(String(h.calls[1]?.args.client_request_id), /^agt_[a-f0-9]{48}$/u)
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+  assert.doesNotMatch(JSON.stringify([...h.persisted.values()]), /private-/u)
+  assert.equal((output(await h.run(update.name, 'after', args)).error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [get.name, update.name, update.name])
+})
+
+test('配置已有更新时，仅刷新关联列表不能覆盖新版配置或读取变量', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const links = definition('termous.environments.templates.bindings.list', { id: string }, ['id'])
+  const revision = { expected_revision: integer, client_request_id: string, id: string }
+  const update = definition('termous.environments.templates.update', { ...revision, name: string, impact_token: string }, ['id'], false)
+  const remove = definition('termous.environments.templates.delete', { ...revision, impact_token: string }, ['id'], false)
+  const unlink = definition('termous.environments.templates.bindings.update', {
+    ...revision, impact_token: string, remove: { type: 'array', items: string },
+  }, ['id'], false)
+  const values = definition('termous.environments.values.read', { ...revision, include_path_entries: { type: 'boolean' } }, ['id'])
+  const h = harness([get, links, update, values, remove, unlink], name => name === get.name
+    ? { item: { id: 'template', revision: 4, impact_token: 'a'.repeat(64) } }
+    : { bindings: { revision: 5, impact_token: 'b'.repeat(64), items: [] } })
+  await h.run(get.name, 'get', { id: 'template' })
+  await h.run(links.name, 'list', { id: 'template' })
+  const edit = output(await h.run(update.name, 'edit', { id: 'template', name: 'new' }))
+  const read = output(await h.run(values.name, 'read', { id: 'template', include_path_entries: true }))
+  const deletion = output(await h.run(remove.name, 'delete', { id: 'template' }))
+  const change = output(await h.run(unlink.name, 'unlink', { id: 'template', remove: ['binding'] }))
+  for (const response of [edit, read, deletion, change]) assert.equal((response.error as { code: string })?.code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [get.name, links.name])
+})
+
+test('一次核验全部 64 个目标不挤掉模板版本，也不隐式重新查询已确认路由', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const profiles = { type: 'array', items: string }
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: profiles })
+  const link = definition('termous.environments.templates.bindings.update', {
+    id: string, expected_revision: integer, client_request_id: string, impact_token: string, add: profiles,
+    route_tokens: { type: 'object', additionalProperties: string },
+  }, ['id', 'add', 'impact_token', 'expected_revision', 'route_tokens', 'client_request_id'], false)
+  const ids = Array.from({ length: 64 }, (_, i) => 'profile-' + i)
+  const targets = ids.map(ssh_profile_id => ({ ssh_profile_id, route_token: 'a'.repeat(64) }))
+  for (const checkFirst of [true, false]) {
+    const h = harness([get, check, link], name => name === get.name
+      ? { item: { id: 'template', revision: 4, impact_token: 'b'.repeat(64) } }
+      : name === check.name ? { targets } : { id: 'template', revision: 5 })
+    if (checkFirst) await h.run(check.name, 'check', { ssh_profile_ids: ids })
+    await h.run(get.name, 'get', { id: 'template' })
+    if (!checkFirst) await h.run(check.name, 'check', { ssh_profile_ids: ids })
+    const receipt = output(await h.run(link.name, 'link', { id: 'template', add: ids }))
+    assert.equal(receipt.revision, 5)
+    assert.equal(h.calls.length, 3)
+    assert.equal(Object.keys(h.calls[2]!.args.route_tokens as object).length, ids.length)
+  }
+})
+
+test('专属预设从绑定目标准备路由，禁止切换到其他 SSH 配置', async () => {
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: { type: 'array', items: string } })
+  const create = definition('termous.environments.presets.create', {
+    name: string, ssh_profile_id: string, client_request_id: string, route_tokens: { type: 'object', additionalProperties: string },
+  }, ['name', 'ssh_profile_id', 'client_request_id', 'route_tokens'], false)
+  const h = harness([check, create], name => name === check.name
+    ? { targets: [{ ssh_profile_id: 'profile', route_token: 'b'.repeat(64) }] }
+    : { id: 'preset', revision: 1 }, [{ kind: 'ssh_profile', host_id: 'host', host_name: 'Host', ssh_profile_id: 'profile',
+      ssh_profile_name: 'SSH', platform: 'linux', bound_at: '2026-10-24T00:00:00Z' }])
+  const args = { name: 'preset' }
+  const wrong = output(await h.run(create.name, 'wrong', { ...args, ssh_profile_id: 'other' }))
+  assert.equal((wrong.error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+  await h.run(create.name, 'create', args)
+  await h.run(create.name, 'create', args)
+  assert.deepEqual(h.calls.map(v => v.name), [check.name, create.name, create.name])
+  assert.deepEqual(h.calls[0]?.args, { ssh_profile_ids: ['profile'] })
+  assert.equal(h.calls[1]?.args.ssh_profile_id, 'profile')
+  assert.deepEqual(h.calls[1]?.args.route_tokens, { profile: 'b'.repeat(64) })
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+})
+
+test('路由已改变的预设需要显式核对新目标，其他创建操作的内部查询不作确认', async () => {
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: { type: 'array', items: string } })
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const fields = { client_request_id: string, route_tokens: { type: 'object', additionalProperties: string } }
+  const create = definition('termous.environments.presets.create', { ...fields, name: string, ssh_profile_id: string }, ['name'], false)
+  const patch = definition('termous.environments.presets.update', { ...fields, id: string, name: string, expected_revision: integer }, ['id'], false)
+  const h = harness([check, get, create, patch], name => name === check.name
+    ? { targets: [{ ssh_profile_id: 'profile', route_token: 'c'.repeat(64) }] }
+    : name === get.name ? { item: { id: 'preset', revision: 1, route_changed: true, ssh_profile_ids: ['profile'] } }
+      : { id: name === create.name ? 'other' : 'preset', revision: 2 })
+  await h.run(create.name, 'create', { name: 'other', ssh_profile_id: 'profile' })
+  await h.run(get.name, 'get', { id: 'preset' })
+  const args = { id: 'preset', name: 'new' }
+  const blocked = output(await h.run(patch.name, 'blocked', args))
+  assert.equal((blocked.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(v => v.name), [check.name, create.name, get.name])
+  await h.run(check.name, 'check', { ssh_profile_ids: ['profile'] })
+  await h.run(patch.name, 'patch', args)
+  assert.deepEqual(h.calls[h.calls.length - 1]?.args.route_tokens, { profile: 'c'.repeat(64) })
+})
+
+test('未固定预设时仅使用对应 SSH 会话已列出的环境版本', async () => {
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const list = definition('termous.commands.presets.list', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', {
+    session_id: string, client_request_id: string, preset_id: string, expected_revision: integer,
+  }, ['session_id', 'client_request_id'], false)
+  const h = harness([list, create, get], (name, args) => name === get.name
+    ? { session: { id: args.session_id, phase: 'ready', status: 'connected' } }
+    : name === list.name ? { items: [{ preset_id: 'preset', revision: 7 }] } : { context: {} })
+  await h.run(list.name, 'list', { session_id: 'one' })
+  const wrong = output(await h.run(create.name, 'wrong', { session_id: 'two', preset_id: 'preset' }))
+  assert.equal((wrong.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  await h.run(create.name, 'selected', { session_id: 'one', preset_id: 'preset' })
+  assert.equal(h.calls.filter(v => v.name === create.name).length, 1)
+  assert.equal(h.calls[h.calls.length - 1]?.args.expected_revision, 7)
+})
+
 test('挂载配置按已读版本修改并使用稳定请求标识', async () => {
   const read = definition('termous.mounts.profiles.get', { profile_id: string }, ['profile_id'])
   const patchShape = { type: 'object', properties: { name: string }, required: ['name'], additionalProperties: false }

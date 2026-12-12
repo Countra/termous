@@ -3,7 +3,7 @@ import type { BuiltinToolAdapter } from '../../contracts/toolCapabilities.ts'
 import { toolProperties } from './contracts.ts'
 import { isRecord } from '../../contracts/validation.ts'
 
-const hidden = new Set(['client_request_id', 'grant_id', 'takeover', 'connection_generation', 'expected_connection_generation', 'source_connection_generation', 'target_connection_generation'])
+const hidden = new Set(['client_request_id', 'grant_id', 'takeover', 'connection_generation', 'expected_connection_generation', 'source_connection_generation', 'target_connection_generation', 'route_tokens', 'impact_token'])
 
 export function builtinSchema(tool: AgentTool, adapter: BuiltinToolAdapter): AgentTool['parameters'] {
   const properties = { ...toolProperties(tool) }

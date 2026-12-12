@@ -1,7 +1,7 @@
 import { decodeCommandEnvironment } from '#common/contracts'
 import type {
   CommandBindingChange, CommandBindingList, CommandEnvironmentPreset, CommandEnvironmentValues, CommandExecutionContext,
-  CommandTemplateBinding, CommandTemplateInfo,
+  CommandTemplateBinding, CommandTemplateInfo, CommandEnvironmentOwnership,
 } from '#entities/command-dispatch'
 
 export function contextSummary(raw: CommandExecutionContext) {
@@ -13,6 +13,14 @@ export function contextSummary(raw: CommandExecutionContext) {
 
 function validRevision(n: unknown): n is number {
   return typeof n === 'number' && n > 0 && Number.isSafeInteger(n)
+}
+
+function ownership(raw?: CommandEnvironmentOwnership): CommandEnvironmentOwnership | undefined {
+  if (raw === undefined) return undefined
+  if (!raw || !['user', 'external', 'builtin_agent'].includes(raw.source) || typeof raw.managed_by_user !== 'boolean'
+    || raw.removed !== undefined && typeof raw.removed !== 'boolean'
+    || raw.creator_name !== undefined && typeof raw.creator_name !== 'string') throw new Error('执行环境管理者无效')
+  return { source: raw.source, creator_name: raw.creator_name, managed_by_user: raw.managed_by_user, removed: raw.removed }
 }
 
 function checkPlatforms(value: CommandTemplateInfo['platforms']) {
@@ -47,10 +55,12 @@ export function bindingList(raw: CommandBindingList, change?: CommandBindingChan
   }
   const items = templateBindings(raw.items)
   if (change) {
-    // 增删关联不改变模板内容版本。命令台会直接使用这份回执创建上下文。
+    // 修改关联时仅用户接管会推进模板版本。命令台直接使用回执中的关联创建上下文。
     const active = new Set(items.filter(item => !item.route_changed).map(item => item.ssh_profile_id))
     const removed = new Set(change.remove)
-    if (raw.revision !== change.expected_revision || change.add?.some(id => !active.has(id)) || items.some(item => removed.has(item.id))) {
+    const valid = raw.revision === change.expected_revision ||
+      change.keep_manager === false && raw.revision === change.expected_revision + 1
+    if (!valid || change.add?.some(id => !active.has(id)) || items.some(item => removed.has(item.id))) {
       throw new Error('模板关联回执与确认范围不匹配')
     }
   }
@@ -61,7 +71,7 @@ export function bindingList(raw: CommandBindingList, change?: CommandBindingChan
 export function templateSummary(raw: CommandTemplateInfo): CommandTemplateInfo {
   const summary = decodeCommandEnvironment(raw)
   if (!summary?.name || !summary.revision || typeof raw.id !== 'string' || !raw.id) throw new Error('模板摘要无效')
-  return { id: raw.id, name: summary.name, revision: summary.revision, shell: summary.shell, cwd: summary.cwd,
+  return { id: raw.id, name: summary.name, revision: summary.revision, shell: summary.shell, cwd: summary.cwd, ownership: ownership(raw.ownership),
     variable_names: summary.variable_names ?? [], platforms: checkPlatforms(raw.platforms), bindings: templateBindings(raw.bindings) }
 }
 
@@ -72,7 +82,7 @@ export function presetSummary(raw: CommandEnvironmentPreset): CommandEnvironment
       && (typeof raw.template_id !== 'string' || !raw.template_id || !validRevision(raw.template_revision)))) {
     throw new Error('命令环境预设无效')
   }
-  return { ...summary, ...binding(raw), name: summary.name,
+  return { ...summary, ...binding(raw), name: summary.name, ownership: ownership(raw.ownership),
     route_confirmation: typeof raw.route_confirmation === 'string' ? raw.route_confirmation : undefined,
     template_id: raw.template_id, template_revision: raw.template_revision,
     platforms: raw.platforms === undefined ? undefined : checkPlatforms(raw.platforms) }

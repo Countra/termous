@@ -1,9 +1,9 @@
 import { Button } from 'antd'
-import { CopyPlus, Ellipsis, Folders, Info, Link2, Pencil, Server, SquareTerminal, Trash2 } from 'lucide-react'
+import { CopyPlus, Ellipsis, Folders, Info, Link2, Pencil, Server, SquareTerminal, Trash2, UserCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CommandTemplateInfo } from '#entities/command-dispatch'
 import { ActionDropdown } from '#shared/ui'
-import { entryBindings, entryKey, type Entry, type EntryKind, type Profile } from './catalog'
+import { entryBindings, entryKey, environmentManager, type Entry, type EntryKind, type Profile } from './catalog'
 import { EnvironmentDetails } from './EnvironmentDetails'
 import styles from './Manager.module.scss'
 import view from './Preview.module.scss'
@@ -15,9 +15,10 @@ interface Props {
   onEdit: (kind: EntryKind, copy: boolean) => void
   onBindings: (template: CommandTemplateInfo) => void
   onDelete: () => void
+  onTakeOver: () => void
 }
 
-export function EnvironmentPreview({ item, profiles, busy, onEdit, onBindings, onDelete }: Props) {
+export function EnvironmentPreview({ item, profiles, busy, onEdit, onBindings, onDelete, onTakeOver }: Props) {
   const { t } = useTranslation()
   const template = 'bindings' in item
   const kind = template ? 'template' : 'preset'
@@ -35,6 +36,9 @@ export function EnvironmentPreview({ item, profiles, busy, onEdit, onBindings, o
         { key: 'saveAs', icon: template ? <SquareTerminal size={15} /> : <Folders size={15} />,
           label: t(template ? 'commandEnvironmentManager.savePreset' : 'commandEnvironmentManager.saveTemplate'),
           onClick: () => onEdit(template ? 'preset' : 'template', true) },
+        environmentManager(item) === 'user' ? null : {
+          key: 'takeover', icon: <UserCheck size={15} />, label: t('commandEnvironmentManager.takeOver'), onClick: onTakeOver,
+        },
         { type: 'divider' },
         { key: 'delete', danger: true, icon: <Trash2 size={15} />, label: t('app.delete'), onClick: onDelete },
       ] }}>

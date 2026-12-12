@@ -25,6 +25,7 @@ interface RuntimeContextGateOptions {
   now?: () => number
   projectMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
   supplementalMessages?(messages: AgentMessage[], commit: boolean): AgentMessage[]
+  projectRequest?(messages: AgentMessage[]): AgentMessage[]
   retainToolCall?(messages: AgentMessage[]): string | undefined
   retainMessage?(message: AgentMessage): boolean
   captureDetails?(): Record<string, unknown>
@@ -64,6 +65,7 @@ export function createRuntimeContextGate(options: RuntimeContextGateOptions) {
     initialCheckpoint: checkpoint,
     projectMessages: options.projectMessages,
     supplementalMessages: options.supplementalMessages,
+    projectRequest: options.projectRequest,
     retainToolCall: options.retainToolCall,
     retainMessage: options.retainMessage,
     captureDetails: options.captureDetails,

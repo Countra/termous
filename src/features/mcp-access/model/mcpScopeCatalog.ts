@@ -13,6 +13,7 @@ export type McpScopeGroupKey =
   | 'hosts'
   | 'sessions'
   | 'commands'
+  | 'environments'
   | 'files'
   | 'system'
   | 'processes'
@@ -44,6 +45,7 @@ export const mcpScopeGroups: readonly McpScopeGroup[] = [
   { key: 'hosts', scopes: ['hosts:read', 'hosts:probe'] },
   { key: 'sessions', scopes: ['sessions:read', 'sessions:connect', 'sessions:close'] },
   { key: 'commands', scopes: ['commands:execute', 'commands:read', 'commands:interrupt'] },
+  { key: 'environments', scopes: ['environments:use', 'environments:read', 'environments:manage'] },
   {
     key: 'files',
     scopes: [
@@ -120,6 +122,7 @@ export function toggleMcpScopes(scopes: Iterable<McpScope>, changes: readonly Mc
     else next.delete(scope)
   }
   if (checked) {
+    if (next.has('environments:manage')) next.add('environments:read')
     if (next.has('host-desktop:secure-control')) {
       next.add('host-desktop:secure-capture')
       next.add('host-desktop:control')
@@ -127,6 +130,7 @@ export function toggleMcpScopes(scopes: Iterable<McpScope>, changes: readonly Mc
     if (next.has('host-desktop:control') || next.has('host-desktop:elements') || next.has('host-desktop:secure-capture')) next.add('host-desktop:capture')
     if (next.has('host-desktop:elements')) next.add('host-desktop:read')
   } else {
+    if (!next.has('environments:read')) next.delete('environments:manage')
     if (!next.has('host-desktop:capture')) {
       next.delete('host-desktop:control')
       next.delete('host-desktop:elements')
