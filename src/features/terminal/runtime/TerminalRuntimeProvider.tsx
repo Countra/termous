@@ -124,6 +124,7 @@ interface ViewportState {
   active: boolean
   completionActive: boolean
   completionVisible: boolean
+  sizeReported: boolean
   onResize?: (cols: number, rows: number) => void
 }
 
@@ -462,12 +463,16 @@ export function TerminalRuntimeProvider({
 
   const sendResize = useCallback((entry: TerminalEntry) => {
     const { terminal, lastSize } = entry
-    if (terminal.cols === lastSize.cols && terminal.rows === lastSize.rows) {
-      return
+    const changed = terminal.cols !== lastSize.cols || terminal.rows !== lastSize.rows
+    const viewport = getViewportForSession(entry.sessionId)
+    // 新激活的视口也要收到首次实测尺寸，远端 PTY 仍按会话去重。
+    if (viewport?.onResize && (changed || !viewport.sizeReported)) {
+      viewport.sizeReported = true
+      viewport.onResize(terminal.cols, terminal.rows)
     }
+    if (!changed) return
     lastSize.cols = terminal.cols
     lastSize.rows = terminal.rows
-    getViewportForSession(entry.sessionId)?.onResize?.(terminal.cols, terminal.rows)
     entry.transport.sendResize(terminal.cols, terminal.rows)
   }, [getViewportForSession])
 
@@ -1370,6 +1375,7 @@ export function TerminalRuntimeProvider({
         completionVisible: previous?.sessionId === sessionId
           ? previous.completionVisible
           : false,
+        sizeReported: false,
         onResize,
       })
       syncViewports()

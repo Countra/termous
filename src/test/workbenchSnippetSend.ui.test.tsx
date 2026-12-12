@@ -53,7 +53,6 @@ vi.mock('antd', () => {
       }),
     },
     Button,
-    Drawer: ({ children }: { children?: ReactNode }) => <>{children}</>,
     Dropdown: ({ children }: { children?: ReactNode }) => <>{children}</>,
     Input: () => null,
     Modal: () => null,
@@ -64,8 +63,9 @@ vi.mock('antd', () => {
 })
 
 vi.mock('#entities/host', () => ({ HostAvatar: () => null }))
-vi.mock('#features/hosts', () => ({ SessionProfileQuickConnect: () => null }))
+vi.mock('#features/hosts', () => import('../features/hosts/model/hostDirectory'))
 vi.mock('#shared/hooks', () => ({
+  useElementWidth: () => 960,
   usePersistentBooleanState: () => [false, vi.fn()],
   usePersistentJsonState: (key: string, fallback: unknown) => [
     key.includes('detailsActiveTab') ? workbenchMocks.detailsTab : fallback,
@@ -99,7 +99,10 @@ vi.mock('#shared/ui', async (importOriginal) => ({
 vi.mock('#features/terminal', () => ({
   ConnectionProgress: () => null,
   TerminalSearchPanel: () => null,
-  TerminalSplitWorkspace: ({ workspaceActive }: { workspaceActive: boolean }) => {
+  TerminalSplitWorkspace: ({ workspaceActive, onResize }: {
+    workspaceActive: boolean
+    onResize: (cols: number, rows: number) => void
+  }) => {
     useEffect(() => {
       workbenchMocks.terminalSplitMounts += 1
       return () => {
@@ -110,7 +113,9 @@ vi.mock('#features/terminal', () => ({
       <div
         data-testid="terminal-split-workspace"
         data-workspace-active={String(workspaceActive)}
-      />
+      >
+        <button type="button" onClick={() => onResize(143, 48)}>resize-terminal</button>
+      </div>
     )
   },
   createEmptyTerminalSearchResult: () => ({
@@ -128,11 +133,7 @@ vi.mock('#features/terminal', () => ({
 vi.mock('#features/command-dispatch', () => ({
   CommandDispatchDock: () => null,
   isCommandDispatchTaskTerminal: () => true,
-  useCommandDispatchRuntime: () => ({
-    state: {
-      task: null,
-    },
-  }),
+  useCommandDispatchRuntime: () => ({ tasks: [] }),
 }))
 vi.mock('#features/snippets', () => ({
   SnippetFilterBar: () => null,
@@ -308,6 +309,25 @@ describe('工作台命令片段发送门禁', () => {
     workbenchMocks.terminalSplitUnmounts = 0
     workbenchMocks.sendTextToSession.mockReturnValue('sent')
     workbenchMocks.detailsTab = 'snippets'
+  })
+
+  it('按会话的 SSH 配置显示 IPv6 端点，迟到的 PTY 快照不覆盖本地尺寸', async () => {
+    const { hostView } = workbenchViews([])
+    const profile = {
+      id: 'ssh-profile-a', host_id: 'host-a', name: 'Profile A',
+      username: 'ops', address: '2001:db8::8', port: 2202,
+    } as WorkbenchViewProps['hostView']['sshAccessProfiles'][number]
+    hostView.sshAccessProfiles = [profile]
+    const { props, rerender } = renderWorkbench([], { hostView })
+    expect(screen.getByText('ops@[2001:db8::8]:2202')).toBeVisible()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'resize-terminal' }))
+    rerender(<WorkbenchPage {...props} activeSession={{ ...activeSession, pty_cols: 90 }} />)
+    expect(screen.getByText('143 × 48')).toBeVisible()
+    const next = { ...activeSession, id: 'session-b', host_id: 'host-b', pty_cols: 90 }
+    rerender(<WorkbenchPage {...props} activeSession={next} sessionView={{ ...props.sessionView, sessions: [next] }} />)
+    expect(screen.queryByText('ops@[2001:db8::8]:2202')).toBeNull()
+    expect(screen.getByText('workbench.connectionOverview.profileUnavailable')).toBeVisible()
+    expect(screen.getByText('90 × 32')).toBeVisible()
   })
 
   it('复制和重连严格复用会话的 SSH Profile', async () => {

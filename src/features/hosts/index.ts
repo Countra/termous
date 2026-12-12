@@ -1,4 +1,5 @@
 export type { HostKeyGateway } from './api/hostKeyGateway.ts'
+export { formatSSHProfileEndpoint } from './model/hostDirectory.ts'
 export {
   hostLauncherActionPlan,
   type HostLauncherActionId,

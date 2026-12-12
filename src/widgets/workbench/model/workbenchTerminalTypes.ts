@@ -1,5 +1,11 @@
 import type { TerminalDragPoint, TerminalSearchResult } from '#features/terminal'
 
+export interface WorkbenchTerminalConnection {
+  hostName?: string
+  profileName: string
+  endpoint: string
+}
+
 export interface WorkbenchTerminalSearchState {
   open: boolean
   sessionId: string | null

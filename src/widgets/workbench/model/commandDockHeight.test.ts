@@ -18,6 +18,7 @@ test('命令台高度偏好使用稳定默认值并限制持久化输入', () =>
 test('命令台动态上限为主终端保留最小可用高度', () => {
   assert.deepEqual(resolveCommandDockHeightBounds(560, 262), { min: 200, max: 520 })
   assert.deepEqual(resolveCommandDockHeightBounds(240, 262), { min: 200, max: 262 })
+  assert.deepEqual(resolveCommandDockHeightBounds(380.25, 121.75), { min: 200, max: 262 })
   assert.deepEqual(resolveCommandDockHeightBounds(180, 180), { min: 120, max: 120 })
   assert.deepEqual(resolveCommandDockHeightBounds(100, 100), { min: 0, max: 0 })
 })

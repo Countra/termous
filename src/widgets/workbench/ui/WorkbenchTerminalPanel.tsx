@@ -1,7 +1,6 @@
-import { Drawer } from 'antd'
 import { SquareTerminal } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { ComponentProps, ReactNode, RefObject } from 'react'
+import { useCallback, useLayoutEffect, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import {
   ConnectionProgress,
   TerminalSearchPanel,
@@ -10,15 +9,12 @@ import {
   type TerminalSplitWorkspaceHandle,
   type TerminalAIReferenceProps,
 } from '#features/terminal'
-import {
-  ConnectionEmptyState,
-  DisclosureIcon,
-  StatusBadge,
-} from '#shared/ui'
+import { ConnectionEmptyState, StatusBadge } from '#shared/ui'
 import type { AppTheme as ThemeMode } from '#common/contracts'
 import type { Session } from '#entities/session'
-import type { WorkbenchTerminalSearchState } from '../model/workbenchTerminalTypes'
-import { CommandDockResizeHandle } from './CommandDockResizeHandle'
+import type { WorkbenchTerminalConnection, WorkbenchTerminalSearchState } from '../model/workbenchTerminalTypes'
+import { WorkbenchCommandDock } from './WorkbenchCommandDock'
+import { WorkbenchTerminalStatusBar } from './WorkbenchTerminalStatusBar'
 import styles from './WorkbenchPage.module.scss'
 
 interface WorkbenchTerminalPanelProps extends TerminalAIReferenceProps {
@@ -26,8 +22,6 @@ interface WorkbenchTerminalPanelProps extends TerminalAIReferenceProps {
   commandDock: ReactNode
   commandDockOpen: boolean
   commandDockHeight: number
-  commandTaskActive: boolean
-  commandTargetCount: number
   sessions: Session[]
   activeSession: Session | null
   workspaceActive: boolean
@@ -43,11 +37,8 @@ interface WorkbenchTerminalPanelProps extends TerminalAIReferenceProps {
   dragPoint: TerminalDragPoint | null
   search: WorkbenchTerminalSearchState
   sessionPositionLabel: string
-  targetLabel: string
+  connection?: WorkbenchTerminalConnection
   sessionStateLabel: string
-  startedAt: string
-  sessionDuration: string
-  terminalSize: { cols: number; rows: number }
   onOpenConnectionLauncher: () => void
   onOpenAgentSettings?: () => void
   onSearchQueryChange: (query: string) => void
@@ -57,7 +48,6 @@ interface WorkbenchTerminalPanelProps extends TerminalAIReferenceProps {
   onToggleSearchRegex: () => void
   onCloseSearch: () => void
   onSelectSession: (sessionId: string) => void
-  onResize: (cols: number, rows: number) => void
   onReconnectSession: (session: Session) => Promise<void>
   onSearchSession: (sessionId: string, initialQuery?: string) => void
   onTerminalCleared: (sessionId: string) => void
@@ -72,8 +62,6 @@ export function WorkbenchTerminalPanel({
   commandDock,
   commandDockOpen,
   commandDockHeight,
-  commandTaskActive,
-  commandTargetCount,
   sessions,
   activeSession,
   workspaceActive,
@@ -89,11 +77,8 @@ export function WorkbenchTerminalPanel({
   dragPoint,
   search,
   sessionPositionLabel,
-  targetLabel,
+  connection,
   sessionStateLabel,
-  startedAt,
-  sessionDuration,
-  terminalSize,
   onOpenConnectionLauncher,
   onOpenAgentSettings,
   getAgentReferenceSnapshot,
@@ -105,7 +90,6 @@ export function WorkbenchTerminalPanel({
   onToggleSearchRegex,
   onCloseSearch,
   onSelectSession,
-  onResize,
   onReconnectSession,
   onSearchSession,
   onTerminalCleared,
@@ -115,16 +99,27 @@ export function WorkbenchTerminalPanel({
   onToggleCommandDock,
 }: WorkbenchTerminalPanelProps) {
   const { t } = useTranslation()
+  const [viewport, setViewport] = useState<{ cols: number; rows: number }>()
+  // 切换会话时先使用 PTY 快照，迟到的快照不覆盖当前视口的实测值。
+  useLayoutEffect(() => {
+    setViewport(undefined)
+  }, [activeSession?.id])
+  const onResize = useCallback((cols: number, rows: number) => {
+    setViewport(current => current?.cols === cols && current.rows === rows ? current : { cols, rows })
+  }, [])
+
   return (
     <div className={styles['terminal-workspace']}>
       <div className={styles['terminal-card']}>
         <div className={`${styles['terminal-toolbar']} terminal-toolbar`} data-tour="workbench-terminal">
           {sessionTabs}
-          <StatusBadge
-            className={styles['terminal-toolbar-status']}
-            status={sessionBadgeStatus}
-            label={sessionStatusLabel}
-          />
+          {activeSession && (
+            <StatusBadge
+              className={styles['terminal-toolbar-status']}
+              status={sessionBadgeStatus}
+              label={sessionStatusLabel}
+            />
+          )}
         </div>
         <div className={[
           styles['terminal-progress-slot'],
@@ -178,94 +173,22 @@ export function WorkbenchTerminalPanel({
           onOpenFilesAtPath={onOpenFilesAtPath}
           onCloseSession={(session) => void onCloseSession(session.id)}
         />
-        <div
-          className={[
-            styles['terminal-command-dock-slot'],
-            commandDockOpen ? styles['is-open'] : '',
-          ].filter(Boolean).join(' ')}
-        >
-          <CommandDockResizeHandle
-            open={commandDockOpen}
-            preferredHeight={commandDockHeight}
-            onHeightChange={onCommandDockHeightChange}
+        <WorkbenchCommandDock open={commandDockOpen} height={commandDockHeight} onHeightChange={onCommandDockHeightChange}>
+          {commandDock}
+        </WorkbenchCommandDock>
+        {workspaceActive && (
+          <WorkbenchTerminalStatusBar
+            session={activeSession}
+            status={sessionBadgeStatus}
+            stateLabel={sessionStateLabel}
+            position={sessionPositionLabel}
+            connection={connection}
+            size={viewport}
+            commandDockOpen={commandDockOpen}
+            onToggleCommandDock={onToggleCommandDock}
           />
-          <div className={styles['terminal-command-drawer-viewport']}>
-            <Drawer
-              id="command-dispatch-drawer"
-              rootClassName={styles['terminal-command-drawer']}
-              placement="bottom"
-              size="100%"
-              open={commandDockOpen}
-              getContainer={false}
-              mask={false}
-              closable={false}
-              keyboard={false}
-              autoFocus={false}
-              focusable={{ trap: false, focusTriggerAfterClose: false }}
-              push={false}
-              destroyOnHidden
-              aria-label={t('commandDispatch.title')}
-              styles={{
-                wrapper: {
-                  maxHeight: '100%',
-                  background: 'var(--terminal-frame)',
-                  boxShadow: 'none',
-                  opacity: 1,
-                  transitionDuration: '180ms',
-                  transitionProperty: 'transform',
-                },
-                section: {
-                  borderRadius: 0,
-                  background: 'var(--terminal-frame)',
-                  boxShadow: 'none',
-                },
-                body: {
-                  overflow: 'hidden',
-                  background: 'var(--terminal-frame)',
-                  padding: 0,
-                },
-              }}
-            >
-              {commandDock}
-            </Drawer>
-          </div>
-        </div>
-        <div className={styles['terminal-statusbar']}>
-          <StatusItem className={styles['is-session-position']} label={t('workbench.sessionCount')} value={sessionPositionLabel} />
-          <StatusItem label={t('workbench.target')} value={targetLabel} />
-          <StatusItem label={t('workbench.sessionState')} value={sessionStateLabel} />
-          <StatusItem label={t('workbench.startedAt')} value={startedAt} />
-          <StatusItem className={styles['is-responsive-secondary']} label={t('workbench.duration')} value={sessionDuration} />
-          <StatusItem className={styles['is-responsive-secondary']} label={t('workbench.terminalSize')} value={`${terminalSize.cols} x ${terminalSize.rows}`} />
-          <button
-            type="button"
-            className={[
-              styles['terminal-command-toggle'],
-              commandDockOpen ? styles['is-open'] : '',
-              commandTaskActive ? styles['is-active'] : '',
-            ].filter(Boolean).join(' ')}
-            aria-expanded={commandDockOpen}
-            aria-controls="command-dispatch-drawer"
-            aria-label={t('commandDispatch.title')}
-            data-command-dispatch-toggle=""
-            onClick={onToggleCommandDock}
-          >
-            <SquareTerminal size={13} aria-hidden="true" />
-            <span>{t('commandDispatch.title')}</span>
-            {commandTargetCount > 0 ? <strong>{commandTargetCount}</strong> : null}
-            <DisclosureIcon expanded={commandDockOpen} direction="up" />
-          </button>
-        </div>
+        )}
       </div>
     </div>
-  )
-}
-
-function StatusItem({ label, value, className }: { label: string; value: string; className?: string }) {
-  return (
-    <span className={[styles['terminal-status-item'], className].filter(Boolean).join(' ')}>
-      <small>{label}</small>
-      <strong>{value}</strong>
-    </span>
   )
 }

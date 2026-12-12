@@ -21,7 +21,8 @@ export function resolveCommandDockHeightBounds(
   terminalHeight: number,
   dockHeight: number,
 ): CommandDockHeightBounds {
-  const availableHeight = Math.max(0, Math.floor(terminalHeight) + Math.floor(dockHeight))
+  // 动画中两个区域的小数像素互补，分别取整会让高度上限来回跳动。
+  const availableHeight = Math.max(0, Math.floor(terminalHeight + dockHeight))
   const maximum = Math.max(
     0,
     Math.min(commandDockHeightLimits.max, availableHeight - commandDockHeightLimits.terminalMin),

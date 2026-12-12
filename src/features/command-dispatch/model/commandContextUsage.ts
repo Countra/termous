@@ -30,13 +30,16 @@ export class CommandContextUsage {
   }
 
   observe(task: CommandDispatchTask) {
-    if (!released(task)) return
+    if (released(task)) this.releaseTask(task.id)
+  }
+
+  releaseTask(taskId: string) {
     for (const use of this.uses) {
-      if (use.taskId === task.id) this.release(use)
+      if (use.taskId === taskId) this.release(use)
     }
   }
 
-  // 仅由受理之后发起的完整 GET 证明任务已消失，避免迟到的集合推送抢先释放。
+  // 集合缺项仅以受理后发起的完整 GET 为准，避免迟到的集合推送抢先释放。
   reconcile(tasks: CommandDispatchTask[]) {
     for (const use of this.uses) {
       if (use.taskId && !tasks.some(task => task.id === use.taskId)) this.release(use)

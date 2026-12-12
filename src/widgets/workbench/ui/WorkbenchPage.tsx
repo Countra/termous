@@ -24,11 +24,8 @@ import {
   type TerminalSplitWorkspaceHandle,
   type TerminalAIReferenceProps,
 } from '#features/terminal'
-import {
-  CommandDispatchDock,
-  isCommandDispatchTaskTerminal,
-  useCommandDispatchRuntime,
-} from '#features/command-dispatch'
+import { CommandDispatchDock } from '#features/command-dispatch'
+import { formatSSHProfileEndpoint } from '#features/hosts'
 import type { AppTheme as ThemeMode } from '#common/contracts'
 import type { CodeSnippet } from '#entities/snippet'
 import type { ForwardInstance, ForwardStartRequest } from '#entities/forward'
@@ -81,7 +78,6 @@ import {
 import snippetStyles from './SnippetWorkbench.module.scss'
 import pageStyles from './WorkbenchPage.module.scss'
 import { isWorkbenchDetailsTabAvailable, parseDetailsTabKey, type DetailsTabKey } from '../model/workbenchDetails'
-import { formatWorkbenchTime } from '../model/workbenchFormatters'
 import type {
   WorkbenchFilesView,
   WorkbenchHostView,
@@ -230,7 +226,6 @@ export function WorkbenchPage({
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
   const { searchActive, clearActiveSearch, focusSession, sendTextToSession, captureSessionInputBinding } = useTerminalRuntime()
-  const commandDispatchRuntime = useCommandDispatchRuntime()
   const [commandDockOpen, setCommandDockOpen] = usePersistentBooleanState(
     'termous.ui.workbench.commandDispatchDockOpen.v1',
     false,
@@ -306,7 +301,6 @@ export function WorkbenchPage({
     'termous.ui.workbench.sessionTabPreferences.v1',
     sessionView.sessions,
   )
-  const [durationNow, setDurationNow] = useState(() => Date.now())
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [colorSessionId, setColorSessionId] = useState<string | null>(null)
@@ -343,10 +337,6 @@ export function WorkbenchPage({
       activeSession.status !== 'disconnected' &&
       (activeSession.status !== 'connected' || showRecentConnectionProgress),
   )
-  const [terminalSize, setTerminalSize] = useState({ cols: activeSession?.pty_cols ?? 120, rows: activeSession?.pty_rows ?? 32 })
-  const handleTerminalResize = useCallback((cols: number, rows: number) => {
-    setTerminalSize({ cols, rows })
-  }, [])
   const sessionHost = activeSession?.host_id ? hostView.hosts.find((host) => host.id === activeSession.host_id) : undefined
   const sessionSSHProfile = activeSession?.ssh_profile_id
     ? hostView.sshAccessProfiles.find((profile) => profile.id === activeSession.ssh_profile_id)
@@ -363,7 +353,7 @@ export function WorkbenchPage({
   )
   const activeSessionIndex = activeSession ? visibleSessions.findIndex((session) => session.id === activeSession.id) : -1
   const sessionPositionLabel =
-    activeSessionIndex >= 0 ? `${activeSessionIndex + 1} / ${visibleSessions.length}` : '0'
+    activeSessionIndex >= 0 ? `${activeSessionIndex + 1} / ${visibleSessions.length}` : ''
   const sessionStateLabel = activeSessionClosing
     ? t('workbench.closingSession')
     : activeSession?.proxy_id && activeSession.phase === 'dialing'
@@ -373,16 +363,13 @@ export function WorkbenchPage({
     : activeSession?.phase
       ? t(`connection.phase.${activeSession.phase}`)
       : t(`status.${sessionStatus}`)
-  const targetLabel =
-    activeSession?.kind === 'local'
-      ? t('workbench.localTerminal')
-      : sessionHost
-        ? sessionSSHProfile
-          ? `${sessionSSHProfile.username}@${sessionSSHProfile.address}:${sessionSSHProfile.port}`
-          : t('workbench.connectionOverview.profileUnavailable')
-        : t('workbench.noHost')
-  const startedAt = activeSession?.started_at ? formatWorkbenchTime(activeSession.started_at) : t('fields.none')
-  const sessionDuration = formatSessionDuration(activeSession, durationNow, t('fields.none'))
+  const terminalConnection = activeSession?.kind === 'ssh' && sessionSSHProfile && sessionSSHProfile.host_id === activeSession.host_id
+    ? {
+        hostName: sessionHost?.name ?? hostView.hostAssets.find(host => host.id === activeSession.host_id)?.name,
+        profileName: sessionSSHProfile.name,
+        endpoint: formatSSHProfileEndpoint(sessionSSHProfile),
+      }
+    : undefined
   const terminalThemeMode = sessionView.terminalSettings.theme_mode === 'follow_app'
     ? theme
     : sessionView.terminalSettings.theme_mode
@@ -553,10 +540,6 @@ export function WorkbenchPage({
     onSelectSession(sessionId)
     window.requestAnimationFrame(() => focusSession(sessionId))
   }, [focusSession, onSelectSession])
-  const commandTaskActive = Boolean(
-    commandDispatchRuntime.state.task
-    && !isCommandDispatchTaskTerminal(commandDispatchRuntime.state.task.status),
-  )
   const openRenameSession = useCallback(
     (session: Session) => {
       setRenamingSessionId(session.id)
@@ -1109,12 +1092,6 @@ export function WorkbenchPage({
   )
 
   useEffect(() => {
-    if (activeSession) {
-      setTerminalSize({ cols: activeSession.pty_cols, rows: activeSession.pty_rows })
-    }
-  }, [activeSession])
-
-  useEffect(() => {
     const currentSessionIds = new Set(sessionView.sessions.map((session) => session.id))
     const clearReadyState = (sessionId: string) => {
       const timer = recentConnectionTimersRef.current.get(sessionId)
@@ -1262,15 +1239,6 @@ export function WorkbenchPage({
     }
   }, [activeSession?.id, closeTerminalSearch, pendingSearchRequest, terminalSearch.open, terminalSearch.sessionId])
 
-  useEffect(() => {
-    if (activeSession?.status !== 'connected') {
-      return undefined
-    }
-    setDurationNow(Date.now())
-    const timer = window.setInterval(() => setDurationNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [activeSession?.id, activeSession?.status])
-
   return (
     <>
       <section
@@ -1298,8 +1266,6 @@ export function WorkbenchPage({
           )}
           commandDockOpen={commandDockOpen}
           commandDockHeight={commandDockHeight}
-          commandTaskActive={commandTaskActive}
-          commandTargetCount={commandDispatchRuntime.state.task?.total_targets ?? 0}
           sessionTabs={(
             <WorkbenchSessionTabs
               getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
@@ -1350,11 +1316,8 @@ export function WorkbenchPage({
           dragPoint={terminalTabDrag?.dragging ? terminalTabDrag.point : null}
           search={terminalSearch}
           sessionPositionLabel={sessionPositionLabel}
-          targetLabel={targetLabel}
+          connection={terminalConnection}
           sessionStateLabel={sessionStateLabel}
-          startedAt={startedAt}
-          sessionDuration={sessionDuration}
-          terminalSize={terminalSize}
           onOpenConnectionLauncher={onOpenConnectionLauncher}
           onOpenAgentSettings={onOpenAgentSettings}
           getAgentReferenceSnapshot={getAgentReferenceSnapshot}
@@ -1366,7 +1329,6 @@ export function WorkbenchPage({
           onToggleSearchRegex={toggleSearchRegex}
           onCloseSearch={closeTerminalSearch}
           onSelectSession={onSelectSession}
-          onResize={handleTerminalResize}
           onReconnectSession={reconnectSession}
           onSearchSession={requestSessionSearch}
           onTerminalCleared={handleTerminalCleared}
@@ -1597,27 +1559,6 @@ function shortId(id: string) {
   return id.length > 8 ? id.slice(0, 8) : id
 }
 
-function formatSessionDuration(session: Session | null, now: number, fallback: string) {
-  if (!session) {
-    return fallback
-  }
-  const start = Date.parse(session.connected_at ?? session.started_at)
-  if (Number.isNaN(start)) {
-    return fallback
-  }
-  const end = session.status === 'connected' ? now : Date.parse(session.ended_at ?? session.connected_at ?? session.started_at)
-  if (Number.isNaN(end) || end < start) {
-    return fallback
-  }
-  const totalSeconds = Math.floor((end - start) / 1000)
-  const days = Math.floor(totalSeconds / 86400)
-  const hours = Math.floor((totalSeconds % 86400) / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  const clock = `${padDurationPart(hours)}:${padDurationPart(minutes)}:${padDurationPart(seconds)}`
-  return days > 0 ? `${days}d ${clock}` : clock
-}
-
 function normalizeSessionBadgeStatus(status: string): 'connecting' | 'connected' | 'disconnected' | 'failed' {
   if (status === 'waiting_host_trust') {
     return 'connecting'
@@ -1626,10 +1567,6 @@ function normalizeSessionBadgeStatus(status: string): 'connecting' | 'connected'
     return status
   }
   return 'disconnected'
-}
-
-function padDurationPart(value: number) {
-  return String(value).padStart(2, '0')
 }
 
 function shouldIgnoreInventoryRequestError(error: unknown): boolean {

@@ -1,6 +1,7 @@
 import { act, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CommandDispatchTask } from '#entities/command-dispatch'
+import { TermousApiError } from '#shared/api'
 import type { CommandDispatchGateway } from '../api/commandDispatchGateway'
 import {
   useCommandDispatchRuntime,
@@ -201,6 +202,47 @@ describe('CommandDispatchRuntimeProvider 创建门禁', () => {
     act(() => FakeWebSocket.sockets[0]!.receive({ type: 'command_dispatch_collection_snapshot', revision: 1, items: [other] }))
     expect(runtime!.state.errorCode).toBe('COMMAND_DISPATCH_RESULT_UNKNOWN')
     expect(createTask).toHaveBeenCalledOnce()
+  })
+
+  it('单任务对账确认不存在时移除活动记录并释放该任务的环境，保留其他任务', async () => {
+    FakeWebSocket.sockets.length = 0
+    vi.stubGlobal('WebSocket', FakeWebSocket)
+    const other = runningTaskFixture('other')
+    const missing = runningTaskFixture('missing')
+    missing.execution_mode = 'isolated'
+    missing.targets[0]!.environment = { cwd: '/app' }
+    const gateway = createGateway({
+      tasks: vi.fn().mockResolvedValueOnce({ revision: 1, items: [other] })
+        .mockResolvedValue({ revision: 2, items: [missing, other] }),
+      createTask: vi.fn().mockResolvedValue(missing),
+      task: vi.fn()
+        .mockRejectedValueOnce(new TermousApiError('接口不可用', 'NOT_FOUND', 404))
+        .mockRejectedValue(new TermousApiError('任务不存在', 'COMMAND_DISPATCH_NOT_FOUND', 404)),
+    })
+    let runtime!: CommandDispatchRuntimeContextValue
+    render(<CommandDispatchRuntimeProvider api={gateway}>
+      <RuntimeCapture onRuntime={value => { runtime = value }} />
+    </CommandDispatchRuntimeProvider>)
+    await waitFor(() => expect(runtime.state.task?.id).toBe(other.id))
+    const close = vi.fn()
+    vi.useFakeTimers()
+    try {
+      await act(async () => { await runtime.start({ ...inputFixture(), execution_mode: 'isolated', context_id: 'ctx' }) })
+      runtime.retireContext('ctx', close)
+      await act(async () => { await vi.advanceTimersByTimeAsync(500) })
+      expect(gateway.task).toHaveBeenCalledOnce()
+      expect(runtime.state.task?.id).toBe(missing.id)
+      expect(close).not.toHaveBeenCalled()
+      await act(async () => { await vi.advanceTimersByTimeAsync(1500) })
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(runtime.state.errorCode).toBe('COMMAND_DISPATCH_NOT_FOUND')
+    expect(runtime.state.task).toBeNull()
+    expect(runtime.tasks.map(task => task.id)).toEqual([other.id])
+    expect(close).toHaveBeenCalledOnce()
+    act(() => runtime.selectTask(missing.id))
+    expect(runtime.state.task).toBeNull()
   })
 
   it('稳定代际的权威空集合 GET 清理旧任务、输出和中断状态', async () => {

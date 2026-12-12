@@ -204,10 +204,14 @@ export function CommandDispatchRuntimeProvider({
         .catch((error) => {
           if (!tracking()) return
           const requestError = commandDispatchRequestError(error)
-          if (requestError.status !== 404) return
+          if (requestError.status !== 404 || requestError.code !== 'COMMAND_DISPATCH_NOT_FOUND') return
           activityGenerationRef.current += 1
+          unconfirmedTasksRef.current.delete(taskId)
+          tasksRef.current = tasksRef.current.filter(task => task.id !== taskId)
+          setTasks(tasksRef.current)
           taskRef.current = null
           outputStore.retainTask(null)
+          contextUsage.releaseTask(taskId)
           dispatch({
             type: 'task-lost',
             errorCode: requestError.code,
@@ -270,7 +274,7 @@ export function CommandDispatchRuntimeProvider({
       socket = null
       if (currentSocket) retireWebSocket(currentSocket)
     }
-  }, [acceptTask, api, enabled, outputStore, taskId, taskTerminal])
+  }, [acceptTask, api, contextUsage, enabled, outputStore, taskId, taskTerminal])
 
   useEffect(() => () => {
     outputStore.dispose()

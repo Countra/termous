@@ -8,6 +8,7 @@ function readSource(relativePath: string) {
 }
 
 const pageStyles = readSource('../widgets/workbench/ui/WorkbenchPage.module.scss')
+const statusStyles = readSource('../widgets/workbench/ui/WorkbenchTerminalStatusBar.module.scss')
 const sessionStyles = readSource('../features/session-tabs/ui/SessionTabs.module.scss')
 const detailsStyles = readSource('../widgets/workbench/ui/WorkbenchDetails.module.scss')
 const featureSidePanelStyles = readSource('../shared/ui/FeatureSidePanel.module.scss')
@@ -16,6 +17,7 @@ const sessionTabStripSource = readSource('../shared/ui/SessionTabStrip.tsx')
 const workbenchSessionTabsSource = readSource('../widgets/workbench/ui/WorkbenchSessionTabs.tsx')
 const workbenchPageSource = readSource('../widgets/workbench/ui/WorkbenchPage.tsx')
 const workbenchTerminalPanelSource = readSource('../widgets/workbench/ui/WorkbenchTerminalPanel.tsx')
+const workbenchCommandDockSource = readSource('../widgets/workbench/ui/WorkbenchCommandDock.tsx')
 const commandDispatchDockStyles = readSource('../features/command-dispatch/ui/CommandDispatchDock.module.scss')
 const commandDispatchResultsSource = readSource('../features/command-dispatch/ui/CommandDispatchResults.tsx')
 const commandDispatchResultsStyles = readSource('../features/command-dispatch/ui/CommandDispatchResults.module.scss')
@@ -30,14 +32,9 @@ test('工作台模块保留终端布局与响应式合同', () => {
     pageStyles,
     /\.terminal-card\s*\{[^}]*grid-template-rows:\s*42px auto minmax\(0, 1fr\) auto 36px;/s,
   )
-  assert.match(
-    pageStyles,
-    /\.terminal-statusbar\s*\{[^}]*repeat\(3, minmax\(72px, 0\.75fr\)\)\s*auto;[^}]*padding:\s*0 0 0 12px;/s,
-  )
-  assert.match(
-    pageStyles,
-    /@media \(width <= 999px\)\s*\{[\s\S]*?\.terminal-statusbar\s*\{[^}]*padding:\s*0 0 0 9px;/s,
-  )
+  assert.match(statusStyles, /\.bar\s*\{[^}]*container:\s*terminal-status \/ inline-size;/s)
+  assert.match(statusStyles, /@container terminal-status [^{]+\{\s*\.label\s*\{\s*display: none;/)
+  assert.match(statusStyles, /\.command\s*\{\s*flex: none;/)
   assert.match(
     pageStyles,
     /@media \(width <= 1240px\)\s*\{[\s\S]*?--workbench-details-layout-width:\s*238px;[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\) 64px;[\s\S]*?\[data-panel-resize-edge\]\s*\{\s*display:\s*none;/,
@@ -108,34 +105,21 @@ test('会话标签不展示命令台任务状态', () => {
   assert.doesNotMatch(sessionStyles, /command-status-/)
 })
 
-test('会话命令台使用内嵌底部抽屉完成展开和折叠', () => {
-  assert.match(workbenchTerminalPanelSource, /import \{ Drawer \} from 'antd'/)
-  assert.match(workbenchTerminalPanelSource, /<Drawer[\s\S]*?placement="bottom"/)
-  assert.match(workbenchTerminalPanelSource, /getContainer=\{false\}/)
-  assert.match(workbenchTerminalPanelSource, /mask=\{false\}/)
-  assert.match(workbenchTerminalPanelSource, /destroyOnHidden/)
-  assert.match(workbenchTerminalPanelSource, /<CommandDockResizeHandle/)
-  assert.match(workbenchTerminalPanelSource, /size="100%"/)
-  assert.doesNotMatch(workbenchTerminalPanelSource, /commandDockOpen \? commandDock : null/)
+test('命令台拖动条和内容只通过同一容器的高度动画展开和收起', () => {
+  assert.match(workbenchTerminalPanelSource, /<WorkbenchCommandDock/)
+  assert.match(workbenchCommandDockSource, /<CommandDockResizeHandle/)
+  assert.doesNotMatch(workbenchCommandDockSource, /<Drawer\b/)
   assert.match(
     pageStyles,
-    /\.terminal-command-drawer:global\(\.ant-drawer\)\s*\{[^}]*position:\s*absolute;[^}]*inset:\s*0;[^}]*overflow:\s*hidden;/s,
-  )
-  assert.match(
-    pageStyles,
-    /\.terminal-command-dock-slot\s*\{[^}]*display:\s*grid;[^}]*height:\s*0;[^}]*grid-template-rows:\s*6px minmax\(0, 1fr\);[^}]*overflow:\s*hidden;[^}]*transition:\s*height 180ms/s,
+    /\.terminal-command-dock-slot\s*\{[^}]*grid-template-rows:\s*var\(--grip-height\) max\(0px, var\(--terminal-command-drawer-height\) - var\(--grip-height\)\);[^}]*overflow:\s*clip;[^}]*transition:\s*height 180ms/s,
   )
   assert.match(
     pageStyles,
     /\.terminal-command-dock-slot\.is-open\s*\{[^}]*height:\s*var\(--terminal-command-drawer-height\);/s,
   )
-  assert.match(workbenchTerminalPanelSource, /commandDockOpen \? styles\['is-open'\] : ''/)
-  assert.match(workbenchTerminalPanelSource, /background: 'var\(--terminal-frame\)'/)
-  assert.match(workbenchTerminalPanelSource, /transitionDuration: '180ms'/)
-  assert.match(workbenchTerminalPanelSource, /transitionProperty: 'transform'/)
   assert.match(
     pageStyles,
-    /\.terminal-command-resize-edge\s*\{[^}]*height:\s*6px;[^}]*cursor:\s*ns-resize;[^}]*touch-action:\s*none;/s,
+    /\.terminal-command-resize-edge\s*\{[^}]*height:\s*var\(--grip-height\);[^}]*cursor:\s*ns-resize;[^}]*touch-action:\s*none;/s,
   )
   assert.match(commandDispatchDockStyles, /\.root\s*\{[^}]*grid-template-rows:\s*44px minmax\(0, 1fr\);/s)
   assert.match(commandDispatchDockStyles, /\.workspace\s*\{[^}]*grid-template-columns:\s*clamp\(280px, 32%, 392px\) minmax\(0, 1fr\);/s)
