@@ -13,7 +13,7 @@ interface ObservabilityRequestOptions {
   signal?: AbortSignal
 }
 
-export interface ObservabilityGateway {
+export interface ObservabilityReader extends Partial<ProcessActions> {
   subscribeMonitor(sessionId: string, listener: MonitorListener): MonitorSubscription
   sessionProcesses(
     sessionId: string,
@@ -25,6 +25,11 @@ export interface ObservabilityGateway {
     pid: number,
     options?: ObservabilityRequestOptions,
   ): Promise<RemoteProcessDetail>
+}
+
+export type ObservabilityGateway = ObservabilityReader & ProcessActions
+
+interface ProcessActions {
   terminateSessionProcess(
     sessionId: string,
     pid: number,

@@ -1,11 +1,12 @@
 import { Button, Skeleton, Tooltip } from 'antd'
-import { ChevronLeft, ChevronRight, FileText, SearchX } from 'lucide-react'
+import { ChevronLeft, ChevronRight, SearchX } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { NoteGroupEntry } from '@termous/remote-protocol'
 import type { RemoteClient } from '#entities/remote-control'
 import { remoteErrorText, type RemoteCopy } from '../model/copy'
 import type { NoteFilters, NotePage } from '../model/remoteNotes'
 import { RemoteFeedback } from './RemoteFeedback'
+import { LibraryRow } from './RemoteLibraryCatalog'
 import { RemoteNoteFilters } from './RemoteNoteFilters'
 import styles from './RemoteLibrary.module.scss'
 
@@ -67,14 +68,8 @@ export function RemoteNoteCatalog({ client, copy, page, error, groups, groupErro
         {filtered && <Button type="link" size="small" onClick={clearFilters}>{copy.clearNoteFilters}</Button>}
       </div>}
       {page && page.items.length > 0 && <ul className={styles['item-list']}>
-        {page.items.map(item => <li key={item.id}>
-          <button type="button" className={styles['item-row']} aria-label={item.title}
-            aria-current={item.id === selectedId ? 'true' : undefined} title={item.title} onClick={() => onSelect(item.id)}>
-            <FileText className={styles['item-icon']} size={15} strokeWidth={1.65} aria-hidden="true" />
-            <span className={styles['row-copy']}>{item.title}</span>
-            <ChevronRight className={styles['row-arrow']} size={14} aria-hidden="true" />
-          </button>
-        </li>)}
+        {page.items.map(item => <LibraryRow key={item.id} kind="note" title={item.title}
+          metadata={[item.group, ...(item.tags ?? []).map(tag => `#${tag}`)]} selected={item.id === selectedId} onSelect={() => onSelect(item.id)} />)}
       </ul>}
     </div>
     {(pageNumber > 1 || nextOffset > 0) && <div className={styles.pagination}>

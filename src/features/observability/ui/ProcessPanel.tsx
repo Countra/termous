@@ -12,13 +12,13 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { RemoteProcessSort } from '#entities/observability'
 import { FilterPopover, uiStyles, WorkspaceEmptyState, termousNotificationClassName } from '#shared/ui'
-import type { ObservabilityGateway, ObservabilitySessionContext } from '../model/contracts'
+import type { ObservabilityReader, ObservabilitySessionContext } from '../model/contracts'
 import { type ProcessAutoRefreshSeconds, type SessionProcessQueryState, useSessionProcesses } from '../model/useSessionProcesses'
 import { ProcessDetailView, ProcessList } from './ProcessResults'
 import styles from './Observability.module.scss'
 
 export interface ProcessPanelProps {
-  api: ObservabilityGateway
+  api: ObservabilityReader
   session: ObservabilitySessionContext | null
   enabled: boolean
 }

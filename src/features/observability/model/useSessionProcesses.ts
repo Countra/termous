@@ -7,7 +7,7 @@ import type {
   RemoteProcessTerminateResult,
   RemoteProcessTerminateSignal,
 } from '#entities/observability'
-import { observationSessionKey, type ObservabilityGateway, type ObservabilitySessionContext } from './contracts'
+import { observationSessionKey, type ObservabilityReader, type ObservabilitySessionContext } from './contracts'
 import { processCapabilities, supportsSessionTool } from '#entities/session'
 
 export type ProcessAutoRefreshSeconds = 0 | 5 | 10 | 30
@@ -36,7 +36,7 @@ export interface SessionProcessState {
 }
 
 interface UseSessionProcessesOptions {
-  api: ObservabilityGateway
+  api: ObservabilityReader
   session: ObservabilitySessionContext | null
   enabled: boolean
 }
@@ -79,7 +79,9 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
   const sessionId = session?.id ?? ''
   const sessionKey = session ? observationSessionKey(session) : ''
   const runtime = session?.ssh_runtime
-  const capabilities = processCapabilities(runtime)
+  const declared = processCapabilities(runtime)
+  const capabilities = useMemo(() => api.terminateSessionProcess || !declared.terminate
+    ? declared : { ...declared, terminate: false }, [api, declared])
   const defaultSort = capabilities.default_sort
   const supported = Boolean(sessionId && session?.kind === 'ssh' && session.status === 'connected' &&
     supportsSessionTool(runtime, 'processes'))
@@ -256,7 +258,7 @@ export function useSessionProcesses({ api, session, enabled }: UseSessionProcess
 
   const terminateProcess = useCallback(
     async (pid: number, signal: RemoteProcessTerminateSignal = 'term'): Promise<RemoteProcessTerminateResult | null> => {
-      if (!supported || !enabled || !sessionId || !capabilities.terminate || activeKeyRef.current !== sessionKey) {
+      if (!supported || !enabled || !sessionId || !api.terminateSessionProcess || !capabilities.terminate || activeKeyRef.current !== sessionKey) {
         return null
       }
       updateSessionState(sessionKey, (current) => ({ ...current, terminatingPid: pid }))

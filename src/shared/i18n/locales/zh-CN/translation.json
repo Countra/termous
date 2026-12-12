@@ -3904,7 +3904,7 @@
     "accessManageDescription": "包含仅查看权限，可新建、编辑和删除片段及分组。",
     "accessInherited": "完全控制模式已授予查看和管理权限。",
     "search": "搜索片段",
-    "backToList": "片段列表",
+    "backToList": "返回列表",
     "loadMore": "加载更多",
     "detail": "命令片段详情",
     "choose": "请选择命令片段",

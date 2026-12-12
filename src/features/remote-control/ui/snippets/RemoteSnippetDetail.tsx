@@ -1,4 +1,4 @@
-import { App, Button, Input, Modal } from 'antd'
+import { App, Button, Input, Modal, Tooltip } from 'antd'
 import { ArrowDownToLine, Copy, FileCode2, FolderClosed, Pencil, Play, Star, Terminal } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -148,7 +148,9 @@ export function RemoteSnippetDetail({ client, copy, snippet, group, target, onEd
           <div className={styles['command-block']}>
             <div className={styles['command-label']}><Terminal size={14} aria-hidden="true" />
               <span>{t(rendered ? 'remoteSnippets.preview' : 'snippets.command')}</span>
-              <Button size="small" type="text" icon={<Copy size={14} />} onClick={() => void copyText()}>{t('remoteSnippets.copy')}</Button>
+              <Tooltip title={t('remoteSnippets.copy')} trigger={['hover', 'focus']}>
+                <Button aria-label={t('remoteSnippets.copy')} size="small" type="text" icon={<Copy size={14} />} onClick={() => void copyText()} />
+              </Tooltip>
             </div>
             <pre><code>{preview ?? snippet.command}</code></pre>
           </div>

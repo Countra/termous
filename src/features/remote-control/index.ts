@@ -1,4 +1,5 @@
 export { RemoteTerminal } from './ui/RemoteTerminal'
+export type { ObservationTools } from './ui/RemoteTerminalTools'
 export { RemoteFiles } from './ui/RemoteFiles'
 export { RemoteTransfers } from './ui/RemoteTransfers'
 export { RemoteHostKey } from './ui/RemoteHostKey'

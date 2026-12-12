@@ -1,5 +1,4 @@
-import { Button, Tooltip } from 'antd'
-import { Bot, Columns2, Folder, Monitor, Terminal } from 'lucide-react'
+import { Bot, Folder, Monitor, Terminal } from 'lucide-react'
 import type { Inventory, RemoteHostIcons, Session } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { SessionSwitcher, SessionTabButton, SessionTabStrip, type SessionSwitcherItem } from '#shared/ui'
@@ -14,16 +13,14 @@ interface RemoteSessionToolbarProps {
   copy: RemoteCopy
   connected: boolean
   recovering: boolean
-  canSplit: boolean
-  split: boolean
   name: (session: Session) => string
   select: (id: string) => void
   close: (id: string) => void
-  onToggleSplit: () => void
+  toolsAnchor(element: HTMLDivElement | null): void
 }
 
 export function RemoteSessionToolbar({
-  tabs, selected, inventory, icons, copy, connected, recovering, canSplit, split, name, select, close, onToggleSplit,
+  tabs, selected, inventory, icons, copy, connected, recovering, name, select, close, toolsAnchor,
 }: RemoteSessionToolbarProps) {
   const liveSessions = new Map(inventory?.sessions.map((session) => [session.id, session]))
   const hosts = new Map(inventory?.hosts.map((host) => [host.id, host]))
@@ -71,9 +68,8 @@ export function RemoteSessionToolbar({
           onClick={() => select(item.id)} onClose={() => close(item.id)} />
       })}
     </SessionTabStrip>
-    <Tooltip title={copy.split}><Button className={styles['split-toggle']} type="text" disabled={!canSplit}
-      aria-label={copy.split} aria-pressed={split} icon={<Columns2 size={16} />} onClick={onToggleSplit} /></Tooltip>
     <SessionSwitcher items={entries.map(({ item }) => item)} label={copy.sessionList} activeId={selected} onSelect={select} />
+    <div className={styles['tools-anchor']} ref={toolsAnchor} />
   </div>
 }
 

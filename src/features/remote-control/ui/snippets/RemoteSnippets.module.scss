@@ -10,12 +10,15 @@
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .favorite-filter:global(.ant-btn) {
   width: 30px;
   height: 28px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface-subtle);
   color: var(--text-secondary);
 
   &[aria-pressed="true"] {
@@ -25,14 +28,8 @@
   }
 }
 
-.catalog-row:has(> .favorite) {
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
-
-.favorite,
-.title-favorite { color: var(--warning); }
-
 .title-favorite {
+  color: var(--warning);
   vertical-align: 0.1em;
   margin-inline-start: 8px;
 }
@@ -73,7 +70,8 @@
 .detail-content {
   display: grid;
   align-content: start;
-  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
 .description,
@@ -101,7 +99,7 @@
   align-items: center;
   gap: 7px;
   border-bottom: 1px solid var(--border);
-  color: var(--text-secondary);
+  color: var(--text-muted);
   padding: 4px 10px 4px 12px;
   font-size: 12px;
 
@@ -113,7 +111,10 @@
 .confirm-command {
   margin: 0;
   color: var(--text-primary);
-  padding: 12px 14px;
+  padding: 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  tab-size: 4;
   line-height: 1.6;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
@@ -165,7 +166,9 @@
   > :global(.ant-btn) {
     height: auto;
     min-height: 34px;
-    padding-inline: 8px;
+    min-width: 0;
+    padding-inline: 6px;
+    font-size: 13px;
     white-space: normal;
   }
 }

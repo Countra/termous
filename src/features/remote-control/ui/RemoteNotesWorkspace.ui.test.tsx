@@ -18,7 +18,7 @@ function fixture(multiple = false) {
   const request = vi.fn(async ({operation}) => {
     const action = operation.value.action
     if (action.case === 'list') {
-      const items = forbidden ? [] : [{id:'n',title:'Runbook',group:'',tags:[]}]
+      const items = forbidden ? [] : [{id:'n',title:'Runbook',group:'Release',tags:['deploy','staging']}]
       if (multiple && !forbidden) items.push({id:'other',title:'Other note',group:'',tags:[]})
       return {result:{case:'notes',value:{result:{case:'page',value:{items, nextOffset:0}}}}}
     }
@@ -52,6 +52,17 @@ function fixture(multiple = false) {
   return {open, insert, request, view, holdRead, invalidate: () => notify?.({type:'notes_invalidated'}),
     addressChanged:() => {version++}, edit:() => {version++; revision++}, revoke:() => {forbidden = true}}
 }
+it('目录从摘要展示分组与标签，选中前不加载正文', async () => {
+  const f = fixture()
+  const row = await screen.findByRole('button', {name: 'Runbook'})
+  expect(row).toHaveTextContent('Release · #deploy · #staging')
+  expect(f.request.mock.calls.map(([input]) => input.operation.value.action.case)).toEqual(['list'])
+  expect(row).not.toHaveAttribute('aria-current')
+  fireEvent.click(row)
+  await screen.findByRole('heading', {name: 'Runbook'})
+  expect(row).toHaveAttribute('aria-current', 'true')
+})
+
 it('忽略旧宿主附带的地址，确认时仍重新核验正文', async () => {
   const f = fixture()
   const modal = await f.open()

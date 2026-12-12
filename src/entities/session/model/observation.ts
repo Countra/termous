@@ -1,7 +1,7 @@
 import type { Session } from './types.ts'
 
 // 平台扩展沿用各自的快照字段，界面统一读取型号与网络，也兼容不包含它们的旧快照。
-export function sessionInventoryDetails(session: Session) {
+export function sessionInventoryDetails(session: Pick<Session, 'linux_system_info' | 'windows_system_info'>) {
   const details = session.linux_system_info ?? session.windows_system_info
   return { cpuModel: details?.cpu_model, network: details?.network }
 }

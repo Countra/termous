@@ -257,22 +257,30 @@ test('转发重启预读阻止并发写入，撤权时清理详情并丢弃迟�
   expect(localTransfers).toHaveBeenCalledTimes(1)
 })
 
-test('选中终端时展示分屏中的唯一可见桌面，忽略旧连接并实时撤销隐藏媒体', async () => {
+test('连接详情和桌面活动只跟随当前会话，忽略旧连接和隐藏桌面', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
-  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: { sessions: [{ id: 'ssh', name: 'Existing SSH', kind: 'ssh', generation: '1', state: 'connected' }] } } })
-  const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: { sessions: [
+    { id: 'ssh', name: 'Existing SSH', kind: 'ssh', generation: '1', state: 'connected' },
+    { id: 'desktop', name: 'Existing RDP', kind: 'desktop', generation: '1', state: 'streaming' },
+  ] } } })
+  const reportDesktopActivity = vi.fn()
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request, reportDesktopActivity,
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
   render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
   showSessions()
-  fireEvent.click(await screen.findByRole('button', { name: 'Existing SSH' }))
-  act(() => {
-    mediaFixture.changed?.('desktop', { connectionId: 'connection', title: '分屏桌面', transport: 'h264', phase: 'viewing' })
-    mediaFixture.changed?.('stale', { connectionId: 'old', title: '旧连接桌面', transport: 'h264', phase: 'viewing' })
-  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Existing RDP' }))
+  act(() => mediaFixture.changed?.('desktop', { connectionId: 'old', title: '旧连接桌面', transport: 'h264', phase: 'viewing' }))
   fireEvent.click(screen.getByRole('button', { name: '连接详情' }))
-  await waitFor(() => expect(screen.getByText('分屏桌面')).toBeVisible())
+  await waitFor(() => expect(screen.getByText('控制连接')).toBeVisible())
   expect(screen.queryByText('旧连接桌面')).not.toBeInTheDocument()
-  act(() => mediaFixture.changed?.('desktop', undefined))
-  expect(screen.queryByText('分屏桌面')).not.toBeInTheDocument()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
+
+  act(() => mediaFixture.changed?.('desktop', { connectionId: 'connection', title: '当前桌面', transport: 'h264', phase: 'viewing', controlling: true }))
+  expect(await screen.findByText('当前桌面')).toBeVisible()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: true, controlling: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Existing SSH' }))
+  expect(screen.queryByText('当前桌面')).not.toBeInTheDocument()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
 })
 
 test.each([true, false, undefined])('AI 入口不依赖本机配置或清单权限标记（%s），首次点击才装配工作区', async agentEnabled => {

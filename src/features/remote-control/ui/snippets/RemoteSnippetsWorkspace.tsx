@@ -121,7 +121,7 @@ export function RemoteSnippetsWorkspace({ client, copy, deviceName, active = tru
     })
   }
 
-  return <section className={library.workspace} hidden={!active} aria-label={t('snippets.title')}>
+  return <section className={library.workspace} data-embedded={Boolean(target)} hidden={!active} aria-label={t('snippets.title')}>
     {!target && <header className={library['workspace-header']}>
       <div className={library.heading}>
         <span className={library['heading-mark']}><FileCode2 size={21} strokeWidth={1.65} aria-hidden="true" /></span>

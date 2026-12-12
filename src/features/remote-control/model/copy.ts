@@ -89,7 +89,7 @@ const en = {
   agentNoApprovals: 'No pending approvals',
   syncUnavailable: 'Refresh failed. Previously loaded content is preserved.',
   contentChanged: 'Content changed. Refresh and try again.',
-  quoteAgent: 'Quote selection in AI', agent: 'AI assistant', agentPermission: 'Allow remote AI assistant', sessions: 'Sessions', hosts: 'Hosts', files: 'Files', terminal: 'Terminal', split: 'Split view',
+  quoteAgent: 'Quote selection in AI', agent: 'AI assistant', agentPermission: 'Allow remote AI assistant', sessions: 'Sessions', hosts: 'Hosts', files: 'Files', terminal: 'Terminal',
   uploadHost: 'Upload from controlled computer', downloadHost: 'Download to controlled computer',
   uploadDevice: 'Upload from this device', downloadDevice: 'Download to this device',
   uploadFolderDevice: 'Upload folder from this device', directoryReplace: 'For folders, choose Keep both or Skip.',
@@ -100,6 +100,10 @@ const en = {
   overwrite: 'If the name exists', autoRename: 'Keep both', skip: 'Skip', replaceFile: 'Replace',
   queued: 'Queued', running: 'Transferring', completed: 'Completed', failed: 'Failed', cancelled: 'Cancelled', interrupted: 'Interrupted',
   searchConnections: 'Search hosts or connections', searchSessions: 'Search sessions', clearSearch: 'Clear search',
+  observationFailed: 'Unable to read SSH information. Try again.',
+  observationLarge: 'Too many results. Narrow your search.',
+  processGone: 'This process has exited or is unavailable.',
+  portsUnavailable: 'Port information is unavailable. Remove the port filter and retry.',
   newTerminal: 'Open terminal', newFiles: 'Open files', refresh: 'Refresh', loadingResources: 'Loading resources',
   direct: 'Direct', relay: 'Cloud relay', connecting: 'Connecting', connected: 'Connected', disconnected: 'Disconnected',
   reconnect: 'Reconnect', recovering: 'Reconnecting', connectionFailed: 'Could not connect', resourcesFailed: 'Could not load resources',
@@ -242,7 +246,7 @@ const zh: typeof en = {
   agentNoApprovals: '暂无待审批请求',
   syncUnavailable: '刷新失败，已保留上次内容。',
   contentChanged: '内容已变化，请刷新后重试。',
-  quoteAgent: '引用选区到 AI', agent: 'AI 助手', agentPermission: '允许远程使用 AI 助手', sessions: '会话', hosts: '主机', files: '文件', terminal: '终端', split: '并排显示',
+  quoteAgent: '引用选区到 AI', agent: 'AI 助手', agentPermission: '允许远程使用 AI 助手', sessions: '会话', hosts: '主机', files: '文件', terminal: '终端',
   uploadHost: '上传自被控电脑', downloadHost: '下载到被控电脑',
   uploadDevice: '上传自此设备', downloadDevice: '下载到此设备',
   uploadFolderDevice: '上传此设备的目录', directoryReplace: '传输目录时，请选择保留两者或跳过。',
@@ -253,6 +257,10 @@ const zh: typeof en = {
   overwrite: '文件重名时', autoRename: '保留两者', skip: '跳过', replaceFile: '替换',
   queued: '排队中', running: '传输中', completed: '已完成', failed: '失败', cancelled: '已取消', interrupted: '已中断',
   searchConnections: '搜索主机或连接', searchSessions: '搜索会话', clearSearch: '清除搜索',
+  observationFailed: 'SSH 信息读取失败，请重试。',
+  observationLarge: '结果过多，请缩小查询范围。',
+  processGone: '进程已退出或不可用。',
+  portsUnavailable: '无法获取端口信息，请清除端口筛选后重试。',
   newTerminal: '打开终端', newFiles: '打开文件', refresh: '刷新', loadingResources: '正在读取资源',
   direct: '直连', relay: '云中继', connecting: '连接中', connected: '已连接', disconnected: '已断开',
   reconnect: '重新连接', recovering: '正在恢复连接', connectionFailed: '连接未成功', resourcesFailed: '资源加载失败',
@@ -328,6 +336,9 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_policy_mode_required') return copy.modeRequired
   if (code === 'agent_revision_conflict' || code === 'revision_conflict' || code === 'mcp_conflict') return copy.contentChanged
   if (code === 'remote_agent_disabled') return copy.agentDisabled
+  if (code === 'remote_observation_too_large') return copy.observationLarge
+  if (code === 'remote_process_unavailable') return copy.processGone
+  if (code === 'ssh_windows_ports_unavailable') return copy.portsUnavailable
   if (code === 'remote_agent_unsupported') return copy.agentUnsupported
   if (code === 'desktop_capability_unsupported' || code === 'remote_desktop_unsupported') return copy.desktopUnsupported
   if (code === 'remote_agent_restarted') return copy.agentRestarted

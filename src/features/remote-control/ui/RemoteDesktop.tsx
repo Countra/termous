@@ -36,7 +36,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const { i18n } = useTranslation()
   const copy = desktopCopy(i18n.language?.startsWith('zh') ?? false)
   const root = useRef<HTMLDivElement>(null), canvas = useRef<HTMLDivElement>(null), video = useRef<HTMLVideoElement>(null)
-  // 窗口模式避开分屏裁剪；全屏时浮层必须属于当前全屏元素。
+  // 窗口模式下浮层挂到页面，避免被会话容器裁剪。全屏时浮层必须属于当前全屏元素。
   const getContainer = useCallback(() => {
     const target = root.current
     return target && document.fullscreenElement === target ? target : document.body

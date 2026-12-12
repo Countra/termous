@@ -13,6 +13,51 @@ import { RemoteTerminal } from './RemoteTerminal'
 const toolsWidthKey = 'termous.remote-workbench.terminal-tools-width.v1'
 afterEach(() => localStorage.removeItem(toolsWidthKey))
 
+test('只读 SSH 通过右侧工具栏切换系统信息与进程，不申请输入权', async () => {
+  await changeLanguage('zh-CN')
+  const copy = remoteCopy('zh-CN')
+  const connection = { id: 'connection', scope: { controller_id: 'viewer', generation: '1' } } as RemoteConnection
+  const client = new RemoteClient({} as ConstructorParameters<typeof RemoteClient>[0], connection)
+  const calls: string[] = []
+  vi.spyOn(client, 'request').mockImplementation(async input => {
+    if (input.operation?.case === 'session') {
+      const action = input.operation.value.action
+      calls.push(action ?? '')
+      if (action === 'attach') return create(ResponseSchema, { result: { case: 'attachment', value: { streamId: 'output' } } })
+      if (action === 'control_status') return create(ResponseSchema, { result: { case: 'control', value: { ownerDeviceId: 'other', generation: 1n } } })
+    }
+    return create(ResponseSchema)
+  })
+  const session = create(SessionSchema, { id: 's', kind: 'ssh', generation: 1n, state: 'connected' })
+  function Fixture() {
+    const [host, setHost] = useState<HTMLDivElement | null>(null)
+    const [toggle, setToggle] = useState<HTMLDivElement | null>(null)
+    return <App><RemoteTerminal client={client} session={session} copy={copy} theme="dark"
+      observation={{ system: <span>主机摘要</span>, processes: <span>进程列表</span> }}
+      librarySlot={host && toggle ? { host, toggle, width: 960 } : undefined} /><div ref={setToggle} /><div ref={setHost} /></App>
+  }
+  const view = render(<Fixture />)
+  expect(screen.queryByText('主机摘要')).toBeNull()
+  const toggle = await screen.findByRole('button', { name: copy.showTerminalTools })
+  const frame = document.getElementById(toggle.getAttribute('aria-controls')!)!
+  expect(frame).toHaveAttribute('inert')
+  expect(screen.queryByRole('button', { name: '系统信息' })).toBeNull()
+  fireEvent.click(toggle)
+  expect(screen.getByRole('button', { name: copy.hideTerminalTools })).toBe(toggle)
+  await screen.findByText('主机摘要')
+  fireEvent.click(await screen.findByRole('tab', { name: '进程' }))
+  await screen.findByText('进程列表')
+  expect(screen.queryByText('主机摘要')).toBeNull()
+  fireEvent.keyDown(frame, { key: 'Escape' })
+  expect(frame).toHaveAttribute('inert')
+  await waitFor(() => expect(toggle).toHaveFocus())
+  fireEvent.click(toggle)
+  await screen.findByText('进程列表')
+  expect(calls).not.toContain('control_acquire')
+  view.unmount()
+  client.dispose()
+})
+
 test('命令片段等待主机确认，输入权被收回会关闭待执行预览', async () => {
   await changeLanguage('zh-CN')
   const connection = { id: 'connection', scope: { controller_id: 'phone', generation: '1' } } as RemoteConnection
@@ -22,7 +67,7 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   let receive!: (frame: StreamFrame) => Promise<void> | void
   vi.spyOn(client, 'stream').mockImplementation((_, callback) => { receive = callback; return () => {} })
   const send = vi.spyOn(client, 'send').mockResolvedValue()
-  const entry = { id: 'snippet', name: '构建脚本', version: '2026-12-05T01:00:00Z' }
+  const entry = { id: 'snippet', name: '构建脚本', description: '构建发布包', favorite: true, version: '2026-12-05T01:00:00Z' }
   const verify = vi.fn(async () => create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } }))
   const request = vi.spyOn(client, 'request').mockImplementation(async input => {
     if (input.operation?.case === 'session') {
@@ -43,8 +88,9 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   const session = create(SessionSchema, { id: 'session', generation: 1n })
   function Fixture({ width, available = true }: { width: number; available?: boolean }) {
     const [host, setHost] = useState<HTMLDivElement | null>(null)
+    const [toggle, setToggle] = useState<HTMLDivElement | null>(null)
     return <App><RemoteTerminal client={client} session={session} copy={copy} theme="dark" snippetsAvailable={available}
-      librarySlot={host ? { host, width } : undefined} /><div ref={setHost} /></App>
+      librarySlot={host && toggle ? { host, toggle, width } : undefined} /><div ref={setToggle} /><div ref={setHost} /></App>
   }
   const view = render(<Fixture width={960} />)
   await screen.findByRole('button', { name: copy.releaseControl })
@@ -55,7 +101,10 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
   expect(request.mock.calls.some(([input]) => input.operation?.case === 'snippets')).toBe(false)
   async function chooseSnippet() {
     fireEvent.click(screen.getByRole('button', { name: copy.showTerminalTools }))
-    fireEvent.click(await screen.findByRole('button', { name: /构建脚本/ }))
+    const row = await screen.findByRole('button', { name: '构建脚本' })
+    expect(row).toHaveTextContent('构建发布包')
+    expect(row).not.toHaveTextContent('printf fixture')
+    fireEvent.click(row)
   }
   await chooseSnippet()
   const panel = () => screen.getByRole('complementary', { name: copy.terminalTools })
@@ -84,15 +133,21 @@ test('命令片段等待主机确认，输入权被收回会关闭待执行预�
 
   let finishVerification!: (response: Response) => void
   verify.mockImplementationOnce(() => new Promise(resolve => { finishVerification = resolve }))
-  fireEvent.click(screen.getByRole('button', { name: '插入终端' }))
+  fireEvent.click(await screen.findByRole('button', { name: '插入终端' }))
   await waitFor(() => expect(verify).toHaveBeenCalledTimes(3))
-  fireEvent.click(within(panel()).getByRole('button', { name: copy.hideTerminalTools }))
+  expect(within(panel()).queryByRole('button', { name: copy.hideTerminalTools })).toBeNull()
+  let finishTransition!: () => void
+  const finished = new Promise<void>(resolve => { finishTransition = resolve })
+  Object.defineProperty(frame, 'getAnimations', { value: () => [{ transitionProperty: '--workspace-sidebar-progress', finished }] })
+  fireEvent.click(screen.getByRole('button', { name: copy.hideTerminalTools }))
   expect(frame).toHaveAttribute('inert')
-  expect(screen.queryByText('printf fixture')).not.toBeInTheDocument()
+  expect(screen.getByText('printf fixture')).toBeInTheDocument()
   await waitFor(() => expect(screen.getByRole('button', { name: copy.showTerminalTools })).toHaveFocus())
   await act(async () => finishVerification(create(ResponseSchema, { result: { case: 'snippets', value: { result: { case: 'rendered', value: { text: 'printf fixture' } } } } })))
   expect(send.mock.calls.filter(([frame]) => frame.kind === 'terminal_snippet')).toHaveLength(1)
 
+  await act(async () => finishTransition())
+  expect(screen.queryByText('printf fixture')).not.toBeInTheDocument()
   await chooseSnippet()
   fireEvent.click(await screen.findByRole('button', { name: '执行命令' }))
   expect(await screen.findByText('执行此命令？')).toBeInTheDocument()

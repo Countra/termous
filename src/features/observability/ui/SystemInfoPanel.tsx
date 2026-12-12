@@ -13,10 +13,15 @@ import {
 import { Button, Flex, Skeleton, Tooltip, Typography } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { DisclosureIcon, uiStyles, WorkspaceEmptyState as WorkbenchEmptyState } from '#shared/ui'
-import { sessionInventoryDetails, type NetworkInfo, type NetworkInterface, type Session } from '#entities/session'
-import { canRefreshSessionInventory } from '../model/sessionInventoryDemand'
-import { formatWorkbenchTime } from '../model/workbenchFormatters'
-import styles from './WorkbenchDetails.module.scss'
+import { sessionInventoryDetails, supportsSessionTool, type NetworkInfo, type NetworkInterface, type Session } from '#entities/session'
+import styles from './SystemInfoPanel.module.scss'
+
+type InfoSession = Pick<Session, 'kind' | 'status' | 'inventory_status' | 'inventory_message' | 'linux_system_info' | 'windows_system_info' | 'system_info' | 'ssh_runtime'>
+
+function formatWorkbenchTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+}
 
 type WorkbenchTranslate = (key: string, options?: Record<string, string | number>) => string
 
@@ -28,21 +33,21 @@ interface SystemInfoTreeNode {
   children?: SystemInfoTreeNode[]
 }
 
-interface WorkbenchSystemInfoPanelProps {
-  session: Session | null
+interface SystemInfoPanelProps {
+  session: InfoSession | null
   t: WorkbenchTranslate
   requesting: boolean
   requestError: string
   onRetry: () => void
 }
 
-export function WorkbenchSystemInfoPanel({
+export function SystemInfoPanel({
   session,
   t,
   requesting,
   requestError,
   onRetry,
-}: WorkbenchSystemInfoPanelProps) {
+}: SystemInfoPanelProps) {
   const status = session?.inventory_status ?? 'idle'
   const linux = session?.linux_system_info
   const windows = session?.windows_system_info
@@ -119,7 +124,7 @@ export function WorkbenchSystemInfoPanel({
             <Server size={14} />
             {platform === 'windows' || platform === 'linux' ? t(`hosts.platform.${platform}`) : platform || t('fields.none')}
           </span>
-          {canRefreshSessionInventory(session) && (
+          {supportsSessionTool(session.ssh_runtime, 'inventory') && (
             <Tooltip title={t('workbench.systemInfo.refresh')}>
               <Button
                 type="text"

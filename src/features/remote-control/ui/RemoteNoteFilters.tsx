@@ -1,12 +1,13 @@
-import { Button, Input, Spin, Tooltip } from 'antd'
-import { Check, FolderClosed, RefreshCw, Search, Tag, type LucideIcon } from 'lucide-react'
+import { Button, Spin } from 'antd'
+import { Check, FolderClosed, Tag, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { NoteGroupEntry } from '@termous/remote-protocol'
 import type { RemoteClient } from '#entities/remote-control'
-import { SelectControl, uiStyles } from '#shared/ui'
+import { SelectControl } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import { ungroupedNotes, type NoteFilters } from '../model/remoteNotes'
 import { useRemoteNoteTagOptions } from '../model/useRemoteNoteTagOptions'
+import { LibrarySearch } from './RemoteLibraryCatalog'
 import styles from './RemoteLibrary.module.scss'
 
 interface Props {
@@ -24,8 +25,6 @@ interface Props {
   onRefresh(): void
 }
 
-const searchClass = `${uiStyles['search-input']} ${uiStyles['compact-search-input']} ${styles.search} termous-search-input`
-
 function FilterOption({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return <span className={styles['filter-option']}>
     <Icon size={14} strokeWidth={1.65} aria-hidden="true" />
@@ -38,18 +37,8 @@ export function RemoteNoteFilters({ client, copy, filters, filterRevision, group
   const { groupId, tag } = filters
   const groupLabel = groupId === ungroupedNotes ? copy.ungroupedNotes : groups?.find(group => group.id === groupId)?.name
   return <div className={styles.filters}>
-    <div className={styles['search-row']}>
-      <Input className={searchClass} prefix={<Search size={15} aria-hidden="true" />} value={text} maxLength={128} allowClear
-        placeholder={copy.searchNotes} aria-label={copy.searchNotes} title={copy.noteSearchScope} onChange={event => onTextChange(event.target.value)}
-        onCompositionStart={() => onCompositionChange(true)} onCompositionEnd={event => {
-          onCompositionChange(false)
-          onTextChange(event.currentTarget.value)
-        }}
-        onPressEnter={event => { if (!event.nativeEvent.isComposing) onSearchSubmit() }} />
-      <Tooltip title={copy.reloadNotes} trigger={['hover', 'focus']}>
-        <Button type="text" className={styles['toolbar-button']} aria-label={copy.reloadNotes} icon={<RefreshCw size={14} />} onClick={onRefresh} />
-      </Tooltip>
-    </div>
+    <LibrarySearch label={copy.searchNotes} hint={copy.noteSearchScope} refreshLabel={copy.reloadNotes}
+      value={text} onChange={onTextChange} onCompositionChange={onCompositionChange} onSubmit={onSearchSubmit} onRefresh={onRefresh} />
     {(groups || tagsSupported) && <div className={styles['filter-row']}>
       {groups && <SelectControl className={groupLabel ? `${styles['filter-control']} ${styles['filter-active']}` : styles['filter-control']}
         size="small" variant="borderless" aria-label={copy.noteGroup} value={groupLabel ? groupId : ''} title={groupLabel ?? copy.noteGroup}

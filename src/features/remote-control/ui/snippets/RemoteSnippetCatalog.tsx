@@ -1,12 +1,13 @@
-import { Button, Input, Skeleton, Tooltip } from 'antd'
-import { Check, ChevronDown, ChevronRight, FileCode2, FolderClosed, RefreshCw, Search, SearchX, Star } from 'lucide-react'
+import { Button, Skeleton, Tooltip } from 'antd'
+import { Check, ChevronDown, FolderClosed, SearchX, Star } from 'lucide-react'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { SelectControl, uiStyles } from '#shared/ui'
+import { SelectControl } from '#shared/ui'
 import { remoteErrorText, type RemoteCopy } from '../../model/copy'
 import { ungroupedSnippets } from '../../model/remoteSnippets'
 import type { useRemoteSnippets } from '../../model/useRemoteSnippets'
 import { RemoteFeedback } from '../RemoteFeedback'
+import { LibraryRow, LibrarySearch } from '../RemoteLibraryCatalog'
 import library from '../RemoteLibrary.module.scss'
 import styles from './RemoteSnippets.module.scss'
 
@@ -41,16 +42,8 @@ export function RemoteSnippetCatalog({ model, copy, onSelect }: Props) {
 
   return <aside className={library.catalog} aria-label={t('snippets.list')}>
     <div className={library.filters}>
-      <div className={library['search-row']}>
-        <Input className={`${uiStyles['search-input']} ${uiStyles['compact-search-input']} ${library.search} termous-search-input`}
-          value={text} maxLength={128} allowClear prefix={<Search size={15} aria-hidden="true" />}
-          aria-label={t('snippets.searchPlaceholder')} placeholder={t('remoteSnippets.search')}
-          onChange={event => changeSearch(event.target.value)} onCompositionStart={() => { composing.current = true }}
-          onCompositionEnd={event => { composing.current = false; changeSearch(event.currentTarget.value) }} />
-        <Tooltip title={copy.refresh} trigger={['hover', 'focus']}>
-          <Button type="text" className={library['toolbar-button']} aria-label={copy.refresh} icon={<RefreshCw size={14} />} onClick={model.refresh} />
-        </Tooltip>
-      </div>
+      <LibrarySearch label={t('snippets.searchPlaceholder')} placeholder={t('remoteSnippets.search')} refreshLabel={copy.refresh}
+        value={text} onChange={changeSearch} onCompositionChange={value => { composing.current = value }} onRefresh={model.refresh} />
       <div className={styles['filter-row']}>
         <SelectControl className={`${library['filter-control']} ${groupId ? library['filter-active'] : ''}`}
           size="small" variant="borderless" aria-label={t('snippets.group')} title={groupLabel} value={groupId}
@@ -79,15 +72,10 @@ export function RemoteSnippetCatalog({ model, copy, onSelect }: Props) {
         </Button>}
       </div>}
       {items.length > 0 && <ul className={library['item-list']}>
-        {items.map(item => <li key={item.id}>
-          <button type="button" className={`${library['item-row']} ${styles['catalog-row']}`} aria-current={item.id === model.selected ? 'true' : undefined}
-            aria-label={item.name} title={item.name} onClick={() => onSelect(item.id)}>
-            <FileCode2 className={library['item-icon']} size={15} strokeWidth={1.65} aria-hidden="true" />
-            <span className={library['row-copy']}>{item.name}</span>
-            {item.favorite ? <Star size={12} fill="currentColor" className={styles.favorite} aria-hidden="true" />
-              : <ChevronRight className={library['row-arrow']} size={14} aria-hidden="true" />}
-          </button>
-        </li>)}
+        {items.map(item => <LibraryRow key={item.id} kind="snippet" title={item.name} favorite={item.favorite}
+          metadata={[item.shell !== 'any' ? t(`snippets.shell.${item.shell}`) : undefined,
+            model.groups?.find(group => group.id === item.group_id)?.name, item.description || item.tags?.join(' · ')]}
+          selected={item.id === model.selected} onSelect={() => onSelect(item.id)} />)}
       </ul>}
     </div>
     {Boolean(model.page?.nextOffset) && <div className={`${library.pagination} ${styles['load-more']}`}>

@@ -10,6 +10,7 @@ import { formatBytes } from '#shared/format'
 import { useElementWidth, useRafResizablePanelWidth } from '#shared/hooks'
 import { customSelectStyles, PanelToggleButton, SidebarResizeHandle, uiStyles } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
+import { useRemoteObservation } from './useRemoteObservation'
 import { RemoteSessionPanels } from './RemoteSessionPanels'
 import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
@@ -111,9 +112,6 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   })
   const connectionId = connection?.id
   const connectionGeneration = connection?.scope.generation
-  const desktops = Object.values(mediaDetails).filter(detail => detail.connectionId === connectionId)
-  const desktopViewing = !closed && desktops.some(detail => detail.phase === 'viewing')
-  const desktopControlling = !closed && desktops.some(detail => detail.controlling)
 
   useEffect(() => {
     if (!connectionId) return
@@ -121,10 +119,6 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       if (id === connectionId) setClosed(true)
     })
   }, [bridge, connectionId])
-
-  useEffect(() => {
-    if (connectionId && connectionGeneration) bridge.reportDesktopActivity?.(connectionId, connectionGeneration, { viewing: desktopViewing, controlling: desktopControlling })
-  }, [bridge, connectionId, connectionGeneration, desktopViewing, desktopControlling])
 
   const refresh = useCallback(async (scope: 'all' | 'inventory' = 'all') => {
     const current = liveClient.current
@@ -284,6 +278,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const stats = connection?.stats
   const path = closed ? copy.disconnected : connection?.state === 'recovering' ? copy.recovering : stats?.path === 'relay' ? copy.relay : stats?.path === 'direct' ? copy.direct : connecting ? copy.connecting : copy.connected
   const ready = !closed && !connecting && connection?.state === 'connected'
+  const observation = useRemoteObservation(closed ? undefined : client, tabs, inventory, ready, bootstrap.theme, copy, connection?.capabilities)
   const readMessage = remoteErrorText(copy, readError)
   const forwardingAvailable = inventory?.forwardingEnabled === true && connection?.capabilities?.includes(forwardingCapability) === true
   const noteForwardRuntime = useMemo(() => client && remoteNoteForwarding(client), [client])
@@ -336,10 +331,14 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         navigate('forwarding')
       }}
     : undefined
-  // 分屏可能选中终端，旁边的唯一可见桌面仍应出现在连接详情中。
-  const visibleMedia = Object.entries(mediaDetails).filter(([key, value]) => key !== 'host' && value.connectionId === connection?.id)
-  const currentMedia = !ready ? undefined : activeView === 'desktop' ? mediaDetails.host : activeView === 'session'
-    ? mediaDetails[selected] ?? (visibleMedia.length === 1 ? visibleMedia[0][1] : undefined) : undefined
+  const media = activeView === 'desktop' ? mediaDetails.host : activeView === 'session' ? mediaDetails[selected] : undefined
+  const currentMedia = ready && media?.connectionId === connectionId ? media : undefined
+  const desktopViewing = currentMedia?.phase === 'viewing'
+  const desktopControlling = currentMedia?.controlling === true
+  useEffect(() => {
+    if (connectionId && connectionGeneration) bridge.reportDesktopActivity?.(connectionId, connectionGeneration, { viewing: desktopViewing, controlling: desktopControlling })
+  }, [bridge, connectionId, connectionGeneration, desktopViewing, desktopControlling])
+
   const [transferOpen, setTransferOpen] = useState<string>()
   const [transferStatus, setTransferStatus] = useState<RemoteConnectionStatusState>()
   const transferBridge = bridge.remoteFileTransfer
@@ -355,6 +354,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     <DirectTransferContext.Provider value={canTransfer && ready && transferKey ? {
       open: () => setTransferOpen(transferKey), expanded: transferVisible, activity: transferActivity,
     } : undefined}><div className={styles.workbench}>
+    {observation.observers}
     <header ref={header} className={styles.header} data-window-chrome={bridge.windowControls ? bootstrap.platform === 'darwin' ? 'macos' : 'custom' : undefined}>
       <Tooltip title={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} trigger={['hover', 'focus']}><PanelToggleButton ref={sidebarToggle} side="left" expanded={!sidebarCollapsed} className={styles['sidebar-toggle']}
         aria-label={sidebarCollapsed ? copy.showSidebar : copy.hideSidebar} aria-controls="remote-resources"
@@ -406,7 +406,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           <span className={styles['empty-icon']} data-failed><CircleAlert size={28} /></span><h1>{copy.resourcesFailed}</h1><p role="alert">{readMessage}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={refreshing} onClick={() => void refresh()}>{copy.refresh}</Button>
         </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready} /> : activeView === 'session' && tabs.length ?
-          <RemoteSessionPanels onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
+          <RemoteSessionPanels observation={observation.tools} onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
             key={connection?.id} connected={ready} client={client} tabs={tabs} selected={selected} inventory={inventory} localTasks={localTasks} copy={copy} theme={bootstrap.theme} name={name}
             terminalToolsAvailable={!resourcePageVisible} snippetsAvailable={snippetsGranted && !snippetAccessChecking}
             reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}

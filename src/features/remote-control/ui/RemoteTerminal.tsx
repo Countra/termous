@@ -14,17 +14,18 @@ import { TerminalOutput } from '../model/terminalOutput'
 import { remoteErrorText, type RemoteCopy } from '../model/copy'
 import styles from './RemoteTerminal.module.scss'
 import { RemoteFeedback, RemoteFeedbackStack } from './RemoteFeedback'
-import { RemoteTerminalTools, type TerminalTool } from './RemoteTerminalTools'
+import { RemoteTerminalTools, type TerminalTool, type ObservationTools } from './RemoteTerminalTools'
 
 interface Props {
   onQuote?: (text: string) => void
   client: RemoteClient; session: Session; copy: RemoteCopy; theme: AppTheme
+  observation?: ObservationTools
   notesAvailable?: boolean; inventoryRevision?: bigint
   snippetsAvailable?: boolean
-  librarySlot?: { host: HTMLElement; width: number }
+  librarySlot?: { host: HTMLElement; toggle: HTMLElement; width: number }
 }
 
-export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAvailable = true, inventoryRevision, snippetsAvailable = false, librarySlot }: Props) {
+export function RemoteTerminal({ client, session, copy, theme, onQuote, observation, notesAvailable = true, inventoryRevision, snippetsAvailable = false, librarySlot }: Props) {
   const { t } = useTranslation()
   const container = useRef<HTMLDivElement>(null)
   const input = useRef<TerminalInput | null>(null)
@@ -50,7 +51,9 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAva
   const toolsId = useId()
   const toolsToggle = useRef<GetRef<typeof Button>>(null)
   const focusAfterClose = useRef<(() => void) | undefined>(undefined)
-  const toolsAvailable = notesGranted || snippetsGranted
+  const observed = librarySlot ? observation : undefined
+  const firstObservation = observed?.system ? 'system' : observed?.monitor ? 'monitor' : observed?.processes ? 'processes' : undefined
+  const toolsAvailable = notesGranted || snippetsGranted || Boolean(firstObservation)
   const toolsVisible = toolsOpen && toolsAvailable
   const ready = phase === 'ready'
   const controlled = control?.ownerDeviceId === client.connection.scope.controller_id && !control?.blockedBy
@@ -69,6 +72,10 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAva
   function closeTools(focus: () => void) {
     focusAfterClose.current = focus
     setToolsOpen(false)
+  }
+
+  function hideTools() {
+    closeTools(() => toolsToggle.current?.focus({ preventScroll: true }))
   }
 
   const applyControl = (value: ControlLease) => {
@@ -308,9 +315,12 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAva
   else if (controlled) inputStatus = { icon: Keyboard, label: copy.controlling, tone: 'active' }
   else inputStatus = { icon: LockKeyhole, label: copy.readOnly, title: copy.inputHint }
 
-  const tool = (selectedTool === 'notes' ? notesGranted : snippetsGranted) ? selectedTool : notesGranted ? 'notes' : 'snippets'
+  const selectedAvailable = selectedTool === 'notes' ? notesGranted : selectedTool === 'snippets' ? snippetsGranted : observed?.[selectedTool]
+  const tool: TerminalTool = selectedAvailable ? selectedTool : notesGranted ? 'notes' : firstObservation ?? 'snippets'
   const toggleLabel = toolsVisible ? copy.hideTerminalTools : copy.showTerminalTools
-  const toolNames = [notesGranted && copy.notes, snippetsGranted && t('snippets.title')].filter(Boolean).join(' / ')
+  const toolNames = [notesGranted && copy.notes, observed?.system && t('workbench.detailsTabs.systemInfo'),
+    observed?.monitor && t('workbench.detailsTabs.systemMonitor'), observed?.processes && t('workbench.detailsTabs.processes'),
+    snippetsGranted && t('snippets.title')].filter(Boolean).join(' / ')
   const canSend = controlled && ready && !uncertain
 
   return <div className={styles.terminal}>
@@ -333,10 +343,6 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAva
         <Tooltip title={copy.inputStatus}>
           <Button type="text" size="small" disabled={!ready} icon={<RefreshCw size={14} />} aria-label={copy.inputStatus} onClick={() => void act('control_status')} />
         </Tooltip>
-        {toolsAvailable && <Tooltip title={`${toggleLabel} · ${toolNames}`} trigger={['hover', 'focus']}>
-          <PanelToggleButton ref={toolsToggle} side="right" expanded={toolsVisible} aria-label={toggleLabel}
-            aria-controls={toolsId} onClick={() => setToolsOpen(value => !value)} />
-        </Tooltip>}
       </div>
     </div>
     <div ref={container} className={styles.viewport} />
@@ -345,9 +351,14 @@ export function RemoteTerminal({ client, session, copy, theme, onQuote, notesAva
       {gap ? <RemoteFeedback tone="info" message={copy.gap} closeLabel={copy.close} onClose={() => setGap(false)} /> : null}
       {uncertain && ready ? <RemoteFeedback message={copy.inputUncertain} action={<Button size="small" loading={busy} onClick={() => void act('control_status')}>{copy.inputStatus}</Button>} /> : null}
     </RemoteFeedbackStack>
-    {toolsAvailable && librarySlot && createPortal(<RemoteTerminalTools id={toolsId} client={client} copy={copy} width={librarySlot.width}
+    {toolsAvailable && librarySlot && createPortal(
+      <Tooltip title={`${toggleLabel} · ${toolNames}`} trigger={['hover', 'focus']}>
+        <PanelToggleButton ref={toolsToggle} side="right" expanded={toolsVisible} aria-label={toggleLabel}
+          aria-controls={toolsId} onClick={() => toolsVisible ? hideTools() : setToolsOpen(true)} />
+      </Tooltip>, librarySlot.toggle)}
+    {toolsAvailable && librarySlot && createPortal(<RemoteTerminalTools observation={observed} id={toolsId} client={client} copy={copy} width={librarySlot.width}
       expanded={toolsVisible}
-      selected={tool} select={setSelectedTool} close={() => closeTools(() => toolsToggle.current?.focus({ preventScroll: true }))}
+      selected={tool} select={setSelectedTool} close={hideTools}
       scope={[client.connection.id, client.connection.scope.generation, session.id, session.generation, inventoryRevision].join(':')}
       snippetLease={controlled ? String(control?.generation) : 'read-only'}
       notes={notesGranted ? { capture: noteBinding, onInsert: canSend ? (text, binding) => {

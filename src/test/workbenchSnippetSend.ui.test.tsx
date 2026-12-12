@@ -158,6 +158,7 @@ vi.mock('#features/snippets', () => ({
 vi.mock('#features/forwards', () => ({ ForwardSessionPanel: () => null }))
 vi.mock('#features/observability', () => ({
   ProcessPanel: () => null,
+  SystemInfoPanel: () => null,
   SystemMonitorPanel: () => null,
 }))
 vi.mock('#features/alias', () => ({ AliasPanel: () => null }))

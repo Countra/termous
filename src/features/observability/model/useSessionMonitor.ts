@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { MonitorControl, MonitorListener, MonitorSnapshot, MonitorStatus, MonitorSubscription } from '#entities/observability'
-import type { ObservabilityGateway } from './contracts'
+import type { ObservabilityReader } from './contracts'
 
 export interface MonitorTrendSample {
   time: number
@@ -37,10 +37,11 @@ const initialState: MonitorState = {
 }
 
 export function useSessionMonitor(
-  api: ObservabilityGateway,
+  api: ObservabilityReader,
   sessionId: string,
   intervalSeconds: number,
   sharedControl = false,
+  suspended = false,
 ) {
   const socketRef = useRef<MonitorSubscription | null>(null)
   const [control, setControl] = useState<MonitorControl>()
@@ -68,6 +69,7 @@ export function useSessionMonitor(
   }, [intervalSeconds, sharedControl])
 
   useEffect(() => {
+    if (suspended) return
     let disposed = false
     let reconnectCount = 0
     let timer: number | undefined
@@ -173,7 +175,7 @@ export function useSessionMonitor(
       socketRef.current = null
       socket?.close()
     }
-  }, [api, attempt, sessionId, sharedControl])
+  }, [api, attempt, sessionId, sharedControl, suspended])
 
   function setSamplingPaused(value: boolean) {
     socketRef.current?.send({ type: value ? 'pause' : 'resume' })

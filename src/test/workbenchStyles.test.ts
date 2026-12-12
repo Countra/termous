@@ -11,6 +11,7 @@ const pageStyles = readSource('../widgets/workbench/ui/WorkbenchPage.module.scss
 const statusStyles = readSource('../widgets/workbench/ui/WorkbenchTerminalStatusBar.module.scss')
 const sessionStyles = readSource('../features/session-tabs/ui/SessionTabs.module.scss')
 const detailsStyles = readSource('../widgets/workbench/ui/WorkbenchDetails.module.scss')
+const systemInfoStyles = readSource('../features/observability/ui/SystemInfoPanel.module.scss')
 const featureSidePanelStyles = readSource('../shared/ui/FeatureSidePanel.module.scss')
 const sessionTabButtonSource = readSource('../shared/ui/SessionTabButton.tsx')
 const sessionTabStripSource = readSource('../shared/ui/SessionTabStrip.tsx')
@@ -61,7 +62,7 @@ test('工作台模块保留 Portal 边界与详情树层级', () => {
     /\.session-tab-color-popover :global\(\.ant-popover-inner\)/,
   )
   assert.match(
-    detailsStyles,
+    systemInfoStyles,
     /\.system-info-tree-node\.level-2 \.system-info-tree-row\s*\{[^}]*grid-template-columns:\s*minmax\(48px, 0\.42fr\) minmax\(0, 1fr\);/s,
   )
   assert.match(

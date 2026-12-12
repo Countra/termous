@@ -389,7 +389,7 @@ test('全屏状态切换不重建观看，显示设置浮层保持在桌面容�
   }
 })
 
-test('窗口模式浮层使用页面容器，避免分屏面板裁剪详情和下拉菜单', async () => {
+test('窗口模式浮层使用页面容器，避免会话容器裁剪详情和下拉菜单', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
   const view = render(<RemoteDesktop client={desktopClient()} session={session} active />, { wrapper: WithoutMotion })
   await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))

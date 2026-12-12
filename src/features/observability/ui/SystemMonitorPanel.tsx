@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import type { ThemeMode } from '#shared/theme'
 import { SelectControl, WorkspaceEmptyState } from '#shared/ui'
-import { observationSessionKey, type ObservabilityGateway, type ObservabilitySessionContext } from '../model/contracts'
+import { observationSessionKey, type ObservabilityReader, type ObservabilitySessionContext } from '../model/contracts'
 import { useSessionMonitor } from '../model/useSessionMonitor'
 import { monitorCapabilities, supportsSessionTool } from '#entities/session'
 import { MonitorFilesystems } from './MonitorFilesystems'
@@ -17,10 +17,11 @@ import styles from './SystemMonitorPanel.module.scss'
 
 export interface SystemMonitorPanelProps {
   slot: HTMLDivElement | null
-  api: ObservabilityGateway
+  api: ObservabilityReader
   sessions: readonly ObservabilitySessionContext[]
   activeSessionId?: string
   visible: boolean
+  suspended?: boolean
   theme: ThemeMode
   inventoryRequesting: boolean
   inventoryRequestError: string
@@ -30,7 +31,7 @@ export interface SystemMonitorPanelProps {
 const intervalOptions = [2, 5, 10, 30]
 
 export function SystemMonitorPanel({
-  api, sessions, activeSessionId, visible, theme, slot,
+  api, sessions, activeSessionId, visible, suspended, theme, slot,
   inventoryRequesting, inventoryRequestError, onRetryInventory,
 }: SystemMonitorPanelProps) {
   const { t } = useTranslation()
@@ -44,6 +45,7 @@ export function SystemMonitorPanel({
           <SessionMonitor
             key={observationSessionKey(session)}
             api={api}
+            suspended={suspended}
             session={session}
             slot={show ? slot : null}
             theme={theme}
@@ -65,7 +67,8 @@ export function SystemMonitorPanel({
 }
 
 interface SessionMonitorProps {
-  api: ObservabilityGateway
+  suspended?: boolean
+  api: ObservabilityReader
   session: ObservabilitySessionContext
   slot: HTMLDivElement | null
   theme: ThemeMode
@@ -75,7 +78,7 @@ interface SessionMonitorProps {
 }
 
 const SessionMonitor = memo(function SessionMonitor({
-  api, session, slot, theme, inventoryRequesting, inventoryRequestError, onRetryInventory,
+  api, session, slot, theme, suspended, inventoryRequesting, inventoryRequestError, onRetryInventory,
 }: SessionMonitorProps) {
   const { t, i18n } = useTranslation()
   const [intervalSeconds, setIntervalSeconds] = useState(5)
@@ -83,7 +86,7 @@ const SessionMonitor = memo(function SessionMonitor({
   const [networkName, setNetworkName] = useState<string>()
   const [diskName, setDiskName] = useState<string>()
   const sharedControl = monitorCapabilities(session.ssh_runtime).shared_control === true
-  const monitor = useSessionMonitor(api, session.id, intervalSeconds, sharedControl)
+  const monitor = useSessionMonitor(api, session.id, intervalSeconds, sharedControl, suspended)
   const waitingForControl = sharedControl && (!monitor.control || monitor.connection !== 'open')
   const disks = monitor.sample?.disk_io.devices
 

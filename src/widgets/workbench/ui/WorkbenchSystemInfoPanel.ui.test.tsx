@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { Session } from '#entities/session'
-import { WorkbenchSystemInfoPanel } from './WorkbenchSystemInfoPanel'
+import { SystemInfoPanel as WorkbenchSystemInfoPanel } from '#features/observability'
 
 const windows = {
   hostname: 'example', os_name: 'Windows', os_version: '10', build: '1', logical_processors: 8,

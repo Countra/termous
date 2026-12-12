@@ -45,18 +45,18 @@ test('键盘切换复用标签导航，保留终端状态，关闭视图不触�
   expect(select).not.toHaveBeenCalled()
 })
 
-test('跨类型并排显示保持两边内容，关闭并排后仅显示选中会话', () => {
+test('终端和文件标签只显示当前会话，切回时保留原有内容', () => {
   const files = create(SessionSchema, { id: 'files', kind: 'files', state: 'connected', name: 'files' })
-  render(<RemoteSessionPanels client={{} as RemoteClient} tabs={[tabs[0]!, files]} selected="one" copy={copy} theme="dark"
-    name={session => session.name} select={vi.fn()} close={vi.fn()} changed={vi.fn()} />)
-  const split = screen.getByRole('button', { name: copy.split })
-  expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
-  fireEvent.click(split)
-  expect(screen.getAllByRole('tabpanel')).toHaveLength(2)
-  expect(split).toHaveAttribute('aria-pressed', 'true')
-  fireEvent.click(split)
-  expect(screen.getAllByRole('tabpanel')).toHaveLength(1)
-  expect(split).toHaveAttribute('aria-pressed', 'false')
+  const props = { client: {} as RemoteClient, tabs: [tabs[0]!, files], copy, theme: 'dark' as const,
+    name: (session: Session) => session.name, select: vi.fn(), close: vi.fn(), changed: vi.fn() }
+  const view = render(<RemoteSessionPanels {...props} selected="one" />)
+  const terminal = screen.getByLabelText('草稿-one')
+  expect(screen.getByRole('tabpanel')).toContainElement(terminal)
+  view.rerender(<RemoteSessionPanels {...props} selected="files" />)
+  expect(screen.getByRole('tabpanel')).toHaveTextContent('远端文件')
+  expect(terminal).not.toBeVisible()
+  view.rerender(<RemoteSessionPanels {...props} selected="one" />)
+  expect(screen.getByRole('tabpanel')).toContainElement(terminal)
 })
 
 test('远控会话列表按清单展示配置、来源和指纹确认，并切换已打开的视图', async () => {

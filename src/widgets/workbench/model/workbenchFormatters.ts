@@ -1,13 +1,5 @@
 import type { Session } from '#entities/session'
 
-export function formatWorkbenchTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) {
-    return value
-  }
-  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-}
-
 export function formatSessionDuration(session: Session, now: number) {
   // 建连过程不计作在线时长，结束后仅使用会话自身的时间戳。
   const live = session.status === 'connected'

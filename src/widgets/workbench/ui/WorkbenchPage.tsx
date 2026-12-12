@@ -54,6 +54,7 @@ import { FirewallPanel, type FirewallGateway } from '#features/firewall'
 import {
   ProcessPanel,
   SystemMonitorPanel,
+  SystemInfoPanel as WorkbenchSystemInfoPanel,
   type ObservabilityGateway,
 } from '#features/observability'
 import { ServicePanel, type ServiceGateway } from '#features/service'
@@ -99,7 +100,6 @@ import {
   SnippetVariablePrompt,
   WorkbenchSnippetPanel,
 } from './WorkbenchSnippetPanel'
-import { WorkbenchSystemInfoPanel } from './WorkbenchSystemInfoPanel'
 import { WorkbenchTerminalPanel } from './WorkbenchTerminalPanel'
 import { RelatedNotes } from '#features/notes'
 import type { NoteGateway, NoteResource } from '#entities/note'
