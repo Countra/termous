@@ -1,94 +1,171 @@
-import { Button, Modal, Popconfirm, Radio, Select } from 'antd'
-import { SlidersHorizontal } from 'lucide-react'
-import { useState } from 'react'
+import { Modal, Popconfirm } from 'antd'
+import { ChevronDown, CircleCheck, FolderCog, LoaderCircle, Server, X } from 'lucide-react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { describeCommandEnvironment } from '#common/contracts'
+import type { CommandContextInput } from '#entities/command-dispatch'
 import { sessionCommandMode, type Session } from '#entities/session'
-import { environmentSessionKey, supportsMode, type DispatchMode } from '../model/commandEnvironment'
+import { TermousApiError } from '#shared/api'
+import { FilterPopover, modalSurfaceStyles, SelectControl } from '#shared/ui'
+import { environmentSessionKey, supportsMode } from '../model/commandEnvironment'
 import type { useCommandEnvironment } from '../model/useCommandEnvironment'
+import { useCommandPresets } from '../model/useCommandPresets'
+import { useCommandDispatchRuntime } from '../runtime/commandDispatchContext'
 import { CommandEnvironmentEditor } from './CommandEnvironmentEditor'
+import { CommandEnvironmentMenu, CommandModeIcon } from './CommandEnvironmentMenu'
+import { CommandEnvironmentManager, type CommandEnvironmentDirectory } from './environment/CommandEnvironmentManager'
+import dialog from './EnvironmentDialog.module.scss'
 import styles from './CommandEnvironment.module.scss'
 
 interface PickerProps {
+  directory: CommandEnvironmentDirectory
   environment: ReturnType<typeof useCommandEnvironment>
   targets: Session[]
   resolveTitle: (session: Session) => string
   disabled: boolean
+  onBusyChange: (value: boolean) => void
 }
 
-export function CommandEnvironmentPicker(props: PickerProps) {
-  const { environment, targets, disabled } = props
+export function CommandEnvironmentPicker({ environment, targets, directory, resolveTitle, disabled, onBusyChange }: PickerProps) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const first = targets[0] && environment.contexts.get(environmentSessionKey(targets[0]))
-  const label = environment.mode !== 'configured' ? t(`commandDispatch.environment.${environment.mode}`)
-    : first && targets.length === 1 ? first.name || t('commandDispatch.environment.temporary')
-    : t('commandDispatch.environment.coverage', { count: environment.contexts.size, total: targets.length })
-  return <>
-    <button type="button" className={styles.trigger} disabled={disabled || !targets.length}
-      aria-label={t('commandDispatch.environment.title')} title={label} aria-haspopup="dialog" aria-expanded={open}
-      data-active={environment.mode !== 'auto'} onClick={() => setOpen(true)}>
-      <SlidersHorizontal size={14} aria-hidden="true" /><span>{label}</span>
-    </button>
-    {open && !!targets.length && <EnvironmentDialog key={JSON.stringify(targets.map(environmentSessionKey))}
-      {...props} onClose={() => setOpen(false)} />}
-  </>
-}
-
-const modes = ['auto', 'interactive', 'isolated', 'configured'] as const
-
-function EnvironmentDialog({ targets, environment, resolveTitle, onClose }: PickerProps & { onClose: () => void }) {
-  const { t } = useTranslation()
-  const [mode, setMode] = useState<DispatchMode>(environment.mode)
+  const { api } = useCommandDispatchRuntime()
+  const [view, setView] = useState<'menu' | 'custom' | 'manage'>()
   const [busy, setBusy] = useState(false)
-  const [id, setId] = useState(() => targets.find(target => !environment.contexts.has(environmentSessionKey(target)))?.id)
-  const current = targets.find(target => target.id === id) ?? targets[0]!
-  const context = environment.contexts.get(environmentSessionKey(current))
-  const next = targets.find(target => target !== current && !environment.contexts.has(environmentSessionKey(target)))
-  const supported = (option: DispatchMode) => targets.every(target => supportsMode(target, option))
-  const defaults = new Set(targets.map(target => sessionCommandMode(target.ssh_runtime)))
-  const defaultMode = defaults.size === 1 && defaults.has('interactive') ? 'interactive'
-    : defaults.size === 1 && defaults.has('isolated') ? 'isolated' : 'auto'
+  const [targetId, setTargetId] = useState('')
+  const trigger = useRef<HTMLButtonElement>(null)
+  const owner = useRef<typeof api | null>(null)
+  const { mode, contexts } = environment
+  const bound = (target: Session) => contexts.get(environmentSessionKey(target))
+  const single = targets.length === 1
+  const first = targets[0] && bound(targets[0])
+  const missing = targets.filter(target => !bound(target))
+  const coverage = t('commandDispatch.environment.coverage', { count: targets.length - missing.length, total: targets.length })
+  const firstMode = targets[0] && sessionCommandMode(targets[0].ssh_runtime)
+  const defaultMode = (firstMode === 'interactive' || firstMode === 'isolated')
+    && targets.every(item => sessionCommandMode(item.ssh_runtime) === firstMode) ? firstMode : undefined
+  const label = mode === 'auto' && defaultMode
+    ? t('commandDispatch.environment.autoLabel', { mode: t(`commandDispatch.environment.${defaultMode}`) })
+    : mode !== 'configured' ? t(`commandDispatch.environment.${mode}`)
+    : !single ? coverage : first ? first.name || t('commandDispatch.environment.temporary') : t('commandDispatch.environment.pending')
+  const target = targets.find(item => item.id === targetId) ?? missing[0] ?? targets[0]
+  const context = target && bound(target)
+  const next = missing.find(item => item !== target)
+  const modal = view === 'custom' || view === 'manage'
+  const supported = targets.length > 0 && targets.every(item => supportsMode(item, 'configured'))
+  const presets = useCommandPresets(supported && (view === 'custom' || (single && view === 'menu')) ? target?.ssh_profile_id : undefined)
 
-  return <Modal centered open width={580} title={t('commandDispatch.environment.title')} onCancel={onClose}
-    mask={{ closable: false }} keyboard={!busy} closable={!busy} footer={null}>
-    <div className={styles.content}>
-      <Radio.Group buttonStyle="solid" optionType="button" value={mode} disabled={busy}
-        aria-label={t('commandDispatch.environment.mode')} onChange={event => setMode(event.target.value)}
-        options={modes.map(value => ({ value, label: t(`commandDispatch.environment.${value}`), disabled: !supported(value) }))} />
-      <p className={styles.hint}>{t(`commandDispatch.environment.hint.${mode === 'auto' ? defaultMode : mode}`)}</p>
-      {!supported(mode) && <div role="alert" className={styles.error}>{t('commandDispatch.environment.unsupported')}</div>}
-      {mode !== 'configured' ? <div className={styles.actions}>
-        <Button onClick={onClose}>{t('app.cancel')}</Button>
-        <Button type="primary" disabled={!supported(mode)} onClick={() => { environment.setDefault(mode); onClose() }}>
-          {t('commandDispatch.environment.apply')}
-        </Button>
-      </div> : <>
-        <div className={styles.row}>
-          <strong>{t('commandDispatch.environment.target')}</strong>
-          <Select value={current.id} className={styles.flex} disabled={busy}
-            aria-label={t('commandDispatch.environment.target')} onChange={setId}
-            options={targets.map(target => ({
-              value: target.id,
-              label: (environment.contexts.has(environmentSessionKey(target)) ? '✓ ' : '') + resolveTitle(target),
+  useLayoutEffect(() => {
+    owner.current = api
+    return () => { owner.current = null }
+  }, [api])
+  useLayoutEffect(() => {
+    if (!busy) return
+    onBusyChange(true)
+    return () => onBusyChange(false)
+  }, [busy, onBusyChange])
+
+  function close() {
+    setView(undefined)
+    setTargetId('')
+    trigger.current?.focus({ preventScroll: true })
+  }
+
+  // 快捷切换和完整编辑共用回执校验。切换目标时选择器会卸载，迟到的环境只在原窗口释放。
+  async function apply(input: Omit<CommandContextInput, 'session_id'>) {
+    if (!target || !supported || disabled) return
+    const result = await api.createExecutionContext({ ...input, session_id: target.id })
+    if (owner.current !== api || result.session_id !== target.id || result.preset_id !== input.preset_id
+      || result.revision !== input.expected_revision) {
+      environment.close(result)
+      throw new TermousApiError('执行环境已变化', 'COMMAND_DISPATCH_TARGET_REJECTED', 409)
+    }
+    if (input.preset_id) presets.remember(input.preset_id)
+    environment.setContexts([{ target, context: result }])
+    if (next) setTargetId(next.id)
+    else close()
+  }
+
+  async function applyBatch(items: CommandContextInput[]) {
+    if (!supported || disabled || owner.current !== api || items.length !== targets.length) {
+      throw new TermousApiError('当前会话已变化', 'COMMAND_DISPATCH_TARGET_REJECTED', 409)
+    }
+    const received = await api.createExecutionContexts(items)
+    if (owner.current !== api || received.length !== items.length ||
+      new Set(received.map(item => item.context_id)).size !== items.length ||
+      received.some((item, i) => item.session_id !== targets[i]?.id || item.preset_id !== items[i]?.preset_id ||
+        item.revision !== items[i]?.expected_revision)) {
+      received.forEach(environment.close)
+      throw new TermousApiError('执行环境已变化', 'COMMAND_DISPATCH_TARGET_REJECTED', 409)
+    }
+    environment.setContexts(received.map((context, i) => ({ context, target: targets[i]! })))
+    const recent = new Map(received.map((item, i) => [targets[i]!.ssh_profile_id, item.preset_id!]))
+    for (const [profile, preset] of recent) presets.remember(preset, profile)
+    close()
+  }
+
+  return <>
+    <FilterPopover placement="topLeft" open={view === 'menu'} destroyOnHidden
+      onOpenChange={open => { if (!busy && !modal) setView(open ? 'menu' : undefined) }}
+      content={<CommandEnvironmentMenu trigger={trigger} mode={mode} defaultMode={defaultMode} targets={targets} current={single ? first : undefined}
+        presets={presets} busy={busy} setBusy={setBusy} apply={apply} onClose={close} applyBatch={applyBatch}
+        resolveTitle={session => {
+          const profile = directory.sshAccessProfiles.find(item => item.id === session.ssh_profile_id)
+          return profile ? [resolveTitle(session), profile.name, profile.username + '@' + profile.address + ':' + profile.port].join(' · ') : resolveTitle(session)
+        }}
+        onSelect={value => { environment.setDefault(value); close() }}
+        onConfigure={value => { if (target) { setTargetId(target.id); setView(value) } }} />}>
+      <button type="button" className={styles.trigger} ref={trigger} disabled={disabled || !targets.length}
+        aria-label={t('commandDispatch.environment.title')} aria-description={label} title={t('commandDispatch.environment.mode') + ' · ' + label} aria-expanded={!!view}
+        data-active={mode !== 'auto'} data-incomplete={!!targets.length && !environment.options}
+        onKeyDown={event => {
+          if (view === 'menu' && event.key === 'Escape') {
+            event.stopPropagation()
+            if (!busy) close()
+          }
+        }}>
+        {busy ? <LoaderCircle size={15} aria-hidden="true" className={styles.spinner} /> : <CommandModeIcon mode={mode} />}
+        <span>{label}</span><ChevronDown size={13} aria-hidden="true" />
+      </button>
+    </FilterPopover>
+    {view === 'manage' && <CommandEnvironmentManager directory={directory}
+      initialProfileId={single ? target?.ssh_profile_id : undefined} initialPresetId={single ? first?.preset_id : undefined} onClose={close} />}
+    {view === 'custom' && target && <Modal centered open width={target.ssh_profile_id ? 784 : 554}
+      rootClassName={modalSurfaceStyles.root} className={dialog.dialog + ' ' + styles.dialog}
+      title={<div className={dialog.header}>
+        <span className={dialog.symbol}><FolderCog size={18} aria-hidden="true" /></span>
+        <span className={styles.title}>{t('commandDispatch.environment.title')}</span>
+        {single ? <span className={styles.session} title={resolveTitle(target)}>
+          <Server size={14} aria-hidden="true" /><span>{resolveTitle(target)}</span>
+        </span> : <span className={styles.coverage}>{coverage}</span>}
+      </div>}
+      onCancel={close} mask={{ closable: false }} keyboard={!busy} closable={!busy} footer={null}>
+      {(!single || context) && <div className={styles.target}>
+        {!single && <>
+          <Server size={14} aria-hidden="true" />
+          <span>{t('commandDispatch.environment.target')}</span>
+          <SelectControl value={target.id} className={styles.flex} disabled={busy} size="small"
+            aria-label={t('commandDispatch.environment.target')} onChange={setTargetId}
+            options={targets.map(item => ({
+              value: item.id, label: (bound(item) ? '✓ ' : '') + resolveTitle(item),
             }))} />
-          {targets.length > 1 && <small>{t('commandDispatch.environment.coverage', { count: environment.contexts.size, total: targets.length })}</small>}
-        </div>
-        {context && <div className={`${styles.active} ${styles.row}`}>
-          <span className={styles.flex}>{t('commandDispatch.environment.applied')} · {describeCommandEnvironment(context, t('commandDispatch.environment.temporary'))}</span>
+        </>}
+        {context && <div className={styles.active}>
+          <CircleCheck size={13} aria-hidden="true" />
+          <span title={describeCommandEnvironment(context, t('commandDispatch.environment.temporary'))}>
+            {t('commandDispatch.environment.applied')} · {context.name || context.cwd || t('commandDispatch.environment.temporary')}
+          </span>
           <Popconfirm title={t('commandDispatch.environment.confirmClose')} onConfirm={() => environment.closeSelected(context)}
             okText={t('app.close')} cancelText={t('app.cancel')} okButtonProps={{ danger: true }}>
-            <Button size="small" disabled={busy}>{t('commandDispatch.environment.close')}</Button>
+            <button type="button" disabled={busy} aria-label={t('commandDispatch.environment.close')} title={t('commandDispatch.environment.close')}>
+              <X size={14} aria-hidden="true" />
+            </button>
           </Popconfirm>
         </div>}
-        {supported(mode) && <CommandEnvironmentEditor key={environmentSessionKey(current)} target={current}
-          busy={busy} setBusy={setBusy} hasNext={!!next} onClose={onClose} onDiscard={environment.close}
-          onPresetChanged={environment.clearPreset} onApply={value => {
-            environment.setContext(current, value)
-            if (next) setId(next.id)
-            else onClose()
-          }} />}
-      </>}
-    </div>
-  </Modal>
+      </div>}
+      {supported ? <CommandEnvironmentEditor key={environmentSessionKey(target)} target={target}
+        presets={presets} busy={busy} setBusy={setBusy} hasNext={!!next} onClose={close}
+        onPresetChanged={environment.clearPreset} onApply={apply} />
+        : <div role="alert" className={styles.error}>{t('commandDispatch.environment.unsupported')}</div>}
+    </Modal>}
+  </>
 }

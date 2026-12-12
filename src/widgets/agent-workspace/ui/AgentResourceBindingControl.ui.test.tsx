@@ -42,7 +42,7 @@ vi.mock('antd', () => ({
     )
   },
   Select: ({ options, disabled, className, classNames, onChange }: {
-    options: Array<{ value: string; label: string }>
+    options: Array<{ value: string; label: string; disabled?: boolean }>
     disabled?: boolean
     className?: string
     classNames?: { popup?: { root?: string } }
@@ -52,7 +52,7 @@ vi.mock('antd', () => ({
     data-select-class={className}
     data-popup-class={classNames?.popup?.root}
   >{options.map((option) => (
-    <button key={option.value} type="button" disabled={disabled} onClick={() => onChange(option.value)}>{option.label}</button>
+    <button key={option.value} type="button" disabled={disabled || option.disabled} onClick={() => onChange(option.value)}>{option.label}</button>
   ))}</div>,
 }))
 
@@ -101,6 +101,21 @@ describe('Agent SSH 命令环境', () => {
     fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
       kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'one', environment_preset_revision: 2,
+    }))
+  })
+
+  it('全局模板展示配置版本，按关联版本绑定，路由变更时禁用选择', async () => {
+    const replace = vi.fn(async () => true)
+    const link = { id: 'link', name: 'Build', revision: 2, ssh_profile_id: 'ssh-one', template_id: 't', template_revision: 5 }
+    const list = vi.fn(async () => ({ items: [link, { ...link, id: 'other', name: 'Stale', route_changed: true }] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    expect(await screen.findByRole('button', { name: /Stale.*routeChanged/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Build · commandDispatch.environment.global · v5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'link', environment_preset_revision: 2,
     }))
   })
 

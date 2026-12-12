@@ -50,82 +50,49 @@
   min-width: 0;
 }
 
-.host-group-manager-trigger.ant-btn {
-  display: inline-grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  place-items: center;
-  border-color: var(--border);
-  border-radius: 9px;
-  background: var(--surface-subtle);
-  color: var(--text-secondary);
-  padding: 0;
-}
-
-.host-proxy-manager-trigger.ant-btn {
-  display: inline-flex;
-  height: 34px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent-soft) 34%, var(--surface-subtle));
-  color: color-mix(in srgb, var(--accent) 86%, var(--text-primary));
-  padding-inline: 10px;
-  font-size: 11px;
-  font-weight: 720;
-  line-height: 1;
-  white-space: nowrap;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 10%, transparent);
-  transition:
-    border-color 0.15s ease,
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.host-proxy-manager-trigger.ant-btn .ant-btn-icon {
-  display: inline-grid;
-  place-items: center;
-  margin: 0;
-  color: inherit;
-}
-
 .host-panel-heading-actions {
   display: inline-flex;
-  margin-left: auto;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 7px;
+  flex: none;
+  margin-left: auto;
+  gap: 2px;
+
+  .ant-btn-text {
+    height: 30px;
+    color: var(--text-secondary);
+    border-radius: 8px;
+    padding-inline: 6px;
+    font-size: 12px;
+    gap: 5px;
+
+    &:not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
+  }
+
+  .ant-btn-icon-only { width: 30px; }
+
+  .ant-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
 }
 
-.host-group-manager-trigger.ant-btn:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
-  background: color-mix(in srgb, var(--accent-soft) 26%, var(--surface-subtle));
-  color: var(--accent);
+.host-catalog {
+  container: hosts-list / inline-size;
 }
 
-.host-proxy-manager-trigger.ant-btn:not(:disabled):hover,
-.host-proxy-manager-trigger.ant-btn:not(:disabled):focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 54%, var(--border));
-  background: color-mix(in srgb, var(--accent-soft) 56%, var(--surface-subtle));
-  color: var(--accent);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 16%, transparent);
+@container hosts-list (width < 394px) {
+  .host-proxy-manager-trigger > span:last-child { display: none; }
 }
 
-.host-proxy-manager-trigger.ant-btn:not(:disabled):focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 24%, transparent);
-  outline-offset: 1px;
+@container hosts-list (width < 360px) {
+  .host-panel-heading { gap: 6px; }
+  .host-panel-heading-icon { display: none; }
+  .host-panel-heading-actions { gap: 0; }
 }
 
-.host-proxy-manager-trigger.ant-btn:not(:disabled):active {
-  border-color: color-mix(in srgb, var(--accent) 64%, var(--border));
-  background: color-mix(in srgb, var(--accent-soft) 68%, var(--surface-subtle));
-  color: var(--accent);
-  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--accent) 15%, transparent);
+@container hosts-list (width < 296px) {
+  .host-panel-heading { flex-wrap: wrap; }
+  .host-panel-heading-actions { margin-left: 0; }
 }
 
 .host-panel-heading-meta,

@@ -5,6 +5,10 @@ import type { HostAccessCatalog, HostAsset } from '#entities/host-asset'
 import type { HostAccessWorkspaceGateway, HostProvisionGateway } from '#features/host-access'
 import { HostManagementWorkspace } from './HostManagementWorkspace.tsx'
 
+vi.mock('#features/command-dispatch', () => ({
+  CommandEnvironmentManager: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>关闭执行环境</button>,
+}))
+
 vi.mock('./HostAccessWorkspace', async () => {
   const React = await vi.importActual<typeof import('react')>('react')
   return {
@@ -144,6 +148,22 @@ describe('主机管理工作区', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('从目录打开环境管理时保留主机编辑草稿，关闭后恢复导航', () => {
+    const props = createProps()
+    const onBlocked = vi.fn()
+    render(<HostManagementWorkspace {...props} entryIntent={null} selectedHostId={host.id}
+      data={{ ...props.data, hostAssets: [assetFromHost(host)] }} onNavigationBlockedChange={onBlocked} />)
+    fireEvent.click(screen.getByText('修改访问草稿'))
+    const manage = screen.getByRole('button', { name: 'commandEnvironmentManager.manage' })
+    expect(manage).toHaveAttribute('aria-haspopup', 'dialog')
+    expect(manage).toHaveTextContent(/^$/)
+    fireEvent.click(manage)
+    expect(onBlocked).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByText('关闭执行环境'))
+    expect(onBlocked).toHaveBeenLastCalledWith(false)
+    expect(screen.getByTestId('access-draft')).toHaveTextContent('未保存访问草稿')
   })
 
   it.each(['catalog', 'create'] as const)('已有主机时以 %s 进入意图首帧不加载现有主机目录', async (mode) => {

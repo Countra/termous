@@ -42,6 +42,7 @@ interface HostAccessWorkspaceProps {
   onCreateGroup: (name: string) => Promise<{ id: string; name: string }>
   onManageProxies: () => void
   onManageIcons: () => void
+  onManageEnvironments: (profileId: string) => void
   onDirtyChange: (dirty: boolean) => void
   onProtectedIconIdChange: (iconId: string) => void
   onCreateSSHCredential?: RequestSSHCredentialCreation
@@ -62,6 +63,7 @@ export function HostAccessWorkspace({
   onCreateGroup,
   onManageProxies,
   onManageIcons,
+  onManageEnvironments,
   onDirtyChange,
   onProtectedIconIdChange,
   onCreateSSHCredential,
@@ -116,7 +118,7 @@ export function HostAccessWorkspace({
         ) : undefined}
       />
     ) : null}
-    {renderOverviewBody({ controller, catalog, data, busy, profileReachability, getHostIconUrl, onCreateGroup, onManageIcons, t })}
+    {renderOverviewBody({ controller, catalog, data, busy, profileReachability, getHostIconUrl, onCreateGroup, onManageIcons, onManageEnvironments, t })}
   </>
   return (
     <>
@@ -211,6 +213,7 @@ function renderOverviewBody({
   getHostIconUrl,
   onCreateGroup,
   onManageIcons,
+  onManageEnvironments,
   t,
 }: {
   controller: ReturnType<typeof useHostAccessWorkspaceController>
@@ -221,6 +224,7 @@ function renderOverviewBody({
   getHostIconUrl: (iconId: string) => string
   onCreateGroup: (name: string) => Promise<{ id: string; name: string }>
   onManageIcons: () => void
+  onManageEnvironments: (profileId: string) => void
   t: (key: string, options?: Record<string, unknown>) => string
 }) {
   if (controller.loading && !catalog) {
@@ -263,6 +267,7 @@ function renderOverviewBody({
       catalog={catalog}
       busy={busy}
       reachability={profileReachability}
+      onManageEnvironments={onManageEnvironments}
     />
   )
 }

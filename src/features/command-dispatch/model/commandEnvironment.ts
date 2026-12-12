@@ -18,18 +18,29 @@ export function environmentDraft(source: CommandEnvironmentValues = {}): Environ
   }
 }
 
-export function environmentValues(draft: EnvironmentDraft, session: Session) {
-  const windows = session.ssh_runtime?.platform === 'windows'
+export type EnvironmentTarget = Session | { platform: 'linux' | 'windows'; shells: readonly string[] }
+
+export function environmentCapabilities(target: EnvironmentTarget) {
+  return 'platform' in target ? target : {
+    platform: target.ssh_runtime?.platform,
+    shells: target.ssh_runtime?.tools?.shells ?? [],
+  }
+}
+
+export function environmentValues(draft: EnvironmentDraft, target: EnvironmentTarget) {
+  const { platform, shells } = environmentCapabilities(target)
+  const windows = platform === 'windows'
   const absolute = (path: string) => (windows ? /^[a-z]:[\\/]/i : /^\//).test(path) && !/[\r\n\0]/.test(path) && bytes(path) <= 1024
   const bytes = (value: string) => new TextEncoder().encode(value).byteLength
   if (draft.cwd && !absolute(draft.cwd)) return 'invalidCwd'
-  if (draft.shell && !session.ssh_runtime?.tools?.shells?.includes(draft.shell)) return 'invalidShell'
+  if (draft.shell && !shells.includes(draft.shell)) return 'invalidShell'
   const paths = draft.paths.split(/\r?\n/).filter(path => path.length)
   if (paths.length > 16 || paths.some(path => !absolute(path) || path.includes(windows ? ';' : ':'))) return 'invalidPaths'
   const names = new Set<string>()
   let size = bytes(draft.cwd + paths.join('')) + paths.length
   if (draft.variables.length > 64) return 'invalidVariable'
   for (const { name, value } of draft.variables) {
+    if (!name && !value) return 'missingVariableName'
     const key = windows ? name.toUpperCase() : name
     if (!/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(name) || names.has(key) || key.toUpperCase() === 'PATH') return 'invalidVariable'
     if (/[\r\n\0]/.test(value) || bytes(value) > 4096) return 'invalidValue'
@@ -49,7 +60,8 @@ export function supportsMode(session: Session, mode: DispatchMode) {
   if (mode === 'auto') return true
   const runtime = session.ssh_runtime
   if (runtime?.status !== 'ready' || !runtime.tools) return false
-  if (mode === 'interactive') return runtime.tools.command_mode === 'interactive'
+  // 旧版虽声明默认模式，但不接受显式 execution_mode，只允许沿用会话默认值。
+  if (mode === 'interactive') return typeof runtime.tools.execution_environment === 'boolean' && runtime.tools.command_mode === 'interactive'
   return runtime.tools.execution_environment === true && (runtime.tools.supports_isolated === true || runtime.tools.command_mode === 'isolated')
 }
 

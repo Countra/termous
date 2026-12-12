@@ -1,4 +1,10 @@
 import type {
+  CommandBindingChange,
+  CommandBindingList,
+  CommandEnvironmentCatalog,
+  CommandTemplateDetail,
+  CommandTemplateInfo,
+  CommandTemplateInput,
   CommandContextInput,
   CommandEnvironmentPreset,
   CommandEnvironmentValues,
@@ -17,6 +23,14 @@ export interface CommandDispatchLatestRequestOptions extends CommandDispatchRequ
 }
 
 export interface CommandDispatchGateway {
+  subscribeEnvironmentChanges?(listener: () => void): () => void
+  environmentCatalog(profileIds?: string[], options?: CommandDispatchRequestOptions & { sessionIds?: string[] }): Promise<CommandEnvironmentCatalog>
+  environmentTemplate(id: string): Promise<CommandTemplateDetail>
+  saveEnvironmentTemplate(id: string, input: CommandTemplateInput): Promise<CommandTemplateInfo>
+  deleteEnvironmentTemplate(id: string, revision: number, token: string): Promise<void>
+  templateBindings(id: string): Promise<CommandBindingList>
+  changeTemplateBindings(id: string, input: CommandBindingChange): Promise<CommandBindingList>
+  createExecutionContexts(items: CommandContextInput[]): Promise<CommandExecutionContext[]>
   listEnvironmentPresets(sshProfileId: string, options?: CommandDispatchRequestOptions): Promise<{ items: CommandEnvironmentPreset[] }>
   environmentPreset(id: string): Promise<CommandEnvironmentPreset & CommandEnvironmentValues>
   createEnvironmentPreset(input: CommandPresetInput): Promise<CommandEnvironmentPreset>

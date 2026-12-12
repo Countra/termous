@@ -1,9 +1,10 @@
-import { Input } from 'antd'
+import { Input, type InputRef } from 'antd'
 import { Check, History, Search } from 'lucide-react'
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommandDispatchTask } from '#entities/command-dispatch'
 import { FilterPopover } from '#shared/ui'
+import { useCommandPopoverSpace } from './useCommandPopoverSpace'
 import styles from './CommandDispatchHistory.module.scss'
 
 interface CommandDispatchHistoryProps {
@@ -17,6 +18,8 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const space = useCommandPopoverSpace(triggerRef, open)
+  const searchRef = useRef<InputRef>(null)
   const closeAndFocusTrigger = () => {
     setOpen(false)
     triggerRef.current?.focus({ preventScroll: true })
@@ -28,7 +31,7 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
     closeAndFocusTrigger()
   }
   const normalizedQuery = query.trim().toLocaleLowerCase()
-  const filtered = tasks.filter(task => task.command.toLocaleLowerCase().includes(normalizedQuery))
+  const filtered = normalizedQuery ? tasks.filter(task => matchesHistory(task, normalizedQuery)) : tasks
   const timeFormatter = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
     month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
   }), [i18n.language])
@@ -40,16 +43,21 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
   }
   return (
     <FilterPopover
+      placement="topRight"
       open={open}
       onOpenChange={setOpen}
+      afterOpenChange={visible => {
+        if (visible && document.activeElement === triggerRef.current) searchRef.current?.focus({ preventScroll: true })
+      }}
       content={
-        <section className={styles.panel} aria-label={t('commandDispatch.taskList')} onKeyDown={handleEscape}>
+        <section className={styles.panel} style={{ maxHeight: space }} aria-label={t('commandDispatch.taskList')} onKeyDown={handleEscape}>
           <div className={styles.toolbar}>
             <header className={styles.header}>
               <span className={styles.heading}><History size={14} aria-hidden="true" /><strong>{t('commandDispatch.taskList')}</strong></span>
-              <span className={styles.total}>{tasks.length}</span>
+              <span className={styles.total}>{normalizedQuery ? `${filtered.length} / ${tasks.length}` : tasks.length}</span>
             </header>
             <Input
+              ref={searchRef}
               className={styles.search}
               prefix={<Search size={13} aria-hidden="true" />}
               value={query}
@@ -72,14 +80,12 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
                 }}
               >
                 <span className={styles.command}>
-                  <code>{task.command}</code>
+                  <code title={task.command}>{task.command}</code>
                   <Check size={13} className={styles.check} aria-hidden="true" />
                 </span>
                 <span className={styles.meta}>
-                  <span className={styles.details}>
-                    <span data-status={task.status}>{t(`commandDispatch.status.${task.status}`)}</span>
-                    <small>{t('commandDispatch.targetCount', { count: task.total_targets })}</small>
-                  </span>
+                  <span data-status={task.status}>{t(`commandDispatch.status.${task.status}`)}</span>
+                  <HistoryContext task={task} />
                   <time dateTime={task.created_at}>{formatTime(task.created_at)}</time>
                 </span>
               </button>
@@ -89,11 +95,31 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
         </section>
       }
     >
-      <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} aria-label={t('commandDispatch.taskList')} onKeyDownCapture={handleEscape}>
+      <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} aria-label={t('commandDispatch.taskList')}
+        title={t('commandDispatch.taskList')} onKeyDownCapture={handleEscape}>
         <History size={15} aria-hidden="true" />
         <span>{t('commandDispatch.taskList')}</span>
         <small>{tasks.length}</small>
       </button>
     </FilterPopover>
   )
+}
+
+function HistoryContext({ task }: { task: CommandDispatchTask }) {
+  const { t } = useTranslation()
+  const single = task.targets.length === 1 ? task.targets[0] : undefined
+  const target = single?.session_name || single?.host_name || single?.endpoint
+  const mode = single?.execution_mode ?? task.execution_mode
+  const context = single?.environment
+    ? single.environment.name || t('commandDispatch.environment.temporary')
+    : !single && task.targets.some(item => item.environment) ? t('commandDispatch.environment.configured')
+    : mode ? t(`commandDispatch.environment.${mode}`) : ''
+  const label = [target || t('commandDispatch.targetCount', { count: task.total_targets }), context].filter(Boolean).join(' · ')
+  return <span className={styles.details} title={label}>{label}</span>
+}
+
+function matchesHistory(task: CommandDispatchTask, query: string) {
+  const matches = (value?: string) => value?.toLocaleLowerCase().includes(query)
+  return matches(task.command) || task.targets.some(target => matches(target.session_name)
+    || matches(target.host_name) || matches(target.endpoint) || matches(target.environment?.name))
 }

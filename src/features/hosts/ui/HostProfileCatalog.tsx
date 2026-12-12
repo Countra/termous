@@ -2,11 +2,12 @@ import type { HostAccessCatalog } from '#entities/host-asset'
 import { AccessProfileCatalog, type useSSHProfileReachability } from '#features/host-access'
 import type { useHostAccessWorkspaceController } from '../model/useHostAccessWorkspaceController'
 
-export function HostProfileCatalog({ controller, catalog, busy, reachability, compact = false }: {
+export function HostProfileCatalog({ controller, catalog, busy, reachability, onManageEnvironments, compact = false }: {
   controller: ReturnType<typeof useHostAccessWorkspaceController>
   catalog: HostAccessCatalog
   busy: boolean
   compact?: boolean
+  onManageEnvironments?: (profileId: string) => void
   reachability?: ReturnType<typeof useSSHProfileReachability>
 }) {
   return (
@@ -19,6 +20,7 @@ export function HostProfileCatalog({ controller, catalog, busy, reachability, co
       sshReachabilityError={reachability?.error?.message}
       onRefreshSSHReachability={() => void reachability?.refreshMany(catalog.ssh.map(profile => profile.id))}
       onCreateSSH={() => controller.requestEditor({ kind: 'ssh', mode: 'create' })}
+      onManageSSHEnvironments={onManageEnvironments}
       onEditSSH={profile => controller.requestEditor({ kind: 'ssh', mode: 'edit', profileId: profile.id })}
       onDeleteSSH={profile => void controller.requestDeleteSSH(profile.id)}
       onSetDefaultSSH={profile => void controller.setDefaultProfile('ssh', profile.id)}

@@ -38,17 +38,21 @@ export interface CommandEnvironmentValues {
 }
 
 export interface CommandEnvironmentPreset extends CommandEnvironmentSummary {
+  route_confirmation?: string
+  template_id?: string
+  template_revision?: number
+  platforms?: ('linux' | 'windows')[]
+  route_changed?: boolean
   id: string
   ssh_profile_id: string
   name: string
   revision: number
-  client_ids?: string[]
 }
 
 export interface CommandPresetInput extends CommandEnvironmentValues {
+  route_confirmation?: string
   ssh_profile_id: string
   name: string
-  client_ids: string[]
 }
 
 export interface CommandContextInput extends CommandEnvironmentValues {

@@ -61,6 +61,7 @@ function accessCatalog(): HostAccessCatalog {
 describe('访问方式目录', () => {
   it('通过行内编辑操作传递 Profile，目录不再提供旧 AI 入口', () => {
     const onEditSSH = vi.fn()
+    const onManageSSHEnvironments = vi.fn()
     render(
       <AccessProfileCatalog
         catalog={accessCatalog()}
@@ -70,6 +71,7 @@ describe('访问方式目录', () => {
         onRefreshSSHReachability={vi.fn()}
         onCreateSSH={vi.fn()}
         onEditSSH={onEditSSH}
+        onManageSSHEnvironments={onManageSSHEnvironments}
         onDeleteSSH={vi.fn()}
         onSetDefaultSSH={vi.fn()}
         onCreateFile={vi.fn()}
@@ -87,6 +89,9 @@ describe('访问方式目录', () => {
       name: 'app.edit Primary SSH',
     }))
     expect(onEditSSH).toHaveBeenCalledWith(accessCatalog().ssh[0])
+    fireEvent.click(screen.getByRole('button', { name: 'commandEnvironmentManager.title Primary SSH' }))
+    expect(onManageSSHEnvironments).toHaveBeenCalledExactlyOnceWith('ssh-a')
+    expect(screen.queryByRole('button', { name: 'commandEnvironmentManager.title Bound SFTP' })).toBeNull()
     expect(screen.queryByRole('button', { name: /agent.launch.action/ })).not.toBeInTheDocument()
   })
 

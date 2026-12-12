@@ -379,7 +379,7 @@
   font-weight: 680;
 }
 
-/* 预留四个按钮的位置，默认和非默认配置的笔记、编辑及删除入口保持对齐。 */
+/* 同一类配置预留相同的操作宽度，避免默认项的状态列错位。 */
 .row-actions {
   --row-action-size: 28px;
   --row-action-gap: 1px;
@@ -391,6 +391,10 @@
   gap: var(--row-action-gap);
   opacity: 0;
   transition: opacity 140ms ease;
+}
+
+.row-actions[data-environments] {
+  min-width: calc(5 * var(--row-action-size) + 4 * var(--row-action-gap));
 }
 
 .row:hover .row-actions,

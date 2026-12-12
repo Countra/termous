@@ -1,5 +1,5 @@
 import { App } from 'antd'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CommandExecutionContext } from '#entities/command-dispatch'
 import type { Session } from '#entities/session'
@@ -57,6 +57,44 @@ export function useCommandEnvironment({ api, retireContext }: Pick<CommandDispat
     const keys = new Set(targets.map(environmentSessionKey))
     remove((_value, key) => !keys.has(key), retire)
   }, [targets, remove, retire])
+  // 仅核对发起时仍在使用的版本。列表重排和输入更新不能取消核验，迟到结果也不能移除后来应用的环境。
+  const verifyPresets = useEffectEvent(async (signal: AbortSignal) => {
+    const linked = targets.flatMap(target => {
+      const context = contexts.get(environmentSessionKey(target))
+      return context?.preset_id && target.ssh_profile_id ? [{ profile: target.ssh_profile_id, context }] : []
+    })
+    if (!linked.length) return
+    try {
+      const catalog = await api.environmentCatalog([...new Set(linked.map(item => item.profile))], { signal })
+      if (signal.aborted) return
+      const list = [...catalog.presets, ...catalog.templates.flatMap(item => item.bindings)]
+      const revisions = new Map(list.filter(item => !item.route_changed).map(item => [item.id, item.revision]))
+      const stale = new Set(linked.filter(item => revisions.get(item.context.preset_id!) !== item.context.revision)
+        .map(item => item.context))
+      remove(value => stale.has(value), retire)
+    } catch (error) {
+      if (!signal.aborted && !(error instanceof TermousApiError && error.status === 404)) {
+        void message.warning(t('commandDispatch.environment.checkFailed'))
+      }
+    }
+  })
+  const hasPresets = [...contexts.values()].some(context => !!context.preset_id)
+  useEffect(() => {
+    if (!hasPresets) return
+    let controller: AbortController | undefined
+    function refresh() {
+      controller?.abort()
+      controller = new AbortController()
+      void verifyPresets(controller.signal)
+    }
+    const unsubscribe = api.subscribeEnvironmentChanges?.(refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      unsubscribe?.()
+      controller?.abort()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [api, hasPresets])
   // 更换网关或卸载命令台时释放窗口中的快照，语言切换不改变所有权。
   const cleanup = useRef(retire)
   useEffect(() => { cleanup.current = retire }, [retire])
@@ -77,11 +115,13 @@ export function useCommandEnvironment({ api, retireContext }: Pick<CommandDispat
       remove(() => true, retire)
       setMode(next)
     },
-    setContext(target: Session, context: CommandExecutionContext) {
-      const key = environmentSessionKey(target)
-      const previous = live.current.get(key)
-      if (previous && previous.context_id !== context.context_id) retire(previous)
-      live.current.set(key, context)
+    setContexts(bindings: { target: Session; context: CommandExecutionContext }[]) {
+      for (const { target, context } of bindings) {
+        const key = environmentSessionKey(target)
+        const previous = live.current.get(key)
+        if (previous && previous.context_id !== context.context_id) retire(previous)
+        live.current.set(key, context)
+      }
       setContexts(new Map(live.current))
       setMode('configured')
     },

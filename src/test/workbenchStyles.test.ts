@@ -137,8 +137,8 @@ test('会话命令台使用内嵌底部抽屉完成展开和折叠', () => {
     pageStyles,
     /\.terminal-command-resize-edge\s*\{[^}]*height:\s*6px;[^}]*cursor:\s*ns-resize;[^}]*touch-action:\s*none;/s,
   )
-  assert.match(commandDispatchDockStyles, /\.root\s*\{[^}]*grid-template-rows:\s*40px minmax\(0, 1fr\);/s)
-  assert.match(commandDispatchDockStyles, /\.workspace\s*\{[^}]*grid-template-columns:\s*clamp\(250px, 30%, 340px\) minmax\(0, 1fr\);/s)
+  assert.match(commandDispatchDockStyles, /\.root\s*\{[^}]*grid-template-rows:\s*44px minmax\(0, 1fr\);/s)
+  assert.match(commandDispatchDockStyles, /\.workspace\s*\{[^}]*grid-template-columns:\s*clamp\(280px, 32%, 392px\) minmax\(0, 1fr\);/s)
   assert.match(commandDispatchDockStyles, /\.title\s*\{[^}]*height:\s*100%;[^}]*align-items:\s*center;/s)
   assert.match(pageStyles, /\.terminal-command-dock-slot\.is-resizing\s*\{[^}]*transition:\s*none;/s)
   assert.match(commandDispatchDockStyles, /\.root\s*\{[^}]*height:\s*100%;/s)

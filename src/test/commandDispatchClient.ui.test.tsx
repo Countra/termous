@@ -70,6 +70,53 @@ describe('CommandDispatchClient', () => {
     for (const [, request] of fetcher.mock.calls) expect(request.headers['X-Termous-Window-ID']).toBe('owner')
   })
 
+  it('命令台目录按会话核对配置，剔除私有数据并拒绝跨配置结果', async () => {
+    const link = { id: 'binding', revision: 1, ssh_profile_id: 'a' }
+    const raw = { id: 'tpl', revision: 3, name: 'Build', platforms: ['linux'], bindings: [link],
+      env: { NAME: 'private' }, path_entries: ['/private'] }
+    const catalog = { templates: [raw], presets: [], route_tokens: { a: 'route' } }
+    const fetcher = vi.fn().mockResolvedValueOnce(Response.json(catalog))
+      .mockResolvedValueOnce(Response.json({ items: [{ ...raw, session_id: 's', context_id: 'ctx', preset_id: 'binding' }] }))
+      .mockResolvedValueOnce(Response.json(catalog))
+    vi.stubGlobal('fetch', fetcher)
+    const client = createRuntimeGatewaysFromConfig({ commandWindowId: 'owner' }).commandDispatch
+    const result = await client.environmentCatalog(['a', 'a'], { sessionIds: ['s', 's2'] })
+    const contexts = await client.createExecutionContexts([{ session_id: 's', client_request_id: 'r', preset_id: 'binding', expected_revision: 1 }])
+    expect(result.templates[0]?.bindings).toEqual([link])
+    expect(JSON.stringify({ result, contexts })).not.toContain('private')
+    expect(fetcher.mock.calls[0]![0].searchParams.getAll('ssh_profile_id')).toEqual(['a'])
+    expect(fetcher.mock.calls[0]![0].searchParams.getAll('session_id')).toEqual(['s', 's2'])
+    expect(fetcher.mock.calls[1]![0].pathname).toBe('/api/v1/command-execution-contexts/batch')
+    await expect(client.environmentCatalog(['b'])).rejects.toThrow('SSH 配置不匹配')
+    for (const [, request] of fetcher.mock.calls) expect(request.headers['X-Termous-Window-ID']).toBe('owner')
+  })
+
+  it('关联回执必须匹配确认的模板版本和目标，拒绝重复或未生效的关联', async () => {
+    const added = { id: 'new', ssh_profile_id: 'a', revision: 1 }
+    const removed = { id: 'old', ssh_profile_id: 'b', revision: 2 }
+    const receipt = { revision: 3, impact_token: 'next', items: [added] }
+    const input = { expected_revision: 3, impact_token: 'before', add: ['a'], remove: ['old'], route_tokens: { a: 'route' } }
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    const client = createRuntimeGatewaysFromConfig({ commandWindowId: 'owner' }).commandDispatch
+    const changed = vi.fn()
+    const unsubscribe = client.subscribeEnvironmentChanges?.(changed)
+    for (const invalid of [
+      { ...receipt, revision: 4 }, { ...receipt, items: [] }, { ...receipt, items: [added, removed] },
+      { ...receipt, items: [added, { ...added, id: 'another' }] },
+      { ...receipt, items: [added, { ...added, ssh_profile_id: 'c' }] },
+      { ...receipt, items: [{ ...added, route_changed: true }] },
+    ]) {
+      fetcher.mockResolvedValueOnce(Response.json(invalid))
+      await expect(client.changeTemplateBindings('tpl', input)).rejects.toThrow('关联')
+    }
+    expect(changed).not.toHaveBeenCalled()
+    fetcher.mockResolvedValueOnce(Response.json(receipt))
+    await expect(client.changeTemplateBindings('tpl', input)).resolves.toEqual(receipt)
+    expect(changed).toHaveBeenCalledTimes(1)
+    unsubscribe?.()
+  })
+
   it('未指定执行环境的手动命令沿用旧版请求体和跨域请求头', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ error: { code: 'TEST', message: 'test' } }, { status: 400 }))
     vi.stubGlobal('fetch', fetcher)

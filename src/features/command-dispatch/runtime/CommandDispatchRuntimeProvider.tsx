@@ -36,7 +36,6 @@ import {
 
 interface CommandDispatchRuntimeProviderProps {
   api: CommandDispatchGateway
-  mcp?: CommandDispatchRuntimeContextValue['mcp']
   enabled?: boolean
   children: ReactNode
 }
@@ -46,7 +45,6 @@ const reconnectMaximumDelay = 5_000
 
 export function CommandDispatchRuntimeProvider({
   api,
-  mcp,
   enabled = true,
   children,
 }: CommandDispatchRuntimeProviderProps) {
@@ -392,7 +390,6 @@ export function CommandDispatchRuntimeProvider({
 
   const value = useMemo<CommandDispatchRuntimeContextValue>(() => ({
     api,
-    mcp,
     state,
     tasks,
     retireContext,
@@ -402,7 +399,7 @@ export function CommandDispatchRuntimeProvider({
     interruptTarget,
     subscribeTargetOutput: (id, sessionId, listener) => outputStore.subscribe(id, sessionId, listener),
     getTargetOutputSnapshot: (id, sessionId) => outputStore.getSnapshot(id, sessionId),
-  }), [api, mcp, retireContext, interruptTarget, interruptTask, outputStore, start, state, tasks, selectTask])
+  }), [api, retireContext, interruptTarget, interruptTask, outputStore, start, state, tasks, selectTask])
 
   return (
     <CommandDispatchRuntimeContext.Provider value={value}>

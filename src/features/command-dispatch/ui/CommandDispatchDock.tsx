@@ -1,5 +1,5 @@
 import { App as AntdApp } from 'antd'
-import { SquareTerminal } from 'lucide-react'
+import { Layers, ListChecks, Monitor, SquareTerminal } from 'lucide-react'
 import {
   useCallback,
   useEffect,
@@ -28,10 +28,15 @@ import { CommandDispatchResults } from './CommandDispatchResults'
 import { CommandDispatchComposer } from './CommandDispatchComposer'
 import { CommandDispatchHistory } from './CommandDispatchHistory'
 import { useCommandEnvironment } from '../model/useCommandEnvironment'
+import { environmentSessionKey, supportsMode } from '../model/commandEnvironment'
 import { CommandEnvironmentPicker } from './CommandEnvironmentPicker'
+import type { CommandEnvironmentDirectory } from './environment/catalog'
 import styles from './CommandDispatchDock.module.scss'
 
+const scopeIcons = { current: Monitor, selected: ListChecks, all: Layers }
+
 interface CommandDispatchDockProps {
+  directory: CommandEnvironmentDirectory
   sessions: Session[]
   hosts: Host[]
   activeSession: Session | null
@@ -42,6 +47,7 @@ interface CommandDispatchDockProps {
 }
 
 export function CommandDispatchDock({
+  directory,
   sessions,
   hosts,
   activeSession,
@@ -57,6 +63,7 @@ export function CommandDispatchDock({
   const [scope, setScope] = useState<CommandDispatchScope>('current')
   const [selectedSessionIds, setSelectedSessionIds] = useState<Set<string>>(() => new Set())
   const [command, setCommand] = useState('')
+  const [switching, setSwitching] = useState(false)
   const [activeResultSessionId, setActiveResultSessionId] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const taskIdentityRef = useRef('')
@@ -97,14 +104,21 @@ export function CommandDispatchDock({
 
   const targets = useMemo(() => sessions.filter(session => targetSessionIds.includes(session.id)), [sessions, targetSessionIds])
   const environment = useCommandEnvironment(runtime, targets)
-  const modes = targets.map(session => sessionCommandMode(session.ssh_runtime))
-  const hasIndependentTargets = environment.mode === 'auto' ? modes.includes('isolated') : environment.options?.execution_mode === 'isolated'
+  // 不同 Core 可能返回相同会话标识。切换网关时同步卸载旧编辑器，避免用旧草稿查询或写入新网关。
+  const [pickerOwner, setPickerOwner] = useState({ api: runtime.api, generation: 0 })
+  if (pickerOwner.api !== runtime.api) {
+    setPickerOwner({ api: runtime.api, generation: pickerOwner.generation + 1 })
+  }
+  const pickerKey = JSON.stringify([pickerOwner.generation, ...targets.map(environmentSessionKey)])
+  const current = targets.length === 1 && targets[0] ? environment.contexts.get(environmentSessionKey(targets[0])) : undefined
   // 多目标仍提交完整选择，由 Core 逐项返回结果，不能静默跳过不支持的目标。
-  const mode = modes.length === 1 ? modes[0] : undefined
+  const mode = targets.length === 1 ? sessionCommandMode(targets[0]?.ssh_runtime) : undefined
   const modeHint = mode === 'probing' ? t('commandDispatch.probing')
     : mode === 'unknown' ? t('workbench.systemInfo.runtimeUnknown')
     : mode === 'unsupported' && environment.mode === 'auto' ? t('commandDispatch.unsupported')
-    : !environment.options ? t('commandDispatch.environment.incomplete') : ''
+    : !targets.length || environment.options ? ''
+    : targets.every(target => supportsMode(target, environment.mode)) ? t('commandDispatch.environment.incomplete')
+    : t('commandDispatch.environment.unsupported')
   const commandTooLarge = commandDispatchUTF8ByteLength(command) > maximumCommandDispatchBytes
   const tooManyTargets = targetSessionIds.length > maximumCommandDispatchTargets
   const validationMessage = tooManyTargets
@@ -123,6 +137,7 @@ export function CommandDispatchDock({
     && !modeHint
     && !state.recovering
     && !state.starting
+    && !switching
   const changeScope = useCallback((nextScope: CommandDispatchScope) => {
     setScope(nextScope)
     if (
@@ -179,18 +194,24 @@ export function CommandDispatchDock({
           <strong>{t('commandDispatch.title')}</strong>
         </span>
         <div className={styles.segmented} role="group" aria-label={t('commandDispatch.scope')}>
-          {(['current', 'selected', 'all'] as const).map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={scope === value ? styles.active : ''}
-              aria-pressed={scope === value}
-              data-command-dispatch-scope={value}
-              onClick={() => changeScope(value)}
-            >
-              {t(`commandDispatch.scopeValue.${value}`)}
-            </button>
-          ))}
+          {(['current', 'selected', 'all'] as const).map((value) => {
+            const Icon = scopeIcons[value]
+            const label = t(`commandDispatch.scopeValue.${value}`)
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-label={label}
+                title={label}
+                className={scope === value ? styles.active : ''}
+                aria-pressed={scope === value}
+                data-command-dispatch-scope={value}
+                onClick={() => changeScope(value)}
+              >
+                <Icon size={14} aria-hidden="true" /><span>{label}</span>
+              </button>
+            )
+          })}
         </div>
         {scope === 'selected' ? (
           <CommandDispatchTargetPicker
@@ -198,10 +219,13 @@ export function CommandDispatchDock({
             selectedSessionIds={selectedSessionIds}
             onChange={(sessionIds) => setSelectedSessionIds(new Set(sessionIds))}
           />
-        ) : null}
+        ) : (
+          <span className={styles.destination} title={targets.map(resolveSessionTitle).join('\n')}>
+            {!targets.length ? t('commandDispatch.noTargets')
+              : scope === 'current' && targets[0] ? resolveSessionTitle(targets[0]) : t('commandDispatch.targetCount', { count: targets.length })}
+          </span>
+        )}
         <div className={styles['header-actions']}>
-          <CommandEnvironmentPicker environment={environment} targets={targets} resolveTitle={resolveSessionTitle}
-            disabled={state.starting || tooManyTargets} />
           {runtime.tasks.length > 0 ? (
             <CommandDispatchHistory tasks={runtime.tasks} selectedTaskId={task?.id} onSelect={runtime.selectTask} />
           ) : null}
@@ -218,7 +242,10 @@ export function CommandDispatchDock({
           invalid={commandTooLarge}
           validationMessage={validationMessage || (task && state.errorCode === 'COMMAND_DISPATCH_RESULT_UNKNOWN' ? t('commandDispatch.resultUnknown') : '')}
           targetCount={targetSessionIds.length}
-          hasIndependentTargets={hasIndependentTargets}
+          environmentPicker={<CommandEnvironmentPicker key={pickerKey} environment={environment}
+            directory={directory} targets={targets} resolveTitle={resolveSessionTitle} onBusyChange={setSwitching}
+            disabled={state.starting || tooManyTargets} />}
+          context={current}
         />
         <CommandDispatchResults
           state={state}

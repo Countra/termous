@@ -7,6 +7,7 @@ import {
   type ManagementWorkspaceView,
 } from '#shared/ui'
 import type { GroupReorderItem } from '#shared/model'
+import { CommandEnvironmentManager } from '#features/command-dispatch'
 import type {
   ConnectionProxy,
   ConnectionProxyInput,
@@ -125,6 +126,7 @@ export function HostManagementWorkspace({
   const [groupManagerOpen, setGroupManagerOpen] = useState(false)
   const [proxyManagerOpen, setProxyManagerOpen] = useState(false)
   const [iconManagerOpen, setIconManagerOpen] = useState(false)
+  const [environmentProfile, setEnvironmentProfile] = useState<string>()
   const [pendingIntent, setPendingIntent] = useState<HostIntent | null>(null)
   const [saveInFlight, setSaveInFlight] = useState(false)
   const saveInFlightRef = useRef(false)
@@ -133,7 +135,7 @@ export function HostManagementWorkspace({
   onNavigationBlockedChangeRef.current = onNavigationBlockedChange
   const credentialCreation = useHostCredentialCreation((blocked) => onNavigationBlockedChangeRef.current?.(blocked))
   const { dialog: credentialDialog, requestRef: credentialRequestRef } = credentialCreation
-  const credentialDialogActive = Boolean(credentialDialog)
+  const dialogActive = Boolean(credentialDialog) || environmentProfile !== undefined
   const [accessDirty, setAccessDirty] = useState(false)
   const [accessProtectedIconId, setAccessProtectedIconId] = useState('')
   const [accessWorkspaceRevision, setAccessWorkspaceRevision] = useState(0)
@@ -144,6 +146,11 @@ export function HostManagementWorkspace({
     initialEntryMode === 'catalog' || initialEntryMode === 'create' ? selectedHostId : '',
   )
   const dirty = accessDirty
+  useEffect(() => {
+    if (environmentProfile === undefined) return
+    onNavigationBlockedChangeRef.current?.(true)
+    return () => onNavigationBlockedChangeRef.current?.(false)
+  }, [environmentProfile])
   const busy = actionBusy || saveInFlight
   const requestSSHCredential = credentialCreationGateway ? (request: Parameters<typeof credentialCreation.request>[0]) => {
     if (busy || saveInFlightRef.current) return
@@ -211,7 +218,7 @@ export function HostManagementWorkspace({
   }, [hostAssets, onSelectHost, selectedHostId])
 
   useEffect(() => {
-    if (!editingId || !editingAssetSnapshot || listedEditingAsset || dirty || busy || credentialDialogActive) return
+    if (!editingId || !editingAssetSnapshot || listedEditingAsset || dirty || busy || dialogActive) return
     const remaining = hostAssets[0]
     if (remaining) {
       loadHost(remaining.id)
@@ -219,7 +226,7 @@ export function HostManagementWorkspace({
     }
     setActiveView('catalog')
     if (selectedHostId === editingId) onSelectHost('')
-  }, [busy, credentialDialogActive, dirty, editingAssetSnapshot, editingId, hostAssets, listedEditingAsset, loadHost, onSelectHost, selectedHostId])
+  }, [busy, dialogActive, dirty, editingAssetSnapshot, editingId, hostAssets, listedEditingAsset, loadHost, onSelectHost, selectedHostId])
 
   const startCreate = useCallback(() => {
     ignoredExternalSelectionRef.current = selectedHostId
@@ -266,7 +273,7 @@ export function HostManagementWorkspace({
   }, [applyIntent, credentialRequestRef, dirty, editingId])
 
   useEffect(() => {
-    if (saveInFlight || credentialDialogActive) {
+    if (saveInFlight || dialogActive) {
       return
     }
     if (
@@ -283,14 +290,14 @@ export function HostManagementWorkspace({
       return
     }
     requestIntent({ type: 'select', hostId: selectedHostId, external: true })
-  }, [credentialDialogActive, editingId, entryIntent, requestIntent, saveInFlight, selectedHostId])
+  }, [dialogActive, editingId, entryIntent, requestIntent, saveInFlight, selectedHostId])
 
   useEffect(() => {
     if (!entryIntent || entryIntent.key === acknowledgedEntryIntentRef.current) {
       return
     }
     if (entryIntent.key !== lastEntryIntentRef.current) {
-      if (saveInFlight || credentialDialogActive) {
+      if (saveInFlight || dialogActive) {
         return
       }
       lastEntryIntentRef.current = entryIntent.key
@@ -300,7 +307,7 @@ export function HostManagementWorkspace({
     }
     acknowledgedEntryIntentRef.current = entryIntent.key
     onEntryIntentHandled?.(entryIntent.key)
-  }, [credentialDialogActive, entryIntent, onEntryIntentHandled, requestIntent, saveInFlight])
+  }, [dialogActive, entryIntent, onEntryIntentHandled, requestIntent, saveInFlight])
 
   const createHost = async (input: HostProvisionInput, section: HostEditorSection) => {
     if (saveInFlightRef.current || credentialRequestRef.current) return
@@ -369,10 +376,14 @@ export function HostManagementWorkspace({
       <ManagementWorkspace
         className={`hosts-management-workspace ${styles['workspace-root']}`}
         activeView={activeView}
-        inert={credentialDialogActive}
+        inert={dialogActive}
         catalogLabel={t('hosts.list')}
         editorLabel={t('hosts.editor')}
-        catalog={<HostCatalog items={directoryItems} groups={data.groups} selectedHostId={editingId} actionBusy={busy} getHostIconUrl={getHostIconUrl} onSelect={(hostId) => requestIntent({ type: 'select', hostId })} onCreate={() => requestIntent({ type: 'create' })} onManageGroups={() => setGroupManagerOpen(true)} onManageProxies={() => setProxyManagerOpen(true)} onManageIcons={() => setIconManagerOpen(true)} />}
+        catalog={<HostCatalog items={directoryItems} groups={data.groups} selectedHostId={editingId} actionBusy={busy}
+          getHostIconUrl={getHostIconUrl} onSelect={(hostId) => requestIntent({ type: 'select', hostId })}
+          onCreate={() => requestIntent({ type: 'create' })} onManageGroups={() => setGroupManagerOpen(true)}
+          onManageProxies={() => setProxyManagerOpen(true)} onManageIcons={() => setIconManagerOpen(true)}
+          onManageEnvironments={() => setEnvironmentProfile('')} />}
         editor={editingAsset ? (
           <HostAccessWorkspace
             key={`${editingAsset.id}:${accessWorkspaceRevision}`}
@@ -382,7 +393,7 @@ export function HostManagementWorkspace({
             initialView={initialView}
             initialConnectionSetupConsidered={initialConnectionSetupConsidered}
             openAccessIntentKey={
-              !credentialDialogActive && accessIntent?.hostId === editingAsset.id ? accessIntent.key : 0
+              !dialogActive && accessIntent?.hostId === editingAsset.id ? accessIntent.key : 0
             }
             onAccessIntentHandled={onAccessIntentHandled}
             actionBusy={busy}
@@ -393,6 +404,7 @@ export function HostManagementWorkspace({
             onCreateGroup={onCreateGroup}
             onManageProxies={() => setProxyManagerOpen(true)}
             onManageIcons={() => setIconManagerOpen(true)}
+            onManageEnvironments={setEnvironmentProfile}
             onDirtyChange={setAccessDirty}
             onProtectedIconIdChange={setAccessProtectedIconId}
           />
@@ -408,6 +420,10 @@ export function HostManagementWorkspace({
           />
         )}
       />
+      {environmentProfile !== undefined && (
+        <CommandEnvironmentManager directory={data} initialProfileId={environmentProfile || undefined}
+          onClose={() => setEnvironmentProfile(undefined)} />
+      )}
       {credentialCreationGateway && credentialDialog ? (
         <CreateSSHCredentialDialog open={credentialDialog.open} type={credentialDialog.type}
           gateway={credentialCreationGateway} credentials={data.credentials} onSaved={credentialCreation.applySaved}

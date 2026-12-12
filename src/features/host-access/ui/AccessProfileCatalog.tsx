@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   RefreshCw,
+  SquareTerminal,
   Trash2,
 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
@@ -36,6 +37,7 @@ interface AccessProfileCatalogProps {
   sshReachabilityError?: string
   onRefreshSSHReachability: () => void
   onCreateSSH: () => void
+  onManageSSHEnvironments?: (profileId: string) => void
   onEditSSH: (profile: SSHAccessProfile) => void
   onDeleteSSH: (profile: SSHAccessProfile) => void
   onSetDefaultSSH: (profile: SSHAccessProfile) => void
@@ -58,6 +60,7 @@ export function AccessProfileCatalog({
   sshReachabilityError,
   onRefreshSSHReachability,
   onCreateSSH,
+  onManageSSHEnvironments,
   onEditSSH,
   onDeleteSSH,
   onSetDefaultSSH,
@@ -120,6 +123,7 @@ export function AccessProfileCatalog({
             showReachability={!compact}
             deleteDisabled={profile.is_default && catalog.ssh.length > 1}
             onEdit={() => onEditSSH(profile)}
+            onManageEnvironments={onManageSSHEnvironments && (() => onManageSSHEnvironments(profile.id))}
             noteTarget={{kind: 'ssh_profile', id: profile.id}}
             onDelete={() => onDeleteSSH(profile)}
             onSetDefault={() => onSetDefaultSSH(profile)}
@@ -273,6 +277,7 @@ function AccessProfileRow({
   deleteDisabled = false,
   editDisabled = false,
   onEdit,
+  onManageEnvironments,
   onDelete,
   onSetDefault,
   reachability,
@@ -289,6 +294,7 @@ function AccessProfileRow({
   deleteDisabled?: boolean
   editDisabled?: boolean
   onEdit: () => void
+  onManageEnvironments?: () => void
   onDelete?: () => void
   onSetDefault: () => void
   reachability?: HostReachability
@@ -318,7 +324,7 @@ function AccessProfileRow({
         <span className={styles['row-status']}>
           {showReachability ? <ProfileReachability state={reachability} /> : null}
         </span>
-        <span className={styles['row-actions']}>
+        <span className={styles['row-actions']} data-environments={!!onManageEnvironments || undefined}>
           {!isDefault ? (
             <Tooltip title={setDefaultLabel}>
               <Button
@@ -331,6 +337,13 @@ function AccessProfileRow({
               />
             </Tooltip>
           ) : null}
+          {onManageEnvironments && (
+            <Tooltip title={t('commandEnvironmentManager.manage')}>
+              <Button type="text" size="small" aria-haspopup="dialog" icon={<SquareTerminal size={14} aria-hidden="true" />}
+                aria-label={`${t('commandEnvironmentManager.title')} ${name}`} disabled={busy}
+                onClick={onManageEnvironments} />
+            </Tooltip>
+          )}
           <RelatedNotesButton target={noteTarget} disabled={busy} />
           <Tooltip title={t('app.edit')}>
             <Button

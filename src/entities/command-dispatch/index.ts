@@ -19,3 +19,12 @@ export type {
   CommandDispatchTaskInput,
   CommandDispatchTaskStatus,
 } from './model/types.ts'
+export type {
+  CommandBindingChange,
+  CommandBindingList,
+  CommandEnvironmentCatalog,
+  CommandTemplateBinding,
+  CommandTemplateDetail,
+  CommandTemplateInfo,
+  CommandTemplateInput,
+} from './model/templates.ts'

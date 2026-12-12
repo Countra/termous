@@ -1,5 +1,5 @@
 import { Button, Input, Select, Tag, Tooltip } from 'antd'
-import { Filter, FolderCog, Images, Network, Plus, Search, Server, X } from 'lucide-react'
+import { Filter, FolderCog, Images, Network, Plus, Search, Server, SquareTerminal, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -39,6 +39,7 @@ interface HostCatalogProps {
   onManageGroups: () => void
   onManageProxies: () => void
   onManageIcons: () => void
+  onManageEnvironments: () => void
 }
 
 const defaultFilters: HostDirectoryCatalogFilters = { groupId: '', tags: [], authMethods: [] }
@@ -54,6 +55,7 @@ export function HostCatalog({
   onManageGroups,
   onManageProxies,
   onManageIcons,
+  onManageEnvironments,
 }: HostCatalogProps) {
   const { t } = useTranslation()
   const [query, setQuery] = useState('')
@@ -161,33 +163,23 @@ export function HostCatalog({
           <span className="host-panel-heading-icon"><Server size={18} aria-hidden="true" /></span>
           <div><h2>{t('hosts.list')}</h2><span className="host-panel-heading-meta">{t('hosts.hostCount', { count: items.length })}</span></div>
           <div className="host-panel-heading-actions">
+            <Tooltip title={t('commandEnvironmentManager.manage')}>
+              <Button type="text" aria-label={t('commandEnvironmentManager.manage')} aria-haspopup="dialog" disabled={actionBusy}
+                icon={<SquareTerminal size={16} aria-hidden="true" />} onClick={onManageEnvironments} />
+            </Tooltip>
             <Tooltip title={t('proxies.manage')}>
-              <Button
-                className="host-proxy-manager-trigger"
-                aria-label={t('proxies.manage')}
-                aria-haspopup="dialog"
-                icon={<Network size={15} aria-hidden="true" />}
-                onClick={onManageProxies}
-              >
-                {t('proxies.shortLabel')}
+              <Button className="host-proxy-manager-trigger" type="text" aria-label={t('proxies.manage')} aria-haspopup="dialog"
+                icon={<Network size={16} aria-hidden="true" />} onClick={onManageProxies}>
+                <span>{t('proxies.shortLabel')}</span>
               </Button>
             </Tooltip>
             <Tooltip title={t('hosts.iconLibrary.manage')}>
-              <Button
-                className="host-group-manager-trigger host-icon-manager-trigger"
-                aria-label={t('hosts.iconLibrary.manage')}
-                aria-haspopup="dialog"
-                icon={<Images size={16} />}
-                onClick={onManageIcons}
-              />
+              <Button type="text" aria-label={t('hosts.iconLibrary.manage')} aria-haspopup="dialog"
+                icon={<Images size={16} aria-hidden="true" />} onClick={onManageIcons} />
             </Tooltip>
             <Tooltip title={t('hosts.manageGroups')}>
-              <Button
-                className="host-group-manager-trigger"
-                aria-label={t('hosts.manageGroups')}
-                icon={<FolderCog size={16} />}
-                onClick={onManageGroups}
-              />
+              <Button type="text" aria-label={t('hosts.manageGroups')} aria-haspopup="dialog"
+                icon={<FolderCog size={16} aria-hidden="true" />} onClick={onManageGroups} />
             </Tooltip>
           </div>
         </div>

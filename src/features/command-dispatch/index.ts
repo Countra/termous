@@ -31,3 +31,4 @@ export {
   useCommandDispatchTargetOutput,
 } from './runtime/commandDispatchContext.ts'
 export { CommandDispatchDock } from './ui/CommandDispatchDock.tsx'
+export { CommandEnvironmentManager, type CommandEnvironmentDirectory } from './ui/environment/CommandEnvironmentManager.tsx'

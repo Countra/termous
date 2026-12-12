@@ -1286,6 +1286,8 @@ export function WorkbenchPage({
           commandDock={(
             <CommandDispatchDock
               sessions={sessionView.sessions}
+              directory={{ hostAssets: hostView.hostAssets, groups: hostView.groups, localHostId: hostView.localHostId,
+                sshAccessProfiles: hostView.sshAccessProfiles, sessions: sessionView.sessions }}
               hosts={hostView.hosts}
               activeSession={activeSession}
               terminalSettings={sessionView.terminalSettings}

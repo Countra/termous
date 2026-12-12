@@ -35,8 +35,8 @@ export function AgentSSHEnvironmentControl({ binding, list, disabled, onSelect }
 
   const pinned = binding.environment_preset_id ? `${binding.environment_preset_id}:${binding.environment_preset_revision}` : ''
   const key = (preset: CommandEnvironmentPreset) => `${preset.id}:${preset.revision}`
-  const stale = Boolean(pinned && presets && !presets.some(preset => key(preset) === pinned))
-  const selected = presets?.find(preset => key(preset) === choice)
+  const stale = Boolean(pinned && presets && !presets.some(preset => key(preset) === pinned && !preset.route_changed))
+  const selected = presets?.find(preset => key(preset) === choice && !preset.route_changed)
   const changed = choice !== pinned && (choice === '' || Boolean(selected))
   const apply = () => {
     if (disabled || !changed) return
@@ -60,9 +60,15 @@ export function AgentSSHEnvironmentControl({ binding, list, disabled, onSelect }
         onChange={setChoice}
         options={[
           { value: '', label: t('agent.resource.noEnvironment') },
-          ...(pinned && (stale || !presets)
+          ...(pinned && !presets?.some(preset => key(preset) === pinned)
             ? [{ value: pinned, label: `${binding.environment_preset_id} · v${binding.environment_preset_revision}`, disabled: true }] : []),
-          ...(presets ?? []).map(preset => ({ value: key(preset), label: `${preset.name} · v${preset.revision}` })),
+          ...(presets ?? []).map(preset => ({
+            value: key(preset),
+            disabled: preset.route_changed,
+            label: [preset.name, preset.template_id && t('commandDispatch.environment.global'),
+              'v' + (preset.template_revision ?? preset.revision),
+              preset.route_changed && t('commandDispatch.environment.routeChanged')].filter(Boolean).join(' · '),
+          })),
         ]}
       />
       {failed || stale ? <p role="status" className={styles.warning}>{t(failed

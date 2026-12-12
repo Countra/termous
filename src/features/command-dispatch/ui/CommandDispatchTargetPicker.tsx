@@ -1,9 +1,10 @@
-import { Checkbox, Input } from 'antd'
+import { Checkbox, Input, type InputRef } from 'antd'
 import { ChevronDown, ListChecks, Search } from 'lucide-react'
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FilterPopover } from '#shared/ui'
 import type { CommandDispatchSessionOption } from '../model/commandDispatchSelection'
+import { useCommandPopoverSpace } from './useCommandPopoverSpace'
 import styles from './CommandDispatchTargetPicker.module.scss'
 
 interface CommandDispatchTargetPickerProps {
@@ -21,6 +22,8 @@ export function CommandDispatchTargetPicker({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<InputRef>(null)
+  const space = useCommandPopoverSpace(triggerRef, open)
   const handleEscape = (event: KeyboardEvent<HTMLElement>) => {
     if (!open || event.key !== 'Escape') return
     event.preventDefault()
@@ -29,6 +32,7 @@ export function CommandDispatchTargetPicker({
     triggerRef.current?.focus({ preventScroll: true })
   }
   const selectedCount = options.filter((option) => selectedSessionIds.has(option.sessionId)).length
+  const label = selectedCount ? t('commandDispatch.selectedCount', { count: selectedCount }) : t('commandDispatch.targetPickerTitle')
   const visibleOptions = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase()
     return normalizedQuery
@@ -36,12 +40,14 @@ export function CommandDispatchTargetPicker({
       : options
   }, [options, query])
   const content = (
-    <div className={styles['target-popover']} data-command-dispatch-target-popover="" onKeyDown={handleEscape}>
+    <div className={styles['target-popover']} style={{ maxHeight: space }} data-compact={space < 268}
+      data-command-dispatch-target-popover="" onKeyDown={handleEscape}>
       <header className={styles['target-popover-head']}>
         <span>{t('commandDispatch.targetPickerTitle')}</span>
         <strong>{selectedCount} / {options.length}</strong>
       </header>
       <Input
+        ref={searchRef}
         value={query}
         className={styles['target-popover-search']}
         prefix={<Search size={13} aria-hidden="true" />}
@@ -93,7 +99,10 @@ export function CommandDispatchTargetPicker({
   return (
     <FilterPopover
       open={open}
-      placement="bottom"
+      placement="top"
+      afterOpenChange={visible => {
+        if (visible && document.activeElement === triggerRef.current) searchRef.current?.focus({ preventScroll: true })
+      }}
       content={content}
       onOpenChange={setOpen}
     >
@@ -102,12 +111,13 @@ export function CommandDispatchTargetPicker({
         type="button"
         className={styles['target-picker-trigger']}
         aria-expanded={open}
-        aria-label={t('commandDispatch.selectedCount', { count: selectedCount })}
+        aria-label={label}
+        title={t('commandDispatch.targetPickerTitle')}
         data-command-dispatch-target-picker=""
         onKeyDownCapture={handleEscape}
       >
         <ListChecks size={14} aria-hidden="true" />
-        <span>{t('commandDispatch.selectedCount', { count: selectedCount })}</span>
+        <span>{label}</span>
         <ChevronDown size={12} aria-hidden="true" />
       </button>
     </FilterPopover>
