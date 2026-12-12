@@ -1,10 +1,12 @@
 import { useRef, type ReactNode } from 'react'
 import { Button, Input, Popconfirm, Spin, Tabs, Tooltip, type InputRef } from 'antd'
 import { Circle, Folder, Layers, Monitor, RefreshCw, Search, SearchX, Server, ShieldCheck, Terminal, X } from 'lucide-react'
-import type { Inventory, RemoteHostIcons, Session } from '#entities/remote-control'
+import type { Host, RemoteHostIcons, Session } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { uiStyles, WorkspaceEmptyState } from '#shared/ui'
-import { filterRemoteSessions, groupRemoteHosts, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
+import { filterRemoteSessions, type RemoteResources, type HostSort, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
+import { RemoteConnectionIcon } from './RemoteHostIcon'
+import { RemoteHostSortMenu } from './RemoteHostSortMenu'
 import { RemoteHostList } from './RemoteHostList'
 import styles from './RemoteResources.module.scss'
 
@@ -13,7 +15,8 @@ interface Props {
   copy: RemoteCopy
   tab: RemoteResourceTab
   filters: RemoteResourceFilters
-  inventory?: Inventory
+  resources: RemoteResources
+  onHostSort(order: HostSort): void
   deviceName?: string
   openDeviceDesktop?: () => void
   icons?: RemoteHostIcons
@@ -33,13 +36,13 @@ interface Props {
   create(id: string, kind: 'ssh' | 'files' | 'desktop'): void
 }
 
-export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, deviceName, openDeviceDesktop, icons, selectedSession, ready, creating,
+export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, resources, onHostSort, deviceName, openDeviceDesktop, icons, selectedSession, ready, creating,
   refreshEnabled, refreshing, inventoryLoading, children, onTabChange, onFilterChange, refresh, name, open, end, create }: Props) {
   const searchField = useRef<InputRef>(null)
   const hostsScroll = useRef<HTMLDivElement>(null)
   const sessionsScroll = useRef<HTMLDivElement>(null)
-  const { hosts, localHost } = groupRemoteHosts(inventory)
-  const sessions = filterRemoteSessions(inventory, filters.sessions, copy, name)
+  const { hosts, localHost, sessionHost } = resources
+  const sessions = filterRemoteSessions(resources, filters.sessions, copy, name)
   const searchLabel = tab === 'hosts' ? copy.searchConnections : copy.searchSessions
   const searchingSessions = Boolean(filters.sessions.trim())
   const SessionEmptyIcon = searchingSessions ? SearchX : Layers
@@ -80,6 +83,10 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
               event.stopPropagation()
               clearSearch()
             }} />
+          {tab === 'hosts' && <RemoteHostSortMenu copy={copy} sort={resources.order} onChange={next => {
+            if (hostsScroll.current) hostsScroll.current.scrollTop = 0
+            onHostSort(next)
+          }} />}
           <Tooltip title={copy.refresh} trigger={['hover', 'focus']}>
             <Button className={styles.refresh} type="text" disabled={!refreshEnabled} aria-label={copy.refresh} aria-busy={refreshing}
               icon={<RefreshCw size={14} aria-hidden="true" className={refreshing ? styles.refreshing : undefined} />} onClick={refresh} />
@@ -92,11 +99,11 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
             {pending || <RemoteHostList hosts={hosts} localHost={localHost} icons={icons} filter={filters.hosts} disabled={creating || !ready}
               copy={copy} clearSearchAction={clearSearchAction} create={create} deviceName={deviceName} openDesktop={openDeviceDesktop} />}
           </div> },
-        { key: 'sessions', label: <span className={styles['resource-tab']}><Layers size={14} aria-hidden="true" />{copy.sessions}<small aria-hidden="true">{inventory?.sessions.length ?? 0}</small></span>,
+        { key: 'sessions', label: <span className={styles['resource-tab']}><Layers size={14} aria-hidden="true" />{copy.sessions}<small aria-hidden="true">{resources.sessions.length}</small></span>,
           children: <div ref={sessionsScroll} className={styles['sidebar-scroll']}>
             {pending || (sessions.length > 0 ? <div className={styles.resources}>
               {sessions.map(session => <RemoteSessionRow key={session.id} session={session} title={name(session)}
-                host={localHost?.id === session.hostId ? copy.localConnections : hosts.find(host => host.id === session.hostId)?.name} selected={session.id === selectedSession}
+                host={sessionHost(session)} icons={icons} localHost={localHost} selected={session.id === selectedSession}
                 ready={ready} copy={copy} open={open} end={end} />)}
             </div> : <WorkspaceEmptyState className={styles['sidebar-empty']}
               icon={<SessionEmptyIcon size={18} strokeWidth={1.7} aria-hidden="true" />} title={searchingSessions ? copy.noMatchingSessions : copy.noSessions}
@@ -107,8 +114,8 @@ export function RemoteWorkbenchSidebar({ hidden, copy, tab, filters, inventory, 
   </aside>
 }
 
-function RemoteSessionRow({ session, title, host, selected, ready, copy, open, end }: {
-  session: Session; title: string; host?: string; selected: boolean; ready: boolean; copy: RemoteCopy
+function RemoteSessionRow({ session, title, host, icons, localHost, selected, ready, copy, open, end }: {
+  session: Session; title: string; host?: Host; icons?: RemoteHostIcons; localHost?: Host; selected: boolean; ready: boolean; copy: RemoteCopy
   open(session: Session): void; end(session: Session): void
 }) {
   const kind = session.kind === 'desktop' ? copy.desktop : session.kind === 'ssh' ? copy.terminal : copy.files
@@ -120,9 +127,9 @@ function RemoteSessionRow({ session, title, host, selected, ready, copy, open, e
   return <div className={styles['session-row']} data-current={selected}>
     <button type="button" className={styles.session} disabled={!ready} aria-label={title} aria-current={selected ? 'page' : undefined}
       title={`${title} · ${session.origin === 'remote' ? copy.remoteSession : copy.localSession}`} onClick={() => open(session)}>
-      <span className={`${styles['resource-icon']} ${session.kind === 'files' ? styles['files-icon'] : ''}`}><Icon size={15} aria-hidden="true" /></span>
+      <span className={`${styles['resource-icon']} ${session.kind === 'files' ? styles['files-icon'] : ''}`}><RemoteConnectionIcon host={host} icons={icons}><Icon size={15} aria-hidden="true" /></RemoteConnectionIcon></span>
       <span className={styles['session-copy']}><strong>{title}</strong><small>
-        <span>{host || kind}</span><Circle size={5} fill="currentColor" aria-hidden="true" className={styles['session-status']}
+        <span>{host && host === localHost ? copy.localConnections : host?.name || kind}</span><Circle size={5} fill="currentColor" aria-hidden="true" className={styles['session-status']}
           data-state={connected ? 'connected' : connecting ? 'connecting' : 'disconnected'} />{status}
       </small></span>
     </button>

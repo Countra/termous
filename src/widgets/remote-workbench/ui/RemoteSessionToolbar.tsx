@@ -1,8 +1,10 @@
+import { useMemo } from 'react'
 import { Bot, Folder, Monitor, Terminal } from 'lucide-react'
 import type { Inventory, RemoteHostIcons, Session } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { SessionSwitcher, SessionTabButton, SessionTabStrip, type SessionSwitcherItem } from '#shared/ui'
-import { RemoteHostIcon } from './RemoteHostIcon'
+import { remoteSessionHostLookup } from '../model/resources'
+import { RemoteConnectionIcon } from './RemoteHostIcon'
 import styles from './RemoteWorkbench.module.scss'
 
 interface RemoteSessionToolbarProps {
@@ -23,11 +25,11 @@ export function RemoteSessionToolbar({
   tabs, selected, inventory, icons, copy, connected, recovering, name, select, close, toolsAnchor,
 }: RemoteSessionToolbarProps) {
   const liveSessions = new Map(inventory?.sessions.map((session) => [session.id, session]))
-  const hosts = new Map(inventory?.hosts.map((host) => [host.id, host]))
+  const sessionHost = useMemo(() => remoteSessionHostLookup(inventory), [inventory])
   const originLabels = { app: copy.localSession, mcp: copy.mcpSession, remote: copy.remoteSession }
   const entries = tabs.map((session) => {
     const live = liveSessions.get(session.id)
-    const host = hosts.get(session.hostId)
+    const host = sessionHost(session)
     const profile = host?.connections.find((candidate) => candidate.id === session.profileId && candidate.kind === session.kind)
     const origin = session.origin
     const originLabel = origin === 'app' || origin === 'mcp' || origin === 'remote' ? originLabels[origin] : undefined
@@ -41,9 +43,7 @@ export function RemoteSessionToolbar({
     const item: SessionSwitcherItem = {
       id: session.id,
       title: name(session),
-      icon: host?.iconId && connected && icons
-        ? <RemoteHostIcon hostId={host.id} iconId={host.iconId} icons={icons} compact fallbackIcon={fallbackIcon} />
-        : fallbackIcon,
+      icon: <RemoteConnectionIcon host={host} icons={connected ? icons : undefined}>{fallbackIcon}</RemoteConnectionIcon>,
       detail: profile?.name || session.name || kind,
       context: originLabel || protocol || host?.name,
       ...tabStatus(state, copy),

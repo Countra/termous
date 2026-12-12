@@ -28,6 +28,87 @@ function showSessions() {
   fireEvent.click(screen.getByRole('tab', { name: '会话' }))
 }
 
+test('主机排序保留搜索和最近选择，旧清单及无记录主机维持相对顺序', async () => {
+  const key = 'termous.remote-workbench.host-sort.v1'
+  const hosts = [{ name: 'Node10', recentRank: 2 }, { name: 'Node2' }, { name: 'Node1', recentRank: 1 }, { name: 'Node20' }].map(host => ({
+    ...host, id: host.name,
+    connections: [{ id: host.name, kind: 'ssh', name: 'deploy', available: true }],
+  }))
+  const bridge = {
+    connection: async () => ({ ok: true, value: { id: 'connection', state: 'connected', scope: { generation: '1' } } }),
+    request: async () => ({ ok: true, value: { inventory: { hosts } } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  const start = () => render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const sidebar = () => within(screen.getByRole('complementary'))
+  const names = () => sidebar().getAllByRole('region', { name: /^Node/ }).map(item => item.getAttribute('aria-label'))
+  const select = async (name: string) => {
+    fireEvent.click(sidebar().getByRole('button', { name: /^主机排序/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
+  const toggle = (direction: '升序' | '降序') =>
+    fireEvent.click(sidebar().getByRole('button', { name: `切换为${direction}` }))
+  localStorage.setItem(key, '"invalid"')
+  const first = start()
+  try {
+    await sidebar().findByRole('region', { name: 'Node10' })
+    expect(names()).toEqual(['Node10', 'Node2', 'Node1', 'Node20'])
+    await select('名称')
+    expect(names()).toEqual(['Node1', 'Node2', 'Node10', 'Node20'])
+    toggle('降序')
+    expect(names()).toEqual(['Node20', 'Node10', 'Node2', 'Node1'])
+    const search = sidebar().getByRole('textbox')
+    fireEvent.change(search, { target: { value: 'node2' } })
+    await select('最近连接')
+    expect(search).toHaveValue('node2')
+    expect(names()).toEqual(['Node2', 'Node20'])
+    fireEvent.change(search, { target: { value: '' } })
+    expect(names()).toEqual(['Node1', 'Node10', 'Node2', 'Node20'])
+    toggle('升序')
+    expect(names()).toEqual(['Node10', 'Node1', 'Node2', 'Node20'])
+    first.unmount()
+    start()
+    await sidebar().findByRole('region', { name: 'Node10' })
+    expect(names()).toEqual(['Node10', 'Node1', 'Node2', 'Node20'])
+    toggle('降序')
+    expect(names()).toEqual(['Node1', 'Node10', 'Node2', 'Node20'])
+    await select('默认顺序')
+    toggle('降序')
+    expect(names()).toEqual(['Node20', 'Node1', 'Node2', 'Node10'])
+    toggle('升序')
+    expect(names()).toEqual(['Node10', 'Node2', 'Node1', 'Node20'])
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+test('旧会话按配置定位被控端连接，明确指定其他主机时不能借用本机配置', async () => {
+  const inventory = {
+    localHostId: 'local',
+    hosts: [{ id: 'local', name: 'Local', connections: [{ id: 'ssh', name: 'deploy', kind: 'ssh', available: true }] }],
+    sessions: [
+      { id: 'legacy', profileId: 'ssh', kind: 'ssh', state: 'connected' },
+      { id: 'missing', hostId: 'removed', profileId: 'ssh', name: 'other', kind: 'ssh', state: 'connected' },
+    ],
+  }
+  const bridge = {
+    connection: async () => ({ ok: true, value: { id: 'connection', state: 'connected', scope: { generation: '1' } } }),
+    request: async () => ({ ok: true, value: { inventory } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
+  const sidebar = within(screen.getByRole('complementary'))
+  const local = await sidebar.findByRole('button', { name: 'deploy' })
+  expect(local).toHaveTextContent('被控端连接')
+  expect(sidebar.getByRole('button', { name: 'other' })).not.toHaveTextContent('被控端连接')
+  fireEvent.change(sidebar.getByRole('textbox'), { target: { value: '被控端连接' } })
+  expect(sidebar.queryByRole('button', { name: 'other' })).toBeNull()
+  expect(local).toBeVisible()
+})
+
 test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗口状态', async () => {
   await changeLanguage('zh-CN')
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection

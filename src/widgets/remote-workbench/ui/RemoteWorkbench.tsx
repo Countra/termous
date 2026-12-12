@@ -7,7 +7,7 @@ import type { RemoteAgentQuote, RemoteBootstrap, RemoteConnection, RemoteConnect
 import { RemoteClient, RemoteError, unwrap, retryRemoteRead, isTransientRemoteReadError, type Inventory, type Session } from '#entities/remote-control'
 import { RemoteFeedback, RemoteFeedbackStack, RemoteTransfers, RemoteRetainedFiles, RemoteHostDesktop, RemoteNotesWorkspace, RemoteSnippetsWorkspace, remoteCopy, remoteErrorText, snippetsCapability } from '#features/remote-control'
 import { formatBytes } from '#shared/format'
-import { useElementWidth, useRafResizablePanelWidth } from '#shared/hooks'
+import { useElementWidth, usePersistentJsonState, useRafResizablePanelWidth } from '#shared/hooks'
 import { customSelectStyles, PanelToggleButton, SidebarResizeHandle, uiStyles } from '#shared/ui'
 import styles from './RemoteWorkbench.module.scss'
 import { useRemoteObservation } from './useRemoteObservation'
@@ -21,7 +21,7 @@ import { forwardingCapability } from '../model/forwarding'
 import { RemoteForwarding } from './RemoteForwarding'
 import { NoteForwardContext, NoteForwardMonitor } from '#entities/note'
 import { noteForwardingCapability, remoteNoteForwarding } from '../model/noteForwarding'
-import type { RemoteResourceFilters, RemoteResourceTab } from '../model/resources'
+import { defaultHostSort, parseHostSort, remoteResources, type HostSort, type RemoteResourceFilters, type RemoteResourceTab } from '../model/resources'
 import { remoteFileTransferCapability } from '#common/contracts'
 import { DirectTransferAction, DirectTransferContext } from '#features/remote-control'
 import { RemoteFileTransferPanel } from '#features/remote-control'
@@ -95,6 +95,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const [connecting, setConnecting] = useState(true)
   const reconnecting = useRef(false)
   const [resourceTab, setResourceTab] = useState<RemoteResourceTab>('hosts')
+  const [hostSort, setHostSort] = usePersistentJsonState<HostSort>('termous.remote-workbench.host-sort.v1', defaultHostSort, parseHostSort)
   const [filters, setFilters] = useState<RemoteResourceFilters>({ hosts: '', sessions: '' })
   const [tabs, setTabs] = useState<Session[]>([])
   const [selected, setSelected] = useState('')
@@ -274,7 +275,8 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       if (liveClient.current === client) await refresh()
     } catch (reason) { if (liveClient.current === client) setError(reason) }
   }
-  const name = (session: Session) => inventory?.hosts.flatMap(host => host.connections).find(profile => profile.kind === session.kind && profile.id === session.profileId)?.name || session.name || session.id
+  const resources = useMemo(() => remoteResources(inventory, hostSort), [inventory, hostSort])
+  const name = (session: Session) => resources.sessionHost(session)?.connections.find(profile => profile.kind === session.kind && profile.id === session.profileId)?.name || session.name || session.id
   const stats = connection?.stats
   const path = closed ? copy.disconnected : connection?.state === 'recovering' ? copy.recovering : stats?.path === 'relay' ? copy.relay : stats?.path === 'direct' ? copy.direct : connecting ? copy.connecting : copy.connected
   const ready = !closed && !connecting && connection?.state === 'connected'
@@ -373,7 +375,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     </header>
     <div ref={content} className={styles.body} data-resources-visible={!sidebarCollapsed}>
       <div className={styles['resources-slot']}>
-        <RemoteWorkbenchSidebar hidden={sidebarCollapsed} copy={copy} tab={resourceTab} filters={filters} inventory={inventory} icons={client?.hostIcons}
+        <RemoteWorkbenchSidebar resources={resources} onHostSort={setHostSort} hidden={sidebarCollapsed} copy={copy} tab={resourceTab} filters={filters} icons={ready ? client?.hostIcons : undefined}
           deviceName={bootstrap.deviceName} openDeviceDesktop={openDeviceDesktop}
           selectedSession={activeView === 'session' ? selected : undefined} ready={ready} creating={busy} refreshEnabled={Boolean(client && !closed)}
           refreshing={refreshing} inventoryLoading={!inventory && (connecting || refreshing)}
@@ -411,7 +413,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
             terminalToolsAvailable={!resourcePageVisible} snippetsAvailable={snippetsGranted && !snippetAccessChecking}
             reconnecting={busy} reconnect={session => void create(session.profileId, session.kind === 'desktop' ? 'desktop' : session.kind === 'ssh' ? 'ssh' : 'files', session.id)}
             select={setSelected} close={id => { const remaining = tabs.filter(tab => tab.id !== id); setTabs(remaining); if (id === selected) setSelected(remaining[remaining.length - 1]?.id ?? ''); if (!remaining.length) setView('overview') }} changed={() => void refresh()} /> :
-          <RemoteOverview inventory={inventory} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}
+          <RemoteOverview resources={resources} icons={ready ? client.hostIcons : undefined} copy={copy} deviceName={bootstrap.deviceName} filters={filters} disabled={busy || !ready} name={name} open={open}
             create={(id, kind) => void create(id, kind)} showResources={showResources} openAgent={renderAgent ? openAgent : undefined}
             openDeviceDesktop={openDeviceDesktop} />}
       </main>

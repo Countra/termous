@@ -6,7 +6,7 @@ import type { Host, RemoteHostIcons } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { filterDeviceConnections, searchRemoteConnections } from '../model/resources'
 import { RemoteDeviceConnections } from './RemoteDeviceConnections'
-import { RemoteHostIcon } from './RemoteHostIcon'
+import { RemoteConnectionIcon, RemoteHostIcon } from './RemoteHostIcon'
 import styles from './RemoteResources.module.scss'
 
 interface Props {
@@ -39,7 +39,7 @@ export function RemoteHostList({ hosts, localHost, deviceName, openDesktop, icon
       description={query ? undefined : copy.remoteHostsEmptyHint} action={query ? clearSearchAction : undefined} />
   }
   return <div className={styles.resources}>
-    <RemoteDeviceConnections profiles={device.profiles} copy={copy}
+    <RemoteDeviceConnections host={localHost} icons={icons} profiles={device.profiles} copy={copy}
       disclosure={{ expanded: Boolean(query) || deviceExpanded, onToggle: query ? undefined : () => setDeviceExpanded(value => !value) }}
       disabled={disabled} create={create} openDesktop={device.desktop ? openDesktop : undefined} />
     {visible.map(host => <section className={styles.profile} key={host.id} aria-label={host.name}>
@@ -58,7 +58,9 @@ export function RemoteHostList({ hosts, localHost, deviceName, openDesktop, icon
         return <Tooltip key={`${kind}:${profile.id}`} title={profile.available ? action : unavailable}>
           <span><Button block className={styles.connection} disabled={disabled || !profile.available}
             aria-label={`${action} · ${host.name} · ${profile.name}`}
-            icon={<span className={`${styles['connection-icon']} ${kind === 'files' ? styles['files-icon'] : ''}`}>{kind === 'desktop' ? <Monitor size={15} /> : kind === 'ssh' ? <Terminal size={15} /> : <Folder size={15} />}</span>}
+            icon={<span className={`${styles['connection-icon']} ${kind === 'files' ? styles['files-icon'] : ''}`}>
+              <RemoteConnectionIcon host={host} icons={icons}>{kind === 'desktop' ? <Monitor size={15} /> : kind === 'ssh' ? <Terminal size={15} /> : <Folder size={15} />}</RemoteConnectionIcon>
+            </span>}
             onClick={() => create(profile.id, kind)}>
             <span className={styles['connection-name']}>{profile.name}</span>
             <Tag>{profile.reason === 'remote_resource_forbidden' ? copy.profileNotAuthorized : kind === 'ssh' ? 'SSH' : profile.engine.toUpperCase()}</Tag>

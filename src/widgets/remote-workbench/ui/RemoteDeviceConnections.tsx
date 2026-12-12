@@ -1,12 +1,15 @@
 import { ArrowRight, Computer, Folder, Monitor, Terminal } from 'lucide-react'
 import { useId } from 'react'
-import type { Host } from '#entities/remote-control'
+import { RemoteConnectionIcon } from './RemoteHostIcon'
+import type { Host, RemoteHostIcons } from '#entities/remote-control'
 import type { RemoteCopy } from '#features/remote-control'
 import { DisclosureIcon } from '#shared/ui'
 import type { RemoteConnectionKind } from '../model/resources'
 import styles from './RemoteDeviceConnections.module.scss'
 
 interface Props {
+  host?: Host
+  icons?: RemoteHostIcons
   profiles: Host['connections']
   copy: RemoteCopy
   disclosure?: { expanded: boolean; onToggle?: () => void }
@@ -15,7 +18,7 @@ interface Props {
   create(id: string, kind: RemoteConnectionKind): void
 }
 
-export function RemoteDeviceConnections({ profiles, copy, disclosure, disabled, openDesktop, create }: Props) {
+export function RemoteDeviceConnections({ host, icons, profiles, copy, disclosure, disabled, openDesktop, create }: Props) {
   const listId = useId()
   const showRows = disclosure?.expanded ?? true
   if (!openDesktop && profiles.length === 0) return null
@@ -43,7 +46,7 @@ export function RemoteDeviceConnections({ profiles, copy, disclosure, disabled, 
         return <button key={`${target}:${profile.id}`} className={styles.row} type="button" disabled={disabled || !profile.available}
           aria-label={`${action} · ${copy.localConnections} · ${profile.name}`} title={reason ?? profile.name}
           onClick={() => create(profile.id, target)}>
-          <span className={styles.icon}><Icon size={16} aria-hidden="true" /></span>
+          <span className={styles.icon}><RemoteConnectionIcon host={host} icons={icons}><Icon size={16} aria-hidden="true" /></RemoteConnectionIcon></span>
           <span className={styles.label}><strong>{profile.name}</strong>{reason && <small>{reason}</small>}</span>
           {protocol && <span className={styles.protocol}>{protocol}</span>}
           {profile.available && <ArrowRight className={styles.arrow} size={15} aria-hidden="true" />}
