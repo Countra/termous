@@ -23,6 +23,19 @@ test('更新偏好默认每天自动检查且不自动下载', () => {
   })
 })
 
+test('切换渠道后重新安排检查，重启保留选择并拒绝未知渠道', async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'termous-release-channel-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const file = path.join(root, 'preferences.json')
+  const store = new UpdatePreferencesStore(file)
+  const beta = await store.update({ release_channel: 'beta' })
+  assert.equal(beta.last_checked_at, null)
+  assert.equal((await new UpdatePreferencesStore(file).load()).release_channel, 'beta')
+  await store.update({ release_channel: 'stable' })
+  assert.equal((await new UpdatePreferencesStore(file).load()).release_channel ?? 'stable', 'stable')
+  assert.throws(() => validateUpdatePreferencesPatch({ release_channel: 'other' }), UpdatePreferencesValidationError)
+})
+
 test('偏好补丁严格校验并只在有效变化时递增序号', () => {
   const initial = createDefaultUpdatePreferences()
   const unchanged = applyUpdatePreferencesPatch(initial, {

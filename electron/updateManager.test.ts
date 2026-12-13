@@ -273,6 +273,64 @@ test('核心退出失败时不启动安装器并返回稳定错误码', async ()
   assert.equal(fixture.installCalls, 0)
 })
 
+test('发布复核离线时保留文件，撤回时禁止关闭 Core 和交接安装', async () => {
+  const fixture = createEngineFixture()
+  let offline = true
+  let prepared = false
+  const manager = new UpdateManager({
+    engine: {
+      ...fixture.engine,
+      async validateInstall() {
+        throw new UpdateOperationError(offline ? 'UPDATE_CHECK_FAILED' : 'UPDATE_ASSET_NOT_FOUND', '不可用', offline)
+      },
+    },
+    installLifecycle: { prepareForInstall: async () => { prepared = true } },
+  })
+  const check = fixture.nextCheck()
+  const checking = manager.check()
+  check.resolve(availableResult)
+  await checking
+  const download = fixture.nextDownload()
+  const downloading = manager.download()
+  download.resolve()
+  await downloading
+  assert.equal((await manager.install()).phase, 'downloaded')
+  offline = false
+  const revoked = await manager.install()
+  assert.equal(revoked.error_code, 'UPDATE_ASSET_NOT_FOUND')
+  assert.equal(revoked.available_version, null)
+  assert.equal(revoked.progress, null)
+  assert.equal(prepared, false)
+  assert.equal(fixture.installCalls, 0)
+})
+
+test('已下载的文件被清理后可以重新下载，不进入安装流程', async () => {
+  const fixture = createEngineFixture()
+  const manager = new UpdateManager({
+    engine: {
+      ...fixture.engine,
+      async validateInstall() { throw new Error('ENOENT') },
+    },
+    installLifecycle: { prepareForInstall: async () => assert.fail('不应退出 Core') },
+  })
+  const check = fixture.nextCheck()
+  const checking = manager.check()
+  check.resolve(availableResult)
+  await checking
+  const download = fixture.nextDownload()
+  const downloading = manager.download()
+  download.resolve()
+  await downloading
+  const failed = await manager.install()
+  assert.equal(failed.error_code, 'UPDATE_DOWNLOAD_FAILED')
+  assert.equal(failed.retryable, true)
+  const retry = fixture.nextDownload()
+  const pending = manager.download()
+  retry.resolve()
+  assert.equal((await pending).phase, 'downloaded')
+  assert.equal(fixture.installCalls, 0)
+})
+
 test('安装准备失败后可以复用已下载文件重试安装', async () => {
   const fixture = createEngineFixture()
   let prepareCalls = 0
@@ -588,3 +646,78 @@ function deferred<T>(): Deferred<T> {
   })
   return { promise, resolve, reject }
 }
+
+test('手动下载复用受控下载流程，不进入自动安装阶段', async () => {
+  const f = createEngineFixture()
+  const manager = new UpdateManager({ engine: f.engine, installLifecycle: createInstallLifecycle().lifecycle })
+  const check = f.nextCheck()
+  const result = manager.check()
+  check.resolve({ ...availableResult, manual_download: true })
+  await result
+  const download = f.nextDownload()
+  const pending = manager.download()
+  download.resolve()
+  assert.equal((await pending).phase, 'available')
+  assert.equal((await manager.install()).phase, 'available')
+  assert.equal(f.installCalls, 0)
+})
+
+test('切换渠道清除旧快照并区分未发布与已是最新版', async () => {
+  const f = createEngineFixture()
+  const manager = new UpdateManager({ engine: f.engine, installLifecycle: createInstallLifecycle().lifecycle })
+  const check = f.nextCheck()
+  const result = manager.check()
+  check.resolve(availableResult)
+  const before = await result
+  const next = manager.setPreferences({ ...before.preferences, release_channel: 'beta', last_checked_at: null })
+  assert.equal(next.phase, 'idle')
+  assert.equal(next.available_version, null)
+  assert.equal(next.release_notes, null)
+  const refresh = f.nextCheck()
+  const pending = manager.check()
+  refresh.resolve({ update_available: false, check_reason: 'unpublished' })
+  assert.equal((await pending).check_reason, 'unpublished')
+})
+
+test('再次检查失败时撤销上一次的可下载版本', async () => {
+  const f = createEngineFixture()
+  const manager = new UpdateManager({ engine: f.engine, installLifecycle: createInstallLifecycle().lifecycle })
+  const check = f.nextCheck()
+  const first = manager.check()
+  check.resolve(availableResult)
+  assert.equal((await first).phase, 'available')
+  const retry = f.nextCheck()
+  const pending = manager.check()
+  retry.reject(new Error('offline'))
+  const failed = await pending
+  assert.equal(failed.phase, 'error')
+  assert.equal(failed.available_version, null)
+  assert.equal(failed.release_notes, null)
+  await manager.download()
+  assert.equal(f.downloadContexts.length, 0)
+})
+
+test('检查结果落盘期间切换渠道，旧结果不能覆盖新渠道', async () => {
+  const f = createEngineFixture()
+  const writing = deferred<void>()
+  const saved = deferred<void>()
+  const manager = new UpdateManager({
+    engine: f.engine,
+    installLifecycle: createInstallLifecycle().lifecycle,
+    persistPreferences: async (preferences) => {
+      writing.resolve()
+      await saved.promise
+      return preferences
+    },
+  })
+  const check = f.nextCheck()
+  const pending = manager.check()
+  check.resolve(availableResult)
+  await writing.promise
+  manager.setPreferences({ ...manager.getSnapshot().preferences, release_channel: 'beta', revision: 1 })
+  saved.resolve()
+  const result = await pending
+  assert.equal(result.phase, 'idle')
+  assert.equal(result.available_version, null)
+  assert.equal(result.preferences.release_channel, 'beta')
+})

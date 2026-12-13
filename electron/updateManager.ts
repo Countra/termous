@@ -20,6 +20,15 @@ const releaseNotesLimit = 4_000
 const releaseNameLimit = 160
 const versionLimit = 64
 
+const clearedRelease = {
+  available_version: null,
+  manual_download: false,
+  progress: null,
+  release_name: null,
+  release_notes: null,
+  release_date: null,
+} as const
+
 type UpdateListener = (snapshot: UpdateSnapshot) => void
 
 interface ActiveDownload {
@@ -65,6 +74,8 @@ export class UpdateManager {
   private readonly listeners = new Set<UpdateListener>()
   private snapshot: UpdateSnapshot
   private checkedThisLaunch = false
+  private checkSource: 'manual' | 'automatic' = 'manual'
+  private manualQueued = false
   private checkPromise: Promise<UpdateSnapshot> | null = null
   private downloadPromise: Promise<UpdateSnapshot> | null = null
   private cancelPromise: Promise<UpdateSnapshot> | null = null
@@ -110,7 +121,17 @@ export class UpdateManager {
 
   setPreferences(preferences: UpdatePreferences) {
     const normalized = normalizeUpdatePreferences(preferences)
+    const switched = (normalized.release_channel ?? 'stable') !== (this.snapshot.preferences.release_channel ?? 'stable')
     this.transition({
+      ...(switched && this.snapshot.phase !== 'unsupported' ? {
+        phase: 'idle' as const,
+        check_reason: undefined,
+        operation_generation: this.nextGeneration(),
+        ...clearedRelease,
+        error_code: null,
+        error_message: null,
+        retryable: false,
+      } : {}),
       preferences: normalized,
       checked_at: normalized.last_checked_at,
       next_automatic_check_at: this.resolveNextAutomaticCheckAt(normalized),
@@ -120,6 +141,10 @@ export class UpdateManager {
 
   check(source: 'manual' | 'automatic' = 'manual'): Promise<UpdateSnapshot> {
     if (this.checkPromise) {
+      if (source === 'manual' && this.checkSource === 'automatic' && this.options.engine.validateInstall) {
+        this.manualQueued = true
+        return this.checkPromise.then(() => this.check('manual'))
+      }
       return this.checkPromise
     }
     if (!this.options.engine.support.supported || isExclusivePhase(this.snapshot.phase)) {
@@ -129,6 +154,7 @@ export class UpdateManager {
     const generation = this.nextGeneration()
     this.transition({
       phase: 'checking',
+      check_reason: undefined,
       operation_generation: generation,
       error_code: null,
       error_message: null,
@@ -136,6 +162,8 @@ export class UpdateManager {
     })
     this.options.logger?.info('update_check_started', { generation, source })
 
+    this.checkSource = source
+    this.manualQueued = false
     const operation = this.performCheck(generation, source).finally(() => {
       if (this.checkPromise === operation) {
         this.checkPromise = null
@@ -247,7 +275,7 @@ export class UpdateManager {
     source: 'manual' | 'automatic',
   ): Promise<UpdateSnapshot> {
     try {
-      const result = await this.options.engine.checkForUpdates()
+      const result = await this.options.engine.checkForUpdates(source, this.snapshot.preferences.release_channel)
       if (!this.isCurrentOperation(generation, 'checking')) {
         return this.getSnapshot()
       }
@@ -257,10 +285,13 @@ export class UpdateManager {
       const preferences = await this.persistPreferences(
         recordSuccessfulUpdateCheck(this.snapshot.preferences, checkedAt),
       )
+      // 落盘也会让出执行权，不能让旧渠道的结果覆盖切换后的状态。
+      if (!this.isCurrentOperation(generation, 'checking')) return this.getSnapshot()
 
       if (release) {
         this.transition({
           ...releaseSnapshotFields(release),
+          manual_download: result.manual_download,
           phase: 'available',
           checked_at: checkedAt,
           preferences,
@@ -275,20 +306,17 @@ export class UpdateManager {
           version: release.version,
           source,
         })
-        if (source === 'automatic' && preferences.automatic_download) {
+        if (source === 'automatic' && preferences.automatic_download && !result.manual_download && !this.manualQueued) {
           return this.download()
         }
       } else {
         this.transition({
           phase: 'up_to_date',
+          check_reason: result.check_reason,
+          ...clearedRelease,
           checked_at: checkedAt,
           preferences,
           next_automatic_check_at: this.resolveNextAutomaticCheckAt(preferences),
-          available_version: null,
-          release_name: null,
-          release_date: null,
-          release_notes: null,
-          progress: null,
           error_code: null,
           error_message: null,
           retryable: false,
@@ -320,6 +348,10 @@ export class UpdateManager {
         !controller.signal.aborted
         && this.isCurrentOperation(generation, 'downloading')
       ) {
+        if (this.snapshot.manual_download) {
+          this.transition({ phase: 'available', progress: null })
+          return this.getSnapshot()
+        }
         const progress = finishProgress(this.snapshot.progress)
         this.transition({
           phase: 'downloaded',
@@ -381,6 +413,20 @@ export class UpdateManager {
     let installStarted = false
     let installRecovered = false
     try {
+      if (this.options.engine.validateInstall) {
+        try {
+          await this.options.engine.validateInstall()
+        } catch (e) {
+          if (!this.isCurrentOperation(generation, 'preparing_install')) return this.getSnapshot()
+          if (e instanceof UpdateOperationError && e.code === 'UPDATE_CHECK_FAILED') {
+            this.transition({ phase: 'downloaded', error_code: e.code, error_message: safeErrorMessages[e.code], retryable: true })
+          } else {
+            this.fail(toSafeUpdateError(e, 'UPDATE_DOWNLOAD_FAILED', '安装包不可用，请重新下载', true), generation)
+          }
+          return this.getSnapshot()
+        }
+      }
+      if (!this.isCurrentOperation(generation, 'preparing_install')) return this.getSnapshot()
       await this.options.installLifecycle.prepareForInstall()
       if (!this.isCurrentOperation(generation, 'preparing_install')) {
         return this.getSnapshot()
@@ -442,7 +488,11 @@ export class UpdateManager {
   }
 
   private fail(error: SafeUpdateError, generation: number) {
+    const invalidated = this.snapshot.phase === 'checking'
+      || error.code === 'UPDATE_METADATA_INVALID'
+      || error.code === 'UPDATE_ASSET_NOT_FOUND'
     this.transition({
+      ...(invalidated ? clearedRelease : {}),
       phase: 'error',
       operation_generation: generation,
       error_code: error.code,

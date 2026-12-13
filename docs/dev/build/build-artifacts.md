@@ -1,6 +1,6 @@
 # 构建产物归档
 
-CI／Release 使用 buildtools 将本次安装包、构建日志和提交摘要归档到 MinIO。CI 的 `main` 分支自动上传，Release 默认关闭。GitHub Release 和自动更新方式不变。
+CI／Release 使用 buildtools 将本次安装包、构建日志和提交摘要归档到 MinIO。CI 的 `main` 分支自动上传，Release 默认关闭。GitHub Release 保留原有构建流程。客户端通过当前云服务获取对应平台与渠道的最新版，归档不会自动发布。开启「加入预览体验」后仅接收测试版，退出后仅接收稳定版。macOS 在复核发布资格后打开对应的 DMG 下载链接。请将正式发布文件放在归档清理范围以外。
 
 - CI 在 `main` 分支 push 或手动运行时自动上传；其他分支及 PR 构建不上传，也不受仓库上传变量影响。
 - Release 手动运行时勾选 `upload`，或将仓库变量 `TERMOUS_UPLOAD_ARTIFACTS` 设为 `true` 开启上传。

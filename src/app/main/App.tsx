@@ -921,6 +921,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
     }
     return {
       generation: updateRuntime.runtimeGeneration,
+      phase: updateRuntime.snapshot?.phase,
       loadFailed: updateRuntime.initializationFailed,
       preferences: updateRuntime.snapshot?.preferences ?? null,
       retry: updateRuntime.retryInitialization,

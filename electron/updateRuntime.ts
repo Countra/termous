@@ -77,6 +77,7 @@ export class ApplicationUpdateRuntime {
   private automaticCheckAttempted = false
   private automaticCheckInFlight = false
   private manualCheckInFlight = false
+  private switchingChannel = false
   private manualCheckPromise: Promise<UpdateSnapshot> | null = null
   private readonly automaticCheckRetry = new AutomaticUpdateRetryPolicy()
   private mainSummaryWindow: BrowserWindow | null = null
@@ -277,14 +278,39 @@ export class ApplicationUpdateRuntime {
 
   async updatePreferences(patch: unknown) {
     const previous = this.manager.getSnapshot().preferences
-    const preferences = await this.preferencesStore.update(patch)
-    const snapshot = this.manager.setPreferences(preferences)
-    if (preferences.automatic_check !== previous.automatic_check || preferences.check_interval !== previous.check_interval) {
-      this.automaticCheckAttempted = false
-      this.automaticCheckRetry.reset()
+    const changing = !!patch && typeof patch === 'object' && 'release_channel' in patch
+      && patch.release_channel !== (previous.release_channel ?? 'stable')
+    if (this.switchingChannel || (changing && (this.manualCheckInFlight || this.automaticCheckInFlight ||
+      ['downloading', 'checking', 'preparing_install', 'installing'].includes(this.manager.getSnapshot().phase)))) {
+      throw new Error('SETTINGS_BUSY')
     }
-    this.scheduleAutomaticCheck()
-    return snapshot.preferences
+    if (changing) {
+      this.switchingChannel = true
+      this.clearAutomaticCheckTimer()
+    }
+    try {
+      const preferences = await this.preferencesStore.update(patch)
+      const snapshot = this.manager.setPreferences(preferences)
+      if (changing) {
+        try {
+          await this.options.engine.discardPendingUpdate?.()
+        } catch {
+          this.options.logger?.error('update_channel_cache_cleanup_failed')
+        }
+      }
+      if (preferences.automatic_check !== previous.automatic_check || preferences.check_interval !== previous.check_interval || changing) {
+        this.automaticCheckAttempted = false
+        this.automaticCheckRetry.reset()
+      }
+      if (changing && !this.disposed) {
+        this.switchingChannel = false
+        void this.requestManualCheck().catch(() => this.options.logger?.error('update_channel_check_failed'))
+      }
+      return snapshot.preferences
+    } finally {
+      if (changing) this.switchingChannel = false
+      this.scheduleAutomaticCheck()
+    }
   }
 
   private registerIPC() {
@@ -377,6 +403,7 @@ export class ApplicationUpdateRuntime {
     })
     ipcMain.handle('app-update:download', (event) => {
       this.assertSender(event, ['update'])
+      if (this.switchingChannel) throw new Error('SETTINGS_BUSY')
       return this.manager.download()
     })
     ipcMain.handle('app-update:cancel-download', (event) => {
@@ -460,7 +487,7 @@ export class ApplicationUpdateRuntime {
   }
 
   private installWithConfirmation(value: unknown) {
-    if (this.activeInstallConfirmation) {
+    if (this.switchingChannel || this.activeInstallConfirmation) {
       return Promise.reject(new Error('update_install_confirmation_invalid'))
     }
     const confirmation = this.consumeInstallConfirmation(value)
@@ -516,6 +543,7 @@ export class ApplicationUpdateRuntime {
   }
 
   private requestManualCheck(): Promise<UpdateSnapshot> {
+    if (this.switchingChannel) return Promise.resolve(this.manager.getSnapshot())
     if (this.manualCheckPromise) {
       return this.manualCheckPromise
     }
@@ -567,6 +595,7 @@ export class ApplicationUpdateRuntime {
       || this.disposed
       || this.automaticCheckInFlight
       || this.manualCheckInFlight
+      || this.switchingChannel
     ) {
       return
     }

@@ -77,7 +77,8 @@ import { formatStartupDiagnostics } from './coreDiagnostics'
 import { StartupPresentation, type StartupPresentationView } from './startupPresentation'
 import { registerStartupIPC } from './startupIPC'
 import { sanitizeCoreStartupText } from './coreStartupProtocol'
-import { createElectronUpdaterEngine } from './electronUpdaterEngine'
+import { createReleaseEngine } from './releases/engine'
+import { cloudOrigin } from './releases/client'
 import { openExternalUrl, type ExternalUrlOpenResult } from './externalUrl'
 import { TermousTrayController } from './tray'
 import { ApplicationUpdateRuntime } from './updateRuntime'
@@ -1519,11 +1520,25 @@ async function readUpdateWindowApplicationInfo() {
   }
 }
 
+async function currentUpdateOrigin() {
+  const core = new RemoteCore(() => coreProcess.initialize())
+  try {
+    return cloudOrigin(await core.request('/cloud/status'))
+  } catch {
+    throw new UpdateOperationError('UPDATE_CHECK_FAILED', '暂时无法获取云服务地址', true)
+  }
+}
+
 function createApplicationUpdateEngine(): UpdateEngine {
   try {
-    if (desktopChannel === 'production') return createElectronUpdaterEngine({
-      onInstallError: code => reportElectronProcessEvent('update_install_launch_failed', { code }, 'error'),
-    })
+    if (desktopChannel === 'production') return createReleaseEngine(
+      currentUpdateOrigin, app.getPath('userData'), () => appLanguage,
+      code => reportElectronProcessEvent('update_install_launch_failed', { code }, 'error'),
+      async url => {
+        const result = await openExternalUrl(url, target => shell.openExternal(target))
+        if (!result.ok) throw new UpdateOperationError('UPDATE_DOWNLOAD_FAILED', '无法打开下载地址', true)
+      },
+    )
   } catch (error) {
     reportElectronProcessEvent('update-engine-initialize-failed', {
       message: error instanceof Error ? error.name : 'UnknownError',
@@ -2008,7 +2023,9 @@ async function initializeApplication() {
       getApplicationInfo: readUpdateWindowApplicationInfo,
       releasePageUrl: termousReleasePageUrl(app.getVersion()) ?? undefined,
       openReleasePage: async (url) => {
-        const result = await openExternalUrl(url, (target) => shell.openExternal(target))
+        const origin = await currentUpdateOrigin()
+        const targetPath = '/releases' + new URL(url).pathname
+        const result = await openExternalUrl(origin+targetPath, (target) => shell.openExternal(target))
         if (!result.ok) {
           reportElectronProcessEvent('update-release-page-open-failed', {
             error_code: result.error,

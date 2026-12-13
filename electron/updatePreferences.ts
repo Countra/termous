@@ -63,6 +63,7 @@ export function normalizeUpdatePreferences(value: unknown): UpdatePreferences {
   }
 
   return {
+    ...(value.release_channel === 'beta' ? { release_channel: 'beta' as const } : {}),
     automatic_check: typeof value.automatic_check === 'boolean'
       ? value.automatic_check
       : defaults.automatic_check,
@@ -82,7 +83,7 @@ export function validateUpdatePreferencesPatch(value: unknown): UpdatePreference
     throw new UpdatePreferencesValidationError()
   }
 
-  const allowedKeys = new Set(['automatic_check', 'check_interval', 'automatic_download'])
+  const allowedKeys = new Set(['automatic_check', 'check_interval', 'automatic_download', 'release_channel'])
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
     throw new UpdatePreferencesValidationError()
   }
@@ -106,6 +107,10 @@ export function validateUpdatePreferencesPatch(value: unknown): UpdatePreference
     }
     patch.automatic_download = value.automatic_download
   }
+  if ('release_channel' in value) {
+    if (value.release_channel !== 'stable' && value.release_channel !== 'beta') throw new UpdatePreferencesValidationError()
+    patch.release_channel = value.release_channel
+  }
   return patch
 }
 
@@ -119,6 +124,7 @@ export function applyUpdatePreferencesPatch(
   }
   if (
     next.automatic_check === current.automatic_check
+    && (next.release_channel ?? 'stable') === (current.release_channel ?? 'stable')
     && next.check_interval === current.check_interval
     && next.automatic_download === current.automatic_download
   ) {
@@ -126,6 +132,7 @@ export function applyUpdatePreferencesPatch(
   }
   return {
     ...next,
+    last_checked_at: (next.release_channel ?? 'stable') === (current.release_channel ?? 'stable') ? current.last_checked_at : null,
     revision: current.revision + 1,
   }
 }

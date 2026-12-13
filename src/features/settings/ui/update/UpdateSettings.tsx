@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type {
   UpdatePreferences,
   UpdatePreferencesPatch,
+  UpdatePhase,
 } from '#common/contracts'
 import {
   type PendingPreferenceValues,
@@ -13,6 +14,7 @@ import { UpdateSettingsView } from './UpdateSettingsView'
 import { termousNotificationClassName } from '#shared/ui'
 
 export interface UpdatePreferencesRuntime {
+  phase?: UpdatePhase
   generation: number
   loadFailed: boolean
   preferences?: UpdatePreferences | null
@@ -132,6 +134,7 @@ export function UpdateSettings({
       runtimeFailed={updateRuntime?.loadFailed ?? false}
       retrying={retrying}
       preferences={preferences}
+      phase={updateRuntime?.phase}
       pendingPreferenceValues={pendingPreferenceValues}
       onRetry={() => void retryLoading()}
       onSavePreference={(key, value) => void savePreference(key, value)}

@@ -44,6 +44,13 @@ test('下载请求未完成时仍允许取消并阻止其他并发主操作', ()
   )
 })
 
+test('发布被撤回或失效后只能重新检查', () => {
+  for (const error_code of ['UPDATE_ASSET_NOT_FOUND', 'UPDATE_METADATA_INVALID'] as const) {
+    const failed = snapshot({ phase: 'error', error_code, retryable: false })
+    assert.equal(resolveUpdateWindowPrimaryAction(failed), 'check')
+  }
+})
+
 function snapshot(overrides: Partial<UpdateSnapshot> = {}): UpdateSnapshot {
   return {
     state_seq: 1,
@@ -483,7 +490,8 @@ test('关于窗口只提供当前版本 Release 入口，不暴露更新渠道�
       visibleCopy,
       /Countra\/termous|trusted source|release channel|更新源|更新渠道/i,
     )
-    assert.match(copy.githubRelease, /GitHub/)
+    assert.match(copy.releasePage, /版本说明|release notes/)
+    assert.doesNotMatch(visibleCopy, /GitHub/i)
     assert.doesNotMatch(
       visibleCopy,
       /专注、安全的远程运维工作空间|focused workspace for secure remote operations/i,

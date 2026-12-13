@@ -82,7 +82,7 @@ export function UpdateWindowStatusPanel({
       || snapshot.phase === 'error'
     ),
   )
-  const errorMessage = snapshot.phase === 'error'
+  const errorMessage = snapshot.phase === 'error' || (snapshot.phase === 'downloaded' && snapshot.error_code === 'UPDATE_CHECK_FAILED')
     ? errorCopy(snapshot.error_code, language)
     : null
   const description = errorMessage ?? phaseDescription(snapshot, text)

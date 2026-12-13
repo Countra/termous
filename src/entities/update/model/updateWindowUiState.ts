@@ -88,6 +88,10 @@ export function resolveUpdateWindowPrimaryAction(
     case 'downloaded':
       return 'install'
     case 'error':
+      // 发布撤回、来源变化后只允许重新检查，不能重试旧安装包。
+      if (snapshot.error_code === 'UPDATE_METADATA_INVALID' || snapshot.error_code === 'UPDATE_ASSET_NOT_FOUND') {
+        return 'check'
+      }
       if (snapshot.error_code && installErrorCodes.has(snapshot.error_code)) {
         return snapshot.retryable ? 'retry_install' : 'none'
       }

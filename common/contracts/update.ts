@@ -29,6 +29,7 @@ export type UpdateErrorCode =
   | 'UPDATE_INSTALL_START_FAILED'
 
 export interface UpdatePreferences {
+  release_channel?: 'stable' | 'beta'
   automatic_check: boolean
   check_interval: UpdateCheckInterval
   automatic_download: boolean
@@ -37,7 +38,7 @@ export interface UpdatePreferences {
 }
 
 export type UpdatePreferencesPatch = Partial<
-  Pick<UpdatePreferences, 'automatic_check' | 'check_interval' | 'automatic_download'>
+  Pick<UpdatePreferences, 'automatic_check' | 'check_interval' | 'automatic_download' | 'release_channel'>
 >
 
 export interface UpdateProgress {
@@ -64,6 +65,8 @@ export interface UpdateApplicationInfo {
 }
 
 export interface UpdateSnapshot {
+  manual_download?: boolean
+  check_reason?: 'ahead' | 'unpublished'
   state_seq: number
   operation_generation: number
   phase: UpdatePhase
@@ -88,6 +91,8 @@ export interface UpdateSupport {
 }
 
 export interface UpdateCheckResult {
+  manual_download?: boolean
+  check_reason?: 'ahead' | 'unpublished'
   update_available: boolean
   release?: UpdateReleaseInfo | null
 }
@@ -108,7 +113,9 @@ export interface UpdateDownloadContext {
 export interface UpdateEngine {
   readonly currentVersion: string
   readonly support: UpdateSupport
-  checkForUpdates: () => Promise<UpdateCheckResult>
+  validateInstall?: () => Promise<void>
+  discardPendingUpdate?: () => Promise<void>
+  checkForUpdates: (source?: 'automatic' | 'manual', channel?: 'stable' | 'beta') => Promise<UpdateCheckResult>
   downloadUpdate: (context: UpdateDownloadContext) => Promise<void>
   cancelDownload: (generation: number) => Promise<void>
   installUpdate: () => Promise<void>
