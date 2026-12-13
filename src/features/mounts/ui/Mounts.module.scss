@@ -282,75 +282,86 @@
 
 .profile-details {
   display: grid;
-  width: 100%;
   min-width: 0;
-  gap: 10px;
-  padding: 11px 12px 10px;
-  color: inherit;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  container: mount-profile / inline-size;
+  padding: 8px 11px 7px;
 }
 
 .profile-heading {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
 
-  strong {
-    min-width: 0;
-    font-size: 13px;
-    font-weight: 680;
-    overflow-wrap: anywhere;
-  }
-
   :global(.status-badge) {
     max-width: 50%;
-    min-height: 23px;
+    min-height: 21px;
     flex: none;
+    gap: 4px;
+    padding-inline: 7px;
     font-size: 11px;
   }
 }
 
-.profile-route {
+.profile-name {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) 14px minmax(54px, 0.6fr);
-  align-items: center;
-  gap: 9px;
+  gap: 1px;
 
-  > svg {
-    color: var(--text-muted);
-  }
-}
-
-.profile-endpoint {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-
-  small {
-    color: var(--text-muted);
-    font-size: 10px;
-  }
-
-  > span,
-  > code {
-    min-width: 0;
+  strong,
+  span {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  > span {
-    color: var(--text-secondary);
-    font-size: 12px;
+  strong {
+    font-size: 13px;
+    font-weight: 680;
+    line-height: 20px;
   }
 
-  > code {
-    color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 650;
+  span {
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 16px;
   }
+}
+
+.profile-warning {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning);
+  font-size: 11px;
+  line-height: 16px;
+
+  svg {
+    flex: none;
+  }
+}
+
+.profile-description {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pending-source {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
 }
 
 .profile-footer {
@@ -361,16 +372,17 @@
   gap: 6px;
   flex-wrap: wrap;
   border-top: 1px solid var(--border);
-  padding: 7px 9px 7px 12px;
+  padding: 3px 7px 3px 11px;
 }
 
 .profile-flags {
   display: flex;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 min-content;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 3px 6px;
+  white-space: nowrap;
   color: var(--text-muted);
   font-size: 11px;
 
@@ -383,7 +395,7 @@
   display: flex;
   flex: none;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   margin-left: auto;
 
   :global(.ant-btn-text) {
@@ -533,39 +545,10 @@
   color: var(--accent);
 }
 
-.route {
-  display: grid;
+.runtime-route {
   min-width: 0;
-  grid-template-columns: minmax(0, 1fr) 16px minmax(64px, 0.55fr);
-  align-items: center;
-  gap: 12px;
   border-top: 1px solid var(--border);
-  padding: 10px 12px;
-
-  > div {
-    display: grid;
-    min-width: 0;
-    gap: 3px;
-  }
-
-  small {
-    color: var(--text-muted);
-    font-size: 10px;
-  }
-
-  strong {
-    min-width: 0;
-    overflow: hidden;
-    color: var(--text-primary);
-    font-size: 12px;
-    font-weight: 630;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  svg {
-    color: var(--text-muted);
-  }
+  padding: 11px 12px;
 }
 
 .runtime-footer {
@@ -833,6 +816,7 @@
     min-height: 0;
     max-height: min(760px, calc(100dvh - 32px));
     flex-direction: column;
+    padding: 0;
     overflow: hidden;
     border: 1px solid var(--border-strong);
     border-radius: 12px;
@@ -854,7 +838,7 @@
   }
 
   :global(.ant-modal-close) {
-    top: 17px;
+    top: 16px;
     inset-inline-end: 16px;
   }
 
@@ -922,6 +906,11 @@
   gap: 9px;
 }
 
+.save-option {
+  margin-right: auto;
+  align-self: center;
+}
+
 .editor-form {
   display: grid;
   min-width: 0;
@@ -938,8 +927,39 @@
   }
 
   :global(.ant-input),
-  :global(.ant-select-selector) {
+  :global(.ant-select-single),
+  :global(.ant-select-selector),
+  :global(.ant-input-affix-wrapper) {
     min-height: 38px;
+  }
+
+  .path-input:global(.ant-input-affix-wrapper) {
+    padding-block: 0;
+    padding-inline-end: 6px;
+
+    :global(.ant-input) {
+      min-height: 0;
+    }
+
+    :global(.ant-btn) {
+      height: 26px;
+      margin-left: 5px;
+      gap: 6px;
+      border-radius: 5px;
+      padding-inline: 8px;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 550;
+
+      &:disabled {
+        color: var(--text-muted);
+      }
+
+      &:enabled:is(:hover, :focus-visible) {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+    }
   }
 
   :global(.ant-form-item-extra) {

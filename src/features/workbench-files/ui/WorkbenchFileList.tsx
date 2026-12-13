@@ -31,6 +31,7 @@ interface WorkbenchFileListProps {
   uploading: boolean
   revealPath?: string | null
   listRef: RefObject<HTMLDivElement | null>
+  directoryActions?: MenuProps['items']
   menuFor: (entry: RemoteFileEntry) => MenuProps
   onSelectPaths: (paths: string[]) => void
   onOpen: (entry: RemoteFileEntry) => Promise<boolean>
@@ -64,6 +65,7 @@ export function WorkbenchFileList({
   uploading,
   revealPath = null,
   listRef,
+  directoryActions,
   menuFor,
   onSelectPaths,
   onOpen,
@@ -359,6 +361,8 @@ export function WorkbenchFileList({
   }, [entries, listRef, listingPath])
 
   return (
+    <Dropdown menu={{ items: directoryActions }} disabled={!directoryActions?.length || interactionLocked}
+      trigger={['contextMenu']} classNames={{ root: scopedClassName('files-row-menu') }}>
     <div className={`${scopedClassName('workbench-file-list-shell')} ${styles.root}`}>
       <div
         ref={listRef}
@@ -517,7 +521,8 @@ export function WorkbenchFileList({
                   hideNameTooltip()
                   activateEntry(entry)
                 }}
-                onContextMenu={() => {
+                onContextMenu={event => {
+                  event.stopPropagation()
                   if (interactionLocked) {
                     return
                   }
@@ -682,6 +687,7 @@ export function WorkbenchFileList({
         document.body,
       ) : null}
     </div>
+    </Dropdown>
   )
 }
 

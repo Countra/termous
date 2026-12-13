@@ -2,6 +2,7 @@ export interface MountConfig {
   name: string
   description: string
   file_profile_id: string
+  source_path?: string
   target_os: string
   mount_point: string
   volume_name: string
@@ -21,9 +22,9 @@ export interface MountInput extends MountConfig {
   auto_start?: boolean
   expected_updated_at?: string
 }
-export interface MountStartRequest { profile_id?: string; temporary?: MountInput }
+export interface MountStartRequest { expected_updated_at?: string; profile_id?: string; temporary?: MountInput }
 export type MountAction = 'sync' | 'reconnect' | 'restart' | 'stop'
-export interface MountFailure { operation: string; message: string; at: string }
+export interface MountFailure { code?: string; operation: string; message: string; at: string }
 export interface MountUploadSummary {
   active_files: number
   finalizing_files: number
@@ -40,6 +41,7 @@ export interface MountUploadSummary {
   error?: string
 }
 export interface MountInstance extends MountConfig {
+  source_error?: string
   id: string
   profile_id?: string
   start_origin: 'manual' | 'startup'
@@ -58,6 +60,8 @@ export interface MountInstance extends MountConfig {
   host_key_challenge_id?: string
 }
 export interface MountEnvironment {
+  source_path_supported?: boolean
+  browse_supported?: boolean
   platform: string
   architecture: string
   build_supported: boolean

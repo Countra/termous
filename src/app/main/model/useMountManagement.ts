@@ -25,6 +25,7 @@ export function useMountManagement(gateway: RuntimeGateways['mounts'], enabled: 
     if (enabled) void reload()
     return () => { generation.current += 1 }
   }, [enabled, reload])
+  const browseUrl = useCallback(() => gateway.browseUrl(), [gateway])
   const eventsUrl = useCallback(() => gateway.eventsUrl(), [gateway])
   useAuthoritativeSnapshotSubscription({
     enabled, eventsUrl, decode: decodeMountEvent,
@@ -32,10 +33,10 @@ export function useMountManagement(gateway: RuntimeGateways['mounts'], enabled: 
     onAwaitingSnapshot: () => setConnected(false),
   })
   return {
-    profiles, instances, environment, error, connected, reload,
-    save: async (id: string | undefined, input: MountInput) => { await gateway.save(id, input); await reload() },
+    profiles, instances, environment, error, connected, reload, browseUrl,
+    save: async (id: string | undefined, input: MountInput) => { const saved = await gateway.save(id, input); await reload(); return saved },
     remove: async (profile: MountProfile) => { await gateway.remove(profile); await reload() },
-    start: async (input: MountStartRequest) => { await gateway.start(input) },
+    start: (input: MountStartRequest) => gateway.start(input),
     action: async (id: string, action: MountAction, force = false) => { await gateway.action(id, action, force) },
   }
 }

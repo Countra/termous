@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Alert, App, Button, Input, Popconfirm, Tag, Tooltip } from 'antd'
-import { Activity, ArrowRight, Edit3, FolderOpen, FolderTree, HardDrive, Play, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react'
+import { Activity, Edit3, FolderOpen, FolderTree, HardDrive, Play, Plus, RefreshCw, Search, Trash2, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isMountActive, mountDisplayState, type MountEnvironment, type MountInput, type MountInstance, type MountProfile } from '#entities/mount'
 import { ConfirmDialog, ConnectionActionButton, ManagementFilterTabs, StatusBadge, uiStyles, termousNotificationClassName, termousPopconfirmProps } from '#shared/ui'
 import type { MountWorkspaceProps } from '../model/types'
+import { MountPath, MountProfileRoute } from './MountRoute'
 import { MountEditor } from './MountEditor'
 import { MountFailure } from './MountFailure'
 import { MountRuntime } from './MountRuntime'
@@ -22,7 +23,7 @@ export function MountWorkspace(props: MountWorkspaceProps) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<ProfileFilter>('all')
   const report = (error: unknown) => notification.error({ title: t('mounts.operationFailed'), description: error instanceof Error ? error.message : String(error), className: termousNotificationClassName })
-  const run = async (operation: () => Promise<void>) => {
+  const run = async (operation: () => Promise<unknown>) => {
     setBusy(true)
     try { await operation() } catch (error) { report(error) } finally { setBusy(false) }
   }
@@ -57,18 +58,20 @@ export function MountWorkspace(props: MountWorkspaceProps) {
     ?? instancesNewestFirst.find((item) => item.profile_id === id)
   const sourceName = (id: string) => props.fileProfiles.find((item) => item.id === id)?.name ?? id
   const normalizedSearch = search.trim().toLocaleLowerCase()
-  const matchesSearch = (value: MountProfile | MountInstance) => !normalizedSearch || [value.name, value.mount_point, sourceName(value.file_profile_id)]
+  const matchesSearch = (value: MountProfile | MountInstance) => !normalizedSearch || [value.name, value.mount_point, value.source_path || '/', sourceName(value.file_profile_id)]
     .some((field) => field.toLocaleLowerCase().includes(normalizedSearch))
   const filteredProfiles = props.profiles.filter((profile) => {
     const instance = profileInstance(profile.id)
     const incompatible = environment && profile.target_os !== environment.platform
     const matchesStatus = filter === 'all' || filter === 'active' && Boolean(instance && isMountActive(instance))
-      || filter === 'issues' && Boolean(incompatible || instance?.failure || instance?.retained)
+      || filter === 'issues' && Boolean(incompatible || instance?.failure || instance?.source_error || instance?.retained)
     return matchesStatus && (matchesSearch(profile) || Boolean(instance && isMountActive(instance) && matchesSearch(instance)))
   })
   const emptyProfileKey = !props.profiles.length ? 'mounts.empty' : normalizedSearch ? 'mounts.noResults'
     : filter === 'active' ? 'mounts.noActiveProfiles' : filter === 'issues' ? 'mounts.noIssues' : 'mounts.noResults'
   const runtimeInstances = props.instances.filter((value) => isMountActive(value) || !value.profile_id && value.state === 'failed')
+  // 搜索不能隐藏仍有缓存或需要卸载的实例。
+  if (normalizedSearch) runtimeInstances.sort((a, b) => Number(matchesSearch(b)) - Number(matchesSearch(a)))
   const mountedCount = runtimeInstances.filter((value) => value.mounted).length
   const discardDirtyCount = props.instances.find((item) => item.id === discard?.id)?.dirty_nodes ?? discard?.dirty_nodes ?? 0
   const environmentNotice = environment && !environment.available ? <div className={styles['environment-notice']} role="status">
@@ -124,29 +127,35 @@ export function MountWorkspace(props: MountWorkspaceProps) {
           return <article className={styles['profile-row']} key={profile.id}>
             <div className={styles['profile-details']}>
               <span className={styles['profile-heading']}>
-                <strong>{profile.name}</strong>
+                <span className={styles['profile-name']}>
+                  <strong title={profile.name}>{profile.name}</strong>
+                  <span title={displayedSource}>{displayedSource}</span>
+                </span>
                 <StatusBadge
                   status={status}
                   label={t(`mounts.states.${phase}`, { defaultValue: t(`mounts.states.${instance?.state ?? 'stopped'}`) })}
                 />
               </span>
-              <span className={styles['profile-route']}>
-                <span className={styles['profile-endpoint']}><small>{t('mounts.source')}</small><span title={displayedSource}>{displayedSource}</span></span>
-                <ArrowRight size={14} aria-hidden="true" />
-                <span className={styles['profile-endpoint']}><small>{t('mounts.locationSection')}</small><code title={displayed.mount_point}>{displayed.mount_point}</code></span>
-              </span>
-              {profile.description ? <span className={styles.hint}>{profile.description}</span> : null}
+              <MountProfileRoute config={displayed} />
+              {running && (profile.file_profile_id !== displayed.file_profile_id || (profile.source_path || '/') !== (displayed.source_path || '/')) &&
+                <div className={styles['pending-source']}>
+                  <span>{t('mounts.nextSource')} · {sourceName(profile.file_profile_id)}</span>
+                  <MountPath path={profile.source_path || '/'} label={t('mounts.nextSource')} />
+                </div>}
+              {incompatible && <span className={styles['profile-warning']}>
+                <TriangleAlert size={13} aria-hidden="true" />{t('mounts.platformMismatch')}
+              </span>}
+              {profile.description ? <span className={styles['profile-description']} title={profile.description}>{profile.description}</span> : null}
             </div>
             <div className={styles['profile-footer']}>
               <div className={styles['profile-flags']}>
                 <span>{t(displayed.read_only ? 'mounts.readOnly' : 'mounts.readWrite')}</span>
                 {profile.auto_start ? startupFailure ? <MountFailure failure={startupFailure} startup /> : <Tag>{t('mounts.autoStartBadge')}</Tag> : null}
-                {incompatible ? <Tag color="warning">{t('mounts.platformMismatch')}</Tag> : null}
                 {!running && instance?.failure && !startupFailure ? <MountFailure failure={instance.failure} /> : null}
               </div>
               <div className={styles['row-actions']}>
                 {!running ? <Tooltip title={t('mounts.start')} mouseEnterDelay={0.25}><span className={styles['profile-action-slot']}>
-                  <Button size="small" icon={<Play size={14} />} disabled={disabled || !environment?.available || Boolean(incompatible)} onClick={() => void run(() => props.start({ profile_id: profile.id }))}>{t('mounts.start')}</Button>
+                  <Button size="small" icon={<Play size={14} />} disabled={disabled || !environment?.available || Boolean(incompatible)} onClick={() => void run(() => props.start({ profile_id: profile.id, expected_updated_at: profile.updated_at || undefined }))}>{t('mounts.start')}</Button>
                 </span></Tooltip> : null}
                 <Tooltip title={t('mounts.edit')} mouseEnterDelay={0.25}><span className={styles['profile-action-slot']}>
                   <Button type="text" icon={<Edit3 size={16} />} aria-label={t('mounts.edit')} disabled={busy || checking} onClick={() => void openEditor({ profile, temporary: false })} />
@@ -181,7 +190,7 @@ export function MountWorkspace(props: MountWorkspaceProps) {
         {runtimeInstances.length > 0 ? <aside className={styles.notice}><HardDrive size={15} aria-hidden="true" /><p>{t('mounts.cacheNotice')}</p></aside> : null}
       </section>
     </div>
-    {editor ? <MountEditor {...editor} fileProfiles={props.fileProfiles} hosts={props.hosts} busy={busy} onClose={() => setEditor(undefined)} onSubmit={submit} onError={report} /> : null}
+    {editor ? <MountEditor {...editor} browseUrl={props.browseUrl} fileProfiles={props.fileProfiles} hosts={props.hosts} busy={busy} onClose={() => setEditor(undefined)} onSubmit={submit} onError={report} /> : null}
     <ConfirmDialog open={Boolean(discard)} title={t(discardDirtyCount > 0 ? 'mounts.forceTitle' : 'mounts.forceCleanTitle')}
       description={t(discardDirtyCount > 0 ? 'mounts.forceHint' : 'mounts.forceCleanHint', { count: discardDirtyCount })} danger confirmLoading={busy}
       onCancel={() => setDiscard(undefined)} onConfirm={() => { if (discard) void run(async () => { await props.action(discard.id, 'stop', true); setDiscard(undefined) }) }} confirmLabel={t('mounts.force')} />

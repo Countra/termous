@@ -103,6 +103,7 @@ import {
 import {
   advancedRenameSourceLimit,
   buildRemoteFileActionMenu,
+  useDirectoryMount,
   DirectorySizeField,
   FileMoveOperationModal,
   FileDeleteOperationModal,
@@ -262,7 +263,8 @@ type LocalDownloadDropSource = 'console' | 'quick-target'
 
 interface FileContextMenuState {
   fileSessionId: string
-  entry: RemoteFileEntry
+  entry?: RemoteFileEntry
+  directory?: string
   x: number
   y: number
 }
@@ -2148,6 +2150,7 @@ function FilesWorkspaceContent({
     ?? (remoteMoveTargetPath ? remotePathDisplayName(remoteMoveTargetPath) : '')
 
   const actionDisabled = !fileActionsEnabled || loading
+  const directoryMount = useDirectoryMount(activeFileSession, currentPath, !actionDisabled, t)
   const navigationDisabled = !fileSessionConnected || (
     workspaceViewState.directoryStatus === 'initial_loading'
     && !workspaceViewState.listing
@@ -2284,6 +2287,7 @@ function FilesWorkspaceContent({
 
   const rowMenu = (entry: RemoteFileEntry): MenuProps['items'] => {
     const items = buildRemoteFileActionMenu(entry, t, {
+      mountDirectory: directoryMount.available(entry, selectedPaths),
       capabilities: activeFileSession?.capabilities,
       systemCopy: systemClipboard.visible,
       systemCopyUnavailable: systemClipboard.available ? undefined : t(systemClipboardReasonKey(systemClipboard.reason)),
@@ -2362,6 +2366,7 @@ function FilesWorkspaceContent({
       })
     }
     const handlers: RemoteFileActionHandlers = {
+      mountDirectory: directoryMount.mount,
       openFile: openFileEntry,
       download: () => void downloadPaths(actionPaths),
       sendToHost: openRemoteCopy,
@@ -3189,6 +3194,7 @@ function FilesWorkspaceContent({
         label: t('files.uploadFolder'),
         disabled: actionDisabled || !operationCapabilities.receive,
       },
+      ...directoryMount.items,
     ],
     onClick: ({ key }) => {
       if (key === 'upload-folder') {
@@ -3770,6 +3776,11 @@ function FilesWorkspaceContent({
         <div className={styles['files-canvas-row']}>
           <div
             ref={filesTableShellRef}
+            onContextMenu={event => {
+              if (event.defaultPrevented || !directoryMount.items.length || (event.target as HTMLElement).closest('button, input, thead, [data-row-key]')) return
+              event.preventDefault()
+              setFileContextMenu({ fileSessionId: activeFileSessionId, directory: currentPath, x: event.clientX, y: event.clientY })
+            }}
             className={styles['files-table-shell']}
             data-shortcut-adapter="files-page"
             tabIndex={activeFileSession ? 0 : -1}
@@ -3945,12 +3956,12 @@ function FilesWorkspaceContent({
                 ) : null}
               </>
             )}
-            {fileContextMenu?.fileSessionId === activeFileSessionId && fileActionsEnabled ? (
+            {fileContextMenu?.fileSessionId === activeFileSessionId && fileActionsEnabled && (fileContextMenu.entry || fileContextMenu.directory === currentPath && directoryMount.items.length > 0) ? (
               <Dropdown
                 open
                 trigger={[]}
                 placement="bottomLeft"
-                menu={fileRowMenuProps(fileContextMenu.entry)}
+                menu={fileContextMenu.entry ? fileRowMenuProps(fileContextMenu.entry) : { items: directoryMount.items, onClick: () => setFileContextMenu(null) }}
                 popupRender={renderFilesRowMenu}
                 classNames={{ root: styles['files-row-menu'] }}
                 onOpenChange={(open) => {

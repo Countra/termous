@@ -16,5 +16,6 @@ export class MountClient extends TermousApiTransport {
   action(id: string, action: MountAction, force = false) {
     return this.request<MountInstance>(`/api/v1/mounts/instances/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: { force } })
   }
+  browseUrl() { return this.websocketUrl('/api/v1/mounts/browse') }
   eventsUrl() { return this.websocketUrl('/api/v1/mounts/events') }
 }

@@ -44,6 +44,7 @@ import {
 import { GlobalFileSearchRuntimeProvider } from '#features/remote-file'
 import { FileSystemClipboardNotification } from '#features/files'
 import { ProductTourGuide, type ProductTourStep } from '#features/product-tour'
+import { DirectoryMountProvider } from '#features/mounts'
 import { MountsPage } from '#pages/mounts'
 import { useMountManagement } from './model/useMountManagement'
 import { ForwardsPage, type ForwardsPageProps } from '#pages/forwards'
@@ -1559,6 +1560,8 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           return 'handled'
         },
       }} />
+      <DirectoryMountProvider {...mounts} fileProfiles={data.fileAccessProfiles} hosts={data.hostAssets}
+        sessions={data.fileSessions} closing={closingFileSessionIds} onView={() => navigateToPage('mounts')}>
       <FilesWorkspaceRuntimeProvider
         fileSessions={data.fileSessions}
         tabSessions={displayedFileSessions}
@@ -2067,6 +2070,7 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
           </TerminalRuntimeProvider>
         </TransferRuntimeProvider>
       </FilesWorkspaceRuntimeProvider>
+      </DirectoryMountProvider>
     </ShortcutRuntimeProvider>
   )
 }

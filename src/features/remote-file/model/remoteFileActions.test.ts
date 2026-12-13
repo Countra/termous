@@ -141,3 +141,15 @@ test('复制绝对路径时按选择顺序逐行保留原始路径', () => {
     '/srv/应用 配置\n/var/log/app.log',
   )
 })
+
+test('仅本机启用的单目录操作提供挂载入口', () => {
+  const hasAction = (entry: RemoteFileEntry, enabled = true) =>
+    remoteFileActionDescriptors(entry, { mountDirectory: enabled }).some(action => action.key === 'mountDirectory')
+  const actions = remoteFileActionDescriptors(directoryEntry, { mountDirectory: true, systemCopy: true })
+  assert.deepEqual(actions.slice(0, 5).map(action => action.key), ['download', 'sendToHost', 'mountDirectory', 'copyToSystem', 'copy'])
+  assert.equal(actions[3].dividerBefore, true)
+  assert.equal(hasAction(directoryEntry), true)
+  assert.equal(hasAction(directoryEntry, false), false)
+  assert.equal(hasAction(fileEntry), false)
+  assert.equal(hasAction({ ...directoryEntry, kind: 'symlink' }), false)
+})

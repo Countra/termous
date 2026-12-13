@@ -1,10 +1,11 @@
 import { Button, Tooltip } from 'antd'
-import { ArrowRight, HardDrive, PowerOff, RefreshCw, RotateCw, Square } from 'lucide-react'
+import { HardDrive, PowerOff, RefreshCw, RotateCw, Square } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isMountActive, isMountBusy, mountDisplayState, type MountAction, type MountInstance } from '#entities/mount'
 import { StatusBadge } from '#shared/ui'
 import { MountFailure } from './MountFailure'
 import { MountUploadStatus } from './MountUploadStatus'
+import { MountRoute } from './MountRoute'
 import styles from './Mounts.module.scss'
 
 interface MountRuntimeProps {
@@ -36,10 +37,8 @@ export function MountRuntime({ instance, disabled, sourceName, onAction, onDisca
         label={t(`mounts.states.${phase}`, { defaultValue: t(`mounts.states.${instance.state}`) })}
       />
     </div>
-    <div className={styles.route}>
-      <div><small>{t('mounts.source')}</small><strong title={sourceName}>{sourceName}</strong></div>
-      <ArrowRight size={16} aria-hidden="true" />
-      <div><small>{t('mounts.locationSection')}</small><strong title={instance.mount_point}>{instance.mount_point}</strong></div>
+    <div className={styles['runtime-route']}>
+      <MountRoute config={instance} sourceName={sourceName} />
     </div>
     {instance.retained && !instance.mounted ? <p className={styles.hint}>{t(instance.dirty_nodes > 0 ? 'mounts.detachedHint' : 'mounts.detachedCleanHint')}</p> : null}
     <MountUploadStatus uploads={instance.uploads} />

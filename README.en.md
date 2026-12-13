@@ -107,7 +107,7 @@ File protocols share browsing, editing, previews, and transfers, with operations
 - Text editing, image previews, bookmarks, and directory-size calculation. Linux file-name search can use an optional remote component.
 - Cross-connection copies, distribution to multiple targets, and batch rename with previews reduce repetitive transfers and organization work.
 - Centralized progress, results, and failure details, plus drag-and-drop uploads. Windows also supports system file copy and paste and RDP file clipboard integration.
-- Mount file profiles as local drives or directories, with read-only access, automatic startup, synchronization, reconnection, and unmounting.
+- Mount entire file profiles or selected subdirectories as local drives or directories, with read-only access, automatic startup, synchronization, reconnection, and unmounting.
 - The built-in assistant and authorized MCP clients can check mount availability and start, inspect, or stop mounts under the applicable approval policy.
 - Persistent mount caching downloads content on demand, with configurable capacity and reserved disk space. It reuses downloaded content without providing offline access.
 

@@ -11,12 +11,12 @@ const fileSource: FileAccessProfile = {
   config: { ssh_profile_id: 'ssh' }, is_default: false, sort_order: 0, created_at: '', updated_at: '',
 }
 
-function setup(temporary = false, editing = true, busy = false, fileProfiles: FileAccessProfile[] = [], freeDrives = ['T:']) {
+function setup(temporary = false, editing = true, busy = false, fileProfiles: FileAccessProfile[] = [], freeDrives = ['T:'], sourcePath?: string) {
   const submit = vi.fn()
-  const profile = { id: 'saved', name: 'Archive', description: '', file_profile_id: 'source', target_os: 'windows', mount_point: 'T:', volume_name: 'Archive', read_only: false, case_sensitive: false, attribute_ttl_seconds: 5, directory_ttl_seconds: 60, metadata_concurrency: 0, auto_start: false, created_at: '', updated_at: '2026-09-24T00:00:00Z' }
+  const profile = { source_path: sourcePath, id: 'saved', name: 'Archive', description: '', file_profile_id: 'source', target_os: 'windows', mount_point: 'T:', volume_name: 'Archive', read_only: false, case_sensitive: false, attribute_ttl_seconds: 5, directory_ttl_seconds: 60, metadata_concurrency: 0, auto_start: false, created_at: '', updated_at: '2026-09-24T00:00:00Z' }
   render(<ConfigProvider theme={{ token: { motion: false } }}><MountEditor
     profile={editing ? profile : undefined} temporary={temporary} busy={busy}
-    environment={{ platform: 'windows', architecture: 'amd64', available: true, build_supported: true, dependency: 'WinFsp', message: '', free_drives: freeDrives }}
+    environment={{ source_path_supported: sourcePath !== undefined, platform: 'windows', architecture: 'amd64', available: true, build_supported: true, dependency: 'WinFsp', message: '', free_drives: freeDrives }}
     hosts={[]} fileProfiles={fileProfiles} onClose={vi.fn()} onSubmit={submit} onError={vi.fn()}
   /></ConfigProvider>)
   fireEvent.click(screen.getByText('mounts.advanced'))
@@ -104,4 +104,32 @@ describe('挂载高级选项', () => {
     await screen.findByText('mounts.descriptionTooLong')
     expect(submit).not.toHaveBeenCalled()
   })
+})
+
+it('远程目录与本机位置分别提交，阻止越界路径', async () => {
+  const submit = setup(false, true, false, [fileSource], ['T:'], '/home/数据')
+  const remote = screen.getByRole('textbox', { name: 'mounts.sourceDirectory' })
+  expect(remote).toHaveValue('/home/数据')
+  fireEvent.change(remote, { target: { value: '/home/../etc' } })
+  fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+  await screen.findByText('mounts.states.source_invalid')
+  expect(submit).not.toHaveBeenCalled()
+  fireEvent.change(remote, { target: { value: '/home/项目' } })
+  fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ source_path: '/home/项目', mount_point: 'T:' })))
+})
+
+it('已有子目录的挂载更换文件连接后必须明确选择目录，不能自动扩大为根目录', async () => {
+  const submit = setup(false, true, false, [fileSource, { ...fileSource, id: 'other', name: 'Other' }], ['T:'], '/home/data')
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'mounts.source' }))
+  fireEvent.click(await screen.findByText('Other · SFTP'))
+  const remote = screen.getByRole('textbox', { name: 'mounts.sourceDirectory' })
+  expect(remote).toHaveValue('')
+  const save = screen.getByRole('button', { name: 'app.save' })
+  fireEvent.click(save)
+  await screen.findByText('mounts.confirmSourceDirectory')
+  expect(submit).not.toHaveBeenCalled()
+  fireEvent.change(remote, { target: { value: '/' } })
+  fireEvent.click(save)
+  await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ file_profile_id: 'other', source_path: '/' })))
 })

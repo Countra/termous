@@ -10,8 +10,9 @@ export interface MountWorkspaceProps {
   fileProfiles: FileAccessProfile[]
   hosts: Array<{ id: string; name: string }>
   reload: () => Promise<{ profiles: MountProfile[]; environment: MountEnvironment } | undefined>
-  save: (id: string | undefined, input: MountInput) => Promise<void>
+  browseUrl?: () => string
+  save: (id: string | undefined, input: MountInput) => Promise<MountProfile>
   remove: (profile: MountProfile) => Promise<void>
-  start: (input: MountStartRequest) => Promise<void>
+  start: (input: MountStartRequest) => Promise<MountInstance>
   action: (id: string, action: MountAction, force?: boolean) => Promise<void>
 }
