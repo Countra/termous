@@ -194,7 +194,13 @@ export function CommandDispatchResults({
           >
             {activeTarget ? (
               <>
-                <CommandOutputViewport taskId={task.id} sessionId={activeTarget.session_id} terminalSettings={terminalSettings} appTheme={theme} />
+                <CommandOutputViewport
+                  taskId={task.id}
+                  sessionId={activeTarget.session_id}
+                  executionMode={executionMode}
+                  terminalSettings={terminalSettings}
+                  appTheme={theme}
+                />
                 <OutputFeedback taskId={task.id} target={activeTarget} />
               </>
             ) : null}

@@ -1,4 +1,5 @@
 import { App as AntdApp, ConfigProvider } from 'antd'
+import { Terminal } from '@xterm/xterm'
 import {
   createEvent,
   fireEvent,
@@ -26,6 +27,7 @@ const runtime = vi.hoisted(() => ({
   interruptTarget: vi.fn(),
   selectTask: vi.fn(),
   truncated: false,
+  output: new Uint8Array(),
   task: null as CommandDispatchTask | null,
 }))
 
@@ -56,8 +58,8 @@ vi.mock('../runtime/commandDispatchContext', () => ({
   useCommandDispatchTargetOutput: () => ({
     taskId: '',
     sessionId: '',
-    revision: 0,
-    data: new Uint8Array(),
+    revision: runtime.output.length ? 1 : 0,
+    data: runtime.output,
     chunk: new Uint8Array(),
     resetRevision: 0,
     connected: false,
@@ -75,6 +77,7 @@ describe('会话命令台输入与指定目标交互', () => {
     vi.resetAllMocks()
     runtime.task = null
     runtime.truncated = false
+    runtime.output = new Uint8Array()
     runtime.start.mockResolvedValue(dispatchTask())
     runtime.api.closeExecutionContext.mockResolvedValue(undefined)
     runtime.interruptTask.mockResolvedValue(null)
@@ -697,6 +700,27 @@ describe('会话命令台输入与指定目标交互', () => {
     expect(screen.queryByText('commandDispatch.environment.notCommitted')).not.toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('tab')[3]!)
     expect(screen.getByText('commandDispatch.environment.notCommitted')).toBeInTheDocument()
+  })
+
+  it('独立执行的多行输出回到行首并保留缩进，切换到交互目标后遵循 PTY 光标位置', async ({ onTestFinished }) => {
+    // 只跳过 DOM 挂载，使用真实的 xterm 解析输出并检查缓冲区。
+    let buffer: Terminal['buffer']
+    const open = vi.spyOn(Terminal.prototype, 'open').mockImplementation(function (this: Terminal) {
+      buffer = this.buffer
+    })
+    onTestFinished(() => open.mockRestore())
+    const line = (index: number) => buffer.active.getLine(index)?.translateToString(true)
+    runtime.task = dispatchTask()
+    runtime.task.targets[0]!.execution_mode = 'isolated'
+    runtime.task.targets[1]!.execution_mode = 'interactive'
+    runtime.output = new TextEncoder().encode('one\ntwo\n  \x1b[32m中文\x1b[0m\r\n\n10%\r90%')
+    renderDock(4)
+    await waitFor(() => expect([0, 1, 2, 3, 4].map(line)).toEqual(['one', 'two', '  中文', '', '90%']))
+
+    fireEvent.click(screen.getAllByRole('tab')[1]!)
+    await waitFor(() => expect(line(1)).toBe('   two'))
+    fireEvent.click(screen.getAllByRole('tab')[0]!)
+    await waitFor(() => expect(line(1)).toBe('two'))
   })
 
   it('历史任务留在工具栏内，不挤占编辑与结果工作区', () => {
