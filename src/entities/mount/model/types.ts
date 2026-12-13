@@ -9,6 +9,7 @@ export interface MountConfig {
   read_only: boolean
   case_sensitive: boolean
   attribute_ttl_seconds: number
+  development_mode?: boolean
   directory_ttl_seconds: number
   metadata_concurrency: number
 }
