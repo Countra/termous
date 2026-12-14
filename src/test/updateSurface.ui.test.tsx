@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type {
@@ -95,6 +95,23 @@ function updateBridge() {
 }
 
 describe('独立更新 Surface 合同', () => {
+  it.each([['今日不再提醒', 'today'], ['忽略此版本', 'version']])('选择%s只保存提醒，不触发下载', async (label, choice) => {
+    const { bridge } = updateBridge()
+    testState.bridge = bridge
+    const close = vi.spyOn(bridge, 'close').mockResolvedValue(false)
+    const download = vi.spyOn(bridge, 'download')
+    const view = render(<UpdateWindowRoot />)
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: label }))
+      expect(close).toHaveBeenCalledWith({ choice, generation: 1 })
+      expect(await screen.findByText(/未能保存提醒设置/)).toBeVisible()
+      expect(download).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+      testState.bridge = null
+    }
+  })
+
   it('应用 bootstrap 后展示更新状态，并在卸载时释放全部 Bridge 监听', async () => {
     const subject = updateBridge()
     testState.bridge = subject.bridge

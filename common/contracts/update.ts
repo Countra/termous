@@ -113,6 +113,7 @@ export interface UpdateDownloadContext {
 export interface UpdateEngine {
   readonly currentVersion: string
   readonly support: UpdateSupport
+  readonly pendingOrigin?: string
   validateInstall?: () => Promise<void>
   discardPendingUpdate?: () => Promise<void>
   checkForUpdates: (source?: 'automatic' | 'manual', channel?: 'stable' | 'beta') => Promise<UpdateCheckResult>

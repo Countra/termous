@@ -69,6 +69,7 @@ export function createReleaseEngine(
   }
   return {
     ...engine,
+    get pendingOrigin() { return pending?.origin },
     async discardPendingUpdate() {
       const file = pending?.file
       pending = undefined

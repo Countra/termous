@@ -469,6 +469,22 @@
   padding: 0 24px;
 }
 
+.update-window-reminders {
+  display: flex;
+  align-items: center;
+  margin-inline: -8px auto;
+}
+
+.update-window-reminders :global(.ant-btn) {
+  padding-inline: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.update-window-reminders :global(.ant-divider) {
+  margin-inline: 2px;
+}
+
 .update-window-actions:global(.ant-space) {
   display: inline-flex;
 }

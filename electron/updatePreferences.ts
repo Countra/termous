@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import fs, { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { localUpdateDay, normalizeReminders, type UpdateReminderPreferences } from './updateReminder.ts'
 import type {
   UpdateCheckInterval,
   UpdatePreferences,
@@ -16,6 +17,7 @@ const allowedIntervals = new Set<UpdateCheckInterval>(['startup', 'daily', 'week
 
 interface PersistedUpdatePreferences extends UpdatePreferences {
   schema_version: number
+  reminders?: UpdateReminderPreferences
 }
 
 export interface AutomaticUpdateSchedule {
@@ -164,10 +166,12 @@ export function resolveAutomaticUpdateSchedule(
   }
 
   const now = normalizeTimestamp(input.now)
+  // 启动检查独立于运行期间的复查间隔，跨日重启不受上次检查时间限制。
+  if (!input.checked_this_launch) {
+    return { due: true, next_check_at: new Date(now).toISOString() }
+  }
   if (preferences.check_interval === 'startup') {
-    return input.checked_this_launch
-      ? { due: false, next_check_at: null }
-      : { due: true, next_check_at: new Date(now).toISOString() }
+    return { due: false, next_check_at: null }
   }
 
   const interval = preferences.check_interval === 'weekly'
@@ -190,6 +194,7 @@ export class UpdatePreferencesStore {
   private readonly filePath: string
   private readonly options: UpdatePreferencesStoreOptions
   private snapshot: UpdatePreferences | null = null
+  private reminders: UpdateReminderPreferences = {}
   private loadPromise: Promise<UpdatePreferences> | null = null
   private writeTail: Promise<void> = Promise.resolve()
 
@@ -245,9 +250,23 @@ export class UpdatePreferencesStore {
     })
   }
 
-  private enqueueWrite(
-    operation: () => Promise<UpdatePreferences>,
-  ): Promise<UpdatePreferences> {
+  shouldRemind(key: string, now = new Date()) {
+    return this.reminders.mutedDay !== localUpdateDay(now) && !this.reminders.ignored?.includes(key)
+  }
+
+  dismissReminder(key: string, choice: 'today' | 'version', now = new Date()) {
+    return this.enqueueWrite(async () => {
+      const current = await this.load()
+      const next = { ...this.reminders }
+      if (choice === 'today') next.mutedDay = localUpdateDay(now)
+      else next.ignored = [...new Set([...(next.ignored ?? []), key])]
+      // 提醒不参与设置页的修订号和同步，只与检查时间、用户设置共用原子写入队列。
+      await this.writeAtomic(current, next)
+      this.reminders = next
+    })
+  }
+
+  private enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
     const result = this.writeTail.then(operation)
     this.writeTail = result.then(
       () => undefined,
@@ -259,7 +278,11 @@ export class UpdatePreferencesStore {
   private async loadOnce(): Promise<UpdatePreferences> {
     try {
       const contents = await readFile(this.filePath, 'utf8')
-      return normalizeUpdatePreferences(JSON.parse(contents))
+      const value: unknown = JSON.parse(contents)
+      if (isRecord(value) && value.schema_version === updatePreferencesSchemaVersion) {
+        this.reminders = normalizeReminders(value.reminders)
+      }
+      return normalizeUpdatePreferences(value)
     } catch (error) {
       if (error instanceof SyntaxError || isFileNotFoundError(error)) {
         return createDefaultUpdatePreferences()
@@ -273,12 +296,13 @@ export class UpdatePreferencesStore {
     }
   }
 
-  private async writeAtomic(preferences: UpdatePreferences) {
+  private async writeAtomic(preferences: UpdatePreferences, reminders = this.reminders) {
     await mkdir(path.dirname(this.filePath), { recursive: true })
     const temporaryPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`
     const persisted: PersistedUpdatePreferences = {
       schema_version: updatePreferencesSchemaVersion,
       ...preferences,
+      ...(reminders.mutedDay || reminders.ignored ? { reminders } : {}),
     }
     try {
       await writeFile(temporaryPath, `${JSON.stringify(persisted, null, 2)}\n`, {

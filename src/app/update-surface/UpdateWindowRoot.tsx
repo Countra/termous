@@ -93,6 +93,7 @@ type UpdateWindowLocalErrorKey =
   | 'bridgeUnavailable'
   | 'impactChanged'
   | 'installFailed'
+  | 'reminderFailed'
   | 'prepareFailed'
 
 export default function UpdateWindowRoot() {
@@ -367,7 +368,7 @@ export default function UpdateWindowRoot() {
     updateConfirmation,
   ])
 
-  const closeWindow = useCallback(async () => {
+  const closeWindow = useCallback(async (choice?: 'today' | 'version') => {
     if (isInstalling || busyAction === 'close') {
       return
     }
@@ -377,11 +378,16 @@ export default function UpdateWindowRoot() {
     }
     setBusyAction('close')
     try {
-      await bridge.close()
+      const handled = choice
+        ? await bridge.close({ choice, generation: snapshot.operation_generation })
+        : await bridge.close()
+      if (!handled) setLocalError(choice ? 'reminderFailed' : 'actionFailed')
+    } catch {
+      setLocalError(choice ? 'reminderFailed' : 'actionFailed')
     } finally {
       setBusyAction((current) => current === 'close' ? null : current)
     }
-  }, [bridge, busyAction, isInstalling])
+  }, [bridge, busyAction, isInstalling, snapshot.operation_generation])
 
   const minimizeWindow = useCallback(() => {
     void bridge?.minimize()
@@ -409,6 +415,8 @@ export default function UpdateWindowRoot() {
     snapshot.available_version
     || snapshot.release_notes,
   )
+  const canDismissReminder = snapshot.preferences.automatic_check && snapshot.available_version
+    && ['available', 'downloading', 'downloaded'].includes(snapshot.phase)
   const systemValue = applicationInfo
     ? `${formatPlatform(applicationInfo.platform)} (${applicationInfo.arch})`
     : text.unavailable
@@ -577,6 +585,29 @@ export default function UpdateWindowRoot() {
         </div>
 
         <footer className={styles['update-window-footer']}>
+          {canDismissReminder ? (
+            <div className={styles['update-window-reminders']}>
+              <Tooltip title={text.skipVersionHint}>
+                <Button
+                  type="text"
+                  disabled={busyAction === 'close'}
+                  onClick={() => void closeWindow('version')}
+                >
+                  {text.skipVersion}
+                </Button>
+              </Tooltip>
+              <Divider orientation="vertical" />
+              <Tooltip title={text.muteTodayHint}>
+                <Button
+                  type="text"
+                  disabled={busyAction === 'close'}
+                  onClick={() => void closeWindow('today')}
+                >
+                  {text.muteToday}
+                </Button>
+              </Tooltip>
+            </div>
+          ) : null}
           <Space className={styles['update-window-actions']} size={10}>
             <Button
               className={styles['update-window-secondary-action']}
@@ -584,7 +615,7 @@ export default function UpdateWindowRoot() {
               loading={busyAction === 'close'}
               onClick={() => void closeWindow()}
             >
-              {snapshot.phase === 'downloaded' ? text.later : text.close}
+              {canDismissReminder || snapshot.phase === 'downloaded' ? text.later : text.close}
             </Button>
             {visiblePrimaryAction !== 'none' ? (
               <Button
