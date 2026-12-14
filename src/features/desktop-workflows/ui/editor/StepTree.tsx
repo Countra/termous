@@ -82,7 +82,7 @@ export function StepTree(props: Props) {
       </li>
     })}
   </ol>
-  return <section className={styles['step-panel']} aria-label={t('desktopWorkflow.steps')}>
+  return <section className={styles['step-panel']} data-tour="automation-chain" aria-label={t('desktopWorkflow.steps')}>
     <header className={styles['panel-header']}>
       <div><Workflow size={15} aria-hidden /><strong>{t('desktopWorkflow.executionChain')}</strong><span>{props.steps.length}</span></div>
       <div><AddStepMenu compact={!!props.headerAction} allows={kind => props.allows?.(kind) ?? true} onAdd={(kind) => props.onAdd(kind)} />{props.headerAction}</div>

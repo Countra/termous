@@ -51,7 +51,7 @@ export function DesktopPresentationControls({ state, sessionKey = '', onChange, 
   const caps = state?.capabilities, settings = state?.requested
   const status = qualityStatus(state, text)
   return <>
-    <Button size="small" type="text" icon={<Settings2 size={16} />} aria-label={title} title={title} onClick={() => setOpen(true)}>{showAdvice && needsAttention ? text('画质需确认', 'Quality needs attention') : null}</Button>
+    <Button size="small" type="text" data-tour="desktop-presentation" icon={<Settings2 size={16} />} aria-label={title} title={title} onClick={() => setOpen(true)}>{showAdvice && needsAttention ? text('画质需确认', 'Quality needs attention') : null}</Button>
     <Modal getContainer={getContainer} open={open} title={title} width={580} centered onCancel={() => setOpen(false)} footer={null} destroyOnHidden>
       <div className={`${styles.controls} ${styles.dialog}`}>
         <p className={styles.intro}>{text('仅用于当前会话，不修改默认设置。', 'Applies to this session only. Your defaults stay unchanged.')}</p>

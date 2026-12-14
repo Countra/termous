@@ -164,7 +164,7 @@ export function HostCatalog({
           <div><h2>{t('hosts.list')}</h2><span className="host-panel-heading-meta">{t('hosts.hostCount', { count: items.length })}</span></div>
           <div className="host-panel-heading-actions">
             <Tooltip title={t('commandEnvironmentManager.manage')}>
-              <Button type="text" aria-label={t('commandEnvironmentManager.manage')} aria-haspopup="dialog" disabled={actionBusy}
+              <Button type="text" data-tour="host-environments" aria-label={t('commandEnvironmentManager.manage')} aria-haspopup="dialog" disabled={actionBusy}
                 icon={<SquareTerminal size={16} aria-hidden="true" />} onClick={onManageEnvironments} />
             </Tooltip>
             <Tooltip title={t('proxies.manage')}>

@@ -17,6 +17,7 @@ import {
   PRODUCT_TOUR_VERSION,
   buildProductTourSteps,
 } from '../model/productTourSteps.ts'
+import { getProductTourTopic } from '../model/productTourTopics.ts'
 
 const productTourSteps = buildProductTourSteps((key) => key)
 const productTourFinishIndex = productTourSteps.findIndex((step) => step.id === 'finish')
@@ -257,7 +258,7 @@ describe('核心使用向导控制器', () => {
       await waitFor(() => expect(records[2].activeIndex()).toBe(index), { timeout: 4000 })
     }
     fireEvent.click(screen.getByRole('button', { name: 'productTour.finishTopic' }))
-    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(PRODUCT_TOUR_VERSION)
+    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(getProductTourTopic('desktop').version)
     expect(onFinished).toHaveBeenLastCalledWith('completed')
     expect(records[2].destroyCount()).toBe(1)
   })
@@ -275,16 +276,17 @@ describe('核心使用向导控制器', () => {
 
   it('未变专题使用自身版本完成判断和记录，不因全局版本上调失去完成状态', async () => {
     const records: FakeDriverRecord[] = []
-    const store = createStore(6)
-    const props = createProps({ topic: 'automation', completionStore: store, driverFactory: createFakeDriverFactory(records) })
+    const { id, version, steps } = getProductTourTopic('notes')
+    const store = createStore(version)
+    const props = createProps({ topic: id, completionStore: store, driverFactory: createFakeDriverFactory(records) })
     const view = renderController(<ProductTourController {...props} />)
     await act(async () => undefined)
     expect(records).toHaveLength(0)
     view.rerender(<ProductTourController {...props} manualRequestKey={1} />)
     await waitFor(() => expect(records).toHaveLength(1))
-    act(() => records[0].adapter.moveTo(buildProductTourSteps(key => key, 'automation').length - 1))
+    act(() => records[0].adapter.moveTo(steps.length - 1))
     fireEvent.click(screen.getByRole('button', { name: 'productTour.finishTopic' }))
-    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(6)
+    expect(store.writeCompletedVersion).toHaveBeenCalledExactlyOnceWith(version)
   })
 
   it('条件区域缺失或被隐藏时回退入口锚点，有可见目标时优先详细区域', async () => {
@@ -296,7 +298,8 @@ describe('核心使用向导控制器', () => {
     const records: FakeDriverRecord[] = []
     renderController(<ProductTourController {...createProps({ topic: 'desktop', driverFactory: createFakeDriverFactory(records) })} />)
     await waitFor(() => expect(records).toHaveLength(1))
-    const resolveTarget = records[0].config.steps?.[3].element
+    const stepIndex = buildProductTourSteps(key => key, 'desktop').findIndex(step => step.id === 'desktopFiles')
+    const resolveTarget = records[0].config.steps?.[stepIndex].element
     expect(typeof resolveTarget).toBe('function')
     if (typeof resolveTarget !== 'function') throw new Error('缺少锚点定位器')
     expect(resolveTarget()).toBe(fixture.querySelector('button'))
@@ -1312,7 +1315,7 @@ function installPreparedTourTargets() {
   const settingsPanel = document.createElement('section')
   settingsPanel.setAttribute('role', 'tabpanel')
   settingsPanel.setAttribute('aria-hidden', 'false')
-  for (const tab of ['terminal', 'mount', 'mcp', 'skills-install', 'agent', 'models', 'data', 'connection', 'remote-desktop', 'network']) {
+  for (const tab of ['terminal', 'mount', 'mcp', 'skills-install', 'agent', 'models', 'data', 'connection', 'remote-desktop', 'network', 'updates']) {
     const content = document.createElement('div')
     content.dataset.tour = `settings-${tab}`
     settingsPanel.appendChild(content)

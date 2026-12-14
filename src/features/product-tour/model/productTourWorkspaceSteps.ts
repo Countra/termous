@@ -6,6 +6,28 @@ const coding = '[data-tour="coding-agent-workspace"]'
 export const productTourWorkspaceSteps: ProductTourStepBlueprint[] = [
   { id: 'globalSearch', element: '[data-tour="global-search"]', side: 'bottom', align: 'end' },
   {
+    id: 'hostEnvironments', route: 'hosts', preparation: 'hostCatalog',
+    element: '[data-active-view="catalog"] [data-tour="host-environments"]',
+    fallbackElement: '[data-active-view="catalog"] [data-tour="hosts-add"]',
+    side: 'bottom', align: 'end',
+  },
+  { id: 'workbenchStatus', route: 'workbench', element: '[data-tour="workbench-status"]', side: 'top', align: 'start' },
+  { id: 'commandConsole', route: 'workbench', element: '[data-tour="command-console"]', side: 'top', align: 'end' },
+  {
+    id: 'commandEnvironment', route: 'workbench',
+    element: '[data-tour="command-environment"]', fallbackElement: '[data-tour="command-console"]',
+    side: 'top', align: 'start',
+  },
+  {
+    id: 'filesMountDirectory', route: 'files',
+    element: '[data-tour="files-mount-directory"]', fallbackElement: '[data-tour="files-workspace"]',
+  },
+  {
+    id: 'mountDevelopment', route: 'mounts',
+    element: '[data-tour="mounts-create"]', fallbackElement: '[data-tour="mounts-overview"]',
+    side: 'bottom', align: 'end',
+  },
+  {
     id: 'notesLibrary', route: 'notes',
     element: '[data-tour="notes-sidebar"]', fallbackElement: '[data-tour="notes-sidebar-toggle"]',
     side: 'right', align: 'start',
@@ -33,6 +55,11 @@ export const productTourWorkspaceSteps: ProductTourStepBlueprint[] = [
     id: 'codingAgentMessages', route: 'coding-agent',
     element: `${coding} [data-tour="coding-agent-composer"]`, fallbackElement: coding,
     side: 'top', align: 'start',
+  },
+  {
+    id: 'codingAgentReceipts', route: 'coding-agent',
+    element: `${coding} [data-tour="coding-agent-receipts"]`, fallbackElement: coding,
+    side: 'bottom', align: 'end',
   },
   {
     id: 'codingAgentCrossDevice', route: 'coding-agent',

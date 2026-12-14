@@ -117,7 +117,7 @@ export function CommandEnvironmentPicker({ environment, targets, directory, reso
         }}
         onSelect={value => { environment.setDefault(value); close() }}
         onConfigure={value => { if (target) { setTargetId(target.id); setView(value) } }} />}>
-      <button type="button" className={styles.trigger} ref={trigger} disabled={disabled || !targets.length}
+      <button type="button" className={styles.trigger} ref={trigger} data-tour="command-environment" disabled={disabled || !targets.length}
         aria-label={t('commandDispatch.environment.title')} aria-description={label} title={t('commandDispatch.environment.mode') + ' · ' + label} aria-expanded={!!view}
         data-active={mode !== 'auto'} data-incomplete={!!targets.length && !environment.options}
         onKeyDown={event => {

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { prepareProductTourDom } from './productTourDomPreparation.ts'
+import { resolveProductTourTarget } from './productTourTargets.ts'
 import { buildProductTourSteps } from './productTourSteps.ts'
 
 const steps = buildProductTourSteps((key) => key)
@@ -168,6 +169,9 @@ describe('使用向导页面准备', () => {
     ['settingsMcp', 'mcp'],
     ['settingsAgent', 'agent'],
     ['settingsData', 'data'],
+    ['settingsDesktop', 'remote-desktop'],
+    ['settingsModels', 'models'],
+    ['settingsUpdates', 'updates'],
   ] as const)('%s 激活已缓存的隐藏页签，保留草稿并回到内容顶部', async (stepId, tabKey) => {
     const panel = document.createElement('div')
     panel.setAttribute('role', 'tabpanel')
@@ -200,6 +204,54 @@ describe('使用向导页面准备', () => {
     expect(content.querySelector('input')).toBe(draft)
     expect(draft.value).toBe('未保存的设置')
     expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('直传目录仅在当前连接设置内定位，不打开目录选择器', async () => {
+    document.body.innerHTML = `
+      <section role="tabpanel" aria-hidden="true"><button data-tour="transfer-directory"></button></section>
+      <button data-tour="settings-connection-tab"></button>
+      <section role="tabpanel" aria-hidden="true"><div data-tour="settings-connection"></div></section>`
+    const content = document.querySelector('[data-tour="settings-connection"]')!
+    const tab = document.querySelector('[data-tour="settings-connection-tab"]')!
+    tab.addEventListener('click', () => content.parentElement!.setAttribute('aria-hidden', 'false'))
+    const step = steps.find(item => item.id === 'transferDirectory')!
+    await prepareProductTourDom(step, new AbortController().signal)
+    expect(resolveProductTourTarget(step)).toEqual({ element: content, description: step.fallbackDescription })
+
+    const choose = document.createElement('button')
+    choose.dataset.tour = 'transfer-directory'
+    const onChoose = vi.fn()
+    choose.addEventListener('click', onChoose)
+    content.append(choose)
+    await prepareProductTourDom(step, new AbortController().signal)
+    expect(resolveProductTourTarget(step)).toEqual({ element: choose, description: step.description })
+    expect(onChoose).not.toHaveBeenCalled()
+  })
+
+  it('首次加载直传目录时等查询完成再定位，取消准备后不滚动', async () => {
+    document.body.innerHTML = `
+      <section role="tabpanel" aria-hidden="false"><div data-tour="settings-connection">
+        <span hidden data-tour="transfer-directory-pending"></span>
+      </div></section>`
+    const step = steps.find(item => item.id === 'transferDirectory')!
+    const content = document.querySelector<HTMLElement>('[data-tour="settings-connection"]')!
+    content.scrollIntoView = vi.fn()
+    const controller = new AbortController()
+    const cancelled = prepareProductTourDom(step, controller.signal)
+    await Promise.resolve()
+    controller.abort()
+    await cancelled
+    expect(content.scrollIntoView).not.toHaveBeenCalled()
+
+    const preparation = prepareProductTourDom(step, new AbortController().signal)
+    await Promise.resolve()
+    const choose = document.createElement('button')
+    choose.dataset.tour = 'transfer-directory'
+    choose.scrollIntoView = vi.fn()
+    content.replaceChildren(choose)
+    await preparation
+    expect(choose.scrollIntoView).toHaveBeenCalledOnce()
+    expect(content.scrollIntoView).not.toHaveBeenCalled()
   })
 
   it('文件入口讲解不展开面板或触发目录访问', async () => {
@@ -313,6 +365,38 @@ describe('使用向导页面准备', () => {
     expect(inner).toHaveAttribute('aria-hidden', 'false')
     expect(old).toHaveAttribute('aria-hidden', 'true')
     expect(operation).not.toHaveBeenCalled()
+  })
+
+  it('独立窗口下所有流程步骤立即使用占位页，不等待或收回窗口', async () => {
+    document.body.innerHTML = '<div data-tour="automation-workspace" data-tour-detached="true"><button></button></div>'
+    const workspace = document.body.firstElementChild!
+    const onReturn = vi.fn()
+    workspace.querySelector('button')!.addEventListener('click', onReturn)
+    const timer = vi.spyOn(window, 'setTimeout')
+    for (const step of steps.filter(item => item.workflowView)) {
+      await prepareProductTourDom(step, new AbortController().signal)
+      expect(resolveProductTourTarget(step)).toEqual({ element: workspace, description: step.fallbackDescription })
+    }
+    expect(timer).not.toHaveBeenCalled()
+    expect(onReturn).not.toHaveBeenCalled()
+  })
+
+  it('流程总览定位导入按钮，编辑器内从功能菜单介绍版本历史，不触发操作', async () => {
+    document.body.innerHTML = `
+      <div data-tour="automation-workspace">
+        <div data-tour="automation-view" data-active-view="scripts"><button data-tour="automation-import"></button></div>
+      </div>`
+    const trigger = document.querySelector('button')!
+    const onOpen = vi.fn()
+    trigger.addEventListener('click', onOpen)
+    const exchange = steps.find(step => step.id === 'automationExchange')!
+    const versions = steps.find(step => step.id === 'automationVersions')!
+    expect(resolveProductTourTarget(exchange).element).toBe(trigger)
+    expect(resolveProductTourTarget(versions).description).toBe(versions.fallbackDescription)
+    trigger.dataset.tour = 'automation-functions'
+    await prepareProductTourDom(versions, new AbortController().signal)
+    expect(resolveProductTourTarget(versions).element).toBe(trigger)
+    expect(onOpen).not.toHaveBeenCalled()
   })
 
   it('工作台视图准备等待有限时间，不替用户打开流程或修改目标', async () => {

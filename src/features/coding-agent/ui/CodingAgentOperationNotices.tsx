@@ -40,7 +40,7 @@ export function CodingAgentOperationNotices({ operations, check, buttonClassName
   return <>
     <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: contextActionMenuPopupClassName }}
       menu={{ items, onClick: ({ key }) => setSelection(previous => ({ newest: newest.id, id: key, reopen: (previous?.reopen ?? 0) + 1 })) }}>
-      <Button type="text" className={buttonClassName} icon={<ListChecks size={16} aria-hidden="true" />}
+      <Button type="text" className={buttonClassName} data-tour="coding-agent-receipts" icon={<ListChecks size={16} aria-hidden="true" />}
         aria-label={label} aria-haspopup="menu" title={label} />
     </Dropdown>
     {visible && <CodingAgentOperationNotice key={noticeId} id={noticeId} operation={operation} check={() => check(operation)} close={closeNotice} />}

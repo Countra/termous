@@ -5,19 +5,24 @@ import {
   buildProductTourLabels,
   buildProductTourSteps,
 } from './productTourSteps.ts'
-import { productTourTopics } from './productTourTopics.ts'
+import { productTourHighlights } from './productTourHighlights.ts'
+import { productTourBasics, productTourFeatureTopics, productTourTopics } from './productTourTopics.ts'
 
 const translate = (key: string) => key
 
 test('专题引导使用独立内容版本', () => {
-  assert.equal(PRODUCT_TOUR_VERSION, 7)
-  assert.deepEqual(Object.fromEntries(productTourTopics.map(({ id, version }) => [id, version])), {
-    basics: 7, connections: 7, files: 5, notes: 1, desktop: 7, automation: 6,
-    agent: 6, codingAgent: 1, extensions: 6, cloud: 6, remote: 7, tools: 7,
+  assert.equal(PRODUCT_TOUR_VERSION, 8)
+  const permanent = [productTourBasics, ...productTourFeatureTopics]
+  assert.deepEqual(Object.fromEntries(permanent.map(({ id, version }) => [id, version])), {
+    basics: 8, connections: 8, commands: 1, files: 6, notes: 1, desktop: 8, automation: 7,
+    agent: 7, codingAgent: 2, extensions: 7, cloud: 7, remote: 8, sharing: 1, tools: 8,
   })
-  const counts = { basics: 13, notes: 4, desktop: 7, automation: 8, agent: 10, codingAgent: 4, extensions: 6, cloud: 5, remote: 4 }
+  const counts = {
+    basics: 13, connections: 11, commands: 5, files: 10, notes: 4, desktop: 8, automation: 10,
+    agent: 11, codingAgent: 5, extensions: 6, cloud: 6, remote: 6, sharing: 4, tools: 8,
+  }
   for (const [id, count] of Object.entries(counts)) {
-    assert.equal(productTourTopics.find(topic => topic.id === id)?.steps.length, count, id)
+    assert.equal(permanent.find(topic => topic.id === id)?.steps.length, count, id)
   }
 })
 
@@ -114,6 +119,23 @@ test('专题步骤唯一、完整且不允许在讲解期间触发业务操作',
   }
   assert.equal(catalog.find(step => step.id === 'automationHistory')?.workflowView, 'runs')
   assert.ok(catalog.filter(step => step.workflowView && step.id !== 'automationHistory').every(step => step.workflowView === 'scripts'))
+})
+
+test('新功能速览复用专题步骤，不依赖编程智能体或自动打开业务编辑器', () => {
+  const highlights = buildProductTourSteps(translate, 'highlights')
+  assert.ok(Number.isSafeInteger(productTourHighlights.version) && productTourHighlights.version > 0)
+  assert.ok(highlights.length > 0)
+  const details = new Set<string>(productTourFeatureTopics.flatMap(topic => [...topic.steps]))
+  for (const step of highlights) {
+    assert.ok(details.has(step.id), step.id)
+    assert.notEqual(step.route, 'coding-agent')
+    assert.ok(!['credentialEditor', 'hostEditor', 'hostConnections'].includes(step.preparation ?? ''), step.id)
+  }
+})
+
+test('共享与直传只切换设置页签', () => {
+  assert.deepEqual(buildProductTourSteps(translate, 'sharing').map(step => step.preparation),
+    [undefined, undefined, undefined, 'settingsConnection'])
 })
 
 test('笔记、搜索与编程智能体专题只导航和高亮', () => {

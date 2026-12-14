@@ -49,7 +49,7 @@ export function AccountSessions({ api, generation, busy, mfa, refreshRevision, r
   return <AccountSection title={t('cloud.sessions')} icon={<Monitor size={18} />} description={t('cloud.sessionsHint')}
     extra={<Button icon={<RefreshCw size={15} aria-hidden="true" />} loading={loading} disabled={busy || loading} onClick={sessions.refresh}>{t('cloud.refreshSessions')}</Button>}>
     {acknowledged === api && <FeedbackMessage type="success" title={t('cloud.sessionList.revoked')} onClose={() => setAcknowledged(undefined)} />}
-    <div className={styles.panel} aria-busy={loading || undefined}>
+    <div className={styles.panel} data-tour="account-sessions" aria-busy={loading || undefined}>
       {sessions.phase === 'error' && <p className={styles.message} role="alert">{t('cloud.sessionsLoadFailed')}</p>}
       <div className={styles.viewport} ref={viewport} tabIndex={sessions.entries.length ? 0 : undefined} role="region" aria-label={t('cloud.sessionList.records')}>
         {sessions.entries.length > 0

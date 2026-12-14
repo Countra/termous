@@ -4,7 +4,6 @@ import { act, render as renderView, screen, waitFor, within } from '@testing-lib
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { createProductTourProgress } from '../model/productTourProgress.ts'
-import { PRODUCT_TOUR_VERSION } from '../model/productTourSteps.ts'
 import { getProductTourTopic, productTourTopics } from '../model/productTourTopics.ts'
 import { ProductTourGuide, type ProductTourGuideProps } from './ProductTourGuide.tsx'
 import type { ProductTourControllerProps } from './ProductTourController.tsx'
@@ -28,6 +27,25 @@ function props(legacy?: string): ProductTourGuideProps {
 
 beforeEach(() => { state.props = null })
 
+it('选择页关闭或正在讲解时，应用刷新不再遍历各专题进度', async () => {
+  const value = props()
+  const read = vi.spyOn(value.progress!, 'forTopic')
+  const user = userEvent.setup()
+  const view = render(<ProductTourGuide {...value} />)
+  expect(read).not.toHaveBeenCalled()
+  const opened = <ProductTourGuide {...value} manualRequestKey={1} />
+  view.rerender(opened)
+  await user.click(await screen.findByRole('button', { name: 'productTour.topics.commands.title' }))
+  await screen.findByTestId('guide-session')
+  read.mockClear()
+  view.rerender(<ProductTourGuide {...value} manualRequestKey={1} codingAgentAvailable={false} />)
+  expect(read.mock.calls.every(([topic]) => topic === 'commands')).toBe(true)
+  act(() => state.props?.onFinished?.('closed'))
+  read.mockClear()
+  view.rerender(opened)
+  expect(read).not.toHaveBeenCalled()
+})
+
 it('按客户端能力展示编程专题，笔记专题可直接开始', async () => {
   const value = props()
   const user = userEvent.setup()
@@ -37,6 +55,34 @@ it('按客户端能力展示编程专题，笔记专题可直接开始', async (
   expect(screen.queryByRole('button', { name: /productTour.topics.codingAgent.title/ })).toBeNull()
   await user.click(screen.getByRole('button', { name: /productTour.topics.notes.title/ }))
   expect(await screen.findByTestId('guide-session')).toHaveTextContent('notes')
+})
+
+it('新功能速览独立于常驻专题，换期后可重新完成且不影响其他进度', async () => {
+  const value = props()
+  const progress = value.progress!
+  const user = userEvent.setup()
+  const highlights = getProductTourTopic('highlights')
+  progress.forTopic('highlights').writeCompletedVersion(highlights.version - 1)
+  progress.forTopic('commands').writeCompletedVersion(getProductTourTopic('commands').version)
+  render(<ProductTourGuide {...value} codingAgentAvailable={false} manualRequestKey={1} />)
+  const name = 'productTour.topics.highlights.title'
+  const entry = await screen.findByRole('button', { name })
+  const catalog = screen.getByRole('region', { name: 'productTour.browseTopics' })
+  expect(catalog).not.toContainElement(entry)
+  expect(within(entry).queryByText('productTour.completed')).toBeNull()
+  await user.click(entry)
+  expect(await screen.findByTestId('guide-session')).toHaveTextContent('highlights')
+  expect(state.props?.completionStore).toBe(progress.forTopic('highlights'))
+  act(() => {
+    state.props?.onActiveChange?.(true)
+    state.props?.completionStore?.writeCompletedVersion(highlights.version)
+    state.props?.onFinished?.('completed')
+    state.props?.onActiveChange?.(false)
+  })
+  await waitFor(() => expect(within(screen.getByRole('button', { name })).getByText('productTour.completed')).toBeVisible())
+  expect(progress.forTopic('commands').readCompletedVersion()).toBe(getProductTourTopic('commands').version)
+  expect(progress.forTopic('sharing').readCompletedVersion()).toBeNull()
+  expect(progress.shouldOfferBasics()).toBe(true)
 })
 
 it('选择、准备、讲解和返回列表保持向导会话，整轮退出才恢复业务调度', async () => {
@@ -142,7 +188,7 @@ it('自动基础导览完成后也回到选择页，关闭选择页后不再次�
   await screen.findByTestId('guide-session')
   act(() => {
     state.props?.onActiveChange?.(true)
-    state.props?.completionStore?.writeCompletedVersion(PRODUCT_TOUR_VERSION)
+    state.props?.completionStore?.writeCompletedVersion(getProductTourTopic('basics').version)
     state.props?.onFinished?.('completed')
     state.props?.onActiveChange?.(false)
   })

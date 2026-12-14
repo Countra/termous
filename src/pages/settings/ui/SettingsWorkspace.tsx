@@ -260,7 +260,7 @@ export function SettingsWorkspace({
       </div>
     ),
     updates: (
-      <div className={styles['tab-scroll']}>
+      <div className={styles['tab-scroll']} data-tour="settings-updates">
         <UpdateSettings updateRuntime={updatePreferencesRuntime} />
       </div>
     ),

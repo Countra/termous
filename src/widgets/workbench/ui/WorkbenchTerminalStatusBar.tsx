@@ -33,7 +33,7 @@ export function WorkbenchTerminalStatusBar({ session, commandDockOpen, onToggleC
   const bar = useRef<HTMLElement>(null)
   const width = useElementWidth(bar)
   return (
-    <footer ref={bar} className={styles.bar}>
+    <footer ref={bar} className={styles.bar} data-tour="workbench-status">
       {session ? (
         <SessionInfo key={session.id} session={session} width={width} {...info} />
       ) : (
@@ -180,6 +180,7 @@ function CommandToggle({ commandDockOpen, onToggleCommandDock }: CommandTogglePr
         aria-controls="command-dispatch-drawer"
         aria-label={title}
         aria-description={activity}
+        data-tour="command-console"
         data-command-dispatch-toggle=""
         onClick={onToggleCommandDock}
       >

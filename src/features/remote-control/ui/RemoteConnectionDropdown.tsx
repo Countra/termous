@@ -303,7 +303,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
               },
             ]} />
         </div>}>
-      <button ref={trigger} type="button" className={styles.trigger} aria-label={triggerLabel} aria-expanded={open}
+      <button ref={trigger} type="button" className={styles.trigger} data-tour="remote-connections" aria-label={triggerLabel} aria-expanded={open}
         aria-description={pending > 0 ? t('remoteConnections.pendingCount', { count: pending }) : undefined}
         data-count={count > 0 || undefined}
         aria-controls={open ? id : undefined} onKeyDown={event => {

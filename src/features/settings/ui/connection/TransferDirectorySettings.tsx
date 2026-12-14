@@ -12,7 +12,7 @@ export function TransferDirectorySettings({ generation }: { generation: string }
   const id = useId()
   const bridge = getTermousBridge()?.remoteFileTransfer
   const [directory, setDirectory] = useState<RemoteTransferDirectory>()
-  const [available, setAvailable] = useState(false)
+  const [available, setAvailable] = useState<boolean>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -21,18 +21,14 @@ export function TransferDirectorySettings({ generation }: { generation: string }
     let active = true
     void bridge.directory(generation).then(value => {
       if (!active) return
-      if (value.ok) {
-        setAvailable(true)
-        setDirectory(value.value)
-      } else if (value.code === 'remote_file_transfer_directory_unavailable') {
-        setAvailable(true)
-        setDirectory(undefined)
-      }
+      setAvailable(value.ok || value.code === 'remote_file_transfer_directory_unavailable')
+      setDirectory(value.ok ? value.value : undefined)
     }).catch(() => { if (active) setAvailable(false) })
     return () => { active = false }
   }, [bridge, generation])
 
-  if (!bridge || !available) return null
+  if (!bridge || available === false) return null
+  if (available === undefined) return <span hidden data-tour="transfer-directory-pending" />
   const update = async (mode: 'choose' | 'default' | 'open') => {
     if (busy) return
     setBusy(true)
@@ -52,7 +48,7 @@ export function TransferDirectorySettings({ generation }: { generation: string }
     <SettingsField label={t('remoteFileTransfer.directory')} htmlFor={id} descriptionId={`${id}-hint`}
       description={directory?.path ?? t('remoteFileTransfer.directoryUnavailable')}
       control={<Space wrap>
-        <Button id={id} size="small" disabled={busy} onClick={() => void update('choose')}>{t('remoteFileTransfer.chooseDirectory')}</Button>
+        <Button id={id} size="small" data-tour="transfer-directory" disabled={busy} onClick={() => void update('choose')}>{t('remoteFileTransfer.chooseDirectory')}</Button>
         {!directory?.default && <Button size="small" disabled={busy} onClick={() => void update('default')}>{t('remoteFileTransfer.restoreDirectory')}</Button>}
         {directory && <Button size="small" disabled={busy} icon={<FolderOpen size={15} />} aria-label={t('remoteFileTransfer.openDirectory')}
           onClick={() => void update('open')} />}

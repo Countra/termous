@@ -84,7 +84,7 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, access
         <div><h2>{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div>
       </div>
       <Space size="small" wrap>
-        {openLocalConnections && <Button onClick={openLocalConnections}>{t('localConnections.manage')}</Button>}
+        {openLocalConnections && <Button data-tour="remote-local-connections" onClick={openLocalConnections}>{t('localConnections.manage')}</Button>}
         <Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button>
       </Space>
     </section> : null}

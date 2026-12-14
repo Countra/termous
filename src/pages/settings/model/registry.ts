@@ -30,7 +30,7 @@ export const settingsPages = [
   { id: 'extensions', title: 'extensions.title', icon: McpIcon, modules: ['mcp_integrations', 'web_search'], tour: 'settings-extensions-tab', group: 'intelligence', mode: 'resources' },
   { id: 'audit', title: 'settings.tabAudit', icon: ClipboardList, modules: ['audit'], group: 'maintenance', mode: 'manual' },
   { id: 'data', title: 'settings.tabData', icon: DatabaseBackup, modules: [], tour: 'settings-data-tab', group: 'maintenance', mode: 'resources' },
-  { id: 'updates', title: 'settings.tabUpdates', icon: RefreshCw, modules: ['updates'], group: 'maintenance', mode: 'automatic' },
+  { id: 'updates', title: 'settings.tabUpdates', icon: RefreshCw, modules: ['updates'], tour: 'settings-updates-tab', group: 'maintenance', mode: 'automatic' },
 ] as const satisfies readonly SettingsPageRegistration[]
 
 export type SettingsPageTabKey = typeof settingsPages[number]['id']

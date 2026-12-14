@@ -94,7 +94,9 @@ describe('Agent SSH 命令环境', () => {
     render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
       context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
     expect(list).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    const chip = screen.getByRole('button', { name: /agent.resource.aria/ })
+    expect(chip).toHaveAttribute('data-tour', 'agent-ssh-environment')
+    fireEvent.click(chip)
     expect(screen.getByText('agent.resource.environmentChoiceHint')).toBeVisible()
     fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
     expect(screen.queryByText('agent.resource.environmentChoiceHint')).toBeNull()
@@ -112,7 +114,9 @@ describe('Agent SSH 命令环境', () => {
     const context = { ...resourceContext(), canUseEnvironmentPresets: false, listEnvironmentPresets: list }
     const props = { disabled: false, onReplace: replace, onRemove: vi.fn() }
     const view = render(<AgentResourceBindingControl {...props} context={context} />)
-    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    const chip = screen.getByRole('button', { name: /agent.resource.aria/ })
+    expect(chip).not.toHaveAttribute('data-tour')
+    fireEvent.click(chip)
     expect(screen.getByRole('status')).toHaveTextContent('agent.resource.environmentUnauthorized')
     expect(list).not.toHaveBeenCalled()
     const binding = { ...context.binding, environment_preset_id: 'one', environment_preset_revision: 2 }

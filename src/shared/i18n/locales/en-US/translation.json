@@ -7904,16 +7904,16 @@
         "description": "Use terminals, remote desktops, files and the AI assistant in one app. Explore the main entry points, then choose a topic for details."
       },
       "vaultNav": {
-        "title": "Manage credentials",
-        "description": "Add a password or SSH key to the vault, then select it in a host's connection profile. Multiple connections can share the same credential."
+        "title": "Reuse credentials",
+        "description": "Save passwords or SSH private keys in the vault for multiple connections. You can also create credentials while setting up an SSH profile."
       },
       "vaultActions": {
         "title": "Choose how to create a credential",
         "description": "Generate a new SSH key, add a password credential, or import an existing private key based on the server's authentication method."
       },
       "credentialEditor": {
-        "title": "Enter credential details",
-        "description": "Choose the credential type, then enter a recognizable name and its secret. Termous stores sensitive content securely on this device so it can be selected in connection profiles."
+        "title": "Add a credential",
+        "description": "Choose a type, give the credential a recognizable name and enter a password or provide a private key. Select the saved credential in a connection profile."
       },
       "hostsNav": {
         "title": "Create a host asset",
@@ -7924,28 +7924,51 @@
         "description": "Set a name, group, tags and icon, then add SSH, desktop or file profiles as needed. A host can provide desktop or file access without an SSH profile."
       },
       "hostConnections": {
-        "title": "Manage connection profiles",
-        "description": "Manage SSH, desktop and file profiles in the Connections tab. SSH profiles support credentials and proxies and include an SFTP profile; other protocols use their own options."
+        "title": "Set up connection profiles",
+        "description": "Add an SSH or remote desktop profile. For SSH, choose or create a credential. Termous sets up SFTP automatically. Save the host before adding a separate file profile."
+      },
+      "hostEnvironments": {
+        "title": "Manage execution environments",
+        "description": "Save a preset for one SSH profile or link a global template to several. Presets stay on this device, but variables are sent to the host at execution time. Keep secrets out of them.",
+        "fallbackDescription": "Open Manage execution environments in the host list toolbar to filter presets by host or platform and link a template to multiple SSH profiles."
       },
       "fileProfiles": {
-        "title": "Set up file access for a host",
-        "description": "After saving a host, add SFTP, S3, WebDAV, FTP, or SMB profiles under file access on its Connections tab. SFTP uses an existing SSH connection; other engines provide their own connection options. Reuse saved profiles in Files, AI resource references, and mounts."
+        "title": "Choose a file protocol",
+        "description": "Add a file profile to a saved host. Link SFTP to an SSH profile or enter connection details for S3, WebDAV, FTP or SMB. Use the profile to browse or mount files."
       },
       "topbarConnect": {
-        "title": "Connect in context",
-        "description": "The top Connect button opens desktop or file connections in those workspaces, and SSH elsewhere. Use the session ＋ menu for saved profiles or More connections for the full list. The connection shortcut follows the same rule."
+        "title": "Connect from your workspace",
+        "description": "Connect opens desktop or file connections in the corresponding workspace and SSH elsewhere. Use + on the session bar to pick a saved profile or choose More connections for the full list."
       },
       "workbench": {
-        "title": "Work in the workbench",
-        "description": "Use session tabs to switch between local terminals and SSH sessions, then read output, enter commands, and handle daily remote work in the central terminal."
+        "title": "Switch terminal sessions",
+        "description": "Switch between local terminals and SSH sessions with the tabs. Type in the terminal or open the Command console at the bottom right to see results by target."
+      },
+      "workbenchStatus": {
+        "title": "Check session status",
+        "description": "Once connected, the status bar shows the target, connection duration and terminal size. Select the session on the left for connection details, including any metrics hidden in a narrow window."
+      },
+      "commandConsole": {
+        "title": "Run commands across SSH sessions",
+        "description": "Once connected, open the Command console and choose the current session, selected sessions or all connected SSH sessions. Check targets before running, then review output by session and revisit command history."
+      },
+      "commandEnvironment": {
+        "title": "Choose how commands run",
+        "description": "Available modes depend on the selected sessions. Session default uses each target’s default. Interactive inherits the terminal’s directory and variables. Isolated keeps the terminal free. Custom lets you apply a preset or set a directory, shell and variables.",
+        "fallbackDescription": "Select SSH targets to see the available modes below the command editor. With multiple targets, only modes supported by all of them are available."
       },
       "workbenchTools": {
-        "title": "Session tools",
-        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and command snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
+        "title": "Inspect an SSH host",
+        "description": "After connecting, use the right panel to check IP addresses, CPU, disk and network activity. Sort processes by CPU or filter by port where the remote system supports it."
       },
       "files": {
         "title": "Manage remote files",
         "description": "Open independent sessions from file profiles to browse folders, edit text, and preview files. Storage engines share this workspace for uploads, downloads, and copying between sessions. Available operations depend on the connection's capabilities."
+      },
+      "filesMountDirectory": {
+        "title": "Mount just one directory",
+        "description": "Right-click a folder or the empty area of the file list and choose Mount this directory. The mount is temporary by default. Save the configuration to reuse it later.",
+        "fallbackDescription": "Open a file connection that supports mounting. Right-click a folder or the empty area of its file list and choose Mount this directory. Use it temporarily or save the configuration."
       },
       "filesBookmarks": {
         "title": "Bookmark remote paths",
@@ -7960,8 +7983,13 @@
         "description": "Track uploads, downloads, and copies between file sessions, or filter to the current session. Cancel or retry eligible tasks and clear history here. Uploads through a system mount are tracked on the Mounts page."
       },
       "mounts": {
-        "title": "Mount remote folders on your system",
-        "description": "Check that mounting is available, then choose a file profile, drive letter or mount directory, and read-only or writable access. Save the setup or start a temporary mount. A file profile allows multiple read-only instances and at most one writable instance."
+        "title": "Mount remote files locally",
+        "description": "Choose a file profile and a local mount point. Leave the remote directory blank for the root or select a subdirectory. Each profile supports multiple read-only mounts and one writable mount at a time."
+      },
+      "mountDevelopment": {
+        "title": "Use development mode for code",
+        "description": "Enable Development mode in the advanced mount options to detect remote changes to recent files sooner. Bulk reads and writes take priority. Changes to saved configurations apply on the next mount.",
+        "fallbackDescription": "When mounting is available, enable Development mode in the advanced options of a new or saved configuration. It checks recently used files sooner and reduces extra checks under load."
       },
       "mountsRuntime": {
         "title": "Track mounts and upload progress",
@@ -7984,20 +8012,20 @@
         "description": "Manage connections, the AI assistant and external extensions in Settings. Pages that require saving show Save changes at the bottom."
       },
       "settingsTerminal": {
-        "title": "Terminal preferences",
-        "description": "Adjust fonts, cursor, scrollback and completion sources. AI command suggestions require an available model in Model providers."
+        "title": "Set up terminal preferences",
+        "description": "Adjust the font, cursor and scrollback. Command suggestions are available in supported shells. Set up a model under Model services to use AI suggestions."
       },
       "settingsMount": {
         "title": "Manage the local mount cache",
         "description": "Set the cache directory, capacity limit, and reserved free space, and inspect clean, private reserved, and reclaimable usage. Clear unused cache skips content in use. Directory changes apply after Core restarts; the old directory is not moved or deleted automatically."
       },
       "settingsMcp": {
-        "title": "Connect external AI clients",
-        "description": "Configure the Termous MCP endpoint and an access token in your AI client. Set tool permissions and approval rules for each client."
+        "title": "Configure external AI access",
+        "description": "Set tool permissions and approvals per MCP client. Managing environments includes viewing them. Grant use separately. Clients can edit only configurations they manage."
       },
       "settingsSkills": {
-        "title": "Install client Skills",
-        "description": "Choose a client or directory from Install Skills, then reload Skills in your client. Configure MCP access and permissions separately."
+        "title": "Manage client Skills",
+        "description": "Choose a client or directory in Install Skills, then reload the client. Reinstall or remove Skills from the installation history. Configure the MCP connection and permissions separately."
       },
       "settingsAgent": {
         "title": "Assistant preferences",
@@ -8006,6 +8034,10 @@
       "settingsData": {
         "title": "Back up your workspace",
         "description": "Export hosts, credentials, settings, and local resources as an encrypted backup. Preview an import before choosing replacement, merge, or selective restore, then restart after applying it."
+      },
+      "settingsUpdates": {
+        "title": "Choose when to check for updates",
+        "description": "Enable automatic checks to see new releases at startup. You can skip a version or mute reminders for the day and still check manually in About. Join the preview to receive preview releases only."
       },
       "finish": {
         "title": "Get started",
@@ -8020,14 +8052,19 @@
         "description": "Connect opens the desktop connection page; the session bar’s + lists saved profiles. Switch between session tabs to change desktops."
       },
       "desktopTools": {
-        "title": "Desktop tools",
-        "description": "Open file exchange, retained sessions or desktop automation from Desktop tools. Available actions depend on the protocol and connection state.",
-        "fallbackDescription": "Open a remote desktop session to use file exchange and session actions in Desktop tools. Desktop automation is available from the same menu."
+        "title": "Find desktop tools and retained sessions",
+        "description": "Open File manager or automation from Desktop tools. Use the separate retained sessions control on the toolbar to resume an earlier RDP session.",
+        "fallbackDescription": "Look for Desktop tools in Remote desktop to open automation. Session tools such as file management depend on the protocol and connection state."
       },
       "desktopFiles": {
-        "title": "File exchange",
-        "description": "After connecting through RDP, open file exchange from Desktop tools. The bottom entry shows transfer progress and speed.",
-        "fallbackDescription": "File exchange requires a connected RDP session. Open it from Desktop tools and check transfer progress at the bottom."
+        "title": "Transfer files over RDP",
+        "description": "Use Desktop tools → File manager to transfer files between this device and the RDP desktop. Check progress and speed under Files at the bottom.",
+        "fallbackDescription": "After connecting to an RDP desktop, open Desktop tools → File manager to transfer files. Track progress under Files at the bottom."
+      },
+      "desktopPresentation": {
+        "title": "Adjust the current desktop",
+        "description": "Choose Fit to window to see the whole desktop or Actual size to inspect details. Adjust quality and resolution where supported. These changes apply to this session only.",
+        "fallbackDescription": "After connecting, open Display and quality on the toolbar to change scaling. Quality and resolution options depend on connection capabilities and control permissions."
       },
       "automationEntry": {
         "title": "Open desktop automation",
@@ -8044,9 +8081,14 @@
         "description": "Add and arrange steps, configure parameters, then save the workflow. Confirm the target and run parameters before execution.",
         "fallbackDescription": "Open or create a workflow in the Workbench to edit steps. The tour preserves existing drafts and does not create a sample workflow."
       },
+      "automationChain": {
+        "title": "Organize the execution chain",
+        "description": "Arrange steps in the execution chain. For actions on a specific window, select it in a window group before configuring its controls.",
+        "fallbackDescription": "Open a workflow and expand the execution chain to arrange its steps. Select a target window in a window group before using window controls."
+      },
       "automationPreview": {
-        "title": "Select points and regions",
-        "description": "Choose an available desktop and refresh its screenshot to set coordinates, templates or regions. Zooming does not change image coordinates.",
+        "title": "Set parameters from the screen",
+        "description": "Refresh the screenshot and pick a point or region to set coordinates, templates and areas. Zoom preserves the original coordinates. Run step acts on the desktop, so verify the target first.",
         "fallbackDescription": "Open a workflow and select an available desktop to capture its screen and choose points or regions."
       },
       "automationHistory": {
@@ -8071,6 +8113,11 @@
         "title": "Resources and attachments",
         "description": "Link SSH, file or desktop resources and add attachments in the composer. It also accepts text referenced from a terminal.",
         "fallbackDescription": "Once the assistant is ready, link resources and add attachments in the session composer. Complete the setup shown on the page first if needed."
+      },
+      "agentEnvironment": {
+        "title": "Pin an SSH environment",
+        "description": "Open the SSH resource chip and choose a preset under SSH command environment. The conversation uses that revision. Select it again after edits. Without a pin, the assistant can choose an environment within its permissions.",
+        "fallbackDescription": "Attach an SSH resource to a conversation, then open its chip to choose a permitted preset. Pin a revision to reuse the same directory and variables across tasks."
       },
       "agentApproval": {
         "title": "Action approvals",
@@ -8107,7 +8154,7 @@
       },
       "codingAgentSessions": {
         "title": "Organize sessions by project",
-        "description": "Browse project sessions in the left sidebar. Choose a working directory when creating a session. You can search and archive existing sessions.",
+        "description": "Choose a project directory when starting a session. Search, archive or delete sessions from the sidebar. Archive sessions you plan to revisit.",
         "fallbackDescription": "On this device’s workbench, connect a coding engine and expand the sidebar to browse projects and sessions. Choose the working directory when starting a session."
       },
       "codingAgentMessages": {
@@ -8115,43 +8162,75 @@
         "description": "Press Enter to send or Ctrl+Enter to queue a message. While a turn is running, use Stop at the right of the composer.",
         "fallbackDescription": "Open a session on this device’s workbench. Press Enter in the composer to send or Ctrl+Enter to queue a message. Use the composer to stop the current turn."
       },
+      "codingAgentReceipts": {
+        "title": "Check operation receipts",
+        "description": "Open Operation receipts to see how requests were handled. If an outcome is unconfirmed, check the session before submitting again.",
+        "fallbackDescription": "Operation receipts appear when available. If a request is interrupted or its outcome is unclear, check the receipt and session before retrying."
+      },
       "codingAgentCrossDevice": {
         "title": "Device workbench",
         "description": "Open Device workbench at the top right to see Pending, Sessions and Deliveries for shared projects. With custom access, select devices and visible projects under Manage access → Coding Agent on the sharing device.",
         "fallbackDescription": "Sign in and establish trust for this device to see Device workbench at the top right. Full control gives trusted devices access to every project. With custom access, the sharing device selects which devices and projects to include."
       },
       "account": {
-        "title": "Account & devices",
-        "description": "Use Account at the bottom of the sidebar for cloud sync and devices. Sign in to access sync, device and security settings. Local terminal, file and desktop features also work offline."
+        "title": "Manage your devices",
+        "description": "Open your account at the bottom of the sidebar. After signing in, check this device’s trust status in Devices before using cloud sync, sharing or remote control."
       },
       "cloudSync": {
-        "title": "Choose encrypted sync data",
-        "description": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything.",
-        "fallbackDescription": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything."
+        "title": "Choose what to sync",
+        "description": "Use Cloud sync to choose data, check progress and resolve conflicts. Enable sync after this device is trusted. Sensitive data is encrypted end to end.",
+        "fallbackDescription": "After signing in and trusting this device, open Cloud sync to choose data, check progress and resolve conflicts. This guide does not enable sync or upload data."
       },
       "cloudDeviceName": {
-        "title": "Identify trusted devices",
-        "description": "After this device is trusted, Termous replaces an old default name with the system name when available. Use this device’s menu in the device list to change its display name.",
-        "fallbackDescription": "Sign in and establish trust in Devices to see the device name. Use this device’s menu to change its display name."
+        "title": "Identify your devices",
+        "description": "Use the edit icon next to this device’s name to rename it. Once this device is trusted, switch between Registered and Revoked to review device access.",
+        "fallbackDescription": "Sign in and open Devices to check this device’s status and edit its name. Trust this device to manage other devices."
       },
       "cloudSecurity": {
-        "title": "Manage account security",
-        "description": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it.",
-        "fallbackDescription": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it."
+        "title": "Protect your account",
+        "description": "Manage two-step verification and recovery in Security. Store backup codes safely. Use Devices to manage device trust.",
+        "fallbackDescription": "After signing in, set up two-step verification and recovery in Security. Manage device trust separately in Devices."
+      },
+      "cloudSessions": {
+        "title": "Review sign-in sessions",
+        "description": "Check sign-in times, IP addresses and devices. Revoke unfamiliar sessions. If you no longer use a device, review its trust status in Devices too.",
+        "fallbackDescription": "After signing in, open Security → Sign-in sessions to review recent sign-ins and revoke other sessions if needed."
       },
       "remoteDevices": {
-        "title": "Open the remote workbench",
-        "description": "In the desktop app, select Remote connect for a trusted online device with remote control enabled. Use the remote workbench to switch between authorized features such as terminals, files, notes and port forwarding.",
-        "fallbackDescription": "Sign in and establish trust in the desktop app. Under Devices, connect to a trusted online device with remote control enabled. Its access scope determines the available features."
+        "title": "Monitor SSH sessions remotely",
+        "description": "Once this device is trusted, select Remote connect for an online device with remote control enabled under Registered. Open an authorized SSH session to view system information, performance and processes on the right without taking keyboard control.",
+        "fallbackDescription": "Sign in, trust this device and connect to an online device with remote control enabled. The right panel of an authorized SSH session shows system information, monitoring and processes."
       },
       "remotePermissions": {
-        "title": "Remote access scope",
-        "description": "On the controlled device, enable remote control and select full or custom access. Custom access lets you select host connections, desktops and port forwarding separately. Editing a connection profile preserves its existing grants.",
-        "fallbackDescription": "Sign in and establish trust on the controlled device. Open Devices → Manage access to enable remote control and choose full or custom access for its resources."
+        "title": "Choose what others can access",
+        "description": "Enable remote control on the device you want to reach. Use custom access to allow selected SSH, file, desktop or forwarding resources. Review the scope before granting full control.",
+        "fallbackDescription": "Sign in and trust this device, then enable remote control under Devices. Choose full control or allow selected resources."
+      },
+      "localConnections": {
+        "title": "Manage local connections",
+        "description": "Use Manage local connections to configure services on this device. Check the remote access scope separately. Adding a connection does not grant custom access to it.",
+        "fallbackDescription": "Once trusted, open Manage local connections in Devices to configure services on this device and review remote permissions."
+      },
+      "remoteConnections": {
+        "title": "Connect from the top bar",
+        "description": "Open Remote connections and choose an online device under Online devices. Switch to Current connections to return to an open remote workspace or disconnect."
+      },
+      "deviceSharing": {
+        "title": "Share text or files",
+        "description": "In Sharing, choose New share, select trusted devices and set an expiry. Recipients can collect files under Received while the sender is online. Stop sharing under My shares."
+      },
+      "fileDelivery": {
+        "title": "Send files directly",
+        "description": "When both devices support File delivery, open it in the remote workspace or select the device’s delivery icon under Remote connections → Current connections. Either side can send files. They save automatically in the receiver’s transfer folder."
+      },
+      "transferDirectory": {
+        "title": "Choose where files arrive",
+        "description": "Change the transfer folder in Connection → File delivery for new incoming transfers on this device. The delivery panel also shows the other device’s destination so you can check it before sending.",
+        "fallbackDescription": "Once this device is trusted, choose a transfer folder under Settings → Connection → File delivery. Only new transfers use it. Existing files stay where they are."
       },
       "notifications": {
-        "title": "Find results & approvals",
-        "description": "The message center collects task results, file transfers and pending approvals. Open a message to visit its content. Enabled system notifications appear only when the entire app is unfocused, not when switching between Termous windows."
+        "title": "Follow tasks in the message center",
+        "description": "Check completed transfers from Sharing and File delivery, task results and pending approvals. When system notifications are enabled, alerts appear only while the entire app is out of focus."
       },
       "desktopQuality": {
         "title": "Connection status",
@@ -8159,18 +8238,23 @@
         "fallbackDescription": "Connection status and transfer metrics appear at the bottom after a desktop connects."
       },
       "settingsDesktop": {
-        "title": "Desktop display settings",
-        "description": "Adjust display, scaling and interaction preferences in Desktop & remote control settings. Some connection options apply to new connections."
+        "title": "Set desktop defaults",
+        "description": "Choose display and quality defaults in Desktop & remote control. Adjust RDP session retention and clipboard options as needed. Some changes take effect on the next connection."
       },
       "automationAnalysis": {
-        "title": "Screen analysis",
-        "description": "Use Screen analysis to identify desktop content and apply results to step coordinates, templates or regions. Configure an analysis service first.",
+        "title": "Inspect the screen and window controls",
+        "description": "Use screen analysis to locate targets or recognize text. Configure an OCR service for text recognition. On supported desktops, switch to Window controls to inspect individual elements.",
         "fallbackDescription": "Open Screen analysis at the top of Desktop automation. If the workspace is detached, use its separate window."
       },
       "automationExchange": {
         "title": "Import and export",
-        "description": "Import or export workflows from Actions. Use ZIP or a folder to preserve image assets.",
-        "fallbackDescription": "Import a workflow from the Workbench overview. After opening a saved workflow, use Actions to import or export."
+        "description": "Import a workflow from the overview, or open a workflow and choose Actions to import or export. Use ZIP or a folder to include images.",
+        "fallbackDescription": "Import a workflow from the overview, or open a saved workflow and export it from Actions. If you moved workflows to a separate window, use that window."
+      },
+      "automationVersions": {
+        "title": "Review and restore workflow versions",
+        "description": "After saving a workflow, open Actions → Version history to preview earlier revisions. Restoring creates a new revision and replaces the current draft. Save any edits you want to keep first.",
+        "fallbackDescription": "Open a saved workflow and choose Actions → Version history to preview or restore a revision. Restoring replaces the current draft. Use run history to review execution results."
       },
       "agentHostDesktop": {
         "title": "Host desktop permissions",
@@ -8188,8 +8272,8 @@
         "fallbackDescription": "Once the assistant and session are ready, use the composer’s extensions icon to choose MCPs and Skills. Manage sources in Extensions."
       },
       "extensionsMcp": {
-        "title": "Add an MCP",
-        "description": "Add a configuration or import JSON. Recognized single-package npx commands support managed installation; other commands use the local environment.",
+        "title": "Connect MCP extensions",
+        "description": "Add a configuration or import JSON. Complete OAuth if required, enable the source and select it in an assistant conversation. Recognized single-package npx commands support managed installation.",
         "fallbackDescription": "Add a configuration or import JSON under Extensions → MCP in Settings. Managed installation supports recognized single-package npx commands."
       },
       "extensionsInstallation": {
@@ -8224,13 +8308,21 @@
         "title": "Getting started",
         "description": "Explore workspaces, connections and everyday tools"
       },
+      "highlights": {
+        "title": "What’s new",
+        "description": "SSH presets, file delivery, mounts and workflows"
+      },
       "connections": {
         "title": "Hosts & connections",
-        "description": "Credentials, profiles and quick connections"
+        "description": "Credentials, quick connect and SSH status"
+      },
+      "commands": {
+        "title": "Commands & presets",
+        "description": "Batch runs and reusable SSH environments"
       },
       "files": {
         "title": "Files & mounts",
-        "description": "File profiles, bookmarks, transfers and mounts"
+        "description": "Transfers, folder mounts and development mode"
       },
       "notes": {
         "title": "Notes & search",
@@ -8238,31 +8330,35 @@
       },
       "desktop": {
         "title": "Remote desktop",
-        "description": "Desktop connections, file exchange and display settings"
+        "description": "Connections, file transfers, display and quality"
       },
       "automation": {
         "title": "Desktop automation",
-        "description": "Workflow editing, analysis, import, export and history"
+        "description": "Execution chains, screen analysis, versions and runs"
       },
       "agent": {
         "title": "AI assistant",
-        "description": "Models, session resources, workspaces and approvals"
+        "description": "Resources, SSH environments, workspaces and approvals"
       },
       "codingAgent": {
         "title": "Coding Agent",
-        "description": "Project sessions, message queues and the device workbench"
+        "description": "Sessions, queues, receipts and cross-device work"
       },
       "cloud": {
-        "title": "Sync & backup",
-        "description": "Encrypted sync, device trust and local backups"
+        "title": "Account & sync",
+        "description": "Device trust, sign-in sessions, encrypted sync and backups"
       },
       "remote": {
         "title": "Device remote control",
-        "description": "Device access, permissions and remote work"
+        "description": "Access, local services and SSH monitoring"
+      },
+      "sharing": {
+        "title": "Sharing & file delivery",
+        "description": "Share items, send files and set a destination"
       },
       "tools": {
         "title": "Tools & integrations",
-        "description": "Terminal tools, port forwarding and external AI clients"
+        "description": "Terminal tools, forwarding, MCP, updates and audit logs"
       },
       "extensions": {
         "title": "Extensions & search",

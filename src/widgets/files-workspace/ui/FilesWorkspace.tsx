@@ -3776,6 +3776,7 @@ function FilesWorkspaceContent({
         <div className={styles['files-canvas-row']}>
           <div
             ref={filesTableShellRef}
+            data-tour={directoryMount.items.length ? 'files-mount-directory' : undefined}
             onContextMenu={event => {
               if (event.defaultPrevented || !directoryMount.items.length || (event.target as HTMLElement).closest('button, input, thead, [data-row-key]')) return
               event.preventDefault()

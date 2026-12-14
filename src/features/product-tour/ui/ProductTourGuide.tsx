@@ -71,8 +71,10 @@ export function ProductTourGuide({ codingAgentAvailable, progress = browserProdu
     return () => window.clearTimeout(timer)
   }, [progress, props.ready, props.blocked, props.autoStartEligible, props.manualRequestKey, pickerOpen, session])
 
-  return <>
-    <ProductTourTopicPicker open={pickerOpen} progress={progress} completedTopic={completedTopic} codingAgentAvailable={codingAgentAvailable}
+  if (!sessionOpen) return null
+  // 选择页关闭动画结束后再启动讲解，保留 afterClose 回调期间的挂载。
+  if (!session) {
+    return <ProductTourTopicPicker open={pickerOpen} progress={progress} completedTopic={completedTopic} codingAgentAvailable={codingAgentAvailable}
       onClose={() => { selected.current = null; setPickerOpen(false) }}
       onSelect={(topic) => { selected.current = topic; setPickerOpen(false) }}
       afterClose={() => {
@@ -82,21 +84,20 @@ export function ProductTourGuide({ codingAgentAvailable, progress = browserProdu
         if (topic) begin(topic)
         else setSessionOpen(false)
       }} />
-    {session && <ProductTourController {...props} key={session.key} topic={session.topic}
-      autoStartEligible={false} manualRequestKey={1} completionStore={progress.forTopic(session.topic)}
-      onActiveChange={(value) => {
-        active.current = value
-        if (value && session.topic === 'basics') progress.markBasicsSeen()
-        props.onActiveChange?.(value)
-      }} onFinished={(reason) => {
-        setSession(null)
-        setCompletedTopic(reason === 'completed' ? session.topic : null)
-        const returnToTopics = (reason === 'completed' || reason === 'skipped') && latest.current.ready && !latest.current.blocked
-        setSessionOpen(returnToTopics)
-        if (returnToTopics) {
-          // 关闭与启动失败直接退出；返回列表时仍尊重审批等业务阻塞。
-          setPickerOpen(true)
-        }
-      }} />}
-  </>
+  }
+
+  return <ProductTourController {...props} key={session.key} topic={session.topic}
+    autoStartEligible={false} manualRequestKey={1} completionStore={progress.forTopic(session.topic)}
+    onActiveChange={(value) => {
+      active.current = value
+      if (value && session.topic === 'basics') progress.markBasicsSeen()
+      props.onActiveChange?.(value)
+    }} onFinished={(reason) => {
+      setSession(null)
+      setCompletedTopic(reason === 'completed' ? session.topic : null)
+      // 关闭与启动失败直接退出，返回列表时仍尊重审批等业务阻塞。
+      const returnToTopics = (reason === 'completed' || reason === 'skipped') && latest.current.ready && !latest.current.blocked
+      setSessionOpen(returnToTopics)
+      if (returnToTopics) setPickerOpen(true)
+    }} />
 }

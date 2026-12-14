@@ -51,6 +51,11 @@ function ConnectionResourceBindingControl({
   const bindingId = resourceReferenceId(resourceReference(context.binding))
   const file = context.binding.kind === 'file_profile'
   const profile = context.binding.kind === 'ssh_profile'
+  const environmentBinding = context.binding.kind === 'ssh_profile' || context.binding.kind === 'ssh_session'
+    ? context.binding : undefined
+  const environmentDisabled = disabled || pending || context.status !== 'ready'
+  const canChooseEnvironment = environmentBinding && context.listEnvironmentPresets
+    && context.canUseEnvironmentPresets !== false && !environmentDisabled
   const hasRecovery = context.binding.kind === 'ssh_session' && Boolean(onRecover && onCancelRecovery)
   const ResourceIcon = profile ? ServerCog : file ? FolderOpen : TerminalSquare
   const copy = file ? 'agent.fileResource' : profile ? 'agent.sshProfileResource' : 'agent.resource'
@@ -124,13 +129,13 @@ function ConnectionResourceBindingControl({
             ? t('agent.resource.isolated') : t('agent.resource.legacy')}</dd></div>
         )}
       </dl>
-      {open && !editing && context.listEnvironmentPresets && (context.binding.kind === 'ssh_session' || context.binding.kind === 'ssh_profile') && (
+      {open && !editing && context.listEnvironmentPresets && environmentBinding && (
         <AgentSSHEnvironmentControl
-          binding={context.binding}
+          binding={environmentBinding}
           canUse={context.canUseEnvironmentPresets}
           list={context.listEnvironmentPresets}
           subscribe={context.subscribeEnvironmentChanges}
-          disabled={disabled || pending || context.status !== 'ready'}
+          disabled={environmentDisabled}
           onSelect={reference => void run(() => onReplace(reference), () => setOpen(false))}
         />
       )}
@@ -236,6 +241,7 @@ function ConnectionResourceBindingControl({
           <button
             type="button"
             className={styles.chip}
+            data-tour={canChooseEnvironment ? 'agent-ssh-environment' : undefined}
             data-resource-kind={context.binding.kind}
             data-resource-status={context.status}
             aria-label={t(`${copy}.aria`, {

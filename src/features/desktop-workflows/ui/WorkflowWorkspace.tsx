@@ -111,7 +111,7 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
       void adapter.media.reset().catch(() => { console.warn('[termous:workflow] 独立窗口截图观察清理失败，将由预览租约回收') })
     }
   }, [adapter, controller])
-  return <div ref={root} className={styles.surface} data-tour="automation-workspace">
+  return <div ref={root} className={styles.surface} data-tour="automation-workspace" data-tour-detached={detached || undefined}>
     {windowState.error && <Alert className={styles.error} type="warning" showIcon title={t('desktopWorkflow.window.failed')}
       action={<Button size="small" onClick={() => { if (background) void windowState.focus(); else void windowState.open(root.current) }}>{t(background ? 'desktopWorkflow.window.focus' : 'app.retry')}</Button>} />}
     {(!detached || windowState.restoring) && <div className={styles.content} data-motion={windowState.restoring ? 'restoring' : undefined}

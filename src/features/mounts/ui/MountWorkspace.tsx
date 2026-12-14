@@ -88,7 +88,7 @@ export function MountWorkspace(props: MountWorkspaceProps) {
         <div className={styles.actions}>
           <Button className={`${uiStyles['secondary-button']} ${styles['recheck-button']}`} icon={<RefreshCw size={16} />} aria-label={t('mounts.recheck')} title={t('mounts.recheck')} loading={checking} onClick={() => void check()} />
           <Button className={uiStyles['secondary-button']} icon={<Play size={15} />} disabled={!environment?.available || disabled || checking} onClick={() => void openEditor({ temporary: true })}>{t('mounts.temporary')}</Button>
-          <ConnectionActionButton icon={<Plus size={16} />} disabled={busy || checking || !environment} onClick={() => void openEditor({ temporary: false })}>{t('mounts.create')}</ConnectionActionButton>
+          <ConnectionActionButton data-tour="mounts-create" icon={<Plus size={16} />} disabled={busy || checking || !environment} onClick={() => void openEditor({ temporary: false })}>{t('mounts.create')}</ConnectionActionButton>
         </div>
       </div>
       <div className={styles['profile-tools']}>

@@ -30,7 +30,7 @@ export function DeviceSharingControl({ generation, signedIn, onOpenAccount }: Pr
   const hint = status ? <ShareConnectionHint status={status} /> : title
   return <>
     <Tooltip {...termousPopupProps} title={open ? null : hint} placement="bottom">
-      <button type="button" className={styles.trigger} aria-label={title} aria-haspopup="dialog" aria-expanded={open} data-phase={phase}
+      <button type="button" className={styles.trigger} data-tour="device-sharing" aria-label={title} aria-haspopup="dialog" aria-expanded={open} data-phase={phase}
         aria-description={status ? t(`deviceSharing.connection.state.${phase}`) : undefined}
         onClick={() => setEntry(phase === 'transferring' ? 'transfers' : 'received')}>
         <Share2 size={16} strokeWidth={1.8} aria-hidden="true" />
