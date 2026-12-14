@@ -99,7 +99,7 @@ function RemoteMissingSession(props: BodyProps & { canReconnect: boolean }) {
 }
 
 function RemoteSessionView({ session, observation, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed, snippetsAvailable, librarySlot }: BodyProps) {
-  if (session.kind === 'desktop') return connected
+  if (session.kind === 'desktop') return connected || active && client.activeDesktop?.id === session.id
     ? <RemoteDesktop onMediaDetails={onMediaDetails} client={client} session={session} localTasks={localTasks} changed={changed} active={active} />
     : <div className={styles.loading}><Spin /><span>{copy.recovering}</span></div>
   if (session.hostKeyChallengeId) return <div className={styles.challenge}><RemoteHostKey key={session.hostKeyChallengeId} client={client} session={session} copy={copy} changed={changed} /></div>

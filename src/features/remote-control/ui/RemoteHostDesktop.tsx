@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Spin, Tooltip } from 'antd'
 import { Info, Monitor, RefreshCw, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { desktopWindowControlCapability, type DesktopSource } from '@termous/remote-protocol/desktop'
+import { desktopWindowControlCapability, matchesDesktopResume, type DesktopSource } from '@termous/remote-protocol/desktop'
 import type { RemoteClient } from '#entities/remote-control'
 import { FeedbackMessage, SelectControl } from '#shared/ui'
 import { RemoteDesktop } from './RemoteDesktop'
@@ -12,7 +12,7 @@ import styles from './RemoteHostDesktop.module.scss'
 export function RemoteHostDesktop({ client, active, onMediaDetails }: { onMediaDetails?: RemoteDesktopMediaChanged; client: RemoteClient; active: boolean }) {
   const { i18n } = useTranslation()
   const zh = i18n.language?.startsWith('zh') ?? false
-  const [kind, setKind] = useState<'screen' | 'window'>('screen')
+  const [kind, setKind] = useState<'screen' | 'window'>(() => client.pendingDesktop?.target?.sourceKind === 'window' ? 'window' : 'screen')
   const [sources, setSources] = useState<DesktopSource[]>([])
   const [selected, setSelected] = useState<DesktopSource>()
   const [loading, setLoading] = useState(false)
@@ -27,11 +27,20 @@ export function RemoteHostDesktop({ client, active, onMediaDetails }: { onMediaD
         ...(kind === 'window' && client.connection?.capabilities?.includes(desktopWindowControlCapability) ? { windowControlVersion: 1 } : {}) })
       if (current !== revision.current) return
       setSources(response.sources)
+      const resume = client.pendingDesktop
+      if (resume?.target) {
+        const match = response.sources.find(source => matchesDesktopResume(resume, '', 0n, undefined, source.target))
+        if (match) setSelected(match)
+        else {
+          client.pendingDesktop = undefined
+          setError(zh ? '原画面来源已不可用，请重新选择。' : 'Select a source again. The previous one is unavailable.')
+        }
+      }
     } catch { if (current === revision.current) setError(zh ? '无法读取设备桌面，请确认被控端已允许共享。' : 'Cannot list desktops. Check sharing permissions on the host.') }
     finally { if (current === revision.current) setLoading(false) }
   }, [client, kind, zh])
   useEffect(() => { void load(); return invalidate }, [load, invalidate])
-  const chooseKind = (value: 'screen' | 'window') => { setSelected(undefined); setSources([]); setKind(value) }
+  const chooseKind = (value: 'screen' | 'window') => { client.pendingDesktop = undefined; setSelected(undefined); setSources([]); setKind(value) }
   const target = selected?.target
   const windowControl = client.connection?.capabilities?.includes(desktopWindowControlCapability)
   const hint = kind === 'window' ? windowControl

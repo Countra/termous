@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, ConfigProvider, Input, Modal, Popconfirm, Spin } from 'antd'
 import { CircleAlert, Monitor, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { RemoteDesktopSession, type DesktopSessionEvents, type DesktopState, type DesktopTarget, type DesktopMediaSnapshot, type H264ReceiverState } from '@termous/remote-protocol/desktop'
+import { RemoteDesktopSession, recoverableMediaFailure, type DesktopResume, type DesktopSessionEvents, type DesktopState, type DesktopTarget, type DesktopMediaSnapshot, type H264ReceiverState } from '@termous/remote-protocol/desktop'
 import { DesktopPresentationControls } from '#entities/desktop-presentation'
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import type { PresentationState } from '#entities/remote-desktop'
@@ -64,6 +64,8 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   mediaCallback.current = onMediaDetails
   const mediaKey = hostTarget ? 'host' : id
   const runtime = useRef<RemoteDesktopSession>(undefined)
+  const retry = useRef<{ client: RemoteClient; entry: typeof entry; resume: DesktopResume }>(undefined)
+  const retriedAt = useRef(0)
   const closing = useRef(Promise.resolve())
   const nativeNext = useRef(false)
   const replaceNext = useRef<{ client: RemoteClient; entry: typeof entry }>(undefined)
@@ -91,11 +93,13 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     const replace = replaceNext.current?.client === client && replaceNext.current.entry === entry
     replaceNext.current = undefined
     if (!running || !canvas.current || !video.current) {
+      retry.current = undefined
       setRetainedVnc(undefined)
       setPhase('idle'); setError(''); setChallenge(undefined); setPassword(''); setUsername('')
       return
     }
     let alive = true
+    let stableTimer: ReturnType<typeof setTimeout> | undefined
     const view = new RemoteDesktopSession({ receiverPolicy: nativeNext.current ? 'native' : client.bridge?.desktopReceiverPolicy, capabilities: client.connection?.capabilities, onICE: listener => client.onEvent(event => { if (event.value.case === 'desktopIce') listener(event.value.value) }), protocol: engine === 'rdp' || engine === 'vnc' ? engine : undefined, onStreamState: listener => client.onEvent(event => { if (event.value.case === 'desktopStreamState') listener(event.value.value) }), request: value => client.desktop(value), ice: () => client.desktopICE(), diagnostic: client.bridge.desktopDiagnostic ? value => client.bridge.desktopDiagnostic!(client.connection.id, value) : undefined, diagnosticDebug: client.bridge.debugMode }, id, generation, {
       inputReset: () => { if (alive) { restoredAudio.current = false; setCursor(undefined); setTool(undefined); setText('') } },
       resolution: value => { if (alive) setResolutionStatus(value.status) },
@@ -104,6 +108,12 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       status: (phase, reason) => {
         if (!alive) return
         if (phase !== 'viewing') restoredAudio.current = false
+        if (phase !== 'viewing') {
+          clearTimeout(stableTimer)
+          stableTimer = undefined
+        } else if (!stableTimer && retriedAt.current) {
+          stableTimer = setTimeout(() => { if (alive) retriedAt.current = 0 }, 15_000)
+        }
         setPhase(phase)
         setError(reason ?? '')
         // 首帧确认后才跨标签保留观看，未完成的 VNC 交接随标签离开取消。
@@ -113,7 +123,15 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
           reply.current?.({ accept: false }); reply.current = undefined
           setChallenge(undefined); setPassword(''); setUsername('')
         }
-        if (!hostTarget && reason === 'desktop_display_changed') setAttempt(value => value + 1)
+        if (phase === 'closed' && reason && !document.hidden) {
+          const resume = view.resumeIntent
+          const retryMedia = resume && recoverableMediaFailure(reason) && !retriedAt.current && resume.deadline > performance.now()
+          if (retryMedia || !hostTarget && reason === 'desktop_display_changed' && !retriedAt.current) {
+            if (retryMedia) retry.current = { client, entry, resume }
+            retriedAt.current = performance.now()
+            setAttempt(value => value + 1)
+          }
+        }
       },
       audio: value => { if (alive) setAudio({ session: view, value }) },
       clipboard: value => { if (alive) setRemoteClipboard(value) },
@@ -131,9 +149,23 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     const unbind = bindDesktopInput(video.current, view, () => { view.close(); setPhase('closed'); setError('desktop_input_uncertain') })
     const target = canvas.current, player = video.current
     // 等待旧附着撤销，避免重连与自身争抢席位。
-    void closing.current.then(async () => { await entry.ready; if (alive) return view.start(target, player, replace) })
-    return () => { alive = false; reply.current?.({ accept: false }); reply.current = undefined; unbind(); closing.current = closing.current.then(() => view.close()); runtime.current = undefined }
+    void closing.current.then(async () => {
+      await entry.ready
+      if (!alive) return
+      const local = retry.current
+      retry.current = undefined
+      const resume = local?.client === client && local.entry === entry ? local.resume : client.pendingDesktop
+      if (resume) { client.pendingDesktop = undefined; retriedAt.current = performance.now() }
+      return view.start(target, player, replace, resume)
+    })
+    return () => { alive = false; clearTimeout(stableTimer); reply.current?.({ accept: false }); reply.current = undefined; unbind(); closing.current = closing.current.then(() => view.close()); runtime.current = undefined }
   }, [client, engine, id, generation, hostTarget, running, attempt, preference, entry])
+  useEffect(() => {
+    const view = runtime.current
+    if (!view || !active || !visible) return
+    client.activeDesktop = view
+    return () => { if (client.activeDesktop === view) client.activeDesktop = undefined }
+  }, [client, active, running, visible, attempt, entry, hostTarget])
   useEffect(() => {
     // 新播放器就绪后恢复本会话的缩放；连接代次变化由偏好作用域重置。
     if (phase === 'viewing') runtime.current?.display(fit)

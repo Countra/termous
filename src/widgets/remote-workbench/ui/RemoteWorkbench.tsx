@@ -1,4 +1,5 @@
 import type { RemoteDesktopMediaDetails } from '#entities/remote-desktop'
+import { desktopResumeCapability, matchesDesktopResume, recoverableParentFailure, type DesktopResume } from '@termous/remote-protocol/desktop'
 import { RemoteConnectionStatus } from './RemoteConnectionStatus'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button, ConfigProvider, Spin, Tooltip, type GetRef } from 'antd'
@@ -93,7 +94,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const [refreshing, setRefreshing] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [connecting, setConnecting] = useState(true)
+  const [restoringDesktop, setRestoringDesktop] = useState(false)
   const reconnecting = useRef(false)
+  const leaving = useRef(false)
+  const restore = useRef<{ connectionId: string; resume: DesktopResume }>(undefined)
   const [resourceTab, setResourceTab] = useState<RemoteResourceTab>('hosts')
   const [hostSort, setHostSort] = usePersistentJsonState<HostSort>('termous.remote-workbench.host-sort.v1', defaultHostSort, parseHostSort)
   const [filters, setFilters] = useState<RemoteResourceFilters>({ hosts: '', sessions: '' })
@@ -114,12 +118,42 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const connectionId = connection?.id
   const connectionGeneration = connection?.scope.generation
 
+  const beginReconnect = useCallback((handoff?: typeof restore.current) => {
+    if (reconnecting.current) return
+    reconnecting.current = true
+    leaving.current = false
+    setRestoringDesktop(!!handoff)
+    restore.current = handoff
+    refreshAbort.current?.abort()
+    liveClient.current?.dispose()
+    liveClient.current = undefined
+    setClient(undefined); setConnection(undefined); setError(undefined); setConnectionError(undefined); setReadError(undefined); setBusy(false); setClosed(false); setConnecting(true)
+    if (handoff) {
+      // 重新准入只恢复原桌面。其他业务不得沿用上一连接的资源、授权或待执行动作。
+      setInventory(undefined); setTabs([]); setSelected(''); setLocalTasks([]); setVisitedTools(new Set()); setQuote(undefined)
+      setView(handoff.resume.target ? 'desktop' : 'session')
+    }
+    setAttempt(value => value + 1)
+  }, [])
+  const ended = useCallback((id: string) => {
+    const current = liveClient.current
+    if (!current || current.connection.id !== id || reconnecting.current) return
+    const desktop = current.activeDesktop
+    const resume = desktop?.resumeIntent
+    if (!desktop || !resume || document.hidden || leaving.current || performance.now() >= resume.deadline) {
+      setClosed(true)
+      return
+    }
+    desktop.preserveForResume()
+    beginReconnect({ connectionId: id, resume })
+  }, [beginReconnect])
+
   useEffect(() => {
     if (!connectionId) return
     return bridge.onConnectionEnded?.(id => {
-      if (id === connectionId) setClosed(true)
+      if (id === connectionId) ended(id)
     })
-  }, [bridge, connectionId])
+  }, [bridge, connectionId, ended])
 
   const refresh = useCallback(async (scope: 'all' | 'inventory' = 'all') => {
     const current = liveClient.current
@@ -134,6 +168,17 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         if (!currentBatch()) return
         if (result.result.case !== 'inventory') throw new RemoteError('remote_invalid')
         const value = result.result.value
+        const resume = current.pendingDesktop
+        if (resume && !resume.target) {
+          const session = value.sessions.find(item => item.kind === 'desktop' && !['closed', 'stopping', 'failed'].includes(item.state) &&
+            matchesDesktopResume(resume, item.id, item.generation, item.engine))
+          if (session) { setTabs([session]); setSelected(session.id) }
+          else {
+            current.pendingDesktop = undefined
+            setError(new RemoteError('remote_resource_changed'))
+            setView('overview')
+          }
+        }
         current.presentations.reconcile(value.sessions.filter(session => session.kind === 'desktop' && !['closed', 'stopping', 'failed'].includes(session.state)))
         setInventory(value)
         setForwardingAccessChecking(false)
@@ -171,18 +216,20 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
             return
           }
           // 恢复快照会省略已协商能力，复用同一连接的上一份快照以保留打开的工作区。
+          if (['recovering', 'connected'].includes(value.state)) current.activeDesktop?.setParentRecovering(value.state === 'recovering')
           setConnection(previous => value.state === 'recovering' && !value.capabilities
             ? { ...value, capabilities: previous?.capabilities } : value)
           if (value.state === 'disconnected' || value.state === 'permission_expired') {
-            setClosed(true)
+            if (value.state === 'disconnected') ended(value.id)
+            else setClosed(true)
             return
           }
           if (value.state === 'connected' && ++polls % 3 === 0) await refresh()
         }
       } catch (reason) {
         if (active) {
-          if (reason instanceof RemoteError && ['remote_connection_unavailable', 'remote_disconnected', 'remote_connection_closed'].includes(reason.code)) {
-            setClosed(true)
+          if (current && reason instanceof RemoteError && recoverableParentFailure(reason.code)) {
+            ended(current.connection.id)
             return
           }
           setReadError(reason)
@@ -191,11 +238,24 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       if (active) timer = setTimeout(() => void poll(), 2000)
     }
     void (async () => {
-      const value = unwrap(await (attempt ? bridge.reconnect() : bridge.connection()))
+      const handoff = restore.current
+      const value = unwrap(await (handoff ? bridge.reconnect({
+        connectionId: handoff.connectionId, attachmentId: handoff.resume.attachmentId,
+        remainingMs: Math.floor(handoff.resume.deadline - performance.now()),
+      }) : attempt ? bridge.reconnect() : bridge.connection()))
       if (!active) return
       current = new RemoteClient(bridge, value, undefined, bootstrap.accountScope)
+      if (handoff) {
+        restore.current = undefined
+        if (!document.hidden && !leaving.current && value.capabilities?.includes(desktopResumeCapability) && handoff.resume.deadline > performance.now()) {
+          current.pendingDesktop = handoff.resume
+        } else {
+          setView('overview')
+          setError(new RemoteError('remote_resource_changed'))
+        }
+      }
       liveClient.current = current
-      current.start(() => { if (active) setClosed(true) })
+      current.start(() => { if (active) ended(value.id) })
       current.onEvent(event => {
         if (active && event.type === 'forwarding_access_changed') {
           setForwardingAccessChecking(true)
@@ -211,19 +271,18 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       await refresh()
       if (active) timer = setTimeout(() => void poll(), 2000)
     })().catch(reason => { if (active) { setConnectionError(reason); setClosed(true) } }).finally(() => {
-      if (active) { reconnecting.current = false; setConnecting(false) }
+      if (active) {
+        reconnecting.current = false
+        restore.current = undefined
+        setRestoringDesktop(false); setConnecting(false)
+      }
     })
     return () => { active = false; clearTimeout(timer); current?.dispose(); if (liveClient.current === current) { refreshAbort.current?.abort(); liveClient.current = undefined } }
-  }, [bridge, refresh, attempt, bootstrap.accountScope])
+  }, [bridge, refresh, attempt, bootstrap.accountScope, ended])
 
   const reconnect = () => {
     if (connecting || reconnecting.current) return
-    reconnecting.current = true
-    refreshAbort.current?.abort()
-    liveClient.current?.dispose()
-    liveClient.current = undefined
-    setClient(undefined); setConnection(undefined); setError(undefined); setConnectionError(undefined); setReadError(undefined); setBusy(false); setClosed(false); setConnecting(true)
-    setAttempt(value => value + 1)
+    beginReconnect()
   }
 
   const collapseNarrowResources = () => {
@@ -262,11 +321,19 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }
   const disconnect = async () => {
     const current = liveClient.current
-    if (!current) return
+    if (leaving.current || !current && !restoringDesktop) return
+    leaving.current = true
     try {
       const disconnected = unwrap(await bridge.disconnect())
-      if (liveClient.current === current && disconnected) setClosed(true)
-    } catch (reason) { if (liveClient.current === current) setError(reason) }
+      if (!disconnected) leaving.current = false
+      else if (liveClient.current === current || restoringDesktop) {
+        setConnectionError(undefined)
+        setClosed(true)
+      }
+    } catch (reason) {
+      leaving.current = false
+      if (liveClient.current === current) setError(reason)
+    }
   }
   const endSession = async (session: Session) => {
     if (!client) return
@@ -404,10 +471,13 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         {forwardingActive || notesActive || snippetsActive ? null : activeView === 'coding' && (ready || codingRecovering) && client ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : activeView === 'agent' && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
-        </div> : !client || connecting && !inventory ? <div className={styles.loading}><Spin size="large" /><span>{copy.connecting}</span></div> : !inventory && readError ? <div className={styles.empty}>
+        </div> : !client || connecting && !inventory ? <div className={styles.loading}>
+          <Spin size="large" /><span role="status">{restoringDesktop ? copy.recovering : copy.connecting}</span>
+          {restoringDesktop && <Button onClick={() => void disconnect()}>{copy.cancel}</Button>}
+        </div> : !inventory && readError ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed><CircleAlert size={28} /></span><h1>{copy.resourcesFailed}</h1><p role="alert">{readMessage}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={refreshing} onClick={() => void refresh()}>{copy.refresh}</Button>
-        </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready} /> : activeView === 'session' && tabs.length ?
+        </div> : activeView === 'desktop' ? <RemoteHostDesktop onMediaDetails={mediaChanged} key={connection?.id} client={client} active={ready || connection?.state === 'recovering' && !!client.activeDesktop} /> : activeView === 'session' && tabs.length ?
           <RemoteSessionPanels observation={observation.tools} onMediaDetails={mediaChanged} onQuote={inventory?.agentEnabled && renderAgent ? (session, text) => { setQuote({ key: Date.now(), text, sessionId: session.id, capturedAt: new Date().toISOString() }); openAgent() } : undefined}
             key={connection?.id} connected={ready} client={client} tabs={tabs} selected={selected} inventory={inventory} localTasks={localTasks} copy={copy} theme={bootstrap.theme} name={name}
             terminalToolsAvailable={!resourcePageVisible} snippetsAvailable={snippetsGranted && !snippetAccessChecking}

@@ -154,7 +154,7 @@ export interface RemoteWindowBridge {
   agentDownload(id: string, connectionId: string): Promise<RemoteResult<Uint8Array>>
   bootstrap(): Promise<RemoteBootstrap>
   connection(): Promise<RemoteResult<RemoteConnection>>
-  reconnect(): Promise<RemoteResult<RemoteConnection>>
+  reconnect(resume?: { connectionId: string; attachmentId: string; remainingMs: number }): Promise<RemoteResult<RemoteConnection>>
   request(request: JsonValue, connectionId: string): Promise<RemoteResult<JsonValue>>
   selectTransfer(input: RemoteLocalSelection, connectionId: string): Promise<RemoteResult<RemoteLocalTask | null>>
   localTransfers(connectionId: string): Promise<RemoteResult<RemoteLocalTask[]>>

@@ -4,14 +4,16 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
 import type { RemoteConnection, RemoteWindowBridge } from '#common/contracts'
+import type { RemoteClient } from '#entities/remote-control'
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import { changeLanguage } from '#shared/i18n'
 import { RemoteWorkbench } from './RemoteWorkbench'
 
-const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined }))
+const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined, client: undefined as RemoteClient | undefined }))
 vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
 vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, selected, close, onMediaDetails }: { client: { connection: RemoteConnection }; selected: string; close(id: string): void; onMediaDetails?: RemoteDesktopMediaChanged }) => {
   mediaFixture.changed = onMediaDetails
+  mediaFixture.client = client as RemoteClient
   return <div data-testid="session">{client.connection.id}:{selected}<button onClick={() => close(selected)}>关闭视图</button></div>
 } }))
 
@@ -362,6 +364,33 @@ test('连接详情和桌面活动只跟随当前会话，忽略旧连接和隐�
   fireEvent.click(screen.getByRole('button', { name: 'Existing SSH' }))
   expect(screen.queryByText('当前桌面')).not.toBeInTheDocument()
   expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
+})
+
+test('观看时仅重挂同一代次桌面，重复结束事件不再发起准入', async () => {
+  const connection = (id: string) => ({ id, state: 'connected', capabilities: ['desktop-resume-v1'], scope: { generation: '1' } }) as RemoteConnection
+  const ended = vi.fn()
+  const reconnect = vi.fn(async () => ({ ok: true, value: connection('next') }))
+  const preserveForResume = vi.fn()
+  const bridge = {
+    onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
+    connection: async () => ({ ok: true, value: connection('first') }),
+    request: async () => ({ ok: true, value: { inventory: { sessions: [
+      { id: 'desktop', name: 'Existing RDP', kind: 'desktop', engine: 'rdp', generation: '3', state: 'streaming' },
+    ] } } }),
+    reconnect, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
+  fireEvent.click(await screen.findByRole('button', { name: 'Existing RDP' }))
+  await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('first:desktop'))
+  const resumeIntent = { attachmentId: 'a', sessionId: 'desktop', generation: 3n, protocol: 'rdp', deadline: performance.now() + 40_000 }
+  Object.assign(mediaFixture.client!, { activeDesktop: { preserveForResume, resumeIntent } })
+  act(() => { ended('first'); ended('first') })
+  await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('next:desktop'))
+  expect(reconnect).toHaveBeenCalledTimes(1)
+  expect(reconnect).toHaveBeenCalledWith({ connectionId: 'first', attachmentId: 'a', remainingMs: expect.any(Number) })
+  expect(preserveForResume).toHaveBeenCalledTimes(1)
+  expect(mediaFixture.client?.pendingDesktop).toBe(resumeIntent)
 })
 
 test.each([true, false, undefined])('AI 入口不依赖本机配置或清单权限标记（%s），首次点击才装配工作区', async agentEnabled => {

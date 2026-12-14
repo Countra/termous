@@ -30,6 +30,7 @@ interface Entry extends RemoteConnectionWindow {
   stream?: RemoteTerminalStream
   streamOpening?: Promise<void>
   reconnecting?: Promise<RemoteConnection>
+  desktopResume?: AbortController
   files: RemoteLocalTransfers
   disconnectPrompt: RemoteDisconnectPrompt
   allowClose?: boolean; leaving?: boolean
@@ -278,7 +279,7 @@ export class RemoteControlRuntime {
       return this.saveDirectories(generation, revision, (policy.directories ?? []).filter(value => value.id !== id))
     }))
     ipcMain.handle('remote:bootstrap', event => this.own(event).bootstrap)
-    ipcMain.handle('remote:reconnect', event => result(() => this.reconnect(this.own(event))))
+    ipcMain.handle('remote:reconnect', (event, resume?: unknown) => result(() => this.reconnect(this.own(event), resume)))
     ipcMain.handle('remote:select-transfer', (event, input: RemoteLocalSelection, id: string) => result(async () => {
       const { entry, base } = await this.active(event, id)
       return entry.files.select(entry.window, base, entry.bootstrap.generation, input)
@@ -392,6 +393,7 @@ export class RemoteControlRuntime {
       void this.requestDeparture(entry, 'close').catch(() => this.options.warn('remote_close_check_failed'))
     })
     window.once('closed', () => {
+      entry.desktopResume?.abort()
       if (this.entries.get(key) === entry) this.entries.delete(key)
       this.connectionPresentation.changed()
       void this.disconnect(entry).catch(() => this.options.warn('remote_disconnect_failed'))
@@ -418,24 +420,44 @@ export class RemoteControlRuntime {
     }
   }
 
-  private reconnect(entry: Entry): Promise<RemoteConnection> {
+  private reconnect(entry: Entry, resume?: unknown): Promise<RemoteConnection> {
     if (entry.leaving || entry.allowClose || entry.window.isDestroyed()) return Promise.reject(new RemoteCoreError('remote_disconnected'))
     if (entry.reconnecting) return entry.reconnecting
+    let previousDesktop: Record<string, string> | undefined
+    let deadline: AbortSignal | undefined
+    if (resume !== undefined) {
+      const old = entry.connection
+      if (!old?.capabilities?.includes('desktop-resume-v1') || !resume || typeof resume !== 'object' ||
+          !('connectionId' in resume) || resume.connectionId !== old.id ||
+          !('attachmentId' in resume) || !validId(resume.attachmentId) ||
+          !('remainingMs' in resume) || typeof resume.remainingMs !== 'number' ||
+          !Number.isSafeInteger(resume.remainingMs) || resume.remainingMs < 1 || resume.remainingMs > 60_000) {
+        return Promise.reject(new RemoteCoreError('remote_invalid'))
+      }
+      previousDesktop = { previous_connection_id: old.id, previous_connection_generation: old.scope.generation, previous_attachment_id: resume.attachmentId }
+      entry.desktopResume = new AbortController()
+      deadline = AbortSignal.any([entry.desktopResume.signal, AbortSignal.timeout(resume.remainingMs)])
+    }
     const previous = entry.opening
     const opening = (async () => {
       // 等初次连接结束后再清理，失败的连接也允许用户原地重试。
       await previous.catch(() => undefined)
-      await this.disconnect(entry)
+      if (!previousDesktop) await this.disconnect(entry)
+      else {
+        const stream = entry.stream
+        entry.stream = undefined
+        stream?.close()
+      }
       if (entry.streamOpening) await entry.streamOpening.catch(() => undefined)
-      const status = await this.options.core.request<{ generation: string; available: boolean }>('/remote-control/status')
+      const status = await this.options.core.request<{ generation: string; available: boolean }>('/remote-control/status', undefined, 'GET', deadline)
       if (!status.available || status.generation !== entry.bootstrap.generation) throw new RemoteCoreError('remote_account_unavailable')
-      if (entry.window.isDestroyed()) throw new RemoteCoreError('remote_disconnected')
+      if (entry.window.isDestroyed() || deadline?.aborted) throw new RemoteCoreError('remote_disconnected')
       entry.operationId = randomUUID()
-      const connection = await this.options.core.request<RemoteConnection>('/remote-control/connections', { generation: entry.bootstrap.generation, device_id: entry.bootstrap.deviceId, operation_id: entry.operationId })
+      const connection = await this.options.core.request<RemoteConnection>('/remote-control/connections', { generation: entry.bootstrap.generation, device_id: entry.bootstrap.deviceId, operation_id: entry.operationId, ...previousDesktop }, 'POST', deadline)
       entry.connection = connection
       entry.activity = undefined
       this.connectionPresentation.changed()
-      if (entry.window.isDestroyed()) {
+      if (entry.window.isDestroyed() || deadline?.aborted) {
         await this.disconnect(entry)
         throw new RemoteCoreError('remote_disconnected')
       }
@@ -443,13 +465,16 @@ export class RemoteControlRuntime {
     })()
     entry.opening = opening
     entry.reconnecting = opening
-    void opening.finally(() => { if (entry.reconnecting === opening) entry.reconnecting = undefined }).catch(() => this.options.warn('remote_reconnect_failed'))
+    void opening.finally(() => {
+      if (entry.reconnecting === opening) { entry.reconnecting = undefined; entry.desktopResume = undefined }
+    }).catch(() => this.options.warn('remote_reconnect_failed'))
     return opening
   }
 
   private async requestDeparture(entry: Entry, intent: RemoteDisconnectPromptData['intent']): Promise<boolean> {
     if (entry.leaving || entry.window.isDestroyed()) return false
     entry.leaving = true
+    entry.desktopResume?.abort()
     const opening = entry.opening
     try {
       // 断开时先等已发出的创建请求结算。初次建连时关闭窗口仍由关闭回调清理迟到的连接。
