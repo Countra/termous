@@ -73,6 +73,9 @@ test('局部读取按原查询重试，发送待确认按原回执结束', async
   await user.click(check)
   await screen.findByText('codingAgent.diagnostic.checkFailed')
   expect(input).toHaveValue('Retained draft')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  expect(api.command).toHaveBeenCalledTimes(1)
+  expect(input).toHaveValue('Retained draft')
   api.operation.mockResolvedValueOnce({
     ...scope, id: submitted!.operation_id, session_id: session.id, action: 'send', state: 'failed', error: 'Authoritative failure',
   })

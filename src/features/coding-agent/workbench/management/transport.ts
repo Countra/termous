@@ -40,7 +40,7 @@ export function commandRequest(sessionId: string, body: CodingAgentCommand): Omi
   return {
     sessionId, generation: body.generation, operationId: body.operation_id, turnId: body.review?.turn_id ?? body.turn_id,
     itemId: body.review?.item_id ?? body.queue_id, digest: body.review?.digest, text: body.input?.text,
-    attachmentIds: body.input?.resource_ids,
+    attachmentIds: body.input?.resource_ids, expectedSettingsDigest: body.expected_settings_digest,
     management: {
       sourceId: body.source_id, directory: body.directory, title: body.title, confirmed: body.confirmed,
       skillIds: body.input?.skill_ids, files: body.input?.file_refs?.map(({ kind, path }) => ({ kind, path })),

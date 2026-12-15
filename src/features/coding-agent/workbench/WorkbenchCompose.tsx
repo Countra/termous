@@ -5,14 +5,16 @@ import { useTranslation } from 'react-i18next'
 import styles from './Workbench.module.scss'
 import { useRemoteDraftAttachments, type AttachmentTarget } from './useRemoteDraftAttachments'
 import { CodingAgentAttachmentImage } from '../ui/attachments/CodingAgentAttachmentImage'
+import { parseCodingAgentCommand } from '../model/commands'
 import type { InboxTaskDraft } from '#common/coding-workbench'
 
-export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, onError, tools, optionsKey = '', attachments, draftMemory }: {
+export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, onError, tools, optionsKey = '', attachments, draftMemory, onPersistent }: {
   disabled?: boolean; allowPlan: boolean; placeholder: string
   tools?: ReactNode; optionsKey?: string
   attachments?: AttachmentTarget
   draftMemory?: InboxTaskDraft
-  onSubmit: (text: string, plan: boolean, operation: string, attachmentIds: string[]) => Promise<void>; onError: (error: string) => void
+  onPersistent?: (hasTask: boolean) => void
+  onSubmit: (text: string, plan: boolean, operation: string, attachmentIds: string[], persistent: boolean) => Promise<void | 'cancel' | 'rejected'>; onError: (error: string) => void
 }) {
   const { t } = useTranslation()
   const [text, setText] = useState(draftMemory?.text || ''), [selectedPlan, setPlan] = useState(allowPlan && !!draftMemory?.plan), [sending, setSending] = useState(false)
@@ -41,12 +43,25 @@ export function WorkbenchCompose({ disabled, onSubmit, allowPlan, placeholder, o
     if (draftMemory) draftMemory.submission = submission
     lock.current = true; setSending(true)
     try {
+      const command = parseCodingAgentCommand(text)
+      const persistent = command?.name === 'persistent'
+      if (persistent) {
+        if (!onPersistent) throw new Error(t('codingAgent.persistentUnavailable'))
+        onPersistent(!!command.argument)
+        if (!command.argument) {
+          pending.current = undefined
+          setText('')
+          return
+        }
+      }
       const ids = await draft.upload()
       const context = live.current
       if (!context) return
       if (context.disabled || context.optionsKey !== optionsKey || plan && !context.allowPlan) throw new Error('coding_state_changed')
-      await onSubmit(text, plan, submission.id, ids)
+      const outcome = await onSubmit(persistent ? command.argument : text, plan, submission.id, ids, persistent)
+      if (outcome === 'cancel') return
       pending.current = undefined
+      if (outcome === 'rejected') return
       if (draftMemory?.submission === submission) {
         draftMemory.submission = undefined
         // 关闭后可以重新编辑同一项目的草稿，旧请求只清除它提交的内容。

@@ -18,7 +18,7 @@ export function turnPresentations(items: CodingAgentItem[], summaries: CodingAge
       turn = { status: summary?.status, completed: summary?.status === 'completed', duration: summary?.duration_ms }
       turns.set(item.turn_id, turn)
     }
-    if (item.kind !== 'agentMessage' || !item.text.trim()) continue
+    if (item.kind !== 'agentMessage' || item.delivery === 'async' || !item.text.trim()) continue
     if (item.phase === 'final_answer') {
       turn.answer = item
       if (!summary) turn.completed = true

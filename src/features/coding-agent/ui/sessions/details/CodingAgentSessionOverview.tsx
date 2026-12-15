@@ -5,6 +5,7 @@ import type { CodingAgentConnection, CodingAgentSession } from '#common/coding-a
 import type { CodingAgentOrganization } from '#common/coding-workspace'
 import { writeClipboardText } from '#shared/clipboard'
 import { formatCodingAgentTokens } from '../../../model/contextUsage'
+import { effortName } from '../../../model/reasoning'
 import styles from './CodingAgentSessionOverview.module.scss'
 
 export interface CodingAgentSessionOverviewProps {
@@ -80,7 +81,7 @@ export function CodingAgentSessionOverview({ session, connection, loading, error
     </dl></section>
     <section><h3>{t('codingAgent.sessionParameters')}</h3><dl className={`${styles.surface} ${styles.rows}`}>
       {field('model', settings?.model || session.model)}
-      {field('effort', settings?.effort === '' ? t('codingAgent.nativeNoEffort') : native(settings?.effort, 'effort_'))}
+      {field('effort', settings?.effort == null ? unknown : settings.effort === '' ? t('codingAgent.nativeNoEffort') : effortName(t, settings.effort))}
       {field('mode', settings?.mode === 'default' ? t('codingAgent.modeDefault') : native(settings?.mode))}
       {access?.profile && field('permissionProfile', access.profile)}
       {field('sandbox', native(access?.sandbox || settings?.sandbox, 'sandbox_'))}

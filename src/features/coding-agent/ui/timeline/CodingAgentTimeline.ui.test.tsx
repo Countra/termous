@@ -24,6 +24,14 @@ function fixture(values = items) {
   return { ...render(view()), props, view }
 }
 
+test('异步提问仅展示问题与选项，不要求点击作答', () => {
+  fixture([items[0], { id: 'ask', turn_id: 'turn', kind: 'agentMessage', delivery: 'async', text: '',
+    async_questions: [{ title: 'Which color?', options: ['Red', 'Blue'] }] }])
+  expect(screen.getByText('Which color?')).toBeVisible()
+  expect(screen.getByText('Blue')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Blue' })).not.toBeInTheDocument()
+})
+
 test('原生重试在所属轮次就地更新，保留展开状态并在恢复后清除', async () => {
   const user = userEvent.setup()
   const later: CodingAgentItem = { id: 'later', turn_id: 'next', kind: 'userMessage', text: 'Later message' }

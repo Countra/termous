@@ -36,6 +36,7 @@ export function CodingAgentFeedbackNotice({ feedback, id, action, dismiss, durat
   const reason = diagnostic?.reason ?? (Object.prototype.hasOwnProperty.call(reasonForCode, code) ? reasonForCode[code] : undefined)
   const fallback = feedback.message || t('codingAgent.diagnostic.reasons.failed')
   const summary = code === 'coding_request_too_large' ? t('codingAgent.remoteRequestTooLarge')
+    : code === 'coding_settings_conflict' || reason === 'settings_conflict' ? t('codingAgent.reasoningChanged')
     : reason && reason !== 'invalid_params' ? t(`codingAgent.diagnostic.reasons.${reason}`, { defaultValue: fallback }) : fallback
   const description = useMemo(() => <div className={styles.body}>
     <p className={styles.summary}>{summary}</p>

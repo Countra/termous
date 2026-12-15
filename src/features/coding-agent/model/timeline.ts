@@ -20,7 +20,7 @@ export function codingAgentResponseParts(items: CodingAgentItem[], showReasoning
   for (const item of items) {
     if (item.kind === 'reasoning' && (!showReasoningSummaries || !item.text.trim())) continue
     // 正文启动事件可能先于首段文字，空项不应提前切断工具组。
-    if ((item.kind === 'agentMessage' || item.kind === 'plan') && !item.text.trim() && !item.images?.length && !item.attachments?.length && !item.truncated) continue
+    if ((item.kind === 'agentMessage' || item.kind === 'plan') && !item.text.trim() && !item.images?.length && !item.attachments?.length && !item.async_questions?.length && !item.truncated) continue
     const kind = item.kind === 'contextCompaction' ? 'compaction'
       : item.subagent_activity?.length ? 'subagent'
       : item.kind === 'userQuestion' ? 'question'
@@ -49,7 +49,7 @@ export function isCodingAgentTurnBetweenOutputs(items: CodingAgentItem[], turnId
   if (latestOutput?.kind !== 'agentMessage' && latestOutput?.kind !== 'plan') return true
   if (!latestOutput.text.trim()) return true
   // 没有完成回执时继续显示已有正文，避免将流式输出误当成停顿。
-  return latestOutput.phase !== 'final_answer' && (!!latestOutput.completed_at_ms || latestOutput.status === 'completed')
+  return (latestOutput.delivery === 'async' || latestOutput.phase !== 'final_answer') && (!!latestOutput.completed_at_ms || latestOutput.status === 'completed')
 }
 
 export function codingAgentDiffLines(diff: string) {

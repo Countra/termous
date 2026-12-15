@@ -17,7 +17,7 @@ export function useWorkspaceFeedback() {
   }, [])
 
   const clearSession = useCallback(() => {
-    setFeedback(current => ({ ...current, history: undefined, older_history: undefined, session: undefined, composer: undefined, session_action: undefined }))
+    setFeedback(current => ({ ...current, history: undefined, older_history: undefined, session: undefined, models: undefined, composer: undefined, session_action: undefined }))
   }, [])
 
   const reset = useCallback(() => setFeedback({}), [])

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentInstallations, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentInstallations, decodeCodingAgentModels, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
 import { codingAgentEngineId, codingAgentSourceKey } from './identity.ts'
 
 test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
@@ -61,6 +61,22 @@ test('原生设置是可选只读字段，空强度与缺省严格区分', () =>
     assert.throws(() => decodeCodingAgentEvent({ ...event, execution_settings: invalid }))
   }
   assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
+})
+
+test('模型能力可省略，明确声明必须为布尔值', () => {
+  const model = { id: 'm', name: 'Model', default: true, default_effort: '', efforts: ['new'] }
+  assert.deepEqual(decodeCodingAgentModels([model]), [model])
+  assert.equal(decodeCodingAgentModels([{ ...model, supports_persistent: false }])[0].supports_persistent, false)
+  assert.throws(() => decodeCodingAgentModels([{ ...model, supports_persistent: 'false' }]))
+})
+
+test('异步提问按 UTF-8 字节校验每个选项和问题总量', () => {
+  const decode = (async_questions: unknown) => decodeCodingAgentHistory({ mode: 'items', truncated: false,
+    items: [{ id: 'i', turn_id: 't', kind: 'agentMessage', text: '', delivery: 'async', async_questions }] })
+  const questions = [{ title: '请选择', options: ['甲', '乙'] }]
+  assert.deepEqual(decode(questions).items[0].async_questions, questions)
+  assert.throws(() => decode([{ title: '请选择', options: ['甲'.repeat(171)] }]))
+  assert.throws(() => decode(Array.from({ length: 9 }, () => ({ title: 'a'.repeat(2048) }))))
 })
 
 test('新增展示类型保留占位，已知合同损坏不能进入状态', () => {

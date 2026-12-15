@@ -73,7 +73,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
     },
     image: (scope, sessionId, turnId, itemId, imageIndex, signal) => call(Action.IMAGE, { ...scopeRequest(scope, sessionId), turnId, itemId, imageIndex }, signal).then(decodeCodingAgentImage),
     latestPlan: async (scope, id, signal) => decodeCodingAgentPlanReview({ plan: await call(Action.PLAN, scopeRequest(scope, id), signal) }),
-    models: (scope, signal) => call(Action.MODELS, scopeRequest(scope), signal).then(decodeCodingAgentModels),
+    models: (scope, signal, id) => call(Action.MODELS, scopeRequest(scope, id), signal).then(decodeCodingAgentModels),
     catalog: (scope, kind, value, signal, id) => call(Action.CATALOG, { ...scopeRequest(scope, id ?? (kind === 'mcp' ? value : undefined)),
       management: { sourceId: scope.source_id, catalogKind: kind, directory: kind === 'skills' ? value : undefined } }, signal).then(decodeCodingAgentCatalog),
     queue: (scope, id, cursor, signal) => call(Action.QUEUE, { ...scopeRequest(scope, id), cursor }, signal).then(decodeCodingAgentQueue),

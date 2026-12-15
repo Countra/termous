@@ -12,15 +12,91 @@ const models: CodingAgentModel[] = [
   { id: 'native', name: 'Native', efforts: ['low', 'high', 'max'], default_effort: 'high', default: true },
   { id: 'second', name: 'Second', efforts: ['low', 'medium'], default_effort: 'medium', default: false },
 ]
-function fixture(apply = vi.fn().mockResolvedValue(undefined), value = { model: 'native', effort: 'max' }, catalog = models) {
+function fixture(apply = vi.fn().mockResolvedValue(undefined), value = { model: 'native', effort: 'max' }, catalog = models, previousEffort?: string) {
   const wheel = vi.fn()
   function View() {
     const [open, setOpen] = useState(false)
-    return <ConfigProvider theme={{ token: { motion: false } }}><div onWheel={wheel}><CodingAgentModelPicker models={catalog} value={value} disabled={false} open={open} onOpenChange={setOpen} apply={apply} /></div></ConfigProvider>
+    return <ConfigProvider theme={{ token: { motion: false } }}><div onWheel={wheel}><CodingAgentModelPicker models={catalog} value={value} previousEffort={previousEffort} disabled={false} open={open} onOpenChange={setOpen} apply={apply} /></div></ConfigProvider>
   }
   render(<View />)
   return { apply, wheel }
 }
+
+test('原生新档位保留名称，持续执行不占滑块位置，主动开启才提交', async () => {
+  const user = userEvent.setup()
+  const f = fixture(undefined, { model: 'native', effort: 'future' }, [{ ...models[0], supports_persistent: true, efforts: ['low', 'future', 'persistent'] }])
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.getByRole('slider')).toHaveAttribute('max', '1')
+  expect(screen.getByRole('slider')).toHaveAttribute('aria-valuetext', 'future')
+  const toggle = screen.getByRole('button', { name: 'Persistent', pressed: false })
+  expect(toggle).toHaveAttribute('aria-description', 'codingAgent.persistentHint')
+  expect(f.apply).not.toHaveBeenCalled()
+  await user.click(toggle)
+  expect(f.apply).toHaveBeenCalledExactlyOnceWith({ effort: 'persistent' })
+})
+
+test.each([['max', 'max'], ['removed', 'high']])('关闭持续执行时优先恢复有效原值 %s', async (previous, effort) => {
+  const user = userEvent.setup()
+  const f = fixture(undefined, { model: 'native', effort: 'persistent' }, [{ ...models[0], supports_persistent: true }], previous)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  const slider = screen.getByRole('slider')
+  expect(slider).toBeDisabled()
+  expect(slider).toHaveAttribute('aria-valuetext', 'Persistent')
+  expect(slider).toHaveValue(String(models[0].efforts.indexOf(effort)))
+  const toggle = screen.getByRole('button', { name: 'Persistent', pressed: true })
+  expect(toggle).toHaveAttribute('aria-description', 'codingAgent.exitPersistent')
+  await user.click(toggle)
+  expect(f.apply).toHaveBeenCalledExactlyOnceWith({ effort })
+})
+
+test('退出持续执行失败时标题和恢复位置保持一致，不提前显示普通档位', async () => {
+  let reject!: (reason: Error) => void
+  const apply = vi.fn(() => new Promise<void>((_resolve, fail) => { reject = fail }))
+  const user = userEvent.setup()
+  fixture(apply, { model: 'native', effort: 'persistent' }, [{ ...models[0], supports_persistent: true }], 'low')
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  const slider = screen.getByRole('slider')
+  const toggle = screen.getByRole('button', { name: 'Persistent', pressed: true })
+  await user.click(screen.getByRole('button', { name: 'codingAgent.resetEffort' }))
+  expect(apply).toHaveBeenCalledExactlyOnceWith({ effort: 'high' })
+  expect(toggle).toBeDisabled()
+  expect(slider).toHaveAttribute('aria-valuetext', 'Persistent')
+  expect(slider).toHaveValue('0')
+  reject(new Error('native error'))
+  await waitFor(() => expect(toggle).toBeEnabled())
+  expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  expect(slider).toHaveAttribute('aria-valuetext', 'Persistent')
+})
+
+test('没有原档位和有效默认值时仍可手动选择普通强度', async () => {
+  const user = userEvent.setup()
+  const f = fixture(undefined, { model: 'native', effort: 'persistent' }, [{ ...models[0], default_effort: '', supports_persistent: true }])
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.getByRole('button', { name: 'Persistent', pressed: true })).toBeDisabled()
+  const slider = screen.getByRole('slider')
+  expect(slider).toBeEnabled()
+  fireEvent.change(slider, { target: { value: '1' } })
+  await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ effort: 'high' }))
+})
+
+test('只有一个普通档位且缺少默认值时，仍可直接点击该档退出持续执行', async () => {
+  const user = userEvent.setup()
+  const f = fixture(undefined, { model: 'native', effort: 'persistent' }, [{ ...models[0], efforts: ['low'], default_effort: '', supports_persistent: true }])
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Persistent', pressed: true })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'codingAgent.resetEffort' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'low' }))
+  expect(f.apply).toHaveBeenCalledExactlyOnceWith({ effort: 'low' })
+})
+
+test('旧主机即使透传持续执行和未知档位也只允许提交原有档位', async () => {
+  const user = userEvent.setup()
+  fixture(undefined, undefined, [{ ...models[0], efforts: ['low', 'max', 'persistent', 'future'] }])
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  expect(screen.getByRole('slider')).toHaveAttribute('max', '1')
+  expect(screen.queryByRole('button', { name: 'Persistent' })).not.toBeInTheDocument()
+})
 
 test('先展示思考强度，在同一弹层切换模型并隔离滚轮', async () => {
   const user = userEvent.setup(), f = fixture()

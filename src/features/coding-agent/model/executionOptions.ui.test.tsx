@@ -7,6 +7,9 @@ test('展示继承原生值，但发送不回传简化的原生权限', () => {
   expect(submissionExecutionOptions(settings, {})).toEqual({})
   expect(submissionExecutionOptions(settings, { effort: 'low' })).toEqual({ effort: 'low' })
   expect(submissionExecutionOptions(settings, { mode: 'default' })).toEqual({ model: 'native', effort: 'high', mode: 'default' })
+  const confirmed = { ...settings, settings_digest: 'digest' }
+  expect(submissionExecutionOptions(confirmed, { mode: 'default' })).toEqual({ mode: 'default' })
+  expect(submissionExecutionOptions(confirmed, { mode: 'plan', effort: 'persistent' })).toEqual({ mode: 'plan', effort: 'persistent' })
 })
 
 test('更换模型不沿用旧模型强度，空原生强度不伪造默认值', () => {

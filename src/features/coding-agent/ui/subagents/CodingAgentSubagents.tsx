@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { Button, Spin } from 'antd'
 import { ArrowLeft, Bot, ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { effortName } from '../../model/reasoning'
 import { codingAgentEngineId, type CodingAgentScope, type CodingAgentSubagent } from '#common/coding-agent'
 import { FeedbackMessage } from '#shared/ui'
 import type { SubagentEvents } from '../../model/subagentEvents'
@@ -65,7 +66,7 @@ function SubagentPanel({ api, scope, root, roster, events, selectedId, select, s
       {selected && <Bot size={18} className={styles.avatar} data-tone={subagentColor(selected.id)} aria-hidden="true" />}
       <div className={styles.heading}>
         <h2 title={title}>{title}</h2>
-        {selected && <span>{[status, selected.model, selected.effort].filter(Boolean).join(' · ')}</span>}
+        {selected && <span>{[status, selected.model, selected.effort && effortName(t, selected.effort)].filter(Boolean).join(' · ')}</span>}
       </div>
     </header>}
     {selected ? <CodingAgentSubagentDetail key={selected.id} api={api} scope={scope} root={root} agent={selected}

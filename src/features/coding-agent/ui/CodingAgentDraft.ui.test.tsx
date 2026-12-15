@@ -9,7 +9,7 @@ import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => key.startsWith('codingAgent.effort_') ? options?.defaultValue ?? key : key }) }))
 
-function fixture(executionSettings?: CodingAgentExecutionSettings) {
+function fixture(executionSettings?: CodingAgentExecutionSettings, supportsPersistent?: boolean) {
   const scope = { source_id: 'source', generation: 'one' }
   const sessions = ['Alpha', 'Beta'].map((title) => ({ id: title, title, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 1, execution_settings: title === 'Alpha' ? executionSettings : undefined }))
   let finish!: () => void
@@ -22,7 +22,7 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
     sessions: vi.fn().mockResolvedValue({ items: sessions }),
     session: vi.fn(async (_scope, id) => sessions.find((s) => s.id === id)),
     history: vi.fn().mockResolvedValue({ items: [], mode: 'items', truncated: false }),
-    models: vi.fn().mockResolvedValue([{ id: 'native', name: 'Native model', efforts: ['low', 'high'], default_effort: 'low', default: true }]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
+    models: vi.fn().mockResolvedValue([{ id: 'native', name: 'Native model', efforts: ['low', 'high'], default_effort: 'low', default: true, supports_persistent: supportsPersistent }]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
     upload: vi.fn(),
     answer: vi.fn().mockResolvedValue(undefined),
     command: vi.fn(() => new Promise((resolve) => { finish = () => resolve({ operation: { state: 'completed' } }) })),
@@ -31,6 +31,51 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
   const view = render(element)
   return { api, view, element, finish: () => finish(), event: (value: CodingAgentEvent) => event(value) }
 }
+
+test('持续执行附任务只提交一次，携带当前摘要并保留 Goal', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high', settings_digest: 'revision' }, true)
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({
+    input: expect.objectContaining({ text: 'inspect' }), options: { model: 'native', effort: 'persistent' }, expected_settings_digest: 'revision',
+  })))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+})
+
+test('不可用的持续执行命令不作为原文发送，保留完整输入', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  expect(input).toHaveValue('/persistent inspect')
+  expect(f.api.command).not.toHaveBeenCalled()
+})
+
+test('快捷命令在主机拒绝旧摘要后保留任务，再次发送前确认新强度', async () => {
+  const f = fixture({ model: 'native', effort: 'high', settings_digest: 'first' }, true)
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  const [session] = (await f.api.snapshot()).sessions
+  f.api.session.mockResolvedValue({ ...session, execution_settings: { model: 'native', effort: 'low', settings_digest: 'second' } })
+  f.api.command.mockRejectedValueOnce(new TermousApiError('stale', 'CODING_AGENT_ERROR', 409, { reason: 'settings_conflict' }))
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  await screen.findByText('Native model · low')
+  expect(input).toHaveValue('/persistent inspect')
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  const mine = await screen.findByRole('button', { name: 'codingAgent.reasoningUseMine' })
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+  fireEvent.click(mine)
+  await waitFor(() => expect(f.api.command).toHaveBeenLastCalledWith('send', 'Alpha', expect.objectContaining({
+    input: expect.objectContaining({ text: 'inspect' }), expected_settings_digest: 'second',
+  })))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+})
 
 test('模型与强度来自原生设置，普通发送不覆盖参数', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high', mode: 'default', sandbox: 'workspace-write', approval: 'custom' })

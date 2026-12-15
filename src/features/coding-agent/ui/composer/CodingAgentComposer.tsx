@@ -11,8 +11,10 @@ import { getTermousBridge } from '#shared/bridge'
 import type { CodingAgentScope } from '#common/coding-agent'
 import type { CodingAgentDraftStore } from '../../model/draftStore'
 import { displayExecutionOptions, submissionExecutionOptions } from '../../model/executionOptions'
+import { pickReasoning, reasoningDigest } from '../../model/reasoning'
+import { useReasoningConfirmation } from '../model-picker/useReasoningConfirmation'
 import { CodingAgentPendingOperation } from '../../model/operation'
-import { codingAgentFeedback, type CodingAgentFeedback } from '../../model/feedback'
+import { codingAgentFeedback, isReasoningConflict, type CodingAgentFeedback } from '../../model/feedback'
 import { useCodingAgentQueue } from '../../model/useCodingAgentQueue'
 import { useCodingAgentSkillCatalog } from '../../model/useCodingAgentSkillCatalog'
 import { CodingAgentQueue } from './queue/CodingAgentQueue'
@@ -54,7 +56,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const turnOptionsOnly = !!host && !permits('settings') && permits('send')
   const canSelectOptions = permits('settings') || turnOptionsOnly && !running
   const entry = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftKey))
-  const { text, options, images, fileRefs, skillIds, goalMode, dismissedPlan } = entry.draft
+  const { text, options, reasoning, images, fileRefs, skillIds, goalMode, dismissedPlan } = entry.draft
   const setGoalMode = (value: boolean) => drafts.update(draftKey, (draft) => ({ ...draft, goalMode: value }))
   const setOptions = (update: (options: CodingAgentOptions) => CodingAgentOptions) => drafts.update(draftKey, (draft) => ({ ...draft, options: update(draft.options) }))
   const [modelOpen, setModelOpen] = useState(false)
@@ -77,7 +79,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const [savingQueueEdit, setSavingQueueEdit] = useState(false)
   const queueEditSubmitting = useRef(false)
   const remoteUpload = useRef<AbortController>(null)
-  useEffect(() => () => remoteUpload.current?.abort(), [])
+  const settingsRead = useRef<AbortController>(null)
+  useEffect(() => () => { remoteUpload.current?.abort(); settingsRead.current?.abort() }, [])
   const picker = useRef<HTMLInputElement>(null)
   const input = useRef<GetRef<typeof Input.TextArea>>(null)
   const restoreCaret = useRef<{ caret: number; text: string } | undefined>(undefined)
@@ -142,6 +145,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     finally { remoteUpload.current = null; uploadBusy.current = false; if (!controller?.signal.aborted) setUploading(false) }
   }
   const displayed = displayExecutionOptions(settings, options)
+  const canPersist = canSelectOptions && !running && models.some(model => model.id === displayed.model && model.supports_persistent)
+  const check = useReasoningConfirmation(settings, models, loaded && permits('send') && !running && !compacting)
   const parsed = parseCodingAgentCommand(text)
   const disabled = !loaded || busy || !!compacting || entry.submitting
   const canStop = running && !!turnId && permits('interrupt')
@@ -155,7 +160,10 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const attachmentPickerDisabled = host?.attachments === false || disabled || uploading || images.length + fileRefs.length >= attachmentLimit
   const suggestions = useMemo<CodingAgentComposerOption[]>(() => {
     if (!trigger || queueEdit || disabled || uploading) return []
-    if (trigger.kind === 'command') return suggestedCodingAgentCommands(trigger.query).filter(key => key === 'mcp' || (key === 'plan' ? canSelectOptions : permits(key === 'goal' ? 'goal-set' : 'compact'))).map(key => ({ kind: 'command', key }))
+    if (trigger.kind === 'command') return suggestedCodingAgentCommands(trigger.query).filter(key => {
+      if (key === 'persistent') return canPersist
+      return key === 'mcp' || (key === 'plan' ? canSelectOptions : permits(key === 'goal' ? 'goal-set' : 'compact'))
+    }).map(key => ({ kind: 'command', key }))
     if (skillIds.length >= skillLimit) return []
     const query = trigger.query.toLowerCase()
     const ranked = skills.filter(skill => skill.enabled && !skillIds.includes(skill.id)).flatMap(skill => {
@@ -164,7 +172,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       return rank < 0 ? [] : [{ skill, rank }]
     })
     return ranked.sort((a, b) => a.rank - b.rank).map(({ skill }) => ({ kind: 'skill', key: skill.id, entry: skill }))
-  }, [trigger, queueEdit, disabled, uploading, skills, skillIds, permits, canSelectOptions])
+  }, [trigger, queueEdit, disabled, uploading, skills, skillIds, permits, canSelectOptions, canPersist])
   const activeIndex = Math.min(activeSuggestion, Math.max(0, suggestions.length - 1))
   const suggestion = suggestions[activeIndex]
   const showSkillFeedback = trigger?.kind === 'skill' && !disabled && !uploading && skillIds.length < skillLimit
@@ -241,7 +249,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       await send('send', {
         input: { text: implementing ? 'Please implement the plan.' : submitted.text },
         ...(reviewDocument ? { review: { action, turn_id: reviewDocument.turn_id, item_id: reviewDocument.item_id, digest: reviewDocument.digest } }
-          : { options: implementing ? { mode: 'default', model: displayed.model, effort: displayed.effort } : {} }),
+          : { options: implementing ? submissionExecutionOptions(settings.settings_digest ? settings : displayed, { mode: 'default' }) : {} }),
       })
       drafts.update(draftKey, draft => ({
         ...draft,
@@ -256,16 +264,36 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       drafts.finish(draftKey)
     }
   }
+  async function readSessionSettings() {
+    settingsRead.current?.abort()
+    const controller = new AbortController()
+    settingsRead.current = controller
+    const latest = await api.session(scope, sessionId, controller.signal)
+    controller.signal.throwIfAborted()
+    if (latest.id !== sessionId) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+    return { model: latest.model, ...latest.execution_settings }
+  }
   async function applyOptions(value: CodingAgentOptions) {
     if (turnOptionsOnly) {
       // 协作者只随下一条消息提交模型与模式，主机的会话配置由管理授权控制。
       if (running || Object.keys(value).some(key => !['model', 'effort', 'mode'].includes(key))) return
-      setOptions(current => ({ ...current, ...value }))
+      if (value.model || value.effort) {
+        drafts.update(draftKey, draft => ({
+          ...draft, options: { ...draft.options, model: displayed.model, ...value },
+          reasoning: pickReasoning(settings, displayed, value, draft.reasoning),
+        }))
+      } else setOptions(current => ({ ...current, ...value }))
       return
     }
     setSettingsFeedback(undefined)
     try {
-      await send('settings', { options: submissionExecutionOptions(settings, value) })
+      const confirmed = !settings.settings_digest && (value.model || value.effort) ? await readSessionSettings() : settings
+      if (confirmed.model !== settings.model || confirmed.effort !== settings.effort) {
+        retry()
+        throw new Error(t('codingAgent.reasoningChanged'))
+      }
+      const submitted = submissionExecutionOptions(confirmed, value)
+      await send('settings', { options: submitted, ...reasoningDigest(confirmed, submitted) })
     } catch (error) {
       if (!(error instanceof CodingAgentPendingOperation)) setSettingsFeedback(codingAgentFeedback(error, 'settings'))
       throw error
@@ -303,11 +331,14 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     const command = selectedCommand ? { name: selectedCommand.name, argument: '', known: true } : sendLiteral ? undefined : parsed
     const creatingGoal = command?.name === 'goal' && !!command.argument || !command && !sendLiteral && goalMode
     if (host && (command?.name === 'goal' && !permits('goal-set') || command?.name === 'compact' && !permits('compact') || command?.name === 'plan' && !canSelectOptions)) { onError(t('codingAgent.unsupported')); return }
-    const sendingMessage = !creatingGoal && (!command || command.name === 'plan' && !!command.argument)
+    const persistent = command?.name === 'persistent'
+    const sendingMessage = !creatingGoal && (!command || (command.name === 'plan' || persistent) && !!command.argument)
+    if (sendingMessage && drafts.awaitingReceipt(draftKey)) { onError(t('codingAgent.operationuncertain')); return }
     if (sendingMessage && (!permits(action) || action === 'steer' && (!turnId || stopping))) return
     if (command && !command.known) { setLiteral(true); return }
-    if (command && !['plan', 'goal'].includes(command.name) && command.argument) { onError(t('codingAgent.commandArguments')); return }
-    if (command && (command.name === 'plan' || command.name === 'compact') && running) { onError(t('codingAgent.commandIdleOnly')); return }
+    if (command && !['plan', 'goal', 'persistent'].includes(command.name) && command.argument) { onError(t('codingAgent.commandArguments')); return }
+    if (command && (command.name === 'plan' || command.name === 'compact' || persistent) && running) { onError(t('codingAgent.commandIdleOnly')); return }
+    if (persistent && !canPersist) { onError(t('codingAgent.persistentUnavailable')); return }
     if (command?.name === 'plan' && (!planAvailable || !displayed.model)) { onError(t('codingAgent.planUnavailable')); return }
     if ((command?.name === 'goal' || creatingGoal) && (!goalCapability?.available || goal?.available === false || goal?.error)) { onError(goal?.error || goalCapability?.reason || t('codingAgent.goalUnavailable')); return }
     if ((command?.name === 'goal' || creatingGoal) && displayed.mode === 'plan' && running) { onError(t('codingAgent.commandIdleOnly')); return }
@@ -327,8 +358,11 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         // 目标接口只接受文字，附件留给后续普通消息，不能当作已提交附件清理。
         drafts.update(draftKey, (draft) => ({ ...draft, text: draft.text === submitted.text ? '' : draft.text, goalMode: false }))
         drafts.finish(draftKey)
-      } else if (command && (command.name !== 'plan' || !command.argument)) {
+      } else if (command && !sendingMessage) {
         switch (command.name) {
+          case 'persistent':
+            if (displayed.effort !== 'persistent') await applyOptions({ effort: 'persistent' })
+            break
           case 'plan': await applyOptions({ mode: displayed.mode === 'plan' && !goalMode ? 'default' : 'plan' }); setGoalMode(false); break
           case 'goal':
             if (displayed.mode === 'plan') await applyOptions({ mode: 'default' })
@@ -347,16 +381,29 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         })
         drafts.finish(draftKey)
       } else {
+        let selected = submitted.options, confirmed = settings
+        if (action === 'send' && (selected.model || selected.effort || persistent)) {
+          const selection = persistent ? { ...selected, model: displayed.model, effort: 'persistent' } : selected
+          const result = await check.confirm(selection, submitted.reasoning, readSessionSettings)
+            .catch(error => { onError(t('codingAgent.reasoningChanged')); throw error })
+          if (!result) { drafts.finish(draftKey); return }
+          selected = result.options; confirmed = result.settings
+        }
+        const applied = action === 'send' ? submissionExecutionOptions(confirmed, { ...selected, ...(command?.name === 'plan' ? { mode: 'plan' } : {}) }) : undefined
         await send(action, { input: {
-          text: command?.name === 'plan' ? command.argument : submitted.text,
+          text: command?.argument || submitted.text,
           resource_ids: submitted.images.map(image => image.id), skill_ids: submitted.skillIds,
           ...(submitted.fileRefs.length ? { file_refs: submitted.fileRefs } : {}),
-        }, options: action === 'send' ? submissionExecutionOptions(settings, { ...submitted.options, ...(command?.name === 'plan' ? { mode: 'plan' } : {}) }) : undefined, turn_id: turnId })
+        }, options: applied, ...(applied && reasoningDigest(confirmed, applied)), turn_id: turnId })
         if (command?.name === 'plan') setGoalMode(false)
         drafts.finish(draftKey, submitted, action === 'send')
       }
       setLiteral(false); setTrigger(undefined)
-    } catch { drafts.finish(draftKey) }
+    } catch (error) {
+      if (persistent && sendingMessage && isReasoningConflict(error)) check.markCommandConflict()
+      if (error instanceof CodingAgentPendingOperation && error.operation.action === 'send') drafts.pending(draftKey, error.operation.id, submitted)
+      else drafts.finish(draftKey)
+    }
   }
   const primaryEnabled = queueEdit ? queueEditEnabled : sendEnabled
   const primaryAction = <CodingAgentComposerPrimaryAction running={running} stopping={stopping}
@@ -364,6 +411,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     onStop={canStop ? () => void interrupt() : undefined}
     onSubmit={primaryEnabled ? () => void (queueEdit ? submitQueueEdit() : submit(sendingAction)) : undefined} />
   return <div className={styles.composer} data-tour="coding-agent-composer">
+    {check.dialog}
     {goalFeedback && <CodingAgentFeedbackNotice feedback={goalFeedback} dismiss={() => setGoalFeedback(undefined)} />}
     {settingsFeedback && <CodingAgentFeedbackNotice feedback={settingsFeedback} dismiss={() => setSettingsFeedback(undefined)} />}
     <CodingAgentGoalPanel state={goal} activeTurnId={running && displayed.mode !== 'plan' ? turnId : undefined} disabled={disabled || !goalCapability?.available || !permits('goal-set')} send={send} retry={retry} />
@@ -497,7 +545,8 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       </div>
       <div className={controls['footer-side']}>
         <CodingAgentContextUsage usage={usage} compacting={compacting} />
-        <CodingAgentModelPicker value={displayed} models={models} disabled={disabled || !canSelectOptions} open={modelOpen} onOpenChange={setModelOpen} apply={applyOptions} />
+        <CodingAgentModelPicker value={displayed} models={models} previousEffort={reasoning ? reasoning.previous : settings.previous_effort}
+          disabled={disabled || !canSelectOptions} open={modelOpen} onOpenChange={setModelOpen} apply={applyOptions} />
         <div className={styles['submit-actions']}>
           {canQueue && <Tooltip trigger={['hover', 'focus']} title={queue.available
             ? <>{t('codingAgent.queue')}<kbd className={styles['action-shortcut']}>Ctrl+Enter</kbd></>

@@ -58,7 +58,7 @@ function goal(value: unknown) {
 function executionSettings(value: unknown) {
   const settings = record(value)
   if (settings.access !== undefined) { const access = record(settings.access); for (const key of ['profile', 'sandbox', 'approval', 'reviewer', 'preset']) text(access[key], 256) }
-  for (const key of ['model', 'effort', 'mode', 'sandbox', 'approval']) if (settings[key] !== undefined) text(settings[key], 256)
+  for (const key of ['model', 'effort', 'previous_effort', 'settings_digest', 'mode', 'sandbox', 'approval']) if (settings[key] !== undefined) text(settings[key], 256)
 }
 function turnSummary(value: unknown) {
   const r = record(value)
@@ -84,6 +84,28 @@ function item(value: unknown) {
       const attachment = record(value)
       text(attachment.kind, 64); text(attachment.name, 2048)
       if (attachment.index !== undefined) integer(attachment.index)
+    }
+  }
+  if (r.delivery !== undefined) text(r.delivery, 32)
+  if (r.async_questions !== undefined) {
+    array(r.async_questions)
+    if (r.async_questions.length > 16) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+    const encoder = new TextEncoder()
+    let remaining = 16 * 1024
+    function part(value: unknown, max: number) {
+      text(value, max)
+      const size = encoder.encode(value).length
+      if (size > max || size > remaining) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+      remaining -= size
+    }
+    for (const value of r.async_questions) {
+      const question = record(value)
+      part(question.title, 2048)
+      if (question.options !== undefined) {
+        array(question.options)
+        if (question.options.length > 16) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+        question.options.forEach(option => part(option, 512))
+      }
     }
   }
   if (r.kind === 'userQuestion' || r.questions !== undefined) {
@@ -221,7 +243,16 @@ export function decodeCodingAgentSubagents(value: unknown): CodingAgentSubagentP
   return value as CodingAgentSubagentPage
 }
 
-export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.default_effort); boolean(r.default); array(r.efforts); r.efforts.forEach((v) => text(v)) }; return value as CodingAgentModel[] }
+export function decodeCodingAgentModels(value: unknown): CodingAgentModel[] {
+  array(value)
+  for (const item of value) {
+    const r = record(item)
+    text(r.id); text(r.name); text(r.default_effort); boolean(r.default)
+    if (r.supports_persistent !== undefined) boolean(r.supports_persistent)
+    array(r.efforts); r.efforts.forEach(v => text(v))
+  }
+  return value as CodingAgentModel[]
+}
 export function decodeCodingAgentCatalog(value: unknown): CodingAgentCatalogEntry[] { array(value); for (const item of value) { const r = record(item); text(r.id); text(r.name); text(r.description); boolean(r.enabled); optionalTexts(r, ['status', 'path']) }; return value as CodingAgentCatalogEntry[] }
 export function decodeCodingAgentQueue(value: unknown): CodingAgentQueuePage {
   const result = record(value)

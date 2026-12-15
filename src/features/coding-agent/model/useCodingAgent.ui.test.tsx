@@ -49,7 +49,7 @@ test('状态事件不能把新读取的模型覆盖成旧设置', async () => {
   expect(view.result.current.selectedSession?.execution_settings?.effort).toBe('low')
 })
 
-test('部分会话事件保留旧模式，但不能覆盖同时读取到的新强度', async () => {
+test.each([{ model: 'new' }, undefined])('模型切换保留模式，迟到详情不带回旧强度，设置字段为 %j', async execution_settings => {
   const f = fixture()
   const session = { ...await f.mocks.session(), model: 'old', execution_settings: { model: 'old', effort: 'high', mode: 'plan' } }
   f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session] })
@@ -62,10 +62,22 @@ test('部分会话事件保留旧模式，但不能覆盖同时读取到的新�
   f.mocks.session.mockImplementationOnce(() => new Promise((resolve) => { detail = resolve }))
   act(() => view.result.current.refresh())
   await waitFor(() => expect(detail).toBeDefined())
-  act(() => f.event({ type: 'session', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', session: { ...session, model: 'new', execution_settings: { model: 'new' } } }))
-  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: 'high', mode: 'plan' })
+  act(() => f.event({ type: 'session', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', session: { ...session, model: 'new', execution_settings } }))
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: '', mode: 'plan' })
   await act(async () => detail({ ...session, execution_settings: { model: 'read', effort: 'low', mode: 'default' } }))
-  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: 'low', mode: 'default' })
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: '', mode: 'default' })
+})
+
+test('切换会话后不再显示上一个会话的模型目录错误', async () => {
+  const f = fixture()
+  f.mocks.models.mockRejectedValueOnce(new Error('catalog unavailable'))
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.feedback.models?.message).toBe('catalog unavailable'))
+  expect(f.mocks.models).toHaveBeenCalledWith(expect.objectContaining({ source_id: 'source' }), expect.any(AbortSignal), 'a')
+  act(() => view.result.current.select(''))
+  expect(view.result.current.feedback.models).toBeUndefined()
 })
 
 test('重复的原生只读状态仍覆盖迟到的可输入详情', async () => {

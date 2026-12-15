@@ -2,13 +2,14 @@ import { MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentOptions, CodingAgentSession, CodingAgentSettingsContext } from '#common/coding-agent'
 import { CodingAgentPermissionSettings } from './CodingAgentPermissionSettings'
+import { effortName } from '../../model/reasoning'
 import styles from './CodingAgentSettingsForms.module.scss'
 
 export function CodingAgentSessionSummary({ session }: { session: CodingAgentSession }) {
   const { t } = useTranslation()
   const settings = session.execution_settings
   const unknown = t('codingAgent.nativeValueUnavailable')
-  const effort = settings?.effort == null ? unknown : settings.effort === '' ? t('codingAgent.nativeNoEffort') : t(`codingAgent.effort_${settings.effort}`, { defaultValue: settings.effort })
+  const effort = settings?.effort == null ? unknown : settings.effort === '' ? t('codingAgent.nativeNoEffort') : effortName(t, settings.effort)
   const mode = settings?.mode === 'plan' ? 'Plan' : settings?.mode === 'default' ? t('codingAgent.modeDefault') : settings?.mode || unknown
   return <section className={styles['session-card']} aria-label={t('codingAgent.sessionParameters')}>
     <div className={styles['session-identity']}>

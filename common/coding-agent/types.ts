@@ -24,6 +24,8 @@ export interface CodingAgentSession {
 export interface CodingAgentQuestionDetail { text: string; state: string; answers?: string[] }
 export interface CodingAgentFileDiff { path: string; diff: string; truncated: boolean }
 export interface CodingAgentItem {
+  delivery?: string
+  async_questions?: { title: string; options?: string[] }[]
   subagent_activity?: CodingAgentSubagentActivity[]
   questions?: CodingAgentQuestionDetail[]
   started_at_ms?: number
@@ -52,17 +54,17 @@ export interface CodingAgentEvent extends CodingAgentScope {
   sequence: number; type: string; session_id?: string; turn_id?: string; item?: CodingAgentItem; delta?: string; item_id?: string; status?: string
   session?: CodingAgentSession; interaction?: CodingAgentInteraction; interaction_id?: string; usage?: CodingAgentUsage; snapshot?: CodingAgentSnapshot; message?: string
 }
-export interface CodingAgentModel { id: string; name: string; efforts: string[]; default_effort: string; default: boolean }
+export interface CodingAgentModel { id: string; name: string; efforts: string[]; default_effort: string; default: boolean; supports_persistent?: boolean }
 export interface CodingAgentCatalogEntry { id: string; name: string; description: string; enabled: boolean; status?: string; path?: string }
 export interface CodingAgentOptions { model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string; permissions?: string; reviewer?: string }
 // 原生设置仅用于展示；权限类别不包含完整原生策略，不能整体作为命令回传。
-export interface CodingAgentExecutionSettings { access?: CodingAgentAccessSettings; model?: string; effort?: string; mode?: string; sandbox?: string; approval?: string }
+export interface CodingAgentExecutionSettings { access?: CodingAgentAccessSettings; model?: string; effort?: string; previous_effort?: string; settings_digest?: string; mode?: string; sandbox?: string; approval?: string }
 export interface CodingAgentAttachedText { content: string; truncated: boolean }
 export interface CodingAgentFileReference { path: string; kind: 'file' | 'directory'; text?: CodingAgentAttachedText }
 export interface CodingAgentInput { text: string; resource_ids?: string[]; skill_ids?: string[]; file_refs?: CodingAgentFileReference[] }
 export interface CodingAgentDocument { session_id: string; turn_id: string; item_id: string; kind: 'plan'; text: string; digest: string }
 export interface CodingAgentPlanDecision { turn_id: string; item_id: string; digest: string; action: 'implement' | 'refine' }
-export interface CodingAgentCommand extends CodingAgentScope { review?: CodingAgentPlanDecision; operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; goal?: CodingAgentGoalUpdate; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
+export interface CodingAgentCommand extends CodingAgentScope { expected_settings_digest?: string; review?: CodingAgentPlanDecision; operation_id: string; directory?: string; title?: string; turn_id?: string; input?: CodingAgentInput; options?: CodingAgentOptions; goal?: CodingAgentGoalUpdate; queue_id?: string; queue_ids?: string[]; confirmed?: boolean }
 export type CodingAgentAction = 'start' | 'resume' | 'fork' | 'rename' | 'archive' | 'unarchive' | 'delete' | 'send' | 'steer' | 'interrupt' | 'settings' | 'compact' | 'goal-set' | 'goal-clear' | 'queue-add' | 'queue-update' | 'queue-delete' | 'queue-reorder' | 'queue-start'
 export interface CodingAgentOperation extends CodingAgentScope { id: string; action: string; session_id?: string; turn_id?: string; state: string; created_at: string; error?: string }
 export interface CodingAgentResult { operation: CodingAgentOperation; session?: CodingAgentSession; goal?: CodingAgentGoalState }

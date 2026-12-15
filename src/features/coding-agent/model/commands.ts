@@ -1,11 +1,11 @@
-export const codingAgentCommands = ['plan', 'goal', 'mcp', 'compact'] as const
+export const codingAgentCommands = ['plan', 'goal', 'mcp', 'compact', 'persistent'] as const
 export type CodingAgentSlashCommand = typeof codingAgentCommands[number]
 
 // 保留发送时的前缀命令格式。行内命令由用户在候选菜单里明确选中。
 export function parseCodingAgentCommand(text: string): { name: string; argument: string; known: boolean } | undefined {
   const match = /^\/([a-z]+)(?:[ \t]+([^\r\n]*))?$/.exec(text)
   if (!match) {
-    const mode = /^\/(plan|goal)[ \t]+([\s\S]+)$/.exec(text)
+    const mode = /^\/(persistent)[ \t\r\n]+([\s\S]*)$/.exec(text) ?? /^\/(plan|goal)[ \t]+([\s\S]+)$/.exec(text)
     return mode ? { name: mode[1], argument: mode[2].trim(), known: true } : undefined
   }
   return { name: match[1], argument: (match[2] ?? '').trim(), known: codingAgentCommands.some((name) => name === match[1]) }
