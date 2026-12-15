@@ -191,6 +191,30 @@ test('全控零项目可操作，计划决定绑定摘要，操作查询保留�
   expect(coding.mock.lastCall?.[0]).toMatchObject({ action: Action.OPERATION, sessionId: session.id, operationId: 'user-request' })
 })
 
+test('远控新建会话仅预填当前引擎可执行的目录，排除只读目录和其他来源', async () => {
+  const grants = [grant, { ...grant, grant_id: 'other', directory: '/other', execute: true, source_id: 'other', generation: '' },
+    { ...grant, grant_id: 'active', directory: '/active', execute: true }]
+  const project = { id: 'p', name: 'Shared', created_at: 1, updated_at: 1, revision: 1,
+    directories: grants.map(g => ({ id: g.grant_id, path: g.directory })) }
+  const coding = vi.fn(async (r: Request) => {
+    switch (r.action) {
+      case Action.SNAPSHOT: return { snapshot, grants, full_control: false }
+      case Action.WORKSPACE: return { revision: 1, projects: [project] }
+      case Action.DIRECTORY: return { revision: 1, items: [] }
+      case Action.PROJECT_SUMMARY: return { sessions: 0 }
+      case Action.MODELS: return []
+      default: throw new Error('unexpected ' + r.action)
+    }
+  })
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><RemoteCodingWorkspace client={clientFor(coding)} /></App></ConfigProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.newProjectSession' }))
+  const dialog = await screen.findByRole('dialog', { name: 'codingAgent.newSession' })
+  const directory = within(dialog).getByRole('combobox', { name: 'codingAgent.directory' })
+  expect(directory).toHaveValue('/active')
+  fireEvent.mouseDown(directory)
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+})
+
 test('目录和项目计数覆盖所有授权，跨项目分支回执丢失后按操作号恢复新会话', async () => {
   const second = { ...grant, grant_id: 'second', project_id: 'other', directory: '/other', execute: true }
   const third = { ...second, grant_id: 'third', directory: '/extra' }
@@ -212,7 +236,11 @@ test('目录和项目计数覆盖所有授权，跨项目分支回执丢失后�
     }
   })
   expect(hostPickerTarget({ directory: '/extra/src', sessionId: 'current', files: true }, envelope.grants, false)).toMatchObject({ sessionId: 'current', grantId: '' })
-  expect(hostPickerTarget({ directory: '/extra/src', projectId: 'other' }, envelope.grants, false)).toMatchObject({ sessionId: '', grantId: 'third' })
+  expect(hostPickerTarget({ directory: '/extra/src', projectId: 'other' }, envelope.grants, false)).toMatchObject({ directory: '/extra/src', sessionId: '', grantId: 'third' })
+  for (const directory of ['src', '/extra-other', '/unrelated']) {
+    expect(hostPickerTarget({ directory, projectId: 'other' }, envelope.grants, false)).toMatchObject({ directory: '/other', grantId: 'second' })
+  }
+  expect(() => hostPickerTarget({ projectId: 'denied' }, envelope.grants, false)).toThrow('coding_access_denied')
   const { workspaceApi, api } = createManagementGateways(clientFor(coding), envelope.grants[0], envelope)
   const page = await workspaceApi.directory(scope, { view: 'project', project_id: 'other' })
   expect(page.items.map(i => i.session.directory)).toEqual(['/other', '/extra'])

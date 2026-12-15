@@ -525,7 +525,9 @@ export function useCodingAgent(api: CodingAgentGateway, target?: { engine_id?: s
     }
     finally { if (directoryPageRequest.current === controller) directoryPageRequest.current = undefined }
   }
-  async function command(action: CodingAgentAction, body: Partial<CodingAgentCommand> & { project_id?: string } = {}, id = selected) {
+  async function command(action: CodingAgentAction, body: Partial<CodingAgentCommand> & { project_id?: string } = {}, targetId = selected) {
+    // 新建会话没有父会话，远控端会拒绝携带已有会话 ID 的创建请求。
+    const id = action === 'start' ? '' : targetId
     const generation = scope.generation, started = current.current.sequence, settingsStarted = settingsVersion.current, selection = selectionVersion.current
     const sourceKey = codingAgentSourceKey(snapshot.connection), sessionKey = key(id)
     const resume = action === 'resume'

@@ -41,6 +41,20 @@ test('回执未知时移除模式前缀或重建相同附件仍保护原消息�
   expect(store.get('t').draft).toMatchObject({ text: 'task', options: next, skillIds: ['second'] })
 })
 
+test.each(['steer', 'queue-add'] as const)('%s 核对失败允许重试，核对成功保留新草稿和未应用的模型参数', action => {
+  const store = new CodingAgentDraftStore()
+  const operation = { source_id: 's', generation: 'g', id: 'op', action, session_id: 'thread', created_at: 'now' }
+  store.update('thread', draft => ({ ...draft, text: 'first', options: { effort: 'high' }, skillIds: ['old'] }))
+  store.pending('thread', operation.id, store.begin('thread', action)!)
+  store.reconcile({ ...operation, state: 'failed' })
+  expect(store.awaitingReceipt('thread')).toBe(false)
+  expect(store.get('thread').draft.text).toBe('first')
+  store.pending('thread', 'retry', store.begin('thread', action)!)
+  store.update('thread', draft => ({ ...draft, text: 'next', skillIds: [...draft.skillIds, 'new'] }))
+  store.reconcile({ ...operation, id: 'retry', state: 'completed' })
+  expect(store.get('thread').draft).toMatchObject({ text: 'next', options: { effort: 'high' }, skillIds: ['new'] })
+})
+
 test('失败、立即补充及排队不清除尚未应用的参数', () => {
   const store = new CodingAgentDraftStore()
   store.update('thread', (draft) => ({ ...draft, options: { effort: 'high', mode: 'plan' } }))

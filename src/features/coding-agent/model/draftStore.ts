@@ -7,12 +7,14 @@ function messageText(text: string) {
   return (command?.name === 'persistent' || command?.name === 'plan') && command.argument ? command.argument : text
 }
 
+type DraftSubmission = 'send' | 'steer' | 'queue-add' | 'command'
+
 interface DraftSnapshot {
   draft: CodingAgentDraft
-  submitting: boolean
+  submission?: DraftSubmission
   pending?: { id: string; submitted: CodingAgentDraft }
 }
-const emptySnapshot: DraftSnapshot = { draft: emptyCodingAgentDraft, submitting: false }
+const emptySnapshot: DraftSnapshot = { draft: emptyCodingAgentDraft }
 
 // 草稿属于会话展示生命周期；切页卸载输入框后，异步回执仍更新同一份草稿。
 export class CodingAgentDraftStore {
@@ -28,7 +30,7 @@ export class CodingAgentDraftStore {
     // 正在提交的草稿保留到回执落定，其余窗口维持原来的二十项预算。
     for (const [id, entry] of this.entries) {
       if (this.entries.size <= 20) break
-      if (id !== key && !entry.submitting) this.entries.delete(id)
+      if (id !== key && !entry.submission) this.entries.delete(id)
     }
     this.listeners.forEach((listener) => listener())
   }
@@ -38,10 +40,10 @@ export class CodingAgentDraftStore {
     this.save(key, { ...entry, draft: update(entry.draft) })
   }
 
-  begin(key: string): CodingAgentDraft | undefined {
+  begin(key: string, submission: DraftSubmission = 'command'): CodingAgentDraft | undefined {
     const entry = this.get(key)
-    if (entry.submitting) return
-    this.save(key, { ...entry, submitting: true })
+    if (entry.submission) return
+    this.save(key, { ...entry, submission })
     return entry.draft
   }
 
@@ -62,14 +64,14 @@ export class CodingAgentDraftStore {
 
   pending(key: string, id: string, submitted: CodingAgentDraft) {
     const entry = this.entries.get(key)
-    if (entry) this.save(key, { ...entry, submitting: false, pending: { id, submitted } })
+    if (entry) this.save(key, { draft: entry.draft, pending: { id, submitted } })
   }
 
   reconcile(operation: CodingAgentOperation) {
-    if (operation.action !== 'send' || !['completed', 'failed'].includes(operation.state)) return
+    if (!['send', 'steer', 'queue-add'].includes(operation.action) || !['completed', 'failed'].includes(operation.state)) return
     for (const [key, entry] of this.entries) {
       if (entry.pending?.id !== operation.id) continue
-      if (operation.state === 'completed' && !entry.submitting) this.finish(key, entry.pending.submitted, true)
+      if (operation.state === 'completed' && !entry.submission) this.finish(key, entry.pending.submitted, operation.action === 'send')
       else this.save(key, { ...entry, pending: undefined })
       return
     }
@@ -98,7 +100,7 @@ export class CodingAgentDraftStore {
         skillIds: draft.skillIds.filter(id => !submitted.skillIds.includes(id)),
       }
     }
-    this.save(key, { draft, submitting: false, pending: submitted ? undefined : entry.pending })
+    this.save(key, { draft, pending: submitted ? undefined : entry.pending })
   }
 
   delete(key: string) {

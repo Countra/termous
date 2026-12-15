@@ -88,6 +88,8 @@ test('主机明确拒绝繁忙的发送后，允许将保留的任务改为排�
   fireEvent.click(submit)
   await waitFor(() => expect(onError).toHaveBeenCalledWith('coding_busy'))
   ui.rerender(view(true))
+  expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBe(submit)
+  expect(submit.querySelector('svg')).toHaveClass('lucide-list-plus')
   fireEvent.click(submit)
   await waitFor(() => expect(input).toHaveValue(''))
   expect(coding).toHaveBeenCalledWith(expect.objectContaining({ action: Action.QUEUE_ADD, text: 'inspect' }))

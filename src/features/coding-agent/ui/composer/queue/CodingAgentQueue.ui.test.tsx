@@ -32,7 +32,7 @@ function fixture(read = vi.fn().mockResolvedValue({ items: [first, second] }), s
     }
     return <ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentHost.Provider value={host}>
       <CodingAgentComposer api={api} scope={scope} sessionId="session" directory="/fixture" models={[]} running={running} loaded busy={false}
-        turnId="turn" drafts={drafts} draftKey="session" send={command} upload={vi.fn()} onError={onError}
+        turnId={running ? 'turn' : undefined} drafts={drafts} draftKey="session" send={command} upload={vi.fn()} onError={onError}
         planAvailable={true} openMcpDetails={vi.fn()} queueVersion={version + mutations} queuePending={false} />
     </CodingAgentHost.Provider></App></ConfigProvider>
   }
@@ -85,28 +85,110 @@ test('原生版本不支持队列时保留普通输入区', async () => {
   expect(screen.queryByRole('region', { name: 'codingAgent.queueTitle' })).not.toBeInTheDocument()
   const input = screen.getByPlaceholderText('codingAgent.placeholder')
   expect(input).toBeEnabled()
-  expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBeEnabled()
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
   expect(send).not.toHaveBeenCalled()
   expect(input).toHaveValue('Unsent draft')
 })
 
-test.each([true, false])('Ctrl+Enter 和相邻图标使用同一入队动作（执行中为 %s）', async running => {
-  const user = userEvent.setup(), { send } = fixture(undefined, undefined, running)
+test('新会话只提供发送，Ctrl+Enter 不误入队也不发送首条消息', async () => {
+  const read = vi.fn().mockResolvedValue({ items: [] })
+  const { send } = fixture(read, undefined, false)
+  await waitFor(() => expect(read).toHaveBeenCalledTimes(1))
   const input = screen.getByPlaceholderText('codingAgent.placeholder')
-  const queueButton = screen.getByRole('button', { name: 'codingAgent.queue' })
-  await waitFor(() => expect(queueButton).toBeEnabled())
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  expect(send).not.toHaveBeenCalled()
+  expect(input).toHaveValue('Unsent draft')
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(send).toHaveBeenCalledExactlyOnceWith('send', expect.objectContaining({ input: expect.objectContaining({ text: 'Unsent draft' }) }))
+})
+
+test('空闲时已有待恢复的队列也不能继续入队，仍可直接发送', async () => {
+  const { send } = fixture(undefined, undefined, false)
+  expect(await screen.findByRole('button', { name: 'codingAgent.queueContinue' })).toBeEnabled()
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  expect(send).not.toHaveBeenCalled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(send).toHaveBeenCalledExactlyOnceWith('send', expect.objectContaining({ input: expect.objectContaining({ text: 'Unsent draft' }) }))
+})
+
+test('执行中支持快捷键和左侧图标直接入队，右侧发送至当前任务', async () => {
+  const user = userEvent.setup(), { send } = fixture()
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  const queueButton = await screen.findByRole('button', { name: 'codingAgent.queue' })
+  const primary = screen.getByRole('button', { name: 'codingAgent.send' })
   expect(queueButton).toHaveAttribute('aria-keyshortcuts', 'Control+Enter')
+  expect(queueButton.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true, isComposing: true })
   expect(send).not.toHaveBeenCalled()
   fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
   await waitFor(() => expect(input).toHaveValue(''))
   expect(send).toHaveBeenCalledExactlyOnceWith('queue-add', expect.objectContaining({ input: expect.objectContaining({ text: 'Unsent draft' }) }))
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  expect(primary).toHaveAccessibleName('codingAgent.stop')
   fireEvent.change(input, { target: { value: 'second draft' } })
-  await user.click(queueButton)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.queue' }))
   await waitFor(() => expect(input).toHaveValue(''))
+  expect(input).toHaveFocus()
   expect(send).toHaveBeenCalledTimes(2)
   expect(send).toHaveBeenLastCalledWith('queue-add', expect.objectContaining({ input: expect.objectContaining({ text: 'second draft' }) }))
+  fireEvent.change(input, { target: { value: 'send now' } })
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBe(primary)
+  await user.click(primary)
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(send).toHaveBeenLastCalledWith('steer', expect.objectContaining({
+    input: expect.objectContaining({ text: 'send now' }), turn_id: 'turn',
+  }))
+  fireEvent.click(primary, { detail: 2 })
+  expect(send).toHaveBeenCalledTimes(3)
+})
+
+test('协作者只能停止或入队时，填写草稿不隐藏停止入口，回车不代替入队', async () => {
+  const { send } = fixture(undefined, undefined, true, {
+    full: false, create: true, manageProject: () => false, createInProject: () => true, attachments: false, storageKey: 'limited',
+    permits: (_id, action) => ['send', 'interrupt', 'queue-add'].includes(action),
+    pick: vi.fn(), select: vi.fn(),
+  })
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  expect(await screen.findByRole('button', { name: 'codingAgent.queue' })).toBeEnabled()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  expect(send).not.toHaveBeenCalled()
+  await userEvent.setup().click(screen.getByRole('button', { name: 'codingAgent.stop' }))
+  expect(send).toHaveBeenCalledExactlyOnceWith('interrupt', { turn_id: 'turn' })
+  expect(input).toHaveValue('Unsent draft')
+})
+
+test('补充或入队期间保留按钮占位，失败后可用原草稿重试', async () => {
+  const user = userEvent.setup()
+  let reject!: (error: Error) => void
+  const pending = () => new Promise<void>((_, fail) => { reject = fail })
+  const { send } = fixture(vi.fn().mockResolvedValue({ items: [] }), vi.fn().mockImplementationOnce(pending).mockImplementationOnce(pending))
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  const primary = screen.getByRole('button', { name: 'codingAgent.send' })
+  const queue = await screen.findByRole('button', { name: 'codingAgent.queue' })
+  await user.click(primary)
+  expect(send).toHaveBeenCalledExactlyOnceWith('steer', expect.objectContaining({ turn_id: 'turn' }))
+  expect(queue).toBeDisabled()
+  await act(async () => reject(new Error('steer failed')))
+  expect(input).toHaveValue('Unsent draft')
+  expect(primary).toHaveAccessibleName('codingAgent.send')
+  expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBe(queue)
+  await user.click(queue)
+  expect(queue).toBeDisabled()
+  await act(async () => reject(new Error('queue failed')))
+  expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBe(queue)
+  expect(input).toHaveValue('Unsent draft')
+  await user.click(queue)
+  expect(send).toHaveBeenCalledTimes(3)
+  expect(send).toHaveBeenLastCalledWith('queue-add', expect.objectContaining({ input: expect.objectContaining({ text: 'Unsent draft' }) }))
+  expect(primary).toHaveAccessibleName('codingAgent.stop')
+  expect(input).toHaveValue('')
 })
 
 test('原生变动取消旧队列翻页，重复点击仅发出一次分页请求', async () => {

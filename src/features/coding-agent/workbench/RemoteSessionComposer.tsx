@@ -79,7 +79,7 @@ export function RemoteSessionComposer({ client, binding, session, canSend, canQu
       {queue.value?.next_cursor && <Button size="small" type="text" onClick={() => setCursor(queue.value?.next_cursor)}>{zh ? '下一页' : 'Next page'}</Button>}
     </section>}
     {models.error && <Button size="small" onClick={models.refresh}>{models.error}</Button>}
-    <WorkbenchCompose disabled={busy || (active ? !canQueue : !canSend)} allowPlan={allowPlan && !active} optionsKey={optionsKey}
+    <WorkbenchCompose disabled={busy || (active ? !canQueue : !canSend)} queuing={queuing} allowPlan={allowPlan && !active} optionsKey={optionsKey}
       placeholder={queuing ? (zh ? '添加到待发送队列…' : 'Add to the queue…') : (zh ? '发送消息…' : 'Message…')} onError={onError}
       tools={!!models.value?.length && !active && <CodingAgentModelPicker models={models.value} value={current} open={open} disabled={!canSend || busy}
         previousEffort={picked ? picked.reasoning.previous : settings.previous_effort}

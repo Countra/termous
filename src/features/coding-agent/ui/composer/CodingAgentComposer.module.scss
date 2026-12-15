@@ -14,12 +14,69 @@
 .secondary-action:global(.ant-btn) { width: 30px; height: 32px; padding: 0; color: var(--text-secondary); }
 .secondary-action:global(.ant-btn):not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
 .secondary-action:global(.ant-btn):disabled { color: var(--text-muted); }
-.send:global(.ant-btn) { width: 32px; min-width: 32px; height: 32px; padding: 0; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
+.submit-actions .send:global(.ant-btn) { position: relative; width: 32px; min-width: 32px; height: 32px; padding: 0; border: 0; background: var(--text-primary); box-shadow: none; color: var(--surface-strong); transition: background-color 140ms ease, color 140ms ease; }
 .send:global(.ant-btn):not(:disabled):hover { background: var(--text-secondary); color: var(--surface-strong); }
 .send:global(.ant-btn):disabled { background: var(--row-hover-bg); color: var(--text-secondary); }
 .send:global(.ant-btn)[data-state='idle']:disabled { color: var(--text-muted); }
 .send:global(.ant-btn):focus-visible, .secondary-action:global(.ant-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .action-shortcut { margin-inline-start: 8px; font: inherit; font-size: 11px; opacity: 0.7; white-space: nowrap; }
+
+// 先收窄模型名称，再整组换行，避免输入第一段文字时把发送按钮挤到下一行。
+@container (min-width: 200px) {
+  .composer-actions .message-tools {
+    flex: 1 1 200px;
+    flex-wrap: nowrap;
+  }
+
+  .message-tools > button[aria-haspopup='dialog'] { min-width: 0; }
+}
+
+// 右端始终对齐发送键，收起时立即移除入队操作，仅让底板过渡回圆形。
+.message-tools .submit-actions {
+  position: relative;
+  width: 32px;
+  justify-content: flex-end;
+  gap: 0;
+  border-radius: 16px;
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.submit-actions[data-queue] {
+  width: 64px;
+  background: var(--surface-subtle);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+// 左侧点击区延伸到圆形主按钮下方，覆盖两侧圆弧之间的空隙。
+.submit-actions .queue-action:global(.ant-btn) {
+  position: absolute;
+  inset-inline-start: 0;
+  width: calc(100% - 16px);
+  min-width: 0;
+  height: 32px;
+  padding: 0 16px 0 0;
+  border: 0;
+  border-radius: 16px 0 0 16px;
+  color: var(--text-secondary);
+  transition: color 140ms ease, background-color 140ms ease;
+}
+
+.queue-action > :global(.ant-btn-icon) { animation: queue-reveal 160ms ease-out; }
+
+@keyframes queue-reveal {
+  from { opacity: 0; transform: translateX(6px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.submit-actions .queue-action:global(.ant-btn):not(:disabled):hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.submit-actions .queue-action:global(.ant-btn):not(:disabled):active { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.submit-actions .queue-action:global(.ant-btn):disabled { color: var(--text-muted); }
+.submit-actions .queue-action:global(.ant-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
 .draft-skills { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; margin: 0 4px 8px; }
 .draft-skill { display: inline-flex; max-width: 100%; min-width: 0; align-items: center; border: 1px solid var(--border); border-radius: 7px; background: var(--surface-subtle); }
 .draft-skill-label, .remove-skill { display: inline-flex; min-width: 0; min-height: 25px; align-items: center; border: 0; border-radius: 5px; background: none; color: var(--text-secondary); font: inherit; font-size: 12px; }
@@ -51,4 +108,7 @@ button.draft-skill-label:hover, .remove-skill:hover { background: var(--row-hove
 
 @container (max-width: 780px) { .composer { padding: 8px 12px 12px; } }
 
-@media (prefers-reduced-motion: reduce) { .surface, .send:global(.ant-btn) { transition: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .surface, .message-tools .submit-actions, .submit-actions .send:global(.ant-btn), .submit-actions .queue-action:global(.ant-btn) { transition: none; }
+  .queue-action > :global(.ant-btn-icon) { animation: none; }
+}

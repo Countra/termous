@@ -122,6 +122,16 @@ test('上下文配置及细分用量严格解码，不接受字符串和双权�
   assert.throws(() => decodeCodingAgentEvent({ ...event, usage: { ...event.usage, last: { ...event.usage.last, total_tokens: -1 } } }))
 })
 
+test('新会话区分未设置和显式继承，拒绝有冲突的权限配置', () => {
+  const decode = (codex: object) => decodeCodingAgentSettings({ revision: 1, value: {
+    installation_id: '', executable: '', recent_directories: [], codex: { context: {}, defaults: {}, ...codex },
+  } }).value.codex
+  assert.equal(decode({})?.inherit_permissions, undefined)
+  for (const inherit_permissions of [true, false]) assert.equal(decode({ inherit_permissions })?.inherit_permissions, inherit_permissions)
+  assert.throws(() => decode({ inherit_permissions: 'true' }))
+  assert.throws(() => decode({ inherit_permissions: true, defaults: { approval: 'never' } }))
+})
+
 test('权限模式可用性独立解码，兼容旧设置并保留明确的 false', () => {
   const saved = { installation_id: 'source', executable: '', recent_directories: [] }
   assert.equal(decodeCodingAgentSettings({ revision: 1, value: saved }).value.codex, undefined)

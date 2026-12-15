@@ -8159,8 +8159,8 @@
       },
       "codingAgentMessages": {
         "title": "Send, queue and stop",
-        "description": "Press Enter to send or Ctrl+Enter to queue a message. While a turn is running, use Stop at the right of the composer.",
-        "fallbackDescription": "Open a session on this device’s workbench. Press Enter in the composer to send or Ctrl+Enter to queue a message. Use the composer to stop the current turn."
+        "description": "Press Enter to send. During a task, send a follow-up directly or click the icon to the left of Send to queue it (Ctrl+Enter). With an empty composer, click the square to stop.",
+        "fallbackDescription": "Open a session on this device’s workbench and press Enter to send. During a task, send a follow-up or press Ctrl+Enter to queue it. Stop appears when the composer is empty."
       },
       "codingAgentReceipts": {
         "title": "Check operation receipts",

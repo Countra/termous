@@ -51,26 +51,30 @@ function BoundWorkspace({ client, envelope, grant, accessKey, operationStore }: 
   const [gateways] = useState(() => createManagementGateways(client, grant, envelope))
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [sessionId, select] = useState('')
+  const generation = envelope.snapshot.connection.generation
+  // 同一项目可同时授权给多个引擎。主机只为匹配当前引擎和来源的授权填充连接代次。
+  const executable = useMemo(() => envelope.grants.filter(g => g.execute && generation && g.generation === generation),
+    [envelope.grants, generation])
   const [picker, setPicker] = useState<ReturnType<typeof hostPickerTarget>>()
   const resolver = useRef<((result: string[]) => void) | undefined>(undefined)
   const finish = useCallback((paths: string[]) => { resolver.current?.(paths); resolver.current = undefined; setPicker(undefined) }, [])
   const pick = useCallback((request: CodingAgentHostPick = {}) => new Promise<string[]>(resolve => {
-    const target = hostPickerTarget(request, envelope.grants, envelope.full)
+    const target = hostPickerTarget(request, request.projectId ? executable : envelope.grants, envelope.full)
     resolver.current?.([]); resolver.current = resolve
     setPicker(target)
-  }), [envelope.grants, envelope.full])
+  }), [envelope.grants, envelope.full, executable])
   useEffect(() => () => resolver.current?.([]), [])
   useEffect(() => {
     if (picker?.sessionId && picker.sessionId !== sessionId) finish([])
   }, [picker, sessionId, finish])
   useEffect(() => { gateways.synchronize(envelope.snapshot, envelope.preferences) }, [gateways, envelope])
   useEffect(() => { setSettingsVersion(n => n + 1) }, [envelope.preferences.reasoning, envelope.preferences.fullAccess])
-  const generation = envelope.snapshot.connection.generation
   const binding = useMemo(() => ({ grantId: '', generation, sessionId, management: {} }), [generation, sessionId])
   const controls = useMemo<CodingAgentHostControls>(() => ({
-    full: envelope.full, create: envelope.full || envelope.grants.some(g => g.execute),
+    full: envelope.full, create: envelope.full || executable.length > 0,
     manageProject: id => envelope.full || envelope.grants.some(g => g.project_id === id && g.role === 'manage'),
-    createInProject: id => envelope.full || envelope.grants.some(g => g.project_id === id && g.execute),
+    createInProject: id => envelope.full || executable.some(g => g.project_id === id),
+    createDirectories: envelope.full ? undefined : id => executable.filter(g => g.project_id === id).map(g => g.directory),
     storageKey: accessKey,
     attachments: client.connection.capabilities?.includes('coding_attachments_v1') ?? false,
     permits(id, action) {
@@ -80,7 +84,7 @@ function BoundWorkspace({ client, envelope, grant, accessKey, operationStore }: 
       return !!rules?.actions.has(action)
     },
     pick, select
-  }), [client, gateways, envelope.full, envelope.grants, pick, accessKey])
+  }), [client, gateways, envelope.full, envelope.grants, executable, pick, accessKey])
   return <CodingAgentHost.Provider value={controls}><CodingAgentLocalFiles.Provider value={false}><RemoteFilePreview client={client} binding={binding}>
     <CodingAgentWorkspace settingsVersion={settingsVersion} api={gateways.api} workspaceApi={gateways.workspaceApi} operationStore={operationStore} />
     {picker && <HostFilePicker call={gateways.call} {...picker} generation={generation} finish={finish} />}

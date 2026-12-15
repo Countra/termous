@@ -148,15 +148,19 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
   const canPersist = canSelectOptions && !running && models.some(model => model.id === displayed.model && model.supports_persistent)
   const check = useReasoningConfirmation(settings, models, loaded && permits('send') && !running && !compacting)
   const parsed = parseCodingAgentCommand(text)
-  const disabled = !loaded || busy || !!compacting || entry.submitting
+  const disabled = !loaded || busy || !!compacting || !!entry.submission
   const canStop = running && !!turnId && permits('interrupt')
   const sendingAction = running ? 'steer' : 'send'
   const canSendMessage = permits(sendingAction) && (!running || !!turnId && !stopping)
   const hasAttachments = images.length + fileRefs.length > 0
-  const enabled = !disabled && !uploading && (text.trim().length > 0 || !goalMode && hasAttachments)
-  const canQueue = permits('queue-add')
-  const queueEnabled = canQueue && enabled && queue.available && !queuePending && !parsed && !goalMode
-  const sendEnabled = enabled && (canSendMessage || !!parsed || goalMode)
+  const hasContent = text.trim().length > 0 || !goalMode && hasAttachments
+  const enabled = !disabled && !uploading && hasContent
+  const awaitingReceipt = !!entry.pending && drafts.awaitingReceipt(draftKey)
+  // 轮次事件可能先于发送回执到达。原消息不能触发展开，补充或入队提交期间则保持原布局。
+  const canQueue = running && !stopping && !compacting && hasContent && !parsed && !goalMode
+    && entry.submission !== 'send' && !awaitingReceipt && permits('queue-add') && queue.available
+  const queueEnabled = canQueue && enabled && !queuePending
+  const sendEnabled = enabled && !awaitingReceipt && (canSendMessage || !!parsed || goalMode)
   const attachmentPickerDisabled = host?.attachments === false || disabled || uploading || images.length + fileRefs.length >= attachmentLimit
   const suggestions = useMemo<CodingAgentComposerOption[]>(() => {
     if (!trigger || queueEdit || disabled || uploading) return []
@@ -241,7 +245,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     if (!showPlanDecision || disabled || uploading) return
     const implementing = action === 'implement'
     if (implementing ? !displayed.model : !text.trim()) return
-    const submitted = drafts.begin(draftKey)
+    const submitted = drafts.begin(draftKey, 'send')
     if (!submitted) return
     setPlanSubmission(action)
     try {
@@ -343,7 +347,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
     if ((command?.name === 'goal' || creatingGoal) && (!goalCapability?.available || goal?.available === false || goal?.error)) { onError(goal?.error || goalCapability?.reason || t('codingAgent.goalUnavailable')); return }
     if ((command?.name === 'goal' || creatingGoal) && displayed.mode === 'plan' && running) { onError(t('codingAgent.commandIdleOnly')); return }
     if (creatingGoal && (!(command?.argument || text).trim() || [...(command?.argument || text).trim()].length > 4000)) { onError(t('codingAgent.goalObjectiveHint')); return }
-    const submitted = drafts.begin(draftKey)
+    const submitted = drafts.begin(draftKey, sendingMessage ? action : 'command')
     if (!submitted) return
     try {
       if (creatingGoal) {
@@ -401,15 +405,22 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
       setLiteral(false); setTrigger(undefined)
     } catch (error) {
       if (persistent && sendingMessage && isReasoningConflict(error)) check.markCommandConflict()
-      if (error instanceof CodingAgentPendingOperation && error.operation.action === 'send') drafts.pending(draftKey, error.operation.id, submitted)
+      if (sendingMessage && error instanceof CodingAgentPendingOperation && error.operation.action === action) drafts.pending(draftKey, error.operation.id, submitted)
       else drafts.finish(draftKey)
     }
   }
-  const primaryEnabled = queueEdit ? queueEditEnabled : sendEnabled
+  function sendDraft(action: 'send' | 'steer' | 'queue-add') {
+    input.current?.focus({ preventScroll: true })
+    void submit(action)
+  }
+  const submitPrimary = queueEdit
+    ? queueEditEnabled ? submitQueueEdit : undefined
+    : sendEnabled ? () => sendDraft(sendingAction) : undefined
   const primaryAction = <CodingAgentComposerPrimaryAction running={running} stopping={stopping}
-    submitting={queueEdit ? savingQueueEdit : entry.submitting} editing={!!queueEdit}
+    hasContent={hasContent} steering={running && !parsed && !goalMode && canSendMessage}
+    submitting={queueEdit ? savingQueueEdit : !!entry.submission} editing={!!queueEdit}
     onStop={canStop ? () => void interrupt() : undefined}
-    onSubmit={primaryEnabled ? () => void (queueEdit ? submitQueueEdit() : submit(sendingAction)) : undefined} />
+    onSubmit={submitPrimary} />
   return <div className={styles.composer} data-tour="coding-agent-composer">
     {check.dialog}
     {goalFeedback && <CodingAgentFeedbackNotice feedback={goalFeedback} dismiss={() => setGoalFeedback(undefined)} />}
@@ -525,7 +536,7 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         </div>
       </div>
     </> : <>
-    {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!enabled || !canSendMessage} onClick={() => void submit(sendingAction, true)}>{t('codingAgent.sendLiteral')}</Button>} />}
+    {literal && <Alert type="info" title={t('codingAgent.unknownCommand')} action={<Button size="small" disabled={!sendEnabled || !canSendMessage} onClick={() => void submit(sendingAction, true)}>{t('codingAgent.sendLiteral')}</Button>} />}
     {goalMode && (hasAttachments || skillIds.length > 0) && <small className={controls['goal-input-hint']}>{t('codingAgent.goalTextOnlyHint')}</small>}
     <div className={styles['composer-actions']}>
       <input ref={picker} type="file" accept={host || getTermousBridge()?.codingAgentFiles?.pathForFile ? undefined : 'image/png,image/jpeg,image/gif,image/webp'}
@@ -543,16 +554,15 @@ export function CodingAgentComposer({ api, scope, sessionId, directory, models, 
         <CodingAgentApprovalMenu access={settings.access} context={context} disabled={disabled || !permits('settings')} fullAccessEnabled={fullAccessEnabled} apply={applyOptions} />
         {(goalMode || displayed.mode === 'plan') && <CodingAgentModeChip mode={goalMode ? 'goal' : 'plan'} disabled={disabled || !goalMode && running} clear={() => { if (goalMode) setGoalMode(false); else void exitPlan(); input.current?.focus({ preventScroll: true }) }} />}
       </div>
-      <div className={controls['footer-side']}>
+      <div className={`${controls['footer-side']} ${styles['message-tools']}`}>
         <CodingAgentContextUsage usage={usage} compacting={compacting} />
         <CodingAgentModelPicker value={displayed} models={models} previousEffort={reasoning ? reasoning.previous : settings.previous_effort}
           disabled={disabled || !canSelectOptions} open={modelOpen} onOpenChange={setModelOpen} apply={applyOptions} />
-        <div className={styles['submit-actions']}>
-          {canQueue && <Tooltip trigger={['hover', 'focus']} title={queue.available
-            ? <>{t('codingAgent.queue')}<kbd className={styles['action-shortcut']}>Ctrl+Enter</kbd></>
-            : t(queue.loading ? 'codingAgent.loading' : 'codingAgent.queueUnavailable')}>
-            <Button type="text" className={styles['secondary-action']} aria-label={t('codingAgent.queue')} aria-keyshortcuts="Control+Enter"
-              icon={<ListPlus size={17} aria-hidden="true" />} disabled={!queueEnabled} onClick={() => void submit('queue-add')} />
+        <div className={styles['submit-actions']} data-queue={canQueue || undefined}>
+          {canQueue && <Tooltip trigger={['hover', 'focus']} title={<>{t('codingAgent.queue')}<kbd className={styles['action-shortcut']}>Ctrl+Enter</kbd></>}>
+            <Button type="text" className={styles['queue-action']} aria-label={t('codingAgent.queue')} aria-keyshortcuts="Control+Enter"
+              icon={<ListPlus size={16} aria-hidden="true" />} disabled={!queueEnabled}
+              onClick={event => { if (event.detail <= 1) sendDraft('queue-add') }} />
           </Tooltip>}
           {primaryAction}
         </div>

@@ -1,6 +1,6 @@
 import { useContext, useEffect, useEffectEvent, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Button, Drawer, Input, Modal } from 'antd'
-import { Folder, FolderOpen, RefreshCw, Settings2, Unplug } from 'lucide-react'
+import { Button, Drawer, Modal } from 'antd'
+import { Folder, RefreshCw, Settings2, Unplug } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGateway, CodingAgentWorkspaceGateway } from '#entities/coding-agent'
 import type { CodingAgentProject } from '#common/coding-workspace'
@@ -9,7 +9,8 @@ import { CodingAgentHost } from './hostControls'
 import { getTermousBridge } from '#shared/bridge'
 import { useElementWidth, usePersistentBooleanState, useRafResizablePanelWidth } from '#shared/hooks'
 import { codingAgentEngineId, codingAgentSourceKey } from '#common/coding-agent'
-import { FeedbackMessageScope, modalSurfaceStyles, PanelToggleButton, SelectControl, SidebarResizeHandle } from '#shared/ui'
+import { FeedbackMessageScope, modalSurfaceStyles, PanelToggleButton, SidebarResizeHandle } from '#shared/ui'
+import { uniqueDirectories } from '../model/sessionDirectories'
 import { useCodingAgent } from '../model/useCodingAgent'
 import { useCodingAgentDirectory } from '../model/useCodingAgentDirectory'
 import { useCodingAgentSettingsContext } from '../model/useSettingsContext'
@@ -29,6 +30,7 @@ import { CodingAgentSessionList } from './sessions/CodingAgentSessionList'
 import { CodingAgentSessionHome } from './sessions/CodingAgentSessionHome'
 import { CodingAgentSessionContinue } from './sessions/CodingAgentSessionContinue'
 import { CodingAgentDirectorySidebar } from './sessions/CodingAgentDirectorySidebar'
+import { CodingAgentSessionCreateDialog } from './sessions/CodingAgentSessionCreateDialog'
 import { CodingAgentSessionRenameDialog } from './sessions/CodingAgentSessionRenameDialog'
 import { CodingAgentSessionDeleteDialog } from './sessions/CodingAgentSessionDeleteDialog'
 import { CodingAgentSessionDetailsDialog, type CodingAgentSessionDetailsTab } from './sessions/details/CodingAgentSessionDetailsDialog'
@@ -62,7 +64,8 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
 }) {
   const { t } = useTranslation(), state = useCodingAgent(api, target, workspaceApi, settingsVersion, operationStore), [modal, holder] = Modal.useModal()
   const host = useContext(CodingAgentHost)
-  const [listOpen, setListOpen] = useState(false), [create, setCreate] = useState(false), [directory, setDirectory] = useState('')
+  const [listOpen, setListOpen] = useState(false)
+  const [creation, setCreation] = useState<{ projectId: string; source: string; generation: string }>()
   const [sidebarCollapsed, setSidebarCollapsed] = usePersistentBooleanState('termous.coding-agent.sidebar-collapsed' + (host ? '.' + host.storageKey : ''), false), sidebarId = useId()
   const workspaceRef = useRef<HTMLElement>(null)
   const workspaceWidth = useElementWidth(workspaceRef)
@@ -85,7 +88,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   const engine = codingAgentEngineId(scope)
   const presentation = codingAgentEnginePresentation(engine)
   const connectionStatus = t(`codingAgent.${scope.state}`, { defaultValue: scope.state })
-  useEffect(() => { if (!state.connected) setListOpen(false) }, [state.connected])
+  useEffect(() => { if (!state.connected) { setListOpen(false); setCreation(undefined) } }, [state.connected])
   const organization = useCodingAgentDirectory(workspaceApi, scope, state.connected, state.search, state.archived, host?.storageKey, state.deletedSessions)
   const { refreshVisible } = organization
   const { refreshSelectedSession } = state
@@ -110,7 +113,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       window.clearInterval(timer)
     }
   }, [state.connected, state.snapshot.closing, refreshVisible, refreshSelectedSession])
-  const [createProject, setCreateProject] = useState('')
+  const creating = state.connected && creation?.source === codingAgentSourceKey(scope) && creation.generation === scope.generation
   const session = state.selectedSession?.id === state.selected ? state.selectedSession : state.sessions.find((s) => s.id === state.selected) ?? state.snapshot.sessions.find((s) => s.id === state.selected)
   const sessionId = session?.id
   const integrationTarget = useMemo(() => sessionId && ({ session_id: sessionId, engine_id: engine, source_id: scope.source_id, generation: scope.generation }),
@@ -179,6 +182,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     state.inspect(value)
   }
   const command = (action: CodingAgentAction, body?: Partial<CodingAgentCommand>) => state.command(action, body)
+  const inputReady = !!session?.loaded && session.input_allowed !== false && !state.snapshot.closing
   const composer = session && !sessionArchived && (!host || can('send') || can('steer')) ? <CodingAgentComposer key={`composer:${codingAgentSourceKey(scope)}:${scope.generation}:${session.id}`}
     api={api} scope={scope} sessionId={session.id} directory={session.directory} models={state.models}
     queueVersion={state.queueRevision}
@@ -188,7 +192,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
     settings={{ model: session.model, ...session.execution_settings }} context={configuration.data} usage={state.usage ?? session.usage}
     compacting={session.compacting} goal={session.goal} goalCapability={scope.capabilities.goal} retry={state.refresh}
     fullAccessEnabled={fullAccessEnabled} openMcpDetails={() => openSessionDetails(session, 'mcp')}
-    running={running} stopping={stopping} loaded={session.loaded && session.input_allowed !== false && !state.snapshot.closing} busy={state.busy}
+    running={running} stopping={stopping} loaded={inputReady} busy={state.busy}
     turnId={session.turn_id} planAvailable={planAvailable} planReview={planReview} reviewDocument={reviewDocument} drafts={state.presentation.drafts}
     draftKey={`${codingAgentSourceKey(scope)}:${session.id}`} send={command} upload={(file, signal) => api.upload(scope, file, session.id, signal)}
     onError={(error, operation) => state.report('composer', error, operation ?? 'command')} /> : null
@@ -253,21 +257,30 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   function openCreate(project?: CodingAgentProject) {
     if (host && !host.create) return
     const chosen = project ?? (host && !host.full ? organization.state.projects.find(p => host.createInProject(p.id)) : undefined)
-    setCreateProject(chosen?.id ?? '')
-    if (chosen || host) setDirectory(chosen?.directories.length === 1 ? chosen.directories[0].path : '')
     state.clear('create')
-    setListOpen(false); setCreate(true)
+    setListOpen(false)
+    setCreation({ projectId: chosen?.id ?? '', source: codingAgentSourceKey(scope), generation: scope.generation })
   }
-  async function start() {
+  function closeCreation() {
+    setCreation(current => current === creation ? undefined : current)
+  }
+  async function start(directory: string, projectId: string) {
     try {
-      const result = await state.command('start', { directory, project_id: createProject || undefined })
-      setCreate(false)
+      const result = await state.command('start', { directory, project_id: projectId || undefined })
+      closeCreation()
       organization.refresh()
       if ('organization_pending' in result && result.organization_pending) organization.setError(t('codingAgent.organizationPending'))
-      if (!host && state.settings) await state.saveSettings({ recent_directories: [directory, ...state.settings.value.recent_directories.filter(d => d !== directory)].slice(0, 20) })
     } catch (error) {
-      if (error instanceof CodingAgentPendingOperation) setCreate(false)
+      // 创建错误由工作区统一展示，回执待确认时关闭表单，避免重复创建。
+      if (error instanceof CodingAgentPendingOperation) closeCreation()
+      return
     }
+    if (host || !state.settings) return
+    const previous = state.settings.value.recent_directories
+    const recent = uniqueDirectories([directory, ...previous]).slice(0, 20)
+    if (recent.length === previous.length && recent.every((path, i) => path === previous[i])) return
+    try { await state.saveSettings({ recent_directories: recent }) }
+    catch { state.setError(t('codingAgent.recentSaveFailed')) }
   }
   const visibleOperations = state.operations.filter(operation => operation.source_id === scope.source_id &&
     (!operation.session_id || operation.session_id === state.selected || operation.action === 'start' || operation.action === 'fork' || operation.action === 'delete') &&
@@ -306,7 +319,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
   return <FeedbackMessageScope scope={feedbackScope} active={integrationActive !== false}><section
     ref={workspaceRef} className={styles.workspace} data-surface={host ? 'remote' : undefined} aria-label={t('codingAgent.title')}>
     {holder}
-    <CodingAgentWorkspaceNotices state={state} creating={create} futureTarget={state.connected && !!target && codingAgentSourceKey(target) !== codingAgentSourceKey(scope)} />
+    <CodingAgentWorkspaceNotices state={state} creating={creating} futureTarget={state.connected && !!target && codingAgentSourceKey(target) !== codingAgentSourceKey(scope)} />
     <header className={styles.header}>
       <div className={styles.heading}>
         {state.connected && <>
@@ -364,6 +377,7 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
         <CodingAgentTimeline awaitingTurn={showTurnActivity && awaitingTurn} activeTurnId={showTurnActivity && running ? session?.turn_id : undefined}
           failure={session?.failure} failed={session?.status === 'failed' || session?.status === 'systemError'}
           historyUnavailable={!!state.feedback.history}
+          canCompose={!!composer && inputReady && !session?.subagent && !running && showTurnActivity && !questionnaire && !planReview && can('send')}
           showReasoningSummaries={state.settings?.value.show_reasoning_summaries} api={api} scope={scope} session={state.selected} directory={session?.directory} key={`timeline:${scope.generation}:${state.selected}`} history={history} reading={state.reading} older={state.older} newer={state.newer} latest={state.latest} processViews={state.presentation.processViews} />
         {host && !composer && session && state.selectedSession?.id === session.id && (scope.capabilities.project_queue?.available || scope.capabilities['command/queue-add']?.available) &&
           <CodingAgentReadOnlyQueue key={session.id} api={api} scope={scope} id={session.id} version={state.queueRevision} />}
@@ -380,8 +394,9 @@ export function CodingAgentWorkspace({ api, workspaceApi, target, onOpenSettings
       </div></CodingAgentSessionFeatures>}
     </div>}
     <Drawer open={state.connected && listOpen} onClose={() => setListOpen(false)} placement="left" title={t('codingAgent.history')} styles={{ body: { padding: 0 } }} destroyOnHidden>{state.connected && listOpen && sessionList()}</Drawer>
-    <Modal rootClassName={modalSurfaceStyles.root} open={create} title={t('codingAgent.newSession')} onCancel={() => setCreate(false)} onOk={start} confirmLoading={state.busy} okButtonProps={{ disabled: !directory.trim() }} destroyOnHidden>
-      {workspaceApi && <label className={styles.field}>{t('codingAgent.project')}<SelectControl value={createProject} options={[...(!host || host.full ? [{ value: '', label: t('codingAgent.otherSessions') }] : []), ...organization.state.projects.filter(p => !host || host.createInProject(p.id)).map(project => ({ value: project.id, label: project.name }))]} onChange={value => { setCreateProject(value); const project = organization.state.projects.find(p => p.id === value); setDirectory(project?.directories.length === 1 ? project.directories[0].path : '') }} /></label>}<label className={styles.field}>{t('codingAgent.directory')}<Input value={directory} onChange={(e) => setDirectory(e.target.value)} suffix={<Button type="text" aria-label={t('codingAgent.chooseDirectory')} icon={<FolderOpen size={15} />} onClick={() => { void (host ? host.pick({ directory, projectId: createProject }) : getTermousBridge()?.files?.pickDirectory())?.then((paths) => { if (paths[0]) setDirectory(paths[0]) }).catch((e: Error) => state.setError(e.message)) }} />} /></label><SelectControl className={styles.recent} aria-label={t('codingAgent.recentDirectories')} placeholder={t('codingAgent.recentDirectories')} value={undefined} options={[...new Set([...(organization.state.projects.find(p => p.id === createProject)?.directories.map(d => d.path) ?? []), ...(state.settings?.value.recent_directories ?? [])])].map(d => ({ value: d, label: d }))} onChange={setDirectory} /></Modal>
+    {creating && <CodingAgentSessionCreateDialog initialProjectId={creation.projectId}
+      projects={workspaceApi ? organization.state.projects : undefined} recent={state.settings?.value.recent_directories ?? []}
+      busy={state.busy || state.disconnecting || state.snapshot.closing} close={closeCreation} start={start} />}
     {activeSessionSettings && session && <CodingAgentSessionSettingsDialog
       key={`${codingAgentSourceKey(scope)}:${scope.generation}:${session.id}`} engine={engine} session={session} usage={state.usage ?? session.usage}
       context={configuration.data} contextError={configuration.error} contextLoading={configuration.loading} retry={configuration.refresh}

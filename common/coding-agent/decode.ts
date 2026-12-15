@@ -297,6 +297,10 @@ export function decodeCodingAgentSettings(value: unknown): { revision: number; v
   if (s.codex !== undefined) {
     const c = record(s.codex)
     contextConfig(c.context); options(c.defaults)
+    if (c.inherit_permissions !== undefined) {
+      boolean(c.inherit_permissions)
+      if (c.inherit_permissions && Object.values(record(c.defaults)).some(Boolean)) throw new Error('CODING_AGENT_CONTRACT_INVALID')
+    }
     if (c.goal !== undefined) { const g = record(c.goal); if (g.token_budget !== undefined) { integer(g.token_budget); if (Number(g.token_budget) <= 0) throw new Error('CODING_AGENT_CONTRACT_INVALID') } }
     if (c.mode_availability !== undefined) { const modes = record(c.mode_availability); if (modes.full_access !== undefined) boolean(modes.full_access) }
   }

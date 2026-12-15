@@ -107,7 +107,7 @@ export interface CodingAgentContextConfig { window?: number; compact_limit?: num
 // 模式入口偏好与原生执行权限独立；缺省保留旧版可选择完全访问的行为。
 export interface CodingAgentModeAvailability { full_access?: boolean }
 export interface CodingAgentGoalSettings { token_budget?: number }
-export interface CodingAgentCodexSettings { context: CodingAgentContextConfig; defaults: CodingAgentOptions; mode_availability?: CodingAgentModeAvailability; goal?: CodingAgentGoalSettings }
+export interface CodingAgentCodexSettings { context: CodingAgentContextConfig; defaults: CodingAgentOptions; inherit_permissions?: boolean; mode_availability?: CodingAgentModeAvailability; goal?: CodingAgentGoalSettings }
 export interface CodingAgentSettingsPatch { show_reasoning_summaries?: boolean; installation_id?: string; executable?: string; recent_directories?: string[]; codex?: Partial<CodingAgentCodexSettings> }
 export interface CodingAgentAccessSettings { profile: string; sandbox: string; approval: string; reviewer: string; preset: string }
 export interface CodingAgentTokenBreakdown { input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null; total_tokens: number | null; reasoning_output_tokens: number | null; cache_write_input_tokens: number | null }

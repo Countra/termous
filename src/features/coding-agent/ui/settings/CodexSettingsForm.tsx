@@ -71,7 +71,11 @@ export function CodexSettingsForm({ api, saved, connection, detection, context, 
         <CodingAgentGoalSettings budget={editor.budget} disabled={disabled} change={editor.setBudget} />
       </>}
       {tab === 'defaults' && <section className={formStyles.section}>
-        <p className={formStyles.hint}>{t(context ? 'codingAgent.defaultsHint' : 'codingAgent.connectForPermissions')}</p>
+        <p className={formStyles.hint}>
+          {t(editor.defaults === undefined ? 'codingAgent.preferAutoHint' : context ? 'codingAgent.defaultsHint' : 'codingAgent.connectForPermissions')}
+          {editor.defaults !== undefined && !context?.presets.some(p => p.id === 'auto' && p.available) &&
+            <Button type="link" size="small" disabled={disabled} onClick={() => editor.setDefaults(undefined)}>{t('codingAgent.restorePermissionPreference')}</Button>}
+        </p>
         <CodingAgentPermissionSettings value={editor.defaults} context={context} scope="defaults" native={context?.native_permissions}
           disabled={disabled} fullAccessEnabled={editor.fullAccessEnabled} change={editor.setDefaults} />
       </section>}

@@ -45,6 +45,64 @@ const installationTab = () => screen.getByRole('tab', { name: 'codingAgent.insta
 const generalTab = () => screen.getByRole('tab', { name: 'codingAgent.generalSettings' })
 const executableField = () => screen.getByRole('textbox', { name: 'codingAgent.executable' })
 
+test('旧空配置优先代我审批，显式继承和恢复自动策略可分别保存', async () => {
+  const auto = { id: 'auto', available: true, options: { permissions: ':workspace', approval: 'on-request', reviewer: 'auto_review' } }
+  const ask = { id: 'ask', available: true, options: { ...auto.options, reviewer: 'user' } }
+  const f = await fixture(undefined, { context: {}, compact_scope: '', permissions: [], presets: [ask, auto], approval_policies: [], reviewers: [], warnings: [] })
+  fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.newSessionDefaults' }))
+  const button = (key: string) => screen.getByRole('button', { name: 'codingAgent.' + key })
+  expect(button('preset_auto')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText('codingAgent.preferAutoHint')).toBeVisible()
+  fireEvent.click(button('preset_auto'))
+  expect(f.save).toBeDisabled()
+  fireEvent.click(button('inherit'))
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenLastCalledWith({ codex: { defaults: {}, inherit_permissions: true } })
+  expect(button('inherit')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(button('preset_ask'))
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenLastCalledWith({ codex: { defaults: ask.options, inherit_permissions: false } })
+  expect(button('preset_ask')).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(button('preset_auto'))
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenLastCalledWith({ codex: { defaults: {}, inherit_permissions: false } })
+  expect(button('preset_auto')).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('离线可明确选择继承，收到更新后的权限配置时不混入其他策略', async () => {
+  const f = await fixture()
+  fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.newSessionDefaults' }))
+  const inherit = screen.getByRole('button', { name: 'codingAgent.inherit' })
+  expect(inherit).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(inherit)
+  act(() => f.refresh({ installation_id: '', executable: '', recent_directories: [], codex: {
+    context: {}, defaults: { permissions: ':read-only', reviewer: 'user' },
+  } }))
+  expect(inherit).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenLastCalledWith({ codex: { defaults: {}, inherit_permissions: true } })
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.restorePermissionPreference' }))
+  expect(inherit).toHaveAttribute('aria-pressed', 'false')
+  expect(screen.getByText('codingAgent.preferAutoHint')).toBeVisible()
+  fireEvent.click(f.save)
+  await waitFor(() => expect(f.save).toBeDisabled())
+  expect(f.persist).toHaveBeenLastCalledWith({ codex: { defaults: {}, inherit_permissions: false } })
+})
+
+test('当前目录禁用代我审批时，仍可恢复新会话偏好，不启用受限预设', async () => {
+  const auto = { id: 'auto', available: false, options: { permissions: ':workspace', reviewer: 'auto_review' } }
+  const f = await fixture(undefined, { context: {}, compact_scope: '', permissions: [], presets: [auto], approval_policies: [], reviewers: [], warnings: [] })
+  fireEvent.click(screen.getByRole('tab', { name: 'codingAgent.newSessionDefaults' }))
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.inherit' }))
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.restorePermissionPreference' }))
+  expect(screen.getByRole('button', { name: 'codingAgent.preset_auto' })).toBeDisabled()
+  expect(f.save).toBeDisabled()
+})
+
 test('安装路径与预算跨页保留，手动保存时只提交一次', async () => {
   const f = await fixture(40000)
   fireEvent.change(budgetField(), { target: { value: '60000' } })

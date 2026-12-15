@@ -103,7 +103,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
     },
     operation,
     settingsContext: (scope, directory, signal) => call(Action.SETTINGS_CONTEXT, { ...scopeRequest(scope), management: { sourceId: scope.source_id, directory } }, signal).then(decodeCodingAgentSettingsContext),
-    async settings() { return { revision: 0, value: { installation_id: '', executable: '', recent_directories: initial.grants.map(g => g.directory).filter(Boolean),
+    async settings() { return { revision: 0, value: { installation_id: '', executable: '', recent_directories: [],
       show_reasoning_summaries: preferences.reasoning, codex: { defaults: {}, context: {}, mode_availability: { full_access: preferences.fullAccess } } } } },
     async saveSettings() { throw new Error('coding_settings_host_only') },
     async discardUpload(scope, id, sessionId) { await call(Action.ATTACHMENT_DROP, { ...scopeRequest(scope, sessionId), operationId: id }) },
