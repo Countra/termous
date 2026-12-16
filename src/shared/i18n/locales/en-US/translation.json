@@ -4312,7 +4312,6 @@
   },
   "proxies": {
     "manage": "Manage proxies",
-    "shortLabel": "Proxies",
     "list": "Proxy list",
     "add": "Add proxy",
     "new": "New proxy",

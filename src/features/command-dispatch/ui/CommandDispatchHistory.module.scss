@@ -1,30 +1,17 @@
 .trigger {
   display: inline-flex;
+  width: 28px;
   height: 28px;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  justify-content: center;
   border: 0;
   border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  font: inherit;
-  font-size: 12px;
-  padding: 0 7px;
+  padding: 0;
   transition: background-color 120ms ease, color 120ms ease;
-}
-
-.trigger small {
-  min-width: 17px;
-  border-radius: 5px;
-  background: var(--row-hover-bg);
-  line-height: 17px;
-  padding-inline: 3px;
-  box-sizing: border-box;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
 }
 
 .trigger:hover {
@@ -242,19 +229,6 @@
   color: var(--text-muted);
   font-size: 12px;
   text-align: center;
-}
-
-@container command-console (width <= 760px) {
-  .trigger > span,
-  .trigger > small {
-    display: none;
-  }
-
-  .trigger {
-    width: 28px;
-    justify-content: center;
-    padding: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

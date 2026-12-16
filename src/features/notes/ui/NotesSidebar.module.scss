@@ -1,4 +1,5 @@
 @use '../../../shared/styles/sidebar-row' as sidebar-row;
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
 
 .sidebar {
   display: flex;
@@ -20,7 +21,7 @@
 }
 
 .sidebar-heading {
-  min-height: 54px;
+  min-height: sidebar.$header-height;
   justify-content: space-between;
   padding-inline-start: var(--notes-sidebar-heading-inset, 14px);
 }
@@ -33,10 +34,7 @@
 }
 
 .sidebar-heading h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 650;
-  line-height: 1.25;
+  @include sidebar.heading;
 }
 
 .new-note:global(.ant-btn) {

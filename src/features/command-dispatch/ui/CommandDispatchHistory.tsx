@@ -1,4 +1,4 @@
-import { Input, type InputRef } from 'antd'
+import { Input, Tooltip, type InputRef } from 'antd'
 import { Check, History, Search } from 'lucide-react'
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -95,12 +95,12 @@ export function CommandDispatchHistory({ tasks, selectedTaskId, onSelect }: Comm
         </section>
       }
     >
-      <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open} aria-label={t('commandDispatch.taskList')}
-        title={t('commandDispatch.taskList')} onKeyDownCapture={handleEscape}>
-        <History size={15} aria-hidden="true" />
-        <span>{t('commandDispatch.taskList')}</span>
-        <small>{tasks.length}</small>
-      </button>
+      <Tooltip title={open ? null : `${t('commandDispatch.taskList')} · ${tasks.length}`} trigger={['hover', 'focus']}>
+        <button ref={triggerRef} type="button" className={styles.trigger} aria-expanded={open}
+          aria-label={t('commandDispatch.taskList')} onKeyDownCapture={handleEscape}>
+          <History size={15} aria-hidden="true" />
+        </button>
+      </Tooltip>
     </FilterPopover>
   )
 }

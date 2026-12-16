@@ -30,6 +30,7 @@ test('按连接区分同名设备，在按钮旁确认后只断开选中连接',
   renderConnections()
 
   const trigger = screen.getByRole('button', { name: '远控连接，已连接 1 条' })
+  expect(trigger).toHaveTextContent(/^1$/)
   fireEvent.click(trigger)
   const host = within(await screen.findByRole('region', { name: '接入本机' }))
   await waitFor(() => expect(host.getByText('开发电脑')).toBeVisible())
@@ -267,6 +268,7 @@ test('默认展示可远控设备，排除本机以及离线、未授权或不�
   expect(devices).not.toHaveBeenCalled()
 
   const trigger = screen.getByRole('button', { name: '远控连接，已连接 0 条' })
+  expect(trigger).toHaveTextContent(/^$/)
   fireEvent.click(trigger)
   expect(await screen.findByRole('tab', { name: '在线设备', selected: true })).toBeInTheDocument()
   const panel = within(screen.getByRole('tabpanel', { name: '在线设备' }))

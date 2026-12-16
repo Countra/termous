@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Alert, Button, QRCode, Spin } from 'antd'
 import { CheckCircle2, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -6,8 +6,11 @@ import type { CloudGateway } from '#entities/cloud'
 import type { CloudQRLogin, CloudQRLoginInput } from '#common/contracts'
 import styles from './AccountQRLogin.module.scss'
 import { cloudOperationErrorCode } from '../model/useCloudOperationFeedback'
+import { useQRCountdown } from '../model/useQRCountdown'
 
 const pending = (state?: string) => ['pending', 'scanned', 'preparing', 'ready'].includes(state ?? '')
+// 剩余秒数和状态变化不需要重绘相同的二维码。
+const LoginCode = memo(QRCode)
 
 export function AccountQRLogin({ api, generation, reauthenticate }: { api: CloudGateway; generation: string; reauthenticate: boolean }) {
   const { t, i18n } = useTranslation()
@@ -15,14 +18,12 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
   const [initial, setInitial] = useState<CloudQRLogin>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [now, setNow] = useState(performance.now())
   const attached = useRef(false)
   const lifetime = useRef<symbol | undefined>(undefined)
   const item = status?.generation === generation ? status.qr_login ?? initial : undefined
-  // 同一状态随其他账号事件重复发布时，不重置剩余时长。
-  const observed = useMemo(() => ({ id: item?.id, revision: item?.revision, expiresAt: item?.expires_at, seconds: item?.remaining_seconds ?? 0, at: performance.now() }), [item?.id, item?.revision, item?.remaining_seconds, item?.expires_at])
+  const remaining = useQRCountdown(pending(item?.state) ? item : undefined)
   const itemRef = useRef(item)
-  useEffect(() => { itemRef.current = item; setNow(performance.now()) }, [item])
+  useEffect(() => { itemRef.current = item }, [item])
   const release = useCallback((value?: CloudQRLogin) => {
     const snapshot = api.getStatus()
     if (snapshot?.generation !== generation) return
@@ -54,7 +55,7 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
           return
         }
         itemRef.current = next
-        setInitial(next); setNow(performance.now())
+        setInitial(next)
         if (document.hidden) void api.qrLogin({ generation, action: 'watch', id: next.id, watching: false }).catch(fail)
       }).catch(fail).finally(() => { if (!disposed) setBusy(false) })
     })
@@ -63,9 +64,8 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
       if (value) void api.qrLogin({ generation, action: 'watch', id: value.id, watching: !document.hidden }).catch(fail)
     }
     document.addEventListener('visibilitychange', visibility)
-    const timer = window.setInterval(() => setNow(performance.now()), 1000)
     return () => {
-      disposed = true; attached.current = false; window.clearInterval(timer); document.removeEventListener('visibilitychange', visibility)
+      disposed = true; attached.current = false; document.removeEventListener('visibilitychange', visibility)
       queueMicrotask(() => {
         if (!attached.current) release(itemRef.current ?? received)
       })
@@ -79,7 +79,7 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
     try {
       const next = await api.qrLogin({ generation, action, id: item?.id, reauthenticate })
       if (current()) {
-        itemRef.current = next; setInitial(next); setNow(performance.now())
+        itemRef.current = next; setInitial(next)
         if (document.hidden) await api.qrLogin({ generation, action: 'watch', id: next.id, watching: false })
       }
       else if (!attached.current) release(next)
@@ -90,7 +90,6 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
     }
     finally { if (current()) setBusy(false) }
   }
-  const remaining = item ? Math.max(0, Math.ceil((observed.seconds * 1000 - Math.max(0, now - observed.at)) / 1000)) : 0
   const completed = item?.state === 'completed'
   const timedOut = !!item && pending(item.state) && remaining === 0
   const terminal = !!item && (!pending(item.state) && !['approved', 'issued', 'completed'].includes(item.state) || timedOut)
@@ -101,11 +100,11 @@ export function AccountQRLogin({ api, generation, reauthenticate }: { api: Cloud
   const hint = completed ? 'completedHint' : terminal ? 'refreshHint' : ['approved', 'issued'].includes(state) ? 'completingHint' : scanned ? 'confirmHint' : 'hint'
   return <div className={`${styles.panel}${scanned || terminal ? ` ${styles.compact}` : ''}`}>
     <div className={`${styles.code} ${showCode ? styles['has-code'] : ''} ${scanned || terminal ? styles['status-icon'] : ''}`}>
-      {showCode && item?.qr_code ? <QRCode size={208} value={item.qr_code} color="#0F1116" bgColor="#FFFFFF" bordered={false} /> : <div className={styles.placeholder}>{terminal ? <Smartphone size={40} aria-hidden="true" /> : scanned ? <CheckCircle2 size={40} aria-hidden="true" /> : <Spin size="large" />}</div>}
+      {showCode && item?.qr_code ? <LoginCode size={208} value={item.qr_code} color="#0F1116" bgColor="#FFFFFF" bordered={false} /> : <div className={styles.placeholder}>{terminal ? <Smartphone size={40} aria-hidden="true" /> : scanned ? <CheckCircle2 size={40} aria-hidden="true" /> : <Spin size="large" />}</div>}
     </div>
     <div className={styles.details}>
       <div className={styles.status}><strong role="status">{t(`cloud.qr.${state}`)}</strong><p>{t(`cloud.qr.${hint}`)}</p>
-        {item && !terminal && pending(item.state) && <small>{t('cloud.qr.remaining', { seconds: remaining })}</small>}
+        {item && !terminal && pending(item.state) && <small role="timer">{t('cloud.qr.remaining', { seconds: remaining })}</small>}
       </div>
       {scanned && !completed && <div className={styles.pair}><span>{t('cloud.qr.checkCode')}</span><strong>{item.pairing_code}</strong></div>}
       {code && <Alert showIcon type="error" title={t(i18n.exists(`cloud.errors.${code}`) ? `cloud.errors.${code}` : 'cloud.errors.local_failed')} />}

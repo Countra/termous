@@ -80,10 +80,6 @@
   container: hosts-list / inline-size;
 }
 
-@container hosts-list (width < 394px) {
-  .host-proxy-manager-trigger > span:last-child { display: none; }
-}
-
 @container hosts-list (width < 360px) {
   .host-panel-heading { gap: 6px; }
   .host-panel-heading-icon { display: none; }

@@ -150,6 +150,18 @@ describe('主机管理工作区', () => {
     vi.clearAllMocks()
   })
 
+  it('目录工具栏仅显示图标，保留各入口的名称与弹窗语义', () => {
+    render(<HostManagementWorkspace {...createProps()} entryIntent={null} />)
+    const catalog = within(screen.getByRole('region', { name: 'hosts.list' }))
+    expect(catalog.getByRole('button', { name: 'hosts.filterTitle' })).toHaveTextContent(/^$/)
+    for (const name of ['commandEnvironmentManager.manage', 'proxies.manage', 'hosts.iconLibrary.manage', 'hosts.manageGroups']) {
+      const button = catalog.getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+      expect(button).toHaveTextContent(/^$/)
+      expect(button.querySelector('svg')).toBeInTheDocument()
+    }
+  })
+
   it('从目录打开环境管理时保留主机编辑草稿，关闭后恢复导航', () => {
     const props = createProps()
     const onBlocked = vi.fn()
@@ -157,8 +169,6 @@ describe('主机管理工作区', () => {
       data={{ ...props.data, hostAssets: [assetFromHost(host)] }} onNavigationBlockedChange={onBlocked} />)
     fireEvent.click(screen.getByText('修改访问草稿'))
     const manage = screen.getByRole('button', { name: 'commandEnvironmentManager.manage' })
-    expect(manage).toHaveAttribute('aria-haspopup', 'dialog')
-    expect(manage).toHaveTextContent(/^$/)
     fireEvent.click(manage)
     expect(onBlocked).toHaveBeenLastCalledWith(true)
     fireEvent.click(screen.getByText('关闭执行环境'))

@@ -216,6 +216,7 @@ test('嵌套弹窗与抽屉只在面板上合并窗口命中样式，保留业�
   expect(parent.closest('.ant-modal-container')).toHaveClass(panelClass)
   expect(child.closest('.ant-modal-container')).toHaveClass(panelClass, 'client-panel')
   expect(drawer.closest('.ant-drawer-section')).toHaveClass(panelClass, 'logs-panel')
+  expect(drawer.closest<HTMLElement>('.ant-drawer-content-wrapper')?.style.boxShadow).toBe('var(--shadow-soft)')
   expect(document.querySelectorAll(`.ant-modal-mask.${panelClass}, .ant-drawer-mask.${panelClass}`)).toHaveLength(0)
 
   await user.click(child)

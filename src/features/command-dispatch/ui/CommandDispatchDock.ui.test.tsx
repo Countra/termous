@@ -728,9 +728,9 @@ describe('会话命令台输入与指定目标交互', () => {
     const { container } = renderDock(4)
     const dock = container.querySelector('[data-command-dispatch-dock]')!
     expect(dock.children).toHaveLength(2)
-    expect(dock.querySelector('header')).toContainElement(
-      screen.getByRole('button', { name: 'commandDispatch.taskList' }),
-    )
+    const history = screen.getByRole('button', { name: 'commandDispatch.taskList' })
+    expect(dock.querySelector('header')).toContainElement(history)
+    expect(history).toHaveTextContent(/^$/)
   })
 
   it('输出截断警告保持可读并支持键盘聚焦', () => {
@@ -745,7 +745,9 @@ describe('会话命令台输入与指定目标交互', () => {
   it('历史命令只填入并聚焦编辑器，不直接执行或修改目标范围', () => {
     runtime.task = dispatchTask()
     renderDock(4)
-    fireEvent.click(screen.getByRole('button', { name: 'commandDispatch.reuseCommand' }))
+    const reuse = screen.getByRole('button', { name: 'commandDispatch.reuseCommand' })
+    expect(reuse).toHaveTextContent(/^$/)
+    fireEvent.click(reuse)
     const input = screen.getByLabelText('commandDispatch.commandInput')
     expect(input).toHaveValue('example')
     expect(input).toHaveFocus()
@@ -843,7 +845,9 @@ describe('会话命令台输入与指定目标交互', () => {
     fireEvent.click(screen.getByRole('button', { name: 'commandDispatch.interruptTarget' }))
     expect(runtime.interruptTarget).toHaveBeenCalledWith('session-1')
     expect(runtime.interruptTask).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'commandDispatch.interruptAll' }))
+    const interruptAll = screen.getByRole('button', { name: 'commandDispatch.interruptAll' })
+    expect(interruptAll).toHaveTextContent(/^$/)
+    fireEvent.click(interruptAll)
     expect(runtime.interruptTask).toHaveBeenCalledOnce()
   })
 })

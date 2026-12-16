@@ -4297,7 +4297,6 @@
   },
   "proxies": {
     "manage": "管理代理",
-    "shortLabel": "代理",
     "list": "代理列表",
     "add": "新增代理",
     "new": "新增代理",

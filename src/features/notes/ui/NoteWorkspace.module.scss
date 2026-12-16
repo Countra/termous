@@ -23,7 +23,7 @@
 }
 
 .toolbar {
-  min-height: 54px;
+  min-height: sidebar.$header-height;
   flex: none;
   justify-content: space-between;
   gap: 12px;

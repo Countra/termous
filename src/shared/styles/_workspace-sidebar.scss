@@ -1,4 +1,12 @@
 $header-start: 46px;
+$header-height: 48px;
+
+@mixin heading {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 22px;
+}
 
 @mixin width($expanded-width) {
   --workspace-sidebar-width: calc(#{$expanded-width} * var(--workspace-sidebar-progress, 1));
@@ -11,10 +19,10 @@ $header-start: 46px;
   }
 }
 
-@mixin toggle($top: 9px) {
+@mixin toggle {
   position: absolute;
   z-index: 3;
-  inset-block-start: $top;
+  inset-block-start: calc((#{$header-height} - var(--panel-toggle-size, 30px)) / 2);
   inset-inline-start: 8px;
 }
 

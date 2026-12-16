@@ -1,5 +1,5 @@
 import { Tooltip } from 'antd'
-import { ArrowUpRight, Boxes, CircleStop, ClipboardCopy, History, FolderCog, LoaderCircle, SquareTerminal, TriangleAlert } from 'lucide-react'
+import { ArrowUpRight, Boxes, CircleStop, ClipboardCopy, History, FolderCog, LoaderCircle, OctagonX, SquareTerminal, TriangleAlert } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { describeCommandEnvironment, type AppTheme, type TerminalSettings } from '#common/contracts'
@@ -61,6 +61,7 @@ export function CommandDispatchResults({
   const running = task && !isCommandDispatchTaskTerminal(task.status)
   const interruptLabel = state.interruptingTask ? t('commandDispatch.interrupting')
     : t(task?.total_targets === 1 ? 'commandDispatch.interrupt' : 'commandDispatch.interruptAll')
+  const InterruptIcon = task && task.total_targets > 1 ? OctagonX : CircleStop
   const activeIndex = task?.targets.findIndex(target => target.session_id === activeResultSessionId) ?? -1
   const resultUnknown = state.errorCode === 'COMMAND_DISPATCH_RESULT_UNKNOWN'
   const emptyTitle = resultUnknown
@@ -131,7 +132,6 @@ export function CommandDispatchResults({
                 onClick={() => onReuseCommand(task.command)}
               >
                 <ClipboardCopy size={14} aria-hidden="true" />
-                <span>{t('commandDispatch.reuseCommand')}</span>
               </button>
             </Tooltip>
             {running && task.interruptible ? (
@@ -143,8 +143,9 @@ export function CommandDispatchResults({
                   disabled={state.interruptingTask}
                   onClick={onInterruptTask}
                 >
-                  <CircleStop size={14} aria-hidden="true" />
-                  <span>{interruptLabel}</span>
+                  {state.interruptingTask
+                    ? <LoaderCircle className={styles.loading} size={14} aria-hidden="true" />
+                    : <InterruptIcon size={14} aria-hidden="true" />}
                 </button>
               </Tooltip>
             ) : null}

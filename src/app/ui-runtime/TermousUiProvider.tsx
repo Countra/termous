@@ -30,7 +30,10 @@ const collapseConfig: Pick<CollapseProps, 'expandIcon'> = {
 }
 
 const modalConfig = { classNames: { container: styles['overlay-panel'] } }
-const drawerConfig = { classNames: { section: styles['overlay-panel'] } }
+const drawerConfig = {
+  classNames: { section: styles['overlay-panel'] },
+  styles: { wrapper: { boxShadow: 'var(--shadow-soft)' } },
+}
 
 const popupRootClass = termousPopupProps.classNames.root
 const dropdownConfig = { classNames: { root: popupRootClass } }
