@@ -40,6 +40,10 @@ pnpm run test:system-clipboard:electron
 
 统一构建工具在 Renderer 构建后执行 preload 和 ASAR Worker 验收，读取同一受管输出目录。六个沙箱入口清单位于 `scripts/build/preload-entries.mjs`，构建、检查与运行验收共用该清单。
 
+默认的 `test:preloads:electron` 使用进程内剪贴板，通过正式 preload 和主进程 IPC 验证长文本、空文本、异步完成、来源校验、错误传播及启动诊断复制。输出中的 `fixture_clipboard:true` 表示未读写系统剪贴板。
+
+升级 Electron 或排查平台兼容性时，可在隔离桌面运行 `pnpm run test:preloads:electron --native-clipboard`。该命令会覆盖系统剪贴板，请先确认没有需要保留的内容，并暂停剪贴板同步。只有输出 `native_text_clipboard:true` 才表示系统剪贴板读写通过。`test:system-clipboard:electron` 单独验证能力状态广播。
+
 Linux 受限 CI 可通过现有 `TERMOUS_ELECTRON_ACCEPTANCE_NO_SANDBOX=1` 让工具链显式调用 `test:preloads:electron --no-os-sandbox`。此模式仅证明 preload JavaScript 与 IPC 工作，输出明确记录 `os_sandbox:false`，不能视为 Chromium OS sandbox 通过。普通本地和 Windows 验收保持沙箱；该参数不进入产品配置。
 
 独立窗口和工作流测试的开发模式需要先启动隔离预览服务 `pnpm exec node scripts/remote/preview-server.mjs`，它不启动正式或开发主程序。生产模式需要完整 Renderer 构建；构建和读取正式输出的验收应顺序执行。集成进程测试还需要合成 MCP 与进程监督服务，见 Core 的 `docs/mcp-managed-lifecycle.md`。

@@ -11,8 +11,10 @@ import { sanitizedWorkerEnvironment } from '../../electron/agent/host/workerEnvi
 const require = createRequire(import.meta.url)
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const outputs = buildOutputPaths(root)
-const args = process.argv.slice(2)
-if (args.length && (args.length !== 1 || args[0] !== '--no-os-sandbox' || process.platform !== 'linux')) throw new Error('preload 验收仅支持 Linux 显式 --no-os-sandbox')
+const args = new Set(process.argv.slice(2))
+const nativeClipboard = args.delete('--native-clipboard')
+const noSandbox = process.platform === 'linux' && args.delete('--no-os-sandbox')
+if (args.size) throw new Error('preload 验收仅支持 --native-clipboard 和 Linux 显式 --no-os-sandbox')
 await checkPreloadBundles(outputs.electron)
 await mkdir(outputs.verification, { recursive: true })
 const output = await mkdtemp(path.join(outputs.verification, 'preloads-'))
@@ -23,12 +25,13 @@ await build({ configFile: false, root, logLevel: 'warn', ssr: { noExternal: true
 } })
 const environment = sanitizedWorkerEnvironment(process.env)
 environment.TERMOUS_PRELOAD_ACCEPTANCE_DIR = outputs.electron
+environment.TERMOUS_PRELOAD_NATIVE_CLIPBOARD = nativeClipboard ? '1' : '0'
 environment.XDG_CACHE_HOME = path.join(output, 'cache')
 await mkdir(environment.XDG_CACHE_HOME)
 for (const name of ['DISPLAY', 'XAUTHORITY', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS']) {
   if (process.env[name]) environment[name] = process.env[name]
 }
-const switches = args.length ? ['--no-sandbox'] : []
+const switches = noSandbox ? ['--no-sandbox'] : []
 if (switches.length) console.log('本次仅验收沙箱 preload 的 JavaScript 与 IPC；不代表 OS sandbox 验收通过。')
 const child = spawn(require('electron'), [...switches, path.join(output, 'acceptance.mjs')], {
   cwd: root, env: environment, stdio: 'inherit', windowsHide: true,

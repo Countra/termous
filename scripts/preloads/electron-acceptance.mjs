@@ -10,10 +10,16 @@ import { registerStartupIPC } from '../../electron/startupIPC.ts'
 // Electron 启动选项会改变 argv 的位置，验收目录以入口文件的位置为准。
 const output = path.dirname(fileURLToPath(import.meta.url))
 const preloads = process.env.TERMOUS_PRELOAD_ACCEPTANCE_DIR
+const nativeClipboard = process.env.TERMOUS_PRELOAD_NATIVE_CLIPBOARD === '1'
 // 验收按顺序销毁窗口，全部探测结束后再显式退出宿主。
 app.on('window-all-closed', () => {})
 const windows = []
 const failures = []
+
+function assertClipboardText(actual, expected, stage) {
+  // 原生验收时剪贴板可能被其他应用覆盖，断言失败也不将正文写入构建日志。
+  assert.ok(actual === expected, `${stage}读回内容不符（${nativeClipboard ? '系统' : '内存'}剪贴板）`)
+}
 
 async function create(entry, sandbox = true) {
   const window = new BrowserWindow({ show: false, webPreferences: {
@@ -61,12 +67,17 @@ async function main() {
   const started = new Promise(resolve => { writeStarted = resolve })
   const pending = new Promise(resolve => { release = resolve })
   let delay = true
+  // 独立的 Electron profile 不隔离系统剪贴板。构建时只替换存储，仍经过正式 preload 和主进程 IPC。
+  assert.equal(typeof clipboard.readText, 'function')
+  assert.equal(typeof clipboard.writeText, 'function')
+  let storedText = ''
   const textClipboard = {
-    readText: () => clipboard.readText(),
+    readText: async () => nativeClipboard ? clipboard.readText() : storedText,
     writeText: async text => {
       if (rejectWrite) throw new Error('native_clipboard_fixture_failed')
       if (delay) { writeStarted(); await pending; delay = false }
-      await clipboard.writeText(text)
+      if (nativeClipboard) await clipboard.writeText(text)
+      else storedText = text
     },
   }
   const disposeText = registerTextClipboardIPC({ ipcMain, clipboard: textClipboard, trusted })
@@ -78,14 +89,15 @@ async function main() {
     assert.equal(await window.webContents.executeJavaScript('window.finished'), false)
     release()
     assert.equal(await window.webContents.executeJavaScript('window.writing'), true)
-    assert.equal(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), text)
-    await window.webContents.executeJavaScript("window.termous.clipboard.writeText('')")
-    assert.equal(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), '')
+    assertClipboardText(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), text, '长文本')
+    assert.equal(await window.webContents.executeJavaScript("window.termous.clipboard.writeText('')"), true)
+    assertClipboardText(await window.webContents.executeJavaScript('window.termous.clipboard.readText()'), '', '空文本')
     await assert.rejects(window.webContents.executeJavaScript('window.termous.clipboard.writeText(7)'), /TEXT_INVALID/)
     rejectWrite = true
     await assert.rejects(window.webContents.executeJavaScript("window.termous.clipboard.writeText('fixture')"), /native_clipboard_fixture_failed/)
     rejectWrite = false
     const untrusted = await create('preload', false)
+    await assert.rejects(untrusted.webContents.executeJavaScript('window.termous.clipboard.readText()'), /SENDER_INVALID/)
     await assert.rejects(untrusted.webContents.executeJavaScript("window.termous.clipboard.writeText('fixture')"), /SENDER_INVALID/)
     untrusted.destroy()
     const splash = await create('startup-preload')
@@ -96,14 +108,14 @@ async function main() {
       openLogs: async () => {}, exit: async () => {},
     })
     await splash.webContents.executeJavaScript('window.termousStartupBridge.copyDiagnostics()')
-    assert.equal(await clipboard.readText(), 'Termous startup acceptance')
+    assertClipboardText(await textClipboard.readText(), 'Termous startup acceptance', '启动诊断')
     rejectWrite = true
     await assert.rejects(splash.webContents.executeJavaScript('window.termousStartupBridge.copyDiagnostics()'), /native_clipboard_fixture_failed/)
     assert.equal(await window.webContents.executeJavaScript('window.termous.diagnostics.copyStartupDiagnostics()'), false)
     assert.deepEqual(failures, [])
     console.log(JSON.stringify({ passed: true, electron: process.versions.electron, node: process.versions.node,
       sandbox_preloads: sandboxPreloadEntries.length, os_sandbox: !app.commandLine.hasSwitch('no-sandbox'),
-      native_text_clipboard: true, startup_diagnostics: true, owned_ipc: true }))
+      native_text_clipboard: nativeClipboard, fixture_clipboard: !nativeClipboard, startup_diagnostics: true, owned_ipc: true }))
   } finally { disposeStartup(); disposeText() }
 }
 

@@ -67,6 +67,16 @@ it('命令台收起或没有可执行目标时讲解展开入口，环境可用�
   expect(resolveProductTourTarget(mode)).toEqual({ element: picker, description: mode.description })
 })
 
+it('目录挂载不可用时讲解文件工作区，可用后定位列表右键区域', () => {
+  const mount = buildProductTourSteps(key => key, 'files').find(item => item.id === 'filesMountDirectory')!
+  document.body.innerHTML = '<section data-tour="files-workspace"><div></div></section>'
+  const workspace = document.querySelector('section')!
+  const list = workspace.querySelector('div')!
+  expect(resolveProductTourTarget(mount)).toEqual({ element: workspace, description: mount.fallbackDescription })
+  list.dataset.tour = 'files-mount-directory'
+  expect(resolveProductTourTarget(mount)).toEqual({ element: list, description: mount.description })
+})
+
 it('远程桌面的显示设置不误选设备远控中的同名控件', () => {
   const display = buildProductTourSteps(key => key, 'desktop').find(item => item.id === 'desktopPresentation')!
   document.body.innerHTML = `

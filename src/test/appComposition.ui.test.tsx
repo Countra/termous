@@ -134,6 +134,7 @@ const testState = vi.hoisted(() => {
 })
 
 vi.mock('antd', () => ({
+  QRCode: () => <canvas />,
   Tooltip: ({ children }: { children: ReactNode }) => children,
   App: {
     useApp: () => ({
@@ -506,13 +507,14 @@ vi.mock('#pages/files', () => ({
       >
         Files
         <button type="button" onClick={onOpenFileSessionLauncher}>files-connect</button>
-        {testState.productTourPageHarness ? (
-          ['files-bookmarks', 'files-local-directory', 'files-transfers'].map((anchor) => (
+        {testState.productTourPageHarness ? <>
+          {['files-bookmarks', 'files-local-directory', 'files-transfers'].map((anchor) => (
             <button key={anchor} type="button" data-tour={anchor} onClick={() => void testState.action()}>
               {anchor}
             </button>
-          ))
-        ) : null}
+          ))}
+          <div data-tour="files-mount-directory" onContextMenu={() => void testState.action()} />
+        </> : null}
       </div>
     )
   },
@@ -1419,14 +1421,14 @@ describe('应用运行时组合合同', () => {
     render(<App />)
     const filesSteps = buildProductTourSteps((key) => key).filter((step) => step.route === 'files')
     expect(filesSteps.map((step) => step.id)).toEqual([
-      'files', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers',
+      'files', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers', 'filesMountDirectory',
     ])
 
     act(() => testState.productTourProps?.onSessionChange?.(true))
     for (const step of filesSteps) {
       const signal = new AbortController().signal
       await act(async () => {
-        await testState.productTourProps?.onPrepareStep(step, signal)
+        expect(await testState.productTourProps?.onPrepareStep(step, signal)).toBe(true)
       })
       await prepareProductTourDom(step, signal)
       expect(document.querySelector(step.element!)).not.toBeNull()
