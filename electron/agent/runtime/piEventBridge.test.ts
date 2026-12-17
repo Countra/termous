@@ -27,6 +27,44 @@ test('准备阶段归属实际调用且相同轮询阶段不会重复发布', ()
   assert.equal(sink.values.length, 4)
 })
 
+test('执行环境写入、读值及无效查询的错误回显不会进入事件', () => {
+  for (const name of ['termous.environments.presets.create', 'termous.environments.values.read', 'termous.environments.get']) {
+    const sink = new EventSink()
+    const bridge = new PiEventBridge({ writer: sink, assistantMessageID: 'message', originalToolName: original => original })
+    const args = { id: 'preset', env_set: { FLAG: 'PRIVATE_VALUE' }, path_entries: ['/PRIVATE_PATH'] }
+    const assistant = assistantMessage()
+    assistant.content = [{ type: 'toolCall', id: 'call', name, arguments: args, argumentsError: 'PRIVATE_VALUE' }]
+    bridge.handle({ type: 'message_end', message: assistant })
+    bridge.handle({ type: 'tool_execution_start', toolName: name, toolCallId: 'call', args })
+    const content = [{ type: 'text' as const, text: 'PRIVATE_VALUE' }]
+    const isError = name.endsWith('.get')
+    bridge.handle({ type: 'tool_execution_end', toolCallId: 'call', toolName: name, result: { content }, isError })
+    bridge.handle({ type: 'message_end', message: { role: 'toolResult', toolName: name, toolCallId: 'call', content, isError, timestamp: 1 } })
+    assert.match(JSON.stringify(sink.values), /FLAG/u)
+    assert.doesNotMatch(JSON.stringify(sink.values), /PRIVATE_/u)
+  }
+})
+
+test('上下文参数与结果只持久化摘要，运行中仍可用原始标识', () => {
+  const sink = new EventSink()
+  const bridge = new PiEventBridge({ writer: sink, assistantMessageID: 'message', originalToolName: name => name })
+  const name = 'termous.commands.contexts.create'
+  const args = { session_id: 'target', env: { EXAMPLE: 'PRIVATE_VALUE' }, path_entries: ['/PRIVATE_PATH'] }
+  const assistant = assistantMessage()
+  assistant.content = [{ type: 'toolCall', id: 'call', name, arguments: args, argumentsError: 'PRIVATE_VALUE' }]
+  bridge.handle({ type: 'message_end', message: assistant })
+  bridge.handle({ type: 'tool_execution_start', toolName: name, toolCallId: 'call', args })
+  const content = [{ type: 'text' as const, text: '{"context_id":"PRIVATE_ID"}' }]
+  bridge.handle({ type: 'tool_execution_end', toolCallId: 'call', toolName: name, result: { content }, isError: false })
+  bridge.handle({ type: 'message_end', message: { role: 'toolResult', toolName: name, toolCallId: 'call', content, isError: false, timestamp: 1 } })
+  bridge.handle({ type: 'tool_execution_start', toolName: 'termous.commands.dispatch', toolCallId: 'use',
+    args: { target_contexts: [{ session_id: 'target', context_id: 'PRIVATE_ID' }] } })
+  assert.match(JSON.stringify(sink.values), /EXAMPLE/)
+  assert.doesNotMatch(JSON.stringify(sink.values), /PRIVATE_/)
+  assert.equal(args.env.EXAMPLE, 'PRIVATE_VALUE')
+  assert.match(content[0]!.text, /PRIVATE_ID/)
+})
+
 test('pi 事件映射流式片段、签名、Tool 时间线和累计 usage', () => {
   const sink = new EventSink()
   let now = 100

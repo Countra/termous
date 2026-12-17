@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { create } from '@bufbuild/protobuf'
 import { HostIconSchema, HostSchema } from '@termous/remote-protocol'
 import { expect, test, vi } from 'vitest'
@@ -24,6 +24,39 @@ test('按主机展示独立的终端和多引擎文件连接，禁止打开已�
   view.rerender(<RemoteHostList hosts={hosts} filter="s3" disabled={false} copy={copy} create={open} />)
   expect(screen.queryByRole('button', { name: `${copy.newTerminal} · Storage · deploy` })).toBeNull()
   expect(screen.getByText('Storage')).toBeVisible()
+})
+
+test('侧栏被控端连接收起时仍可搜索，搜索结束后恢复展开状态', () => {
+  const copy = remoteCopy('en-US')
+  const localHost = create(HostSchema, { id: 'device', name: 'Device', connections: [
+    { id: 'rdp', name: 'RDP', kind: 'desktop', engine: 'rdp', available: true },
+    { id: 'vnc', name: 'Screen Sharing', kind: 'desktop', engine: 'vnc', available: false, reason: 'remote_resource_forbidden' },
+  ] })
+  const props = { hosts: [], localHost, deviceName: 'Device', openDesktop: vi.fn(), disabled: false, copy, create: vi.fn() }
+  const view = render(<RemoteHostList {...props} filter="" />)
+  const disclosure = screen.getByRole('button', { name: copy.localConnections })
+  const rdpLabel = `${copy.newDesktop} · ${copy.localConnections} · RDP`
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('button', { name: rdpLabel })).not.toBeInTheDocument()
+  view.rerender(<RemoteHostList {...props} filter="rdp" />)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  const rdp = screen.getByRole('button', { name: rdpLabel })
+  expect(within(rdp).getAllByText('RDP', { exact: true })).toHaveLength(2)
+  fireEvent.click(rdp)
+  expect(props.create).toHaveBeenCalledExactlyOnceWith('rdp', 'desktop')
+  view.rerender(<RemoteHostList {...props} filter="" />)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(disclosure)
+  fireEvent.click(screen.getByRole('button', { name: copy.deviceDesktop }))
+  expect(props.openDesktop).toHaveBeenCalledOnce()
+  const unavailable = screen.getByRole('button', { name: `${copy.newDesktop} · ${copy.localConnections} · Screen Sharing` })
+  expect(unavailable).toBeDisabled()
+  expect(within(unavailable).getByText('VNC')).toBeVisible()
+  expect(unavailable).toHaveTextContent(copy.profileNotAuthorized)
+  view.rerender(<RemoteHostList {...props} filter="absent" />)
+  expect(screen.queryByRole('region', { name: copy.localConnections })).not.toBeInTheDocument()
+  view.rerender(<RemoteHostList {...props} filter="" />)
+  expect(screen.getByRole('button', { name: copy.localConnections })).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('自定义图标展示于主机左侧，替换和移除立即失效旧图标，失败回退', async () => {

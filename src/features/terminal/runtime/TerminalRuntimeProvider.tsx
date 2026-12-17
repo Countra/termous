@@ -124,6 +124,7 @@ interface ViewportState {
   active: boolean
   completionActive: boolean
   completionVisible: boolean
+  sizeReported: boolean
   onResize?: (cols: number, rows: number) => void
 }
 
@@ -462,12 +463,16 @@ export function TerminalRuntimeProvider({
 
   const sendResize = useCallback((entry: TerminalEntry) => {
     const { terminal, lastSize } = entry
-    if (terminal.cols === lastSize.cols && terminal.rows === lastSize.rows) {
-      return
+    const changed = terminal.cols !== lastSize.cols || terminal.rows !== lastSize.rows
+    const viewport = getViewportForSession(entry.sessionId)
+    // 新激活的视口也要收到首次实测尺寸，远端 PTY 仍按会话去重。
+    if (viewport?.onResize && (changed || !viewport.sizeReported)) {
+      viewport.sizeReported = true
+      viewport.onResize(terminal.cols, terminal.rows)
     }
+    if (!changed) return
     lastSize.cols = terminal.cols
     lastSize.rows = terminal.rows
-    getViewportForSession(entry.sessionId)?.onResize?.(terminal.cols, terminal.rows)
     entry.transport.sendResize(terminal.cols, terminal.rows)
   }, [getViewportForSession])
 
@@ -1082,11 +1087,14 @@ export function TerminalRuntimeProvider({
           if (terminal.hasSelection()) {
             scopes.push('terminal.selection')
           }
-          if (canAcceptTerminalInput(entry) && entry.transport.isLive()) {
+          const writable = canAcceptTerminalInput(entry) && entry.transport.isLive()
+          if (writable) {
             scopes.push('terminal.writable')
           }
           if (
-            isCompletionInteractionActive(sessionId)
+            writable
+            && terminal.buffer.active.type === 'normal'
+            && isCompletionInteractionActive(sessionId)
             && completionRuntime.getSnapshot(sessionId).items.length > 0
           ) {
             scopes.push('terminal.completion.visible')
@@ -1208,12 +1216,6 @@ export function TerminalRuntimeProvider({
             }
           }
         }
-        if (event.type === 'keydown' && isCompletionInteractionActive(sessionId)) {
-          if (event.key === 'Tab') {
-            completionRuntime.closeSuggestions(sessionId)
-            return true
-          }
-        }
         const result = shortcutRuntime.dispatch(normalizeTerminalClipboardKeyEvent(event, shortcutPlatform), {
           adapterId: `xterm:${sessionId}`,
           editable: false,
@@ -1222,6 +1224,9 @@ export function TerminalRuntimeProvider({
           event.preventDefault()
           event.stopPropagation()
           return false
+        }
+        if (event.type === 'keydown' && event.key === 'Tab' && isCompletionInteractionActive(sessionId)) {
+          completionRuntime.closeSuggestions(sessionId)
         }
         // 输入锁定时保留浏览器的 Tab 导航，让键盘可以离开终端并到达收回按钮。
         if (entry.inputLock.locked && event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -1370,6 +1375,7 @@ export function TerminalRuntimeProvider({
         completionVisible: previous?.sessionId === sessionId
           ? previous.completionVisible
           : false,
+        sizeReported: false,
         onResize,
       })
       syncViewports()

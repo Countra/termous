@@ -1,14 +1,15 @@
 import { Save } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HostProvisionInput } from '#entities/host-asset'
 import { ConfirmDialog } from '#shared/ui'
 import {
   addHostCreationSSH, addHostCreationRemoteDesktop, createHostCreationDraft, isHostCreationDirty,
-  normalizeHostProvisionInput, removeHostCreationConnection, setHostCreationDefault, validateHostCreationDraft,
+  normalizeHostProvisionInput, removeHostCreationConnection, setHostCreationDefault, updateHostCreationSSH, validateHostCreationDraft,
   type HostCreationDraft,
 } from '../model/hostCreation.ts'
 import type { HostManagementData } from '../model/types.ts'
+import type { RequestSSHCredentialCreation, RestoreSSHCredentialFocus } from '../model/useHostCredentialCreation.ts'
 import { HostAssetForm } from './HostAssetForm.tsx'
 import { HostDraftConnectionCatalog, type HostDraftConnectionSelection } from './HostDraftConnectionCatalog.tsx'
 import { HostDraftConnectionEditor } from './HostDraftConnectionEditor.tsx'
@@ -25,10 +26,11 @@ interface HostCreateEditorProps {
   onCreateGroup: (name: string) => Promise<{ id: string; name: string }>
   onManageIcons: () => void
   onManageProxies: () => void
+  onCreateSSHCredential?: RequestSSHCredentialCreation
 }
 
 export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate, onDirtyChange,
-  onProtectedIconIdChange, onCreateGroup, onManageIcons, onManageProxies }: HostCreateEditorProps) {
+  onProtectedIconIdChange, onCreateGroup, onManageIcons, onManageProxies, onCreateSSHCredential }: HostCreateEditorProps) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState(createHostCreationDraft)
   const [section, setSection] = useState<HostEditorSection>('asset')
@@ -42,10 +44,18 @@ export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate,
   const returnFocusRef = useRef('')
   const submittingRef = useRef(false)
   const connectionSetupChoiceMadeRef = useRef(false)
+  const credentialTargetRef = useRef<{ draft: HostCreationDraft; profileId: string } | null>(null)
   const validation = useMemo(() => validateHostCreationDraft(draft, {
     sshProfiles: data.sshAccessProfiles, credentials: data.credentials, proxies: data.proxies,
   }), [draft, data.sshAccessProfiles, data.credentials, data.proxies])
   const dirty = isHostCreationDirty(draft)
+
+  useLayoutEffect(() => {
+    credentialTargetRef.current = section === 'connections' && selection?.kind === 'ssh'
+      ? { draft, profileId: selection.id }
+      : null
+    return () => { credentialTargetRef.current = null }
+  }, [draft, section, selection])
 
   useEffect(() => {
     if (focusRequest === 0) return
@@ -69,6 +79,32 @@ export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate,
     setError('')
     onDirtyChange(isHostCreationDirty(next))
     onProtectedIconIdChange(next.host.icon_id)
+  }
+  const createSSHCredential = (profileId: string, restoreFocus: RestoreSSHCredentialFocus) => {
+    const profile = draft.ssh.find((item) => item.id === profileId)
+    if (!profile || busy || submittingRef.current || !onCreateSSHCredential) return
+    const sessionId = draft.clientRequestId
+    const type = profile.draft.auth_method
+    onCreateSSHCredential({
+      type,
+      restoreFocus,
+      apply: (credential) => {
+        const target = credentialTargetRef.current
+        if (target?.draft.clientRequestId !== sessionId || target.profileId !== profileId
+          || target.draft.ssh.find((item) => item.id === profileId)?.draft.auth_method !== type) return false
+
+        // 弹窗持有导航锁，回填仍需使用最新草稿，且只改当前连接的凭据字段。
+        setDraft((current) => {
+          const latest = current.ssh.find((item) => item.id === profileId)
+          return current.clientRequestId === sessionId && latest?.draft.auth_method === type
+            ? updateHostCreationSSH(current, profileId, { draft: { ...latest.draft, credential_id: credential.id } })
+            : current
+        })
+        setError('')
+        onDirtyChange(true)
+        return true
+      },
+    })
   }
   const discard = () => {
     changeDraft(createHostCreationDraft())
@@ -131,6 +167,7 @@ export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate,
           onCreateGroup={onCreateGroup} onManageIcons={onManageIcons}
         /> : selection ? <HostDraftConnectionEditor key={`${selection.kind}:${selection.id}`} draft={draft} selection={selection}
           data={data} validation={validation} submitted={submitted} busy={busy} getHostIconUrl={getHostIconUrl}
+          onCreateSSHCredential={onCreateSSHCredential ? createSSHCredential : undefined}
           onChange={changeDraft} onBack={() => {
             returnFocusRef.current = `${selection.kind}:${selection.id}`
             setSelection(null)

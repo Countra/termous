@@ -1,17 +1,15 @@
-import { Alert, Button, Input, Modal, Segmented, Select } from 'antd'
-import { KeyRound } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Alert, Button, Input, Segmented, Select, type InputRef, type RefSelectProps } from 'antd'
+import { FileKey2, LockKeyhole } from 'lucide-react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CredentialView } from '#entities/credential'
 import { customSelectStyles } from '#shared/ui'
+import type { PrivateKeyUnlockInput } from '../model/sshKeyUi.ts'
+import { CredentialDialog } from './CredentialDialog.tsx'
 import credentialStyles from './CredentialManagement.module.scss'
 import styles from './SSHKeyDialogs.module.scss'
 
 type PassphraseSource = 'existing' | 'new'
-
-export type PrivateKeyUnlockInput =
-  | { source: 'existing'; credentialId: string }
-  | { source: 'new'; passphrase: string }
 
 interface PrivateKeyPassphraseModalProps {
   open: boolean
@@ -19,6 +17,7 @@ interface PrivateKeyPassphraseModalProps {
   busy: boolean
   error: string
   credentials: CredentialView[]
+  allowNewPassphrase?: boolean
   defaultCredentialId?: string
   onCancel: () => void
   onInputChange: () => void
@@ -31,6 +30,7 @@ export function PrivateKeyPassphraseModal({
   busy,
   error,
   credentials,
+  allowNewPassphrase = true,
   defaultCredentialId,
   onCancel,
   onInputChange,
@@ -41,106 +41,122 @@ export function PrivateKeyPassphraseModal({
     () => credentials.map((credential) => ({ value: credential.id, label: credential.name })),
     [credentials],
   )
-  const [source, setSource] = useState<PassphraseSource>('new')
-  const [credentialId, setCredentialId] = useState('')
+  const [selectedSource, setSelectedSource] = useState<PassphraseSource>()
+  const [selectedId, setSelectedId] = useState<string>()
   const [passphrase, setPassphrase] = useState('')
+  const inputRef = useRef<InputRef>(null)
+  const selectRef = useRef<RefSelectProps>(null)
+  const fileNameRef = useRef(fileName)
+  const formId = useId()
+  const savedPassphraseId = useId()
+  const preferredId = defaultCredentialId && options.some((option) => option.value === defaultCredentialId)
+    ? defaultCredentialId
+    : options[0]?.value
+  const source = allowNewPassphrase && (selectedSource === 'new' || options.length === 0) ? 'new' : 'existing'
+  const credentialId = selectedId === undefined
+    ? preferredId
+    : options.find((option) => option.value === selectedId)?.value
+  const displayName = open ? fileName : fileNameRef.current
 
-  useEffect(() => {
-    if (!open) {
-      return
-    }
-    const preferredCredentialId = defaultCredentialId && options.some((option) => option.value === defaultCredentialId)
-      ? defaultCredentialId
-      : options[0]?.value ?? ''
-    setSource(preferredCredentialId ? 'existing' : 'new')
-    setCredentialId(preferredCredentialId)
-    setPassphrase('')
-  }, [defaultCredentialId, open, options])
-
-  const canConfirm = source === 'existing' ? Boolean(credentialId) : Boolean(passphrase)
+  useLayoutEffect(() => {
+    if (open) fileNameRef.current = fileName
+  }, [fileName, open])
 
   const confirm = () => {
-    if (!canConfirm || busy) {
-      return
-    }
-    if (source === 'existing') {
+    if (busy || !open) return
+    if (source === 'existing' && credentialId) {
       onConfirm({ source, credentialId })
-      return
+    } else if (source === 'new' && passphrase) {
+      onConfirm({ source, passphrase })
     }
-    onConfirm({ source, passphrase })
   }
 
   return (
-    <Modal
+    <CredentialDialog
       open={open}
-      width={480}
+      width={440}
+      icon={<LockKeyhole size={18} />}
       title={t('vault.sshKey.importPassphraseTitle')}
-      rootClassName={styles['ssh-key-passphrase-modal']}
-      destroyOnHidden
       mask={{ closable: !busy }}
+      afterOpenChange={(visible) => {
+        if (visible) (inputRef.current ?? selectRef.current)?.focus({ preventScroll: true })
+      }}
+      afterClose={() => {
+        setSelectedSource(undefined)
+        setSelectedId(undefined)
+        setPassphrase('')
+      }}
       footer={[
         <Button key="cancel" disabled={busy} onClick={onCancel}>{t('app.cancel')}</Button>,
-        <Button key="confirm" type="primary" className={styles['ssh-key-primary-action']} loading={busy} disabled={!canConfirm} onClick={confirm}>
+        <Button key="confirm" type="primary" htmlType="submit" form={formId} loading={busy}
+          disabled={busy || !(source === 'existing' ? credentialId : passphrase)}>
           {t('vault.sshKey.verifyAndImport')}
         </Button>,
       ]}
       onCancel={onCancel}
     >
-      <div className={styles['ssh-key-import-file']}>
-        <span><KeyRound size={18} aria-hidden="true" /></span>
-        <div><strong>{fileName}</strong><small>{t('vault.sshKey.encryptedKeyHint')}</small></div>
-      </div>
-      {error ? <Alert className={styles['ssh-key-modal-alert']} type="error" showIcon message={error} /> : null}
-      <div className={styles['ssh-key-unlock-method']}>
-        <span>{t('vault.sshKey.unlockMethod')}</span>
-        <Segmented<PassphraseSource>
-          block
-          value={source}
-          options={[
-            { value: 'existing', label: t('vault.sshKey.savedPassphrase'), disabled: options.length === 0 },
-            { value: 'new', label: t('vault.sshKey.newPassphrase') },
-          ]}
-          onChange={(value) => {
-            setSource(value)
-            onInputChange()
-          }}
-        />
-      </div>
-      {source === 'existing' ? (
-        <label className={styles['ssh-key-form-field']}>
-          <span>{t('vault.sshKey.savedPassphrase')}</span>
-          <Select
-            value={credentialId || undefined}
-            options={options}
-            className={`${customSelectStyles.select} termous-select`}
-            classNames={{ popup: { root: `${customSelectStyles['select-popup']} termous-select-popup ${credentialStyles['credential-passphrase-popup']}` } }}
-            placeholder={t('vault.sshKey.savedPassphrasePlaceholder')}
-            notFoundContent={t('vault.sshKey.noSavedPassphrases')}
+      <form id={formId} className={styles.stack} onSubmit={(event) => {
+        event.preventDefault()
+        confirm()
+      }}>
+        <div className={styles['import-file']} title={displayName}>
+          <FileKey2 size={16} aria-hidden="true" />
+          <span>{displayName}</span>
+        </div>
+        {allowNewPassphrase && options.length > 0 ? (
+          <Segmented<PassphraseSource> block className={styles.segmented} value={source} disabled={busy}
+            aria-label={t('vault.sshKey.unlockMethod')}
+            options={[
+              { value: 'existing', label: t('vault.sshKey.savedPassphrase') },
+              { value: 'new', label: t('vault.sshKey.newPassphrase') },
+            ]}
             onChange={(value) => {
-              setCredentialId(value)
+              setSelectedSource(value)
               onInputChange()
             }}
           />
-          <small>{t('vault.sshKey.savedPassphraseHint')}</small>
-        </label>
-      ) : (
-        <label className={styles['ssh-key-form-field']}>
-          <span>{t('vault.sshKey.passphrase')}</span>
-          <Input.Password
-            name="ssh-key-import-passphrase"
-            value={passphrase}
-            autoFocus
-            autoComplete="current-password"
-            placeholder={t('vault.sshKey.importPassphrasePlaceholder')}
-            onPressEnter={confirm}
-            onChange={(event) => {
-              setPassphrase(event.target.value)
-              onInputChange()
-            }}
-          />
-          <small>{t('vault.sshKey.newPassphraseHint')}</small>
-        </label>
-      )}
-    </Modal>
+        ) : null}
+        <div className={styles.field}>
+          {source === 'existing' ? (
+            <Select
+              id={savedPassphraseId}
+              ref={selectRef}
+              aria-label={t('vault.sshKey.savedPassphrase')}
+              value={credentialId}
+              options={options}
+              disabled={busy || options.length === 0}
+              className={`${customSelectStyles.select} termous-select`}
+              classNames={{ popup: { root: `${customSelectStyles['select-popup']} termous-select-popup ${credentialStyles['credential-passphrase-popup']}` } }}
+              placeholder={t('vault.sshKey.savedPassphrasePlaceholder')}
+              onChange={(value) => {
+                setSelectedId(value)
+                onInputChange()
+              }}
+            />
+          ) : (
+            <>
+              <label htmlFor={savedPassphraseId}>{t('vault.sshKey.passphrase')}</label>
+              <Input.Password
+                id={savedPassphraseId}
+                ref={inputRef}
+                name="ssh-key-import-passphrase"
+                value={passphrase}
+                disabled={busy}
+                autoComplete="current-password"
+                placeholder={t('vault.sshKey.importPassphrasePlaceholder')}
+                onChange={(event) => {
+                  setSelectedSource('new')
+                  setPassphrase(event.target.value)
+                  onInputChange()
+                }}
+              />
+            </>
+          )}
+          <small>{t(source === 'new' ? 'vault.sshKey.newPassphraseHint'
+            : options.length > 0 ? 'vault.sshKey.savedPassphraseHint' : 'vault.sshKey.savedPassphraseRequired')}</small>
+        </div>
+        {error ? <Alert type="error" showIcon title={error} /> : null}
+      </form>
+    </CredentialDialog>
   )
 }

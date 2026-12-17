@@ -114,6 +114,18 @@
   font-size: 12px;
 }
 
+.popup-notice {
+  position: absolute;
+  inset-block-end: 8px;
+  inset-inline-start: 8px;
+  max-width: calc(100% - 16px);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 6px 10px;
+  pointer-events: none;
+}
+
 .cursor {
   position: absolute;
   pointer-events: none;

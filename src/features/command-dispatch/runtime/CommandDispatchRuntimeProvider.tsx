@@ -16,6 +16,7 @@ import { retireWebSocket } from '#shared/websocket'
 import { decodeTerminalOutputFrame } from '#features/terminal'
 import type { CommandDispatchGateway } from '../api/commandDispatchGateway'
 import { CommandDispatchOutputStore } from '../model/commandDispatchOutputStore'
+import { CommandContextUsage } from '../model/commandContextUsage'
 import {
   commandDispatchTaskMatchesInput,
   commandDispatchTaskReducer,
@@ -60,10 +61,11 @@ export function CommandDispatchRuntimeProvider({
   const activityGenerationRef = useRef(0)
   const recoveryTokenRef = useRef<object | null>({})
   const startInFlightRef = useRef<Promise<CommandDispatchTask> | null>(null)
-  const outputStore = useMemo(
-    () => new CommandDispatchOutputStore(api, decodeTerminalOutputFrame),
-    [api],
-  )
+  const { outputStore, contextUsage } = useMemo(() => ({
+    outputStore: new CommandDispatchOutputStore(api, decodeTerminalOutputFrame),
+    contextUsage: new CommandContextUsage(),
+  }), [api])
+  const retireContext = useCallback((id: string, close: () => void) => contextUsage.retire(id, close), [contextUsage])
 
   const selectSnapshot = useCallback((task: CommandDispatchTask | null) => {
     activityGenerationRef.current += 1
@@ -74,6 +76,7 @@ export function CommandDispatchRuntimeProvider({
 
   const acceptTask = useCallback((incoming: CommandDispatchTask, select = false) => {
     const task = reconcileCommandDispatchTask(tasksRef.current.find(({ id }) => id === incoming.id) ?? null, incoming)
+    contextUsage.observe(task)
     tasksRef.current = [task, ...tasksRef.current.filter(({ id }) => id !== task.id)]
       .sort((left, right) => -compareTaskCreation(left, right)).slice(0, 49)
     setTasks(tasksRef.current)
@@ -84,7 +87,7 @@ export function CommandDispatchRuntimeProvider({
       dispatch({ type: 'snapshot', task })
     }
     return task
-  }, [outputStore, selectSnapshot])
+  }, [contextUsage, outputStore, selectSnapshot])
 
   const selectTask = useCallback((id: string) => {
     const task = tasksRef.current.find((entry) => entry.id === id)
@@ -111,6 +114,8 @@ export function CommandDispatchRuntimeProvider({
       tasksRef.current = [...unconfirmed, ...collection.items.map((incoming) => reconcileCommandDispatchTask(
         tasksRef.current.find(({ id }) => id === incoming.id) ?? null, incoming))
       ]
+      for (const task of tasksRef.current) contextUsage.observe(task)
+      if (authoritativeRead) contextUsage.reconcile(tasksRef.current)
       setTasks(tasksRef.current)
       const selected = tasksRef.current.find(({ id }) => id === taskRef.current?.id) ?? tasksRef.current[0] ?? null
       if (selected?.id !== taskRef.current?.id) selectSnapshot(selected)
@@ -163,7 +168,7 @@ export function CommandDispatchRuntimeProvider({
       if (socket) retireWebSocket(socket)
       if (recoveryTokenRef.current === token) recoveryTokenRef.current = null
     }
-  }, [acceptTask, api, enabled, selectSnapshot])
+  }, [acceptTask, api, contextUsage, enabled, selectSnapshot])
 
   const taskId = state.task?.id ?? ''
   const taskTerminal = state.task ? isCommandDispatchTaskTerminal(state.task.status) : true
@@ -199,10 +204,14 @@ export function CommandDispatchRuntimeProvider({
         .catch((error) => {
           if (!tracking()) return
           const requestError = commandDispatchRequestError(error)
-          if (requestError.status !== 404) return
+          if (requestError.status !== 404 || requestError.code !== 'COMMAND_DISPATCH_NOT_FOUND') return
           activityGenerationRef.current += 1
+          unconfirmedTasksRef.current.delete(taskId)
+          tasksRef.current = tasksRef.current.filter(task => task.id !== taskId)
+          setTasks(tasksRef.current)
           taskRef.current = null
           outputStore.retainTask(null)
+          contextUsage.releaseTask(taskId)
           dispatch({
             type: 'task-lost',
             errorCode: requestError.code,
@@ -265,9 +274,12 @@ export function CommandDispatchRuntimeProvider({
       socket = null
       if (currentSocket) retireWebSocket(currentSocket)
     }
-  }, [acceptTask, api, enabled, outputStore, taskId, taskTerminal])
+  }, [acceptTask, api, contextUsage, enabled, outputStore, taskId, taskTerminal])
 
-  useEffect(() => () => outputStore.dispose(), [outputStore])
+  useEffect(() => () => {
+    outputStore.dispose()
+    contextUsage.dispose()
+  }, [contextUsage, outputStore])
 
   const start = useCallback((input: CommandDispatchTaskInput) => {
     if (recoveryTokenRef.current) {
@@ -286,28 +298,33 @@ export function CommandDispatchRuntimeProvider({
     }
     activityGenerationRef.current += 1
     dispatch({ type: 'start-start' })
+    const held = contextUsage.hold(input)
+    const acceptCreation = (task: CommandDispatchTask) => {
+      if (!commandDispatchTaskMatchesInput(task, input, 'receipt')) throw new Error('命令任务回执与原请求不匹配')
+      unconfirmedTasksRef.current.add(task.id)
+      const accepted = acceptTask(task, true)
+      held?.(accepted)
+      dispatch({ type: 'start-success' })
+      refreshCollectionRef.current()
+      return accepted
+    }
     const operation = (async () => {
       try {
-        const task = await api.createTask(input)
-        unconfirmedTasksRef.current.add(task.id)
-        const accepted = acceptTask(task, true)
-        refreshCollectionRef.current()
-        return accepted
+        return acceptCreation(await api.createTask(input))
       } catch (error) {
         const requestError = commandDispatchRequestError(error)
         if (requestError.status === 0) {
           try {
-            const recovered = (await api.tasks({ clientRequestId: input.client_request_id })).items.find((task) => commandDispatchTaskMatchesInput(task, input))
-            if (recovered) {
-              unconfirmedTasksRef.current.add(recovered.id)
-              const accepted = acceptTask(recovered, true)
-              refreshCollectionRef.current()
-              return accepted
-            }
+            // 公开快照没有上下文标识。交给 Core 按原请求核对回执，不自动重发命令。
+            const recovered = input.context_id || input.target_contexts
+              ? await api.lookupTask(input)
+              : (await api.tasks({ clientRequestId: input.client_request_id })).items.find((task) => commandDispatchTaskMatchesInput(task, input))
+            if (recovered) return acceptCreation(recovered)
           } catch {
             // 保留原始创建错误，避免恢复查询失败掩盖未知提交结果。
           }
         }
+        held?.()
         const failure = requestError.status === 0
           ? new TermousApiError('命令提交结果未知，请检查任务列表后再决定是否重新执行', 'COMMAND_DISPATCH_RESULT_UNKNOWN', 0, { client_request_id: input.client_request_id })
           : requestError
@@ -325,7 +342,7 @@ export function CommandDispatchRuntimeProvider({
       () => clearStartInFlight(startInFlightRef, operation),
     )
     return operation
-  }, [acceptTask, api])
+  }, [acceptTask, api, contextUsage])
 
   const interruptTask = useCallback(async () => {
     const task = taskRef.current
@@ -376,15 +393,17 @@ export function CommandDispatchRuntimeProvider({
   }, [acceptTask, api])
 
   const value = useMemo<CommandDispatchRuntimeContextValue>(() => ({
+    api,
     state,
     tasks,
+    retireContext,
     selectTask,
     start,
     interruptTask,
     interruptTarget,
     subscribeTargetOutput: (id, sessionId, listener) => outputStore.subscribe(id, sessionId, listener),
     getTargetOutputSnapshot: (id, sessionId) => outputStore.getSnapshot(id, sessionId),
-  }), [interruptTarget, interruptTask, outputStore, start, state, tasks, selectTask])
+  }), [api, retireContext, interruptTarget, interruptTask, outputStore, start, state, tasks, selectTask])
 
   return (
     <CommandDispatchRuntimeContext.Provider value={value}>

@@ -124,7 +124,7 @@ test('发布失败恢复原目录，清理失败保留可见的恢复路径', as
   cleanup.mock.restore()
   assert.equal(result.items[0].status, 'installed')
   assert.equal(result.items[0].error, 'cleanup_failed')
-  assert.equal(await readFile(path.join(result.items[0].recovery_path!, 'previous', 'old.md'), 'utf8'), 'keep old')
+  assert.equal(await readFile(path.join(result.items[0].recovery_path!, 'discard', 'old.md'), 'utf8'), 'keep old')
 })
 
 test('恢复目标被外部占用时保留备份，不覆盖新内容', async (t) => {

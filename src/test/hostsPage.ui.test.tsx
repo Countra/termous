@@ -131,7 +131,8 @@ vi.mock('../features/hosts/ui/HostIconManagerModal', () => ({
   ) : null,
 }))
 
-vi.mock('#shared/ui', () => ({
+vi.mock('#shared/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#shared/ui')>(),
   ManagementWorkspace: ({
     activeView,
     catalog,

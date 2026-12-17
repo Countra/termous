@@ -390,17 +390,17 @@ describe('设置弹层装配合同', () => {
     expect(screen.getByRole('textbox', { name: 'agent-draft' })).toHaveValue('保留草稿')
   })
 
-  it('提供十四个页签并保持通用设置默认页签和命令委托', async () => {
+  it('提供已注册的页签并保持通用设置默认页签和命令委托', async () => {
     const user = userEvent.setup()
     const handlers = renderSettingsDialog()
     const tabs = screen.getAllByRole('tab')
 
-    expect(tabs).toHaveLength(14)
     expect(tabs.map((tab) => tab.textContent)).toEqual([
       'settings.tabGeneral',
       'settings.tabShortcuts',
       'settings.tabTerminal',
       'settings.tabConnection',
+      'localConnections.title',
       'settings.tabRemoteDesktop',
       'settings.tabMount',
       'settings.tabAgent',

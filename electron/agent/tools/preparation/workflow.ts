@@ -24,6 +24,7 @@ export async function prepareWorkflow(ctx: PreparationContext, args: Arguments) 
     }
     defaultValue(args, 'version', snapshot.version)
   }
+  if (args.window_targets !== undefined) return
   if (hasHostDesktopTarget(ctx, args)) {
     defaultValue(args, 'target', await hostDesktopTarget(ctx, args))
     return

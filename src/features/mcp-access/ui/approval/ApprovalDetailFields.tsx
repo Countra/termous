@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { Tag } from 'antd'
 import { ArrowRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { describeCommandEnvironment } from '#common/contracts'
 import type { McpApprovalRenameMapping, McpApprovalTarget } from '#entities/mcp-access'
 import styles from './ApprovalDetails.module.scss'
 
@@ -16,6 +17,8 @@ export function ApprovalTargets({ targets }: { targets: McpApprovalTarget[] }) {
           <Tag key={target.id} title={target.id}>
             {target.host_name || target.endpoint || target.id}
             {target.host_name && target.endpoint ? ` · ${target.endpoint}` : ''}
+            {target.execution_mode && <strong> · {t(`commandDispatch.environment.${target.execution_mode}`)}</strong>}
+            {target.environment && <div>{describeCommandEnvironment(target.environment, t('commandDispatch.environment.temporary'))}</div>}
           </Tag>
         ))}
       </div>

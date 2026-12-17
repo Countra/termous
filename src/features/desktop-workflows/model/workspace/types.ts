@@ -1,10 +1,11 @@
-import type { HostDesktopSource, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels } from '#common/contracts'
-import type { Definition, Diagnostic, Run, Script, StartInput, StepResult, Version, WorkflowGateway } from '#entities/desktop-workflow'
+import type { HostDesktopSource, HostDesktopTarget, AnalysisGateway, AnalysisPresentation, WorkflowEditorPanels, WorkflowHistoryCommand, WorkflowWindowSelection, WorkflowWindowTarget } from '#common/contracts'
+import type { Definition, Diagnostic, Run, Script, StartInput, StepResult, WorkflowGateway } from '#entities/desktop-workflow'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import type { WorkflowTarget } from '../target'
 import type { AIRuntimeStatus } from '#entities/ai-runtime'
 import type { ExchangeCommand, ExchangeState } from '../exchange/types'
 import type { WorkflowFailure } from '../failure'
+import type { WorkflowHistoryState } from '../history/WorkflowHistoryController'
 export { workflowFailure, type WorkflowFailure } from '../failure'
 
 export interface WorkflowDraft { editingID: string; script?: Script; name: string; description: string; tags: string[]; definition: Definition }
@@ -16,6 +17,7 @@ export interface WorkflowReportExpansion { runID: string; allExpanded: boolean; 
 export interface WorkflowPresentation {
   analysis?: AnalysisPresentation
   catalogCollapsed?: boolean
+  catalogWidth?: number
   chainCollapsed?: boolean
   editorPanels?: WorkflowEditorPanels
   propertiesVisible: boolean
@@ -26,7 +28,8 @@ export interface WorkflowPresentation {
 }
 export type WorkflowSession = Pick<RemoteDesktopSession, 'id' | 'profile_name' | 'protocol' | 'connection_generation' | 'status'> & Partial<Pick<RemoteDesktopSession, 'host_name'>>
 export type WorkflowProfile = Pick<RemoteDesktopAccessProfile, 'id' | 'name' | 'protocol'>
-export type WorkflowMediaGateway = Pick<WorkflowGateway, 'openPreview' | 'closePreview' | 'capture' | 'match' | 'upload' | 'asset' | 'ocrDefaults' | 'previewOCR' | 'ocrReport'> & AnalysisGateway & {
+export type WorkflowMediaGateway = Pick<WorkflowGateway, 'openPreview' | 'closePreview' | 'restorePreviewWindow' | 'executePreviewStep' | 'capture' | 'windowPoint' | 'match' | 'upload' | 'asset' | 'ocrDefaults' | 'previewOCR' | 'ocrReport'> & AnalysisGateway & {
+  elements?: WorkflowGateway['elements']
   runtimeStatus?: () => Promise<Pick<AIRuntimeStatus, 'service'>>
   warmupRuntime?: () => Promise<void>
   openRuntimeSettings?: () => Promise<void>
@@ -36,6 +39,8 @@ export interface WorkflowLaunch {
   script: Script; definition: Definition; target: WorkflowTarget; debug: boolean
   takeover: boolean; keep: boolean; parameters: StartInput['parameters']
   busy: boolean; request?: StartInput; error?: WorkflowFailure
+  windowTargets?: WorkflowWindowTarget[]
+  preferredWindows?: Record<string, HostDesktopTarget>
 }
 export interface WorkflowReport {
   value?: { run: Run; steps: StepResult[] }; error?: WorkflowFailure; busy: boolean; loading: boolean
@@ -45,29 +50,31 @@ export interface WorkflowExecutionState { launch?: WorkflowLaunch; report: Workf
 export interface WorkflowState {
   exchange?: ExchangeState
   draft?: WorkflowDraft; dirty: boolean; view: 'scripts' | 'runs'; selected?: string; selectedRun?: string
-  notice?: WorkflowNotice; busy: boolean; versions?: Version[]; chosenTarget?: WorkflowTarget
+  loadingScriptID?: string
+  notice?: WorkflowNotice; busy: boolean; history?: WorkflowHistoryState; chosenTarget?: WorkflowTarget
+  windowSelections?: { editingID: string; targets: Record<string, HostDesktopTarget> }
   presentation: WorkflowPresentation
 }
 export interface WorkflowEnvironment { hostSources?: HostDesktopSource[]; sessions: WorkflowSession[]; profiles: WorkflowProfile[]; activeSessionId?: string }
 export interface WorkflowActions {
   exchange?: (command: ExchangeCommand) => Promise<void>
   create: (name: string) => void
-  load: (id: string) => Promise<void>
+  load: (id: string) => Promise<boolean>
   change: (patch: Partial<Pick<WorkflowDraft, 'name' | 'description' | 'tags' | 'definition'>>) => void
   selectStep: (id?: string) => void
   target: (target: WorkflowTarget) => void
+  windowSelection: (selection: WorkflowWindowSelection) => void
   view: (view: 'scripts' | 'runs') => void
   showRun: (id: string) => void
   save: () => Promise<void>
   validate: () => Promise<void>
   history: () => Promise<void>
-  closeHistory: () => void
-  restore: (version: number) => Promise<void>
+  historyCommand: (command: WorkflowHistoryCommand) => Promise<void>
   remove: () => Promise<void>
   copy: (name: string) => void
   openRun: (debug: boolean) => void
   closeRun: () => void
-  changeRun: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters'>>) => void
+  changeRun: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'windowTargets'>>) => void
   start: () => Promise<void>
   control: (action: 'pause' | 'resume' | 'step' | 'cancel') => Promise<void>
   refresh: () => void

@@ -27,6 +27,7 @@ export function useHostAccessCatalog(
   const requestRevisionRef = useRef(0)
 
   const reload = useCallback(async () => {
+    if (!hostId) return null
     const requestRevision = requestRevisionRef.current + 1
     requestRevisionRef.current = requestRevision
     setState((current) => ({
@@ -67,12 +68,13 @@ export function useHostAccessCatalog(
   }, [gateway, hostId])
 
   useEffect(() => {
-    setState(initialState)
+    setState(hostId ? initialState : { ...initialState, loading: false })
     void reload()
     return () => {
       requestRevisionRef.current += 1
     }
-  }, [reload])
+  }, [hostId, reload])
 
-  return { ...state, reload }
+  const current = state.catalog && state.catalog.host.id !== hostId ? initialState : state
+  return { ...current, reload }
 }

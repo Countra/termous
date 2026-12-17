@@ -1,12 +1,17 @@
-import type { AppConfig } from '#common/contracts';
-import type { RemoteProcessDetail, RemoteProcessListResult, RemoteProcessQuery, RemoteProcessTerminateResult, RemoteProcessTerminateSignal } from '#entities/observability';
-import { TermousApiTransport } from '#shared/api';
+import type { AppConfig } from '#common/contracts'
+import {
+  subscribeMonitorSocket,
+  type MonitorListener,
+  type RemoteProcessDetail,
+  type RemoteProcessListResult,
+  type RemoteProcessQuery,
+  type RemoteProcessTerminateResult,
+  type RemoteProcessTerminateSignal,
+} from '#entities/observability'
+import { TermousApiTransport } from '#shared/api'
 import { normalizeArray } from './responseNormalizers'
 
 interface RequestOptions {
-  method?: string
-  body?: unknown
-  timeoutMs?: number
   signal?: AbortSignal
 }
 
@@ -15,11 +20,11 @@ export class ObservabilityClient extends TermousApiTransport {
     super(config)
   }
 
-sessionMonitorUrl(id: string) {
-    return this.websocketUrl(`/api/v1/sessions/${encodeURIComponent(id)}/monitor`)
+  subscribeMonitor(id: string, listener: MonitorListener) {
+    return subscribeMonitorSocket(this.websocketUrl(`/api/v1/sessions/${encodeURIComponent(id)}/monitor`), listener)
   }
 
-sessionProcesses(id: string, query: RemoteProcessQuery = {}, options: Pick<RequestOptions, 'signal'> = {}) {
+  sessionProcesses(id: string, query: RemoteProcessQuery = {}, options: RequestOptions = {}) {
     const params = new URLSearchParams()
     if (query.query?.trim()) {
       params.set('query', query.query.trim())
@@ -43,18 +48,18 @@ sessionProcesses(id: string, query: RemoteProcessQuery = {}, options: Pick<Reque
     }).then(normalizeRemoteProcessListResult)
   }
 
-sessionProcessDetail(id: string, pid: number, options: Pick<RequestOptions, 'signal'> = {}) {
+  sessionProcessDetail(id: string, pid: number, options: RequestOptions = {}) {
     return this.request<RemoteProcessDetail>(`/api/v1/sessions/${encodeURIComponent(id)}/processes/${encodeURIComponent(pid)}`, {
       signal: options.signal,
       timeoutMs: 20_000,
     }).then(normalizeRemoteProcessDetail)
   }
 
-terminateSessionProcess(
+  terminateSessionProcess(
     id: string,
     pid: number,
     signal: RemoteProcessTerminateSignal = 'term',
-    options: Pick<RequestOptions, 'signal'> = {},
+    options: RequestOptions = {},
   ) {
     return this.request<RemoteProcessTerminateResult>(
       `/api/v1/sessions/${encodeURIComponent(id)}/processes/${encodeURIComponent(pid)}/terminate`,

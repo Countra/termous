@@ -105,7 +105,9 @@ export class RuntimeToolDiscovery {
       ...(this.available(name) ? { discovery: { tool: 'discover_tools', arguments: { names: [name] } } } : {}),
     }))
     if (concise && !next.length && !unavailable.length) return ''
-    return JSON.stringify({ tool_navigation: { ...(concise ? {} : { guidance: navigation.guidance, skill: navigation.skill }), available_next_turn: next,
+    const suggestion = navigation.suggestion && admitted.has(navigation.suggestion.tool) ? navigation.suggestion.guidance : undefined
+    const guidance = suggestion ?? (concise ? undefined : navigation.guidance)
+    return JSON.stringify({ tool_navigation: { guidance, skill: guidance ? navigation.skill : undefined, available_next_turn: next,
       ...(unavailable.length ? { unavailable } : {}),
       ...(query && action && admitted.has(query.tool) ? { next_action: action } : {}),
     } })

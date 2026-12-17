@@ -1,0 +1,219 @@
+.menu,
+.list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--termous-scrollbar-thumb) transparent;
+}
+
+.menu {
+  width: min(324px, calc(100vw - 52px));
+  color: var(--text-secondary);
+}
+
+.heading {
+  display: flex;
+  min-height: 22px;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 7px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 550;
+
+  &:not(:first-child) {
+    margin-block: 6px 3px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+}
+
+.heading button,
+.notice button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 5px;
+
+  &:hover { background: var(--accent-soft); }
+  &:disabled { cursor: not-allowed; opacity: 0.55; }
+}
+
+.list {
+  min-height: 0;
+}
+
+.menu .list {
+  min-height: 48px;
+  max-height: 200px;
+}
+
+.menu > :global(.ant-input-affix-wrapper) {
+  flex: none;
+  margin-block: 2px 4px;
+}
+
+.option {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: transparent;
+  color: var(--text-muted);
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  transition: background-color 120ms ease, color 120ms ease;
+
+  &:not(:disabled):hover { background: var(--row-hover-bg); color: var(--text-primary); }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
+
+  > svg { flex: none; }
+
+  > span {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    gap: 1px;
+  }
+
+  strong, small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  strong {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 18px;
+  }
+
+  small, em {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-style: normal;
+    line-height: 17px;
+  }
+
+  &[aria-pressed='true'] {
+    color: var(--accent);
+    background: var(--accent-soft);
+    strong { color: inherit; }
+    small { color: var(--text-secondary); }
+    .symbol { color: var(--accent); background: var(--accent-soft); }
+  }
+}
+
+.symbol {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  background: var(--row-hover-bg);
+}
+
+.menu > .option small {
+  white-space: normal;
+}
+
+.menu[data-compact='true'] {
+  > .option { padding: 5px 7px; gap: 7px; }
+  > .option small { display: none; }
+  .symbol { width: 16px; height: 18px; background: transparent; }
+  .list .option { padding-block: 4px; }
+
+  .list .option > span {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+
+    strong { flex-shrink: 0; max-width: 60%; }
+  }
+}
+
+@media (width >= 380px) {
+  .menu[data-compact='true'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    > :not(.option) { grid-column: 1 / -1; }
+  }
+}
+
+@media (width <= 640px) {
+  .list .option { padding-block: 4px; }
+}
+
+.option:focus-visible,
+.heading button:focus-visible,
+.notice button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.notice, .error {
+  flex: none;
+  font-size: 12px;
+  line-height: 18px;
+  padding: 9px 8px;
+  color: var(--text-muted);
+}
+
+.error { color: var(--danger); }
+
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px;
+  border: 0;
+  flex: none;
+  margin-top: 4px;
+  border-radius: 7px;
+  background: var(--row-hover-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+
+  &:hover { background: var(--accent-soft); color: var(--accent); }
+}
+
+.confirm {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  padding: 6px;
+
+  small { color: var(--text-muted); }
+  strong { color: var(--text-primary); }
+  ul { margin: 0; padding-left: 20px; overflow: auto; max-height: 115px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .option { transition: none; }
+}

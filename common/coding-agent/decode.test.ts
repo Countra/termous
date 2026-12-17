@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
+import { decodeCodingAgentCatalog, decodeCodingAgentEvent, decodeCodingAgentHistory, decodeCodingAgentInstallations, decodeCodingAgentModels, decodeCodingAgentQueue, decodeCodingAgentSnapshot, decodeCodingAgentSession, decodeCodingAgentSettingsContext, decodeCodingAgentSettings } from './decode.ts'
 import { codingAgentEngineId, codingAgentSourceKey } from './identity.ts'
 
 test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
@@ -9,6 +9,15 @@ test('目录接受可选的 Skill 文件路径并兼容旧响应', () => {
   const withPath = { ...entry, path: '/fixture/SKILL.md' }
   assert.deepEqual(decodeCodingAgentCatalog([withPath]), [withPath])
   assert.throws(() => decodeCodingAgentCatalog([{ ...entry, path: 1 }]))
+})
+
+test('安装来源支持可选的别名列表并拒绝无效元素', () => {
+  const entry = { id: 'app', kind: 'windows-app', path: 'C:/apps/codex.exe', version: 'codex-cli 1.2.0', available: true }
+  assert.deepEqual(decodeCodingAgentInstallations([entry]), [entry])
+  const withAlias = { ...entry, alias_ids: ['configured'] }
+  assert.deepEqual(decodeCodingAgentInstallations([withAlias]), [withAlias])
+  assert.throws(() => decodeCodingAgentInstallations([{ ...entry, alias_ids: 'configured' }]))
+  assert.throws(() => decodeCodingAgentInstallations([{ ...entry, alias_ids: [42] }]))
 })
 
 test('连接显式声明引擎，旧合同保持兼容，不同引擎的相同来源不共享缓存身份', () => {
@@ -54,6 +63,22 @@ test('原生设置是可选只读字段，空强度与缺省严格区分', () =>
   assert.throws(() => decodeCodingAgentEvent({ ...event, session_id: undefined }))
 })
 
+test('模型能力可省略，明确声明必须为布尔值', () => {
+  const model = { id: 'm', name: 'Model', default: true, default_effort: '', efforts: ['new'] }
+  assert.deepEqual(decodeCodingAgentModels([model]), [model])
+  assert.equal(decodeCodingAgentModels([{ ...model, supports_persistent: false }])[0].supports_persistent, false)
+  assert.throws(() => decodeCodingAgentModels([{ ...model, supports_persistent: 'false' }]))
+})
+
+test('异步提问按 UTF-8 字节校验每个选项和问题总量', () => {
+  const decode = (async_questions: unknown) => decodeCodingAgentHistory({ mode: 'items', truncated: false,
+    items: [{ id: 'i', turn_id: 't', kind: 'agentMessage', text: '', delivery: 'async', async_questions }] })
+  const questions = [{ title: '请选择', options: ['甲', '乙'] }]
+  assert.deepEqual(decode(questions).items[0].async_questions, questions)
+  assert.throws(() => decode([{ title: '请选择', options: ['甲'.repeat(171)] }]))
+  assert.throws(() => decode(Array.from({ length: 9 }, () => ({ title: 'a'.repeat(2048) }))))
+})
+
 test('新增展示类型保留占位，已知合同损坏不能进入状态', () => {
   const page = { items: [{ id: 'item', turn_id: 'turn', kind: 'future-type', text: '' }], mode: 'items', truncated: false }
   assert.equal(decodeCodingAgentHistory(page).items[0].kind, 'future-type')
@@ -95,6 +120,16 @@ test('上下文配置及细分用量严格解码，不接受字符串和双权�
   const event = { source_id: 's', generation: 'g', sequence: 1, session_id: 'thread', type: 'usage', usage: { input_tokens: null, output_tokens: null, total_tokens: null, cached_input_tokens: null, context_window: 258000, last: { input_tokens: null, output_tokens: null, total_tokens: 172000, cached_input_tokens: null, reasoning_output_tokens: null, cache_write_input_tokens: null } } }
   assert.equal(decodeCodingAgentEvent(event).usage?.last?.total_tokens, 172000)
   assert.throws(() => decodeCodingAgentEvent({ ...event, usage: { ...event.usage, last: { ...event.usage.last, total_tokens: -1 } } }))
+})
+
+test('新会话区分未设置和显式继承，拒绝有冲突的权限配置', () => {
+  const decode = (codex: object) => decodeCodingAgentSettings({ revision: 1, value: {
+    installation_id: '', executable: '', recent_directories: [], codex: { context: {}, defaults: {}, ...codex },
+  } }).value.codex
+  assert.equal(decode({})?.inherit_permissions, undefined)
+  for (const inherit_permissions of [true, false]) assert.equal(decode({ inherit_permissions })?.inherit_permissions, inherit_permissions)
+  assert.throws(() => decode({ inherit_permissions: 'true' }))
+  assert.throws(() => decode({ inherit_permissions: true, defaults: { approval: 'never' } }))
 })
 
 test('权限模式可用性独立解码，兼容旧设置并保留明确的 false', () => {

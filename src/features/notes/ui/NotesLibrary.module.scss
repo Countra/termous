@@ -40,7 +40,7 @@
 }
 
 .sidebar-toggle:global(.ant-btn) {
-  @include sidebar.toggle(12px);
+  @include sidebar.toggle;
 }
 
 .sidebar-slot {

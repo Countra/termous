@@ -63,11 +63,13 @@ test('继续会话的迟到回执不能抢回用户已切换的会话', async ()
   expect(view.result.current.selected).toBe('b')
 })
 
-test('项目创建复用宿主业务入口并提交明确目录，不再读取第二套原生目录', async () => {
+test.each(['', 'a'])('项目新建会话只提交指定目录，不携带当前会话 ID 或再读原生目录（已选 %j）', async selected => {
   const f = fixture(), create = vi.fn().mockResolvedValue({ operation: { state: 'completed', session_id: 'new' }, session: { ...alpha, id: 'new' } })
   const workspace = { create } as unknown as CodingAgentWorkspaceGateway
   const view = renderHook(() => useCodingAgent(f.api, undefined, workspace))
   await waitFor(() => expect(view.result.current.connected).toBe(true))
+  if (selected) act(() => view.result.current.select(selected))
+  expect(view.result.current.selected).toBe(selected)
   await act(async () => { await view.result.current.command('start', { project_id: 'project', directory: '/project' }) })
   expect(create).toHaveBeenCalledExactlyOnceWith('start', '', expect.objectContaining({ project_id: 'project', directory: '/project', operation_id: expect.any(String), source_id: 'source', generation: 'one' }))
   expect(f.mocks.command).not.toHaveBeenCalled()

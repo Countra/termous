@@ -49,7 +49,7 @@ test('状态事件不能把新读取的模型覆盖成旧设置', async () => {
   expect(view.result.current.selectedSession?.execution_settings?.effort).toBe('low')
 })
 
-test('部分会话事件保留旧模式，但不能覆盖同时读取到的新强度', async () => {
+test.each([{ model: 'new' }, undefined])('模型切换保留模式，迟到详情不带回旧强度，设置字段为 %j', async execution_settings => {
   const f = fixture()
   const session = { ...await f.mocks.session(), model: 'old', execution_settings: { model: 'old', effort: 'high', mode: 'plan' } }
   f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session] })
@@ -62,10 +62,22 @@ test('部分会话事件保留旧模式，但不能覆盖同时读取到的新�
   f.mocks.session.mockImplementationOnce(() => new Promise((resolve) => { detail = resolve }))
   act(() => view.result.current.refresh())
   await waitFor(() => expect(detail).toBeDefined())
-  act(() => f.event({ type: 'session', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', session: { ...session, model: 'new', execution_settings: { model: 'new' } } }))
-  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: 'high', mode: 'plan' })
+  act(() => f.event({ type: 'session', source_id: 'source', generation: 'one', sequence: 2, session_id: 'a', session: { ...session, model: 'new', execution_settings } }))
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: '', mode: 'plan' })
   await act(async () => detail({ ...session, execution_settings: { model: 'read', effort: 'low', mode: 'default' } }))
-  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: 'low', mode: 'default' })
+  expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'new', effort: '', mode: 'default' })
+})
+
+test('切换会话后不再显示上一个会话的模型目录错误', async () => {
+  const f = fixture()
+  f.mocks.models.mockRejectedValueOnce(new Error('catalog unavailable'))
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.connected).toBe(true))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.feedback.models?.message).toBe('catalog unavailable'))
+  expect(f.mocks.models).toHaveBeenCalledWith(expect.objectContaining({ source_id: 'source' }), expect.any(AbortSignal), 'a')
+  act(() => view.result.current.select(''))
+  expect(view.result.current.feedback.models).toBeUndefined()
 })
 
 test('重复的原生只读状态仍覆盖迟到的可输入详情', async () => {
@@ -92,7 +104,7 @@ test('继续回执直接更新当前参数，后续详情失败仍保留已确�
   f.mocks.command.mockResolvedValueOnce({ operation: { state: 'completed' }, session: { ...session, status: 'idle', loaded: true, model: 'native', execution_settings: { model: 'native', effort: 'high' } } })
   f.mocks.session.mockRejectedValueOnce(new Error('read failed'))
   await act(async () => { await view.result.current.command('resume', { confirmed: true }) })
-  await waitFor(() => expect(view.result.current.error).toBe('read failed'))
+  await waitFor(() => expect(view.result.current.feedback.session?.message).toBe('read failed'))
   expect(view.result.current.selectedSession?.loaded).toBe(true)
   expect(view.result.current.selectedSession?.execution_settings).toEqual({ model: 'native', effort: 'high' })
 })
@@ -205,7 +217,7 @@ test('参数补读失败保留已知设置及正文，不重新加载历史', as
   const history = view.result.current.history
   f.mocks.session.mockRejectedValueOnce(new Error('settings read failed'))
   await act(async () => { await view.result.current.command('settings', { options: { effort: 'low' } }) })
-  await waitFor(() => expect(view.result.current.error).toBe('settings read failed'))
+  await waitFor(() => expect(view.result.current.feedback.session?.message).toBe('settings read failed'))
   expect(view.result.current.selectedSession?.execution_settings).toEqual(session.execution_settings)
   expect(view.result.current.history).toBe(history)
   expect(view.result.current.reading).toBe(false)
@@ -227,14 +239,20 @@ test('新代次连接事件接管状态，旧快照不能覆盖新连接', async
   await act(async () => resolve({ ...connected, sequence: 9 }))
   expect(view.result.current.snapshot.connection.generation).toBe('two')
 })
-test('切换会话后迟到的历史不能覆盖当前页面', async () => {
-  const f = fixture(); let resolve!: (value: unknown) => void
-  f.mocks.history.mockImplementationOnce(() => new Promise((done) => { resolve = done }))
+test.each(['resolve', 'reject'])('切换会话后迟到的历史响应不更新当前页面（%s）', async outcome => {
+  const f = fixture()
+  let finish!: () => void
+  f.mocks.history.mockImplementationOnce(() => new Promise((resolve, reject) => {
+    finish = outcome === 'resolve'
+      ? () => resolve({ items: [{ id: 'old', turn_id: 'old', kind: 'agentMessage', text: 'wrong session' }], mode: 'items', truncated: false })
+      : () => reject(new Error('wrong session'))
+  }))
   const view = renderHook(() => useCodingAgent(f.api)); await waitFor(() => expect(view.result.current.connected).toBe(true))
   act(() => view.result.current.select('a')); await waitFor(() => expect(f.mocks.history).toHaveBeenCalledTimes(1))
   act(() => view.result.current.select('b')); await waitFor(() => expect(view.result.current.reading).toBe(false))
-  await act(async () => resolve({ items: [{ id: 'old', turn_id: 'old', kind: 'agentMessage', text: 'wrong session' }], mode: 'items', truncated: false }))
+  await act(async () => finish())
   expect(view.result.current.history?.items).toEqual([])
+  expect(view.result.current.feedback.history).toBeUndefined()
 })
 
 test('切换归档范围后丢弃旧目录的分页结果', async () => {
@@ -439,6 +457,9 @@ test('历史缓存淘汰后再选择会话从最新页读取，不沿用旧游�
 
 test('删除会话仅清理本来源本会话的折叠记录', async () => {
   const f = fixture(), view = renderHook(() => useCodingAgent(f.api))
+  f.mocks.command.mockImplementation(async (action, session_id, request) => ({
+    operation: { ...request, id: request.operation_id, action, session_id, state: 'completed' },
+  }))
   await waitFor(() => expect(view.result.current.connected).toBe(true))
   const views = view.result.current.presentation.processViews
   const scope = 'codex\0source'
@@ -446,4 +467,25 @@ test('删除会话仅清理本来源本会话的折叠记录', async () => {
   for (const prefix of entries) views.set(prefix + 'work', true)
   await act(async () => { await view.result.current.command('delete', { confirmed: true }, 'a') })
   expect([...views.keys()]).toEqual(entries.slice(1).map(prefix => prefix + 'work'))
+})
+
+test('原生删除通知清理当前会话及迟到摘要，保留其他会话状态', async () => {
+  const f = fixture(), session = await f.mocks.session()
+  const other = { ...session, id: 'b', title: 'B' }
+  f.mocks.snapshot.mockResolvedValue({ ...connected, sessions: [session, other] })
+  f.mocks.sessions.mockResolvedValue({ items: [session, other] })
+  const view = renderHook(() => useCodingAgent(f.api))
+  await waitFor(() => expect(view.result.current.sessions).toHaveLength(2))
+  act(() => view.result.current.select('a'))
+  await waitFor(() => expect(view.result.current.selectedSession?.id).toBe('a'))
+  await act(async () => {
+    const scope = connected.connection
+    f.event({ ...scope, type: 'invalidate', reason: 'deleted', session_id: 'a', sequence: 2 })
+    f.event({ ...scope, type: 'session', session_id: 'a', session, sequence: 3 })
+    f.event({ ...scope, type: 'invalidate', reason: 'deleted', session_id: 'a', sequence: 4 })
+  })
+  expect(view.result.current.selected).toBe('')
+  expect(view.result.current.snapshot.sessions.map(value => value.id)).toEqual(['b'])
+  expect(view.result.current.sessions.map(value => value.id)).toEqual(['b'])
+  expect(f.mocks.command).not.toHaveBeenCalled()
 })

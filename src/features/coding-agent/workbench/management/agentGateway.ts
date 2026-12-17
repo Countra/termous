@@ -34,7 +34,8 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
   }
   const operation = async (scope: CodingAgentScope, id: string) => {
     const result = decodeCodingAgentOperation(await call(Action.OPERATION, { ...scopeRequest(scope, operations.get(id)), grantId: '', operationId: id }))
-    return { ...result, id }
+    // 删除必须核对主机返回的原始操作身份。
+    return result.action === 'delete' ? result : { ...result, id }
   }
   const api: CodingAgentGateway = {
     snapshot,
@@ -72,7 +73,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
     },
     image: (scope, sessionId, turnId, itemId, imageIndex, signal) => call(Action.IMAGE, { ...scopeRequest(scope, sessionId), turnId, itemId, imageIndex }, signal).then(decodeCodingAgentImage),
     latestPlan: async (scope, id, signal) => decodeCodingAgentPlanReview({ plan: await call(Action.PLAN, scopeRequest(scope, id), signal) }),
-    models: (scope, signal) => call(Action.MODELS, scopeRequest(scope), signal).then(decodeCodingAgentModels),
+    models: (scope, signal, id) => call(Action.MODELS, scopeRequest(scope, id), signal).then(decodeCodingAgentModels),
     catalog: (scope, kind, value, signal, id) => call(Action.CATALOG, { ...scopeRequest(scope, id ?? (kind === 'mcp' ? value : undefined)),
       management: { sourceId: scope.source_id, catalogKind: kind, directory: kind === 'skills' ? value : undefined } }, signal).then(decodeCodingAgentCatalog),
     queue: (scope, id, cursor, signal) => call(Action.QUEUE, { ...scopeRequest(scope, id), cursor }, signal).then(decodeCodingAgentQueue),
@@ -83,6 +84,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
       const request = commandRequest(id, body)
       const wire = body.review ? body.review.action === 'implement' ? Action.IMPLEMENT : Action.REFINE : Action.COMMAND
       const result = decodeCodingAgentResult(await call(wire, { ...request, grantId: '', management: { ...request.management, command: action } }))
+      if (action === 'delete') return result
       return { ...result, operation: { ...result.operation, id: body.operation_id } }
     },
     async answer(scope, itemId, decision, fields, sessionId, turnId) {
@@ -101,7 +103,7 @@ export function createManagementGateways(client: RemoteClient, grant: SharedProj
     },
     operation,
     settingsContext: (scope, directory, signal) => call(Action.SETTINGS_CONTEXT, { ...scopeRequest(scope), management: { sourceId: scope.source_id, directory } }, signal).then(decodeCodingAgentSettingsContext),
-    async settings() { return { revision: 0, value: { installation_id: '', executable: '', recent_directories: initial.grants.map(g => g.directory).filter(Boolean),
+    async settings() { return { revision: 0, value: { installation_id: '', executable: '', recent_directories: [],
       show_reasoning_summaries: preferences.reasoning, codex: { defaults: {}, context: {}, mode_availability: { full_access: preferences.fullAccess } } } } },
     async saveSettings() { throw new Error('coding_settings_host_only') },
     async discardUpload(scope, id, sessionId) { await call(Action.ATTACHMENT_DROP, { ...scopeRequest(scope, sessionId), operationId: id }) },

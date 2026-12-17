@@ -1,0 +1,64 @@
+.heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  line-height: 24px;
+
+  button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    padding: 0 4px;
+    color: var(--accent);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 550;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--accent-soft);
+    }
+  }
+}
+
+.route {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  line-height: 20px;
+
+  svg {
+    flex: none;
+    color: var(--text-muted);
+  }
+
+  > span {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 5px;
+
+    &:last-child {
+      max-width: 52%;
+      flex: none;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    span {
+      text-align: left;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: pre;
+    }
+  }
+}

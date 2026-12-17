@@ -6,6 +6,7 @@ import { attachmentMatches, desktopSelection } from './desktopSelection.ts'
 import { controlGrant } from './desktopControl.ts'
 import { observationRecovery } from '../recovery/preparation.ts'
 import { checkDesktopPointer } from './desktopPointer.ts'
+import { checkWindowManagement, selectWindowRef, windowElementTools, windowManagementTool } from './desktopWindow.ts'
 export { desktopSession } from './desktopSession.ts'
 export { desktopAttachment, observeDesktop } from './desktopObservation.ts'
 
@@ -19,6 +20,12 @@ export async function prepareDesktop(ctx: PreparationContext, args: Arguments) {
     return
   }
   if (ctx.name === 'termous.desktops.attach' || ctx.name === 'termous.desktops.close') {
+    if (ctx.name === 'termous.desktops.attach' && args.window_ref !== undefined) {
+      const target = selectWindowRef(ctx, args)
+      args.target = await hostDesktopTarget(ctx, { target }, true)
+      delete args.window_ref
+      return
+    }
     const selected = desktopSelection(ctx, args)
     if (ctx.name.endsWith('.attach') && hasHostDesktopTarget(ctx, selected)) {
       args.target = await hostDesktopTarget(ctx, selected)
@@ -46,8 +53,10 @@ export async function prepareDesktop(ctx: PreparationContext, args: Arguments) {
     return
   }
   if (!ctx.has('attachment_id')) return
-  const attachment = await desktopAttachment(ctx, args)
+  const kind = windowElementTools.has(ctx.name) ? 'elements' : ctx.name === windowManagementTool ? 'management' : undefined
+  const attachment = await desktopAttachment(ctx, args, kind)
   defaultValue(args, 'attachment_id', attachment.id)
+  if (kind === 'management') checkWindowManagement(attachment, args.action)
   checkDesktopPointer(ctx, args, attachment)
   if (ctx.has('grant_id')) {
     const grant = ctx.name.endsWith('.release') ? item(attachment.grant, 'grant') : await controlGrant(ctx, attachment)

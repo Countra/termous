@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentAttachment } from '#entities/agent'
 import { isAgentDisplayImageMIMEType } from '#common/contracts'
-import { ImagePreview } from '#shared/ui'
+import { ImagePreview, modalSurfaceStyles } from '#shared/ui'
 import styles from './AgentAttachmentPreview.module.scss'
 
 export function AgentAttachmentPreview({
@@ -90,6 +90,7 @@ function TextAttachmentPreview({ attachment, local, title, onClose, onLoad, onLo
       footer={null}
       destroyOnHidden
       className="termous-modal"
+      rootClassName={modalSurfaceStyles.root}
       onCancel={onClose}
     >
       <div className={styles.preview}>

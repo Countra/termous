@@ -45,7 +45,7 @@ test('CI 与 Release 共用三平台构建和同一份提交锁', async () => {
   assert.match(publishing.run, /"\$declared_version" != "\$RELEASE_VERSION"/)
   assert.equal(publishing.env.RELEASE_VERSION, '${{ steps.release.outputs.version }}')
   const tags = JSON.parse(await readFile(new URL('../../.github/release-tags.json', import.meta.url), 'utf8'))
-  for (const component of ['core', 'remote', 'rdp', 'libwebrtc', 'video']) {
+  for (const component of ['core', 'remote', 'rdp', 'capture', 'media']) {
     assert.match(tags[component], /^v\d+\.\d+\.\d+(?:-[\w.-]+)?$/)
   }
 })

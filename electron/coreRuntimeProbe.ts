@@ -11,6 +11,7 @@ export async function fetchCoreRuntimeProbe(apiBaseUrl: string, token: string, t
   try {
     const response = await fetch(new URL('/api/v1/runtime', apiBaseUrl), {
       headers: token ? { 'X-Termous-Token': token } : undefined,
+      redirect: 'error',
       signal: controller.signal,
     })
     if (!response.ok) return null

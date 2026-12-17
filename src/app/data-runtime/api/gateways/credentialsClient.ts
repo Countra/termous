@@ -11,9 +11,9 @@ credentials() {
     return this.request<CredentialView[]>('/api/v1/credentials')
   }
 
-createCredential(input: CredentialInput) {
+createCredential(input: CredentialInput, deviceLocal = false) {
     const credential = toCredentialRequest(input)
-    return this.request<CredentialView>('/api/v1/credentials', {
+    return this.request<CredentialView>(`/api/v1/credentials${deviceLocal ? '?device_local=true' : ''}`, {
       method: 'POST',
       body: credential,
     })
@@ -47,8 +47,8 @@ inspectSSHKey(input: SSHKeyInspectRequest, signal?: AbortSignal) {
     })
   }
 
-createPrivateKeyCredentialBundle(input: PrivateKeyCredentialBundleInput) {
-    return this.request<PrivateKeyCredentialBundleResult>('/api/v1/credentials/private-key-bundles', {
+createPrivateKeyCredentialBundle(input: PrivateKeyCredentialBundleInput, deviceLocal = false) {
+    return this.request<PrivateKeyCredentialBundleResult>(`/api/v1/credentials/private-key-bundles${deviceLocal ? '?device_local=true' : ''}`, {
       method: 'POST',
       body: input,
     })
@@ -56,7 +56,11 @@ createPrivateKeyCredentialBundle(input: PrivateKeyCredentialBundleInput) {
 }
 
 function toCredentialRequest(input: CredentialInput) {
-  const credential = { ...input }
-  delete credential.pending_passphrase
-  return credential
+  return {
+    name: input.name,
+    type: input.type,
+    vault_id: input.vault_id,
+    secret: input.secret,
+    metadata: input.metadata,
+  }
 }

@@ -20,6 +20,19 @@ function renderRuntime(value: MountInstance) {
 }
 
 describe('运行项统一错误展示', () => {
+  it.each([
+    ['read', 'conflict', 'mounts.readChanged'],
+    ['close', 'conflict', 'mounts.writeConflict'],
+    ['sync', 'uncertain', 'mounts.saveUnknown'],
+    ['rename', 'uncertain', undefined],
+  ] as const)('按实际操作解释 %s 的 %s 错误', async (operation, code, summary) => {
+    renderRuntime({ ...instance, uploads: undefined, failure: { operation, code, message: '远端返回详情', at: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'mounts.failure' }))
+    expect(await screen.findByText('远端返回详情')).toBeInTheDocument()
+    if (summary) expect(screen.getByText(summary)).toBeInTheDocument()
+    else expect(screen.queryByText('mounts.saveUnknown')).not.toBeInTheDocument()
+  })
+
   it.each([false, true])('只有上传错误或与实例错误重复时，只在弹层展示一次，实例错误=%s', async (withFailure) => {
     renderRuntime({ ...instance, failure: withFailure ? { operation: 'upload', message: '远端清理失败', at: '2026-09-25T12:00:00Z' } : undefined })
     const row = screen.getByRole('article')

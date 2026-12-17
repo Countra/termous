@@ -63,6 +63,13 @@ export function desktopUpdateBridge(bridge: TermousBridge | null | undefined) {
     const snapshot = await localSettingsStore.update('updates', { ...patch })
     const { automatic_check, automatic_download, check_interval } = snapshot.value
     if (typeof automatic_check !== 'boolean' || typeof automatic_download !== 'boolean' || !['startup', 'daily', 'weekly'].includes(String(check_interval))) throw new Error('SETTINGS_INVALID_RESPONSE')
-    return { automatic_check, automatic_download, check_interval: check_interval as 'startup' | 'daily' | 'weekly', last_checked_at: typeof snapshot.state.last_checked_at === 'string' ? snapshot.state.last_checked_at : null, revision: Number(snapshot.state.preferences_revision) }
+    return {
+      ...(snapshot.value.release_channel === 'beta' ? { release_channel: 'beta' as const } : {}),
+      automatic_check,
+      automatic_download,
+      check_interval: check_interval as 'startup' | 'daily' | 'weekly',
+      last_checked_at: typeof snapshot.state.last_checked_at === 'string' ? snapshot.state.last_checked_at : null,
+      revision: Number(snapshot.state.preferences_revision),
+    }
   } }
 }

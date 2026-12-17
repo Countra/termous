@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { Button, Space, Tag } from 'antd'
 import { Monitor, Settings2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { RemoteDevice } from '#common/contracts'
+import type { RemoteAccessLocation, RemoteDevice } from '#common/contracts'
 import { getTermousBridge } from '#shared/bridge'
 import { unwrap } from '#entities/remote-control'
 import { remoteCopy, remoteErrorText } from '../model/copy'
@@ -15,16 +15,27 @@ import styles from './RemoteAccountAccess.module.scss'
 interface Props {
   generation: string; currentDevice: string; trusted: boolean
   accessCatalogVersion?: string
+  localHostId?: string
+  openLocalConnections?: () => void
+  location?: RemoteAccessLocation
   children(render: (device: { id: string; name: string }) => ReactNode): ReactNode
 }
 
-export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, children }: Props) {
-  const { i18n } = useTranslation()
+export function RemoteAccountAccess({ generation, currentDevice, trusted, accessCatalogVersion, localHostId, openLocalConnections, location, children }: Props) {
+  const { i18n, t } = useTranslation()
   const copy = remoteCopy(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US')
   const api = getTermousBridge()?.remoteControl
   const editor = useMemo(() => new PolicyEditor(trusted ? api : undefined, generation), [api, generation, trusted])
   const state = useSyncExternalStore(editor.subscribe, editor.snapshot)
+  const focusAccess = location?.generation === generation && location.desktopAccess ? location : undefined
+  const lastFocus = useRef<RemoteAccessLocation>(undefined)
   useEffect(() => () => editor.dispose(), [editor])
+  useEffect(() => {
+    if (trusted && focusAccess && lastFocus.current !== focusAccess) {
+      lastFocus.current = focusAccess
+      void editor.open()
+    }
+  }, [editor, trusted, focusAccess])
   const lastCatalogVersion = useRef(accessCatalogVersion)
   const editing = state.loading || state.picking || state.pending.size > 0
   useEffect(() => {
@@ -67,7 +78,16 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, access
     catch (reason) { if (scope === lifetime.current) setConnectionError(reason) }
   }
   return <>
-    {api && trusted ? <section className={styles.settings} data-tour="remote-permissions"><div><h2><Monitor size={18} />{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div><Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button></section> : null}
+    {api && trusted ? <section className={styles.settings} data-tour="remote-permissions">
+      <div className={styles.heading}>
+        <span className={styles.icon} aria-hidden="true"><Monitor size={18} /></span>
+        <div><h2>{copy.hostSettings}</h2><p>{copy.settingsHint}</p></div>
+      </div>
+      <Space size="small" wrap>
+        {openLocalConnections && <Button data-tour="remote-local-connections" onClick={openLocalConnections}>{t('localConnections.manage')}</Button>}
+        <Button icon={<Settings2 size={15} />} onClick={() => void editor.open()}>{copy.configure}</Button>
+      </Space>
+    </section> : null}
     {children(device => {
       const deviceState = devices.find(item => item.id === device.id)
       if (device.id === currentDevice) {
@@ -80,8 +100,9 @@ export function RemoteAccountAccess({ generation, currentDevice, trusted, access
       return <Space size="small"><Tag className={styles.status} color={online ? 'green' : undefined}>{online ? copy.online : deviceState?.online === 'offline' ? copy.offline : copy.unknown}</Tag>{api ? <Button size="small" icon={<Monitor size={13} />} disabled={!trusted || !available} onClick={() => void connect(device)}>{copy.connect}</Button> : null}</Space>
     })}
     {connectionError ? <FeedbackMessage type="warning" title={remoteErrorText(copy, connectionError)} onClose={() => setConnectionError(undefined)} /> : null}
-    <RemoteAccessDialog copy={copy} state={state} change={change => editor.change(change)} onClose={() => { if (editor.close()) void load() }}
+    <RemoteAccessDialog copy={copy} state={state} localHostId={localHostId} change={change => editor.change(change)} onClose={() => { if (editor.close()) void load() }}
+      focusDesktopAccess={focusAccess}
       onRefresh={() => void editor.refresh()} onDirectory={write => void editor.directory(write)}
-      hostDesktopAccesses={state.open && api ? <HostDesktopAccesses api={api} generation={generation} /> : undefined} />
+      hostDesktopAccesses={state.open && api ? <HostDesktopAccesses api={api} generation={generation} focus={focusAccess} /> : undefined} />
   </>
 }

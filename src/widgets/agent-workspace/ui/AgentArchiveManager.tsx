@@ -3,7 +3,7 @@ import { Archive, ArrowLeft, ArchiveRestore, MessageSquare, MoreHorizontal, Tras
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentAttachment, AgentSession, AgentSessionGroup } from '#entities/agent'
-import { contextActionMenuPopupClassName } from '#shared/ui'
+import { contextActionMenuPopupClassName, modalSurfaceStyles } from '#shared/ui'
 import type { AgentImageLoader, AgentWorkspaceMessage } from '../model/types.ts'
 import { AgentAttachmentPreview } from './AgentAttachmentPreview.tsx'
 import { AgentConversation } from './AgentConversation.tsx'
@@ -54,7 +54,7 @@ export function AgentArchiveManager(props: AgentArchiveManagerProps) {
       footer={null}
       destroyOnHidden
       className={`termous-modal ${styles.modal}`}
-      rootClassName="termous-modal-root"
+      rootClassName={`termous-modal-root ${modalSurfaceStyles.root}`}
       onCancel={props.onClose}
     >
       {props.open ? <ArchiveContents {...props} /> : null}
@@ -204,6 +204,7 @@ function ArchiveContents({
         open={Boolean(deleteSession)}
         centered
         className="termous-modal"
+        rootClassName={modalSurfaceStyles.root}
         title={t('agent.archives.deleteTitle')}
         okText={t('app.delete')}
         cancelText={t('app.cancel')}

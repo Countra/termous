@@ -5,7 +5,7 @@
   flex-direction: column;
 }
 
-.root[data-analysis='true'] {
+.root[data-keep-stage-height='true'] {
   min-height: min-content;
   flex-shrink: 0;
 

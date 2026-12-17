@@ -4,19 +4,18 @@ import { forwardRef } from 'react'
 import uiStyles from './Primitives.module.scss'
 import styles from './SessionTabs.module.scss'
 
-interface SessionNewTabButtonProps extends Omit<ButtonProps, 'children' | 'icon' | 'title' | 'type'> {
+interface SessionToolbarButtonProps extends Omit<ButtonProps, 'children' | 'title' | 'type'> {
   label: string
   active?: boolean
   busy?: boolean
 }
 
-export const SessionNewTabButton = forwardRef<HTMLButtonElement, SessionNewTabButtonProps>(
+export const SessionToolbarButton = forwardRef<HTMLButtonElement, SessionToolbarButtonProps>(
   ({
     label,
     active = false,
     busy = false,
     className,
-    disabled,
     ...props
   }, ref) => (
     <Tooltip
@@ -32,13 +31,23 @@ export const SessionNewTabButton = forwardRef<HTMLButtonElement, SessionNewTabBu
         {...props}
         ref={ref}
         type="text"
-        className={[styles['session-new-tab-button'], active ? styles['is-open'] : '', className].filter(Boolean).join(' ')}
+        className={[styles['session-toolbar-button'], active ? styles['is-open'] : '', className].filter(Boolean).join(' ')}
         aria-label={label}
         aria-busy={busy}
-        disabled={disabled}
-        icon={<Plus size={16} strokeWidth={2.2} />}
       />
     </Tooltip>
+  ),
+)
+
+SessionToolbarButton.displayName = 'SessionToolbarButton'
+
+export const SessionNewTabButton = forwardRef<HTMLButtonElement, Omit<SessionToolbarButtonProps, 'icon'>>(
+  (props, ref) => (
+    <SessionToolbarButton
+      {...props}
+      ref={ref}
+      icon={<Plus size={16} strokeWidth={1.75} aria-hidden="true" />}
+    />
   ),
 )
 

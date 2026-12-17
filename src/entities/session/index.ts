@@ -11,11 +11,13 @@ export type {
   CompletionStatus,
   CompletionTrigger,
   InventoryStatus,
-  LinuxIPAddress,
-  LinuxIPAddressFamily,
-  LinuxNetworkInfo,
-  LinuxNetworkInterface,
-  LinuxNetworkStatus,
+  IPAddress as LinuxIPAddress,
+  IPAddressFamily as LinuxIPAddressFamily,
+  NetworkInfo,
+  NetworkInfo as LinuxNetworkInfo,
+  NetworkInterface,
+  NetworkInterface as LinuxNetworkInterface,
+  NetworkStatus as LinuxNetworkStatus,
   LinuxSystemInfo,
   LocalShell,
   Session,
@@ -35,11 +37,14 @@ export type {
   SessionStatus,
 } from './model/types.ts'
 export { normalizeCompletionItem, normalizeCompletionResult } from './model/completionResult.ts'
+export { monitorCapabilities, processCapabilities, sessionCommandMode, supportsSessionTool } from './model/capabilities.ts'
+export { mergeInventoryResponse, mergeSessionSnapshot, mergeTerminalState, sessionInventoryDetails, sessionInventorySignature } from './model/observation.ts'
 export {
   decodeSessionSnapshotEvent,
   normalizeSessionOrigin,
   normalizeSessionResponse,
   normalizeSessionResponseList,
+  validateObservationRevision,
   SessionSnapshotProtocolError,
   type SessionSnapshotEvent,
 } from './model/sessionSnapshot.ts'

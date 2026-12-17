@@ -59,7 +59,12 @@ export function createAntdTheme(mode: ThemeMode): ThemeConfig {
         // 复用公共单层投影，避免深色主题的默认多层浅色阴影形成叠层光晕。
         boxShadow: 'var(--shadow-soft)',
       },
+      Notification: {
+        width: 360,
+      },
       Modal: {
+        // 普通弹窗与搜索面板共用单层投影，避免深色主题下出现多圈浅色光晕。
+        boxShadow: 'var(--termous-modal-shadow)',
         borderRadiusLG: 16,
         contentBg: dark ? '#1d2028' : '#ffffff',
         headerBg: dark ? '#1d2028' : '#ffffff',

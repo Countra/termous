@@ -11,6 +11,7 @@ import type { AgentWorkerStartMessage } from '../contracts/protocol.ts'
 import type { RuntimeAuditEvent } from '../contracts/runtimeEvents.ts'
 import { isRecord, validGeneration } from '../contracts/validation.ts'
 import { isRuntimeContextCheckpoint, isRuntimeCheckpointInput, type RuntimeCheckpointInput } from '../contracts/runtimeCheckpoint.ts'
+import { desktopElementActionTool, readDesktopElementReceipt } from '../contracts/desktopElementTools.ts'
 
 const bootstrapPath = '/api/v1/agent/runtime/bootstrap'
 export const agentRuntimeRequestTimeoutMs = 15_000
@@ -54,8 +55,15 @@ export class WorkerCoreClient implements WorkerCoreClientPort {
     if (!isRecord(value) || value.tool_call_id !== toolCallID || value.step !== step || !Number.isSafeInteger(value.generation) || Number(value.generation) <= 0 || Number(value.generation) > start.generation
       || typeof value.tool_name !== 'string' || typeof value.request_id !== 'string'
       || typeof value.arguments_sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(value.arguments_sha256) || !isRecord(value.values)) throw new WorkerCoreError('AGENT_PREPARATION_RESPONSE_INVALID')
-    if (result.operation !== undefined && (!isRecord(result.operation) || result.operation.id !== value.request_id || !['accepted', 'failed', 'uncertain', 'running'].includes(String(result.operation.state)))) throw new WorkerCoreError('AGENT_PREPARATION_RESPONSE_INVALID')
-    return { ...value, ...(isRecord(result.operation) ? { operation_result: result.operation } : {}) } as unknown as import('../contracts/toolPreparation.ts').PreparedCall
+    if (result.operation !== undefined && (!isRecord(result.operation) || result.operation.client_request_id !== value.request_id || !['accepted', 'failed', 'uncertain', 'running'].includes(String(result.operation.state)))) throw new WorkerCoreError('AGENT_PREPARATION_RESPONSE_INVALID')
+    if (result.element_operation !== undefined) {
+      const receipt = readDesktopElementReceipt(value.tool_name, result)
+      if (value.tool_name !== desktopElementActionTool || receipt?.requestID !== value.request_id || (!receipt.pending && !receipt.delivery)) {
+        throw new WorkerCoreError('AGENT_PREPARATION_RESPONSE_INVALID')
+      }
+    }
+    return { ...value, ...(isRecord(result.operation) ? { operation_result: result.operation } : {}),
+      ...(isRecord(result.element_operation) ? { element_operation_result: result.element_operation } : {}) } as unknown as import('../contracts/toolPreparation.ts').PreparedCall
   }
   private readonly fetchImplementation: typeof globalThis.fetch
   private readonly requestTimeoutMs: number

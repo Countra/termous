@@ -1,4 +1,5 @@
 @use '../../../shared/styles/sidebar-row' as sidebar-row;
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
 
 .session-sidebar {
   display: flex;
@@ -11,9 +12,8 @@
 
 .session-sidebar-header {
   display: grid;
-  gap: 8px;
   border-bottom: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
-  padding: 9px 10px 10px;
+  padding: 0 10px 10px;
 }
 
 .new-session:global(.ant-btn) {
@@ -35,7 +35,7 @@
 }
 
 .session-sidebar-title {
-  min-height: 30px;
+  min-height: sidebar.$header-height;
   justify-content: space-between;
   padding-inline-start: var(--agent-session-heading-inset, 4px);
 }
@@ -45,10 +45,8 @@
   gap: 7px;
 }
 
-.session-sidebar-title strong {
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 680;
+.session-sidebar-title h2 {
+  @include sidebar.heading;
 }
 
 .session-sidebar-title :global(.ant-btn) {
@@ -71,6 +69,7 @@
 .search-container {
   position: relative;
   min-width: 0;
+  margin-top: 8px;
 }
 
 .session-sidebar-header :global(.ant-input-affix-wrapper) {

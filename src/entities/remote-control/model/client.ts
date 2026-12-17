@@ -3,6 +3,7 @@ import { EnvelopeSchema, RequestSchema, ResponseSchema, StreamFrameSchema, type 
 import type { RemoteConnection, RemoteResult, RemoteWindowBridge, RemoteLocalSelection } from '#common/contracts'
 import { RemoteHostIcons } from './hostIcons'
 import { DesktopRequestSchema } from '@termous/remote-protocol/desktop-protocol'
+import type { DesktopResume, RemoteDesktopSession } from '@termous/remote-protocol/desktop'
 import { DesktopPresentationPreferences, type PresentationDefaultsSnapshot } from '@termous/remote-protocol/presentation'
 import { readDesktopDefaults } from './desktopDefaults'
 import { readCodingDocument, type RemoteCodingRequest } from './codingDocument'
@@ -15,6 +16,8 @@ export function unwrap<T>(value: RemoteResult<T>): T {
 }
 
 export class RemoteClient {
+  activeDesktop?: RemoteDesktopSession
+  pendingDesktop?: DesktopResume
   readonly presentations: DesktopPresentationPreferences
 	readonly hostPresentations: DesktopPresentationPreferences
   readonly hostIcons = new RemoteHostIcons(async value => {
@@ -25,7 +28,7 @@ export class RemoteClient {
   private streams = new Map<string, (frame: StreamFrame) => Promise<void> | void>()
   private events = new Set<(event: Event) => void>()
   private stop?: () => void
-  constructor(readonly bridge: RemoteWindowBridge, readonly connection: RemoteConnection, readDefaults?: () => Promise<PresentationDefaultsSnapshot>) {
+  constructor(readonly bridge: RemoteWindowBridge, readonly connection: RemoteConnection, readDefaults?: () => Promise<PresentationDefaultsSnapshot>, readonly accountScope?: string) {
     this.presentations = new DesktopPresentationPreferences(readDefaults ?? (() => readDesktopDefaults(bridge, connection.id)))
     this.hostPresentations = new DesktopPresentationPreferences(readDefaults ?? (() => readDesktopDefaults(bridge, connection.id)))
   }
@@ -73,5 +76,5 @@ export class RemoteClient {
   async send(input: MessageInitShape<typeof StreamFrameSchema>) {
     unwrap(await this.bridge.send(toBinary(StreamFrameSchema, create(StreamFrameSchema, input)), this.connection.id))
   }
-  dispose() { this.presentations.clear(); this.hostPresentations.clear(); this.hostIcons.dispose(); this.stop?.(); this.stop = undefined; this.streams.clear(); this.events.clear() }
+  dispose() { this.activeDesktop = undefined; this.pendingDesktop = undefined; this.presentations.clear(); this.hostPresentations.clear(); this.hostIcons.dispose(); this.stop?.(); this.stop = undefined; this.streams.clear(); this.events.clear() }
 }

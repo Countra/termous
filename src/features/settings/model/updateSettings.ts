@@ -1,6 +1,6 @@
 import type { UpdatePreferences } from '#common/contracts'
 
-export type UpdatePreferenceKey = 'automatic_check' | 'check_interval' | 'automatic_download'
+export type UpdatePreferenceKey = 'automatic_check' | 'check_interval' | 'automatic_download' | 'release_channel'
 export type PendingPreferenceValues = Partial<Pick<UpdatePreferences, UpdatePreferenceKey>>
 
 export function isPreferencePending(

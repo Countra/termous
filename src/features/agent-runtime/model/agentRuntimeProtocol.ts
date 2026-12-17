@@ -104,6 +104,7 @@ export function decodeAgentSession(value: unknown): AgentSession {
     created_at: timestamp(source.created_at, 'Agent 会话创建时间无效'),
     updated_at: timestamp(source.updated_at, 'Agent 会话更新时间无效'),
     resource_bindings: resourceBindings,
+    ...(source.independent_ssh === undefined ? {} : { independent_ssh: bool(source.independent_ssh, 'Agent SSH 执行策略无效') }),
   }
 }
 
@@ -147,6 +148,10 @@ export function decodeAgentResourceBinding(value: unknown): AgentResourceBinding
   const source = record(value, 'Agent 资源绑定响应无效')
   const kind = enumValue<AgentResourceKind>(source.kind, agentResourceKinds, 'Agent 资源绑定类型无效')
   const common = { bound_at: timestamp(source.bound_at, 'Agent 资源绑定时间无效') }
+  const hasPreset = source.environment_preset_id !== undefined || source.environment_preset_revision !== undefined
+  if (hasPreset && kind !== 'ssh_session' && kind !== 'ssh_profile') {
+    throw new AgentRuntimeProtocolError('环境预设只能绑定到 SSH 资源')
+  }
   const fields = ['session_id', 'ssh_profile_id', 'ssh_profile_name', 'platform', 'file_access_profile_id', 'file_access_profile_name', 'engine',
     'desktop_profile_id', 'desktop_profile_name', 'protocol', 'connection_generation', 'workflow_id', 'workflow_name', 'workflow_version', 'desktop_target']
   const allowed = kind === 'host_desktop' ? ['desktop_target'] : kind === 'desktop_workflow' ? ['workflow_id', 'workflow_name', 'workflow_version']
@@ -199,6 +204,11 @@ export function decodeAgentResourceBinding(value: unknown): AgentResourceBinding
   }
   const sshCommon = {
     ...common,
+    ...(hasPreset ? {
+      environment_preset_id: identifier(source.environment_preset_id, 'Agent SSH 环境预设 ID 无效'),
+      environment_preset_revision: positiveInteger(source.environment_preset_revision, 'Agent SSH 环境预设版本无效'),
+    } : {}),
+    platform: enumValue(source.platform, ['linux', 'windows'] as const, 'Agent 资源平台无效'),
     host_id: identifier(source.host_id, 'Agent 资源 Host ID 无效'),
     ssh_profile_id: identifier(source.ssh_profile_id, 'Agent 资源 SSH Profile ID 无效'),
     host_name: utf8(source.host_name, 'Agent 资源主机名称无效', 1_024),
@@ -207,13 +217,11 @@ export function decodeAgentResourceBinding(value: unknown): AgentResourceBinding
     if (source.session_id !== undefined) throw new AgentRuntimeProtocolError('SSH Profile 引用包含会话身份')
     return { ...sshCommon, kind,
       ssh_profile_name: utf8(source.ssh_profile_name, 'Agent SSH Profile 名称无效', 1_024),
-      platform: enumValue(source.platform, ['linux'] as const, 'Agent 资源平台无效'),
     }
   }
   if (source.ssh_profile_name !== undefined) throw new AgentRuntimeProtocolError('SSH 会话引用包含 Profile 展示字段')
   return { ...sshCommon, kind,
     session_id: identifier(source.session_id, 'Agent 资源 Session ID 无效'),
-    platform: enumValue(source.platform, ['linux'] as const, 'Agent 资源平台无效'),
   }
 }
 

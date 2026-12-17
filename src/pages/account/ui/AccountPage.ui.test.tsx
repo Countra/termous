@@ -26,8 +26,8 @@ function setup(value = initial) {
   const api = {
     getStatus: state.snapshot, subscribeStatus: state.subscribe, acceptStatus: state.accept.bind(state),
     status: vi.fn(async () => state.snapshot()!),
-    login: vi.fn(async () => { const next = { ...value, generation: 'logged-in', revision: 2, phase: 'ready' as const, error_code: undefined, authenticated: true, device_status: 'active' as const, email: 'fixture@example.test' }; state.accept(next); return { state: 'authenticated' as const, status: next } }),
-    logout: vi.fn(async () => initial), emergencyFreeze: vi.fn<(generation: string) => Promise<void>>(async () => undefined), devices: vi.fn(async () => []), sessions: vi.fn(async () => []),
+    login: vi.fn(async () => { const next = { ...value, generation: 'logged-in', revision: 2, phase: 'ready' as const, error_code: undefined, authenticated: true, current_session_id: 'fixture-session', device_status: 'active' as const, email: 'fixture@example.test' }; state.accept(next); return { state: 'authenticated' as const, status: next } }),
+    logout: vi.fn(async () => initial), emergencyFreeze: vi.fn<(generation: string) => Promise<void>>(async () => undefined), devices: vi.fn(async () => []), sessionPage: vi.fn(async () => ({ items: [], next: '', has_more: false, server_time: new Date().toISOString() })),
     auth: vi.fn(async () => undefined),
     security: vi.fn(async () => ({ account: { contract: 'cloud-authorization-v1', managed_recovery: false, mfa_enabled: false, mfa_revision: '0' }, recovery: { policy: { workspace_id: 'fixture', revision: '0', status: 'disabled', updated_at: '2026-10-01T00:00:00Z' }, available: false }, membership_initialized: false, keys_verified: false })), deviceRequests: vi.fn(async () => []), recoveryOperations: vi.fn(async () => []), createDeviceRequest: vi.fn(), createRecovery: vi.fn(),
     mfaStatus: vi.fn<CloudGateway['mfaStatus']>(async () => ({ server_time: '2040-01-01T00:00:00Z', enabled: false, revision: '0', backup_codes_remaining: 0 })),
@@ -64,7 +64,30 @@ describe('云账号页', () => {
     await waitFor(() => expect(toggle).toBeChecked())
     await waitFor(() => expect(toggle).toBeEnabled())
     fireEvent.click(logout)
+    const dialog = within(await screen.findByRole('dialog', { name: '退出当前账号？' }))
+    expect(dialog.getByText('退出当前账号？')).toBeInTheDocument()
+    expect(api.logout).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole('button', { name: /取\s*消/ }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(api.logout).not.toHaveBeenCalled()
+    fireEvent.click(logout)
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: '退出登录' }))
     await waitFor(() => expect(api.logout).toHaveBeenCalledTimes(1))
+  })
+
+  it('切换 Core 连接后，旧弹窗不能确认退出新连接中的账号', async () => {
+    const logged: CloudStatus = { ...initial, authenticated: true, phase: 'ready', email: 'old@example.test' }
+    const first = setup(logged)
+    const next = setup({ ...logged, email: 'new@example.test' })
+    const view = render(<AccountPage api={first.cloud} />)
+    fireEvent.click(screen.getByRole('button', { name: '退出登录' }))
+    const dialog = await screen.findByRole('dialog', { name: '退出当前账号？' })
+    const oldConfirm = within(dialog).getByRole('button', { name: '退出登录' })
+    view.rerender(<AccountPage api={next.cloud} />)
+    fireEvent.click(oldConfirm)
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(first.api.logout).not.toHaveBeenCalled()
+    expect(next.api.logout).not.toHaveBeenCalled()
   })
 
   it('正式页面显式接入设置网关，已确认设备可直接开启自动同步', async () => {
@@ -235,6 +258,7 @@ describe('云账号页', () => {
     fireEvent.change(screen.getByLabelText('密码'), { target: { value: ' synthetic-password ' } })
     fireEvent.click(screen.getByRole('button', { name: /^登\s*录$/ }))
     await screen.findByText('fixture@example.test')
+    expect(await screen.findByText('登录成功')).toBeInTheDocument()
     expect(api.login).toHaveBeenCalledWith('initial', 'fixture@example.test', ' synthetic-password ')
     expect(api.preview).not.toHaveBeenCalled()
     expect(api.confirm).not.toHaveBeenCalled()
@@ -255,7 +279,7 @@ describe('云账号页', () => {
     view.unmount()
     const logged = setup({ ...initial, authenticated: true, phase: 'ready', device_status: 'active' })
     render(<AccountPage api={logged.cloud} settingsGateway={logged.gateway} initialTab="security" />)
-    await waitFor(() => expect(logged.api.sessions).toHaveBeenCalled())
+    await waitFor(() => expect(logged.api.sessionPage).toHaveBeenCalled())
     expect(screen.getByRole('tab', { name: '安全' })).toHaveAttribute('aria-selected', 'true')
     expect(logged.api.preview).not.toHaveBeenCalled()
     await act(async () => { logged.state.accept({ ...initial, generation: 'next', revision: 3 }) })

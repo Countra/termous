@@ -1,0 +1,35 @@
+@use '../../../shared/styles/workspace-sidebar' as sidebar;
+
+.frame {
+  --remote-terminal-tools-content-width: var(--remote-terminal-tools-width, 344px);
+
+  @include sidebar.width(var(--remote-terminal-tools-content-width));
+
+  position: relative;
+  display: flex;
+  width: var(--workspace-sidebar-width);
+  min-width: 0;
+  min-height: 0;
+  flex-shrink: 0;
+  overflow: clip;
+  background: var(--app-bg);
+
+  &[data-expanded='false'] { --workspace-sidebar-progress: 0; }
+  &[data-compact='true'] { --remote-terminal-tools-content-width: 100cqi; }
+}
+
+.frame .panel {
+  display: flex;
+  width: var(--remote-terminal-tools-content-width);
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface);
+  padding: 12px;
+
+  > :global(.ant-tabs) > :global(.ant-tabs-nav) { margin-inline-end: 0; }
+}
+
+.frame .resize-handle { inset-inline-start: 0; }

@@ -25,4 +25,4 @@ export interface OCRStepSummary {
 export interface OCRReportPage {
   summary: OCRStepSummary; items: (OCRSpan & { role: string })[]; total: number; offset: number; limit: number
 }
-export interface OCRPreview { capture: { metadata: DesktopSnapshotMetadata }; observation: OCRObservation; image: Blob }
+export interface OCRPreview { capture: { metadata: DesktopSnapshotMetadata; screenshot_id?: string }; observation: OCRObservation; image: Blob }

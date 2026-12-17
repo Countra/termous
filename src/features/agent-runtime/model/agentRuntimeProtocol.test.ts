@@ -47,6 +47,19 @@ test('文件资源兼容 v1 空可选身份，SSH 身份仍须完整', () => {
   assert.throws(() => decodeAgentResourceBinding({ ...ssh, ssh_profile_id: '' }), /SSH Profile ID 无效/)
 })
 
+test('SSH 会话和配置接受 Windows 环境并严格校验预设版本', () => {
+  const fields = { host_id: 'host', ssh_profile_id: 'ssh', host_name: 'Windows', platform: 'windows',
+    bound_at: agentFixtureTime, environment_preset_id: 'preset', environment_preset_revision: 7 }
+  for (const binding of [{ ...fields, kind: 'ssh_session', session_id: 'session' }, { ...fields, kind: 'ssh_profile', ssh_profile_name: 'profile' }]) {
+    const result = decodeAgentSession({ ...agentSessionFixture(), resource_bindings: [binding], independent_ssh: true })
+    assert.deepEqual(result.resource_bindings, [binding])
+    assert.equal(result.independent_ssh, true)
+    assert.throws(() => decodeAgentResourceBinding({ ...binding, environment_preset_revision: 0 }))
+    assert.throws(() => decodeAgentResourceBinding({ ...binding, environment_preset_id: undefined }))
+    assert.throws(() => decodeAgentResourceBinding({ ...binding, platform: 'unknown' }))
+  }
+})
+
 test('Agent 会话严格解码可信 SSH 资源绑定', () => {
   const session = decodeAgentSession({
     ...agentSessionFixture(),

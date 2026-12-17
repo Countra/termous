@@ -13,6 +13,7 @@ export type McpScopeGroupKey =
   | 'hosts'
   | 'sessions'
   | 'commands'
+  | 'environments'
   | 'files'
   | 'system'
   | 'processes'
@@ -20,6 +21,7 @@ export type McpScopeGroupKey =
   | 'docker'
   | 'crontab'
   | 'forwarding'
+  | 'mounts'
   | 'snippets'
 
 export interface McpScopeGroup {
@@ -38,11 +40,12 @@ export interface McpScopeCatalogEntry {
 }
 
 export const mcpScopeGroups: readonly McpScopeGroup[] = [
-  { key: 'host_desktop', scopes: ['host-desktop:read', 'host-desktop:capture', 'host-desktop:control', 'host-desktop:secure-capture', 'host-desktop:secure-control'] },
+  { key: 'host_desktop', scopes: ['host-desktop:read', 'host-desktop:capture', 'host-desktop:control', 'host-desktop:elements', 'host-desktop:secure-capture', 'host-desktop:secure-control'] },
   { key: 'screen_analyses', scopes: ['screen_analyses:read', 'screen_analyses:create', 'screen_analyses:delete'] },
   { key: 'hosts', scopes: ['hosts:read', 'hosts:probe'] },
   { key: 'sessions', scopes: ['sessions:read', 'sessions:connect', 'sessions:close'] },
   { key: 'commands', scopes: ['commands:execute', 'commands:read', 'commands:interrupt'] },
+  { key: 'environments', scopes: ['environments:use', 'environments:read', 'environments:manage'] },
   {
     key: 'files',
     scopes: [
@@ -73,6 +76,7 @@ export const mcpScopeGroups: readonly McpScopeGroup[] = [
   },
   { key: 'crontab', scopes: ['crontab:read', 'crontab:write'] },
   { key: 'forwarding', scopes: ['forwarding:read', 'forwarding:manage'] },
+  { key: 'mounts', scopes: ['mounts:read', 'mounts:manage'] },
   { key: 'snippets', scopes: ['snippets:read', 'snippets:write'] },
 ]
 
@@ -118,14 +122,18 @@ export function toggleMcpScopes(scopes: Iterable<McpScope>, changes: readonly Mc
     else next.delete(scope)
   }
   if (checked) {
+    if (next.has('environments:manage')) next.add('environments:read')
     if (next.has('host-desktop:secure-control')) {
       next.add('host-desktop:secure-capture')
       next.add('host-desktop:control')
     }
-    if (next.has('host-desktop:control') || next.has('host-desktop:secure-capture')) next.add('host-desktop:capture')
+    if (next.has('host-desktop:control') || next.has('host-desktop:elements') || next.has('host-desktop:secure-capture')) next.add('host-desktop:capture')
+    if (next.has('host-desktop:elements')) next.add('host-desktop:read')
   } else {
+    if (!next.has('environments:read')) next.delete('environments:manage')
     if (!next.has('host-desktop:capture')) {
       next.delete('host-desktop:control')
+      next.delete('host-desktop:elements')
       next.delete('host-desktop:secure-capture')
     }
     if (!next.has('host-desktop:control') || !next.has('host-desktop:secure-capture')) next.delete('host-desktop:secure-control')

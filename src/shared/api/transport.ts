@@ -1,4 +1,4 @@
-import type { AppConfig } from '#common/contracts'
+import type { AppConfig, RendererConfig } from '#common/contracts'
 
 const BUILD_ENV: Partial<ImportMetaEnv> = import.meta.env ?? {}
 
@@ -17,6 +17,7 @@ interface ApiErrorBody {
 }
 
 interface RequestOptions {
+  commandWindow?: boolean
   method?: string
   body?: unknown
   timeoutMs?: number
@@ -38,9 +39,9 @@ export class TermousApiError extends Error {
 }
 
 export class TermousApiTransport {
-  protected config: AppConfig
+  protected config: RendererConfig
 
-  constructor(config: Partial<AppConfig> = {}) {
+  constructor(config: Partial<RendererConfig> = {}) {
     this.config = { ...DEFAULT_CONFIG, ...config }
   }
 
@@ -87,6 +88,7 @@ export class TermousApiTransport {
         method: options.method ?? 'GET',
         headers: {
           ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
+          ...(options.commandWindow && this.config.commandWindowId ? { 'X-Termous-Window-ID': this.config.commandWindowId } : {}),
           ...(this.config.apiToken ? { 'X-Termous-Token': this.config.apiToken } : {}),
         },
         body: requestBody,

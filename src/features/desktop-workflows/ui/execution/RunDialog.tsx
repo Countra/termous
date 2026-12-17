@@ -1,22 +1,41 @@
 import { Alert, Checkbox, Input, InputNumber, Modal, Segmented, Select, Switch } from 'antd'
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Monitor, Play, ShieldCheck, SlidersHorizontal } from 'lucide-react'
-import { hostDesktopTargetKey } from '#common/contracts'
+import { hostDesktopTargetKey, type HostDesktopTarget } from '#common/contracts'
 import { workflowError } from '../../model/messages'
 import { isTargetAvailable, sessionTarget, type WorkflowTarget } from '../../model/target'
 import type { WorkflowEnvironment, WorkflowLaunch } from '../../model/workspace/types'
+import type { WorkflowElementGateway } from '#entities/desktop-workflow'
+import { elementRunRequirements } from '../../model/elements/steps'
+import { elementSourceOptions, useElementSources } from '../../model/elements/useElementSources'
 import styles from '../shared/WorkflowForms.module.scss'
 import layout from './RunDialog.module.scss'
+import { requiredWindows } from '../../model/windows'
+import { WindowRunSelection } from './WindowRunSelection'
+import { MixedWindowSummary } from './MixedWindowSummary'
 
-export function RunDialogView({ launch, environment: { sessions, profiles, hostSources = [] }, onTargetChange, onChange, onSubmit, onClose }: {
+export function RunDialogView({ launch, environment: { sessions, profiles, hostSources = [] }, elementGateway, preferredWindows, onTargetChange, onChange, onSubmit, onClose }: {
   launch: WorkflowLaunch; environment: WorkflowEnvironment; onTargetChange: (target: WorkflowTarget) => void
-  onChange: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters'>>) => void; onSubmit: () => Promise<void>; onClose: () => void
+  onChange: (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'windowTargets'>>) => void; onSubmit: () => Promise<void>; onClose: () => void
+  elementGateway?: WorkflowElementGateway
+  preferredWindows?: Record<string, HostDesktopTarget>
 }) {
   const { t } = useTranslation()
   const { target: selection, script, definition, debug, takeover, keep, parameters, busy, error } = launch
   const { mode, id: target } = selection
-  const available = isTargetAvailable(selection, sessions, profiles, hostSources)
-  const setTarget = (id?: string) => onTargetChange(mode === 'host' ? { mode, id, host: hostSources.find(source => hostDesktopTargetKey(source.target) === id)?.target } : mode === 'session' ? sessionTarget(sessions, id) : { mode, id })
+  const mixed = definition.schema_version >= 6
+  const requirements = mixed ? { window: false, writes: false, conflictingStep: undefined } : elementRunRequirements(definition.steps)
+  const scoped = definition.schema_version === 5
+  const groups = useMemo(() => requiredWindows(definition), [definition])
+  const windows = useElementSources(elementGateway, requirements.window || scoped, true)
+  const sources = requirements.window ? windows.sources : hostSources
+  const available = scoped ? !windows.loading && !!groups.length && groups.every(({ step }) => {
+    const target = launch.windowTargets?.find(window => window.scope_id === step.id)?.target
+    return !!target && windows.sources.some(source => hostDesktopTargetKey(source.target) === hostDesktopTargetKey(target))
+  }) : !(requirements.window && (windows.loading || requirements.conflictingStep)) &&
+    isTargetAvailable(selection, sessions, profiles, sources) && (!mixed || selection.host?.host.kind === 'screen' && groups.every(({ step }) => step.window_rule))
+  const setTarget = (id?: string) => onTargetChange(mode === 'host' ? { mode, id, host: sources.find(source => hostDesktopTargetKey(source.target) === id)?.target } : mode === 'session' ? sessionTarget(sessions, id) : { mode, id })
   const unconfirmed = !!launch.request && !busy
   const setTakeover = (takeover: boolean) => onChange({ takeover })
   const setKeep = (keep: boolean) => onChange({ keep })
@@ -26,17 +45,26 @@ export function RunDialogView({ launch, environment: { sessions, profiles, hostS
       <div className={layout.identity}><Play size={18} /><strong>{script.name}</strong><span>v{script.revision}</span></div>
       <section className={layout.section}>
       <h4><Monitor size={15} />{t('desktopWorkflow.runTarget')}</h4>
-      <Segmented<'session' | 'profile' | 'host'> block disabled={busy || unconfirmed} value={mode} options={[{ value: 'host', label: t('hostDesktop.localDesktop') }, { value: 'session', label: t('desktopWorkflow.existingSession') }, { value: 'profile', label: t('desktopWorkflow.savedProfile') }]} onChange={(value) => onTargetChange({ mode: value })} />
-      <Select aria-label={t('desktopWorkflow.selectTarget')} disabled={busy || unconfirmed} placeholder={t('desktopWorkflow.selectTarget')} value={target} onSelect={setTarget} options={mode === 'host' ? hostSources.filter(source => !source.read_only).map(source => ({ value: hostDesktopTargetKey(source.target), label: source.name })) : mode === 'session' ? sessions.filter((s) => s.connection_generation > 0 && !['stopping', 'failed'].includes(s.status)).map((s) => ({ value: s.id, label: `${s.profile_name} · ${s.protocol.toUpperCase()} · ${s.id.slice(-8)}` })) : profiles.map((p) => ({ value: p.id, label: `${p.name} · ${p.protocol.toUpperCase()}` }))} />
+      {scoped ? <WindowRunSelection groups={groups} gateway={elementGateway} windows={windows} selection={launch.windowTargets}
+        preferred={{ ...launch.preferredWindows, ...preferredWindows }} explicit={preferredWindows}
+        disabled={busy || unconfirmed} onChange={windowTargets => onChange({ windowTargets })} /> : <>
+      {!mixed && !requirements.window && <Segmented<'session' | 'profile' | 'host'> block disabled={busy || unconfirmed} value={mode} options={[{ value: 'host', label: t('hostDesktop.localDesktop') }, { value: 'session', label: t('desktopWorkflow.existingSession') }, { value: 'profile', label: t('desktopWorkflow.savedProfile') }]} onChange={(value) => onTargetChange({ mode: value })} />}
+      <Select aria-label={t(requirements.window ? 'desktopWorkflow.elements.selectWindow' : 'desktopWorkflow.selectTarget')} disabled={busy || unconfirmed}
+        loading={requirements.window && windows.loading} placeholder={t(requirements.window ? 'desktopWorkflow.elements.selectWindow' : 'desktopWorkflow.selectTarget')} value={target} onSelect={setTarget}
+        options={requirements.window ? elementSourceOptions(sources, t('desktopWorkflow.elements.untitledWindow')) : mode === 'host' ? hostSources.filter(source => !source.read_only).map(source => ({ value: hostDesktopTargetKey(source.target), label: source.name })) : mode === 'session' ? sessions.filter((s) => s.connection_generation > 0 && !['stopping', 'failed'].includes(s.status)).map((s) => ({ value: s.id, label: `${s.profile_name} · ${s.protocol.toUpperCase()} · ${s.id.slice(-8)}` })) : profiles.map((p) => ({ value: p.id, label: `${p.name} · ${p.protocol.toUpperCase()}` }))} />
+      {requirements.window && windows.error && <Alert type="error" title={workflowError(windows.error, t)} />}
+      {requirements.window && requirements.conflictingStep && <Alert type="warning" title={t('desktopWorkflow.elements.conflict', { step: requirements.conflictingStep.name || requirements.conflictingStep.id })} />}
       {target && !available && <Alert type="warning" title={t('desktopWorkflow.targetUnavailable')} />}
-      {mode === 'host' && <Alert type="info" title={t('hostDesktop.inputHint')} />}
+      {mode === 'host' && !requirements.window && <Alert type="info" title={t('hostDesktop.inputHint')} />}
       {mode === 'profile' && <Alert type="info" title={t('desktopWorkflow.reuseConnection')} description={t('desktopWorkflow.temporaryConnectionHint')} />}
+      </>}
+      {mixed && <MixedWindowSummary definition={definition} gateway={elementGateway} />}
       </section>
       <section className={layout.section}>
       <h4><ShieldCheck size={15} />{t('desktopWorkflow.runConsent')}</h4>
-      <p className={styles.hint}>{t('desktopWorkflow.runLimits')}</p>
-      <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>
-      {mode === 'profile' && <Checkbox disabled={busy || unconfirmed} checked={keep} onChange={(e) => setKeep(e.target.checked)}>{t('desktopWorkflow.keepConnection')}</Checkbox>}
+      <p className={styles.hint}>{t(mixed ? 'desktopWorkflow.windows.mixedConsent' : scoped ? 'desktopWorkflow.windows.runConsent' : requirements.window ? requirements.writes ? 'desktopWorkflow.elements.runWrite' : 'desktopWorkflow.elements.runRead' : 'desktopWorkflow.runLimits')}</p>
+      {!mixed && !scoped && !requirements.window && <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>}
+      {!scoped && mode === 'profile' && <Checkbox disabled={busy || unconfirmed} checked={keep} onChange={(e) => setKeep(e.target.checked)}>{t('desktopWorkflow.keepConnection')}</Checkbox>}
       </section>
       {definition.parameters.length > 0 && <section className={layout.section}>
       <h4><SlidersHorizontal size={15} />{t('desktopWorkflow.parameters')}</h4>

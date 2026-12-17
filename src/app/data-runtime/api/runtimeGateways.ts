@@ -10,7 +10,7 @@ import type { CloudGateway } from '#entities/cloud'
 import type { NotificationGateway } from '#entities/notification'
 import type { AuditGateway } from '#features/audit'
 import { AuditClient } from './gateways/auditClient'
-import type { AppConfig } from '#common/contracts'
+import type { RendererConfig } from '#common/contracts'
 import type { AliasGateway } from '#features/alias'
 import type { AgentSetupGateway } from '#features/agent-setup'
 import type { AgentWorkspaceGateway } from '#features/agent-runtime'
@@ -107,14 +107,18 @@ export interface RuntimeGateways {
 }
 
 export function createRuntimeGatewaysFromConfig(
-  config: Partial<AppConfig> = {},
+  config: Partial<RendererConfig> = {},
 ): RuntimeGateways {
   const notifications = new NotificationClient(config)
   const audit = new AuditClient(config)
   const runtime = new RuntimeClient(config)
   const settings = new SettingsClient(config)
   const agentSetup = new AgentSetupClient(config, settings)
-  const agentWorkspace = new AgentWorkspaceClient(config)
+  const commandDispatch = new CommandDispatchClient(config)
+  const agentWorkspace = Object.assign(new AgentWorkspaceClient(config), {
+    listEnvironmentPresets: commandDispatch.listEnvironmentPresets.bind(commandDispatch),
+    subscribeEnvironmentChanges: commandDispatch.subscribeEnvironmentChanges.bind(commandDispatch),
+  })
   const snippets = new SnippetClient(config)
   const fileCatalog = new FileCatalogClient(config)
   const mounts = new MountClient(config)
@@ -124,7 +128,6 @@ export function createRuntimeGatewaysFromConfig(
   const hostKeys = new HostKeyClient(config)
   const sessions = new SessionClient(config)
   const aliasClient = new AliasClient(config)
-  const commandDispatch = new CommandDispatchClient(config)
   const mcpAccess = new McpAccessClient(config, settings)
   const observability = new ObservabilityClient(config)
   const service = new ServiceClient(config)

@@ -65,7 +65,7 @@ export function NotificationControl({ api, enabled, navigate }: {
             if (!active) return
             if (navigatedActivation.current !== intent.id) {
               setFilter(intent.target.kind === 'centre' ? intent.target.filter : 'all')
-              if (intent.messages.length === 1) {
+              if (intent.messages.length === 1 && intent.target.kind !== 'centre') {
                 setOpen(false)
                 if (!await view(intent.messages[0], () => active)) return
               } else {
@@ -98,9 +98,10 @@ export function NotificationControl({ api, enabled, navigate }: {
     return () => { active = false; if (retry) clearTimeout(retry); stop() }
   }, [api, enabled, view])
 
+  const bulk = { watermark: state.watermark, ...(state.transferScope ? { transfer_scope: state.transferScope } : {}) }
   return <NotificationCenter state={state} open={open} filter={filter} selected={selected} unavailable={unavailable} busy={busy} error={error}
     onOpen={setOpen} onFilter={setFilter} onView={(message) => { void perform(async () => { if (await view(message)) await api.read({ ids: [message.id] }) }) }}
-    onReadAll={() => { const watermark = state.watermark; void perform(() => api.read({ watermark })) }}
-    onClearRead={() => { const watermark = state.watermark; void perform(() => api.dismiss({ watermark })) }}
+    onReadAll={() => { void perform(() => api.read(bulk)) }}
+    onClearRead={() => { void perform(() => api.dismiss(bulk)) }}
     onDismiss={(message) => { void perform(() => api.dismiss({ ids: [message.id] })) }} />
 }

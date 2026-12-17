@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { RemoteBootstrap, RemoteDisconnectPromptMessage, RemoteWindowBridge } from '#common/contracts'
 import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
+import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 
 const bridge: RemoteWindowBridge = {
+  remoteFileTransfer: remoteFileTransferBridge,
+  connectionStatus: subscribeRemoteConnectionStatus,
   desktopReceiverPolicy: 'prefer_level_51',
   debugMode: process.argv.includes(appDebugModeArgument),
   disconnectPrompt: {
@@ -16,6 +20,24 @@ const bridge: RemoteWindowBridge = {
   desktopQualityDefaults: id => ipcRenderer.invoke('remote:desktop-quality-defaults', id),
   desktopICE: id => ipcRenderer.invoke('remote:desktop-ice', id),
   desktopDiagnostic: (id, value) => ipcRenderer.send('remote:desktop-diagnostic', id, value),
+  reportDesktopActivity: (id, generation, value) => ipcRenderer.send('remote:desktop-activity', id, generation, value),
+  onConnectionEnded: receive => {
+    const listener = (_event: IpcRendererEvent, id: string) => receive(id)
+    ipcRenderer.on('remote:connection-ended', listener)
+    return () => ipcRenderer.removeListener('remote:connection-ended', listener)
+  },
+  onDesktopAudioAvailable: callback => {
+    let active = true, observed = false
+    const listener = (_event: IpcRendererEvent, available: boolean) => {
+      observed = true
+      if (active) callback(available)
+    }
+    ipcRenderer.on('remote:desktop-audio-available', listener)
+    void ipcRenderer.invoke('remote:desktop-audio-available').then(available => {
+      if (active && !observed) callback(available === true)
+    }).catch(() => { if (active && !observed) callback(false) })
+    return () => { active = false; ipcRenderer.removeListener('remote:desktop-audio-available', listener) }
+  },
   windowControls: {
     minimize: () => ipcRenderer.invoke('remote:window-minimize'),
     toggleMaximize: () => ipcRenderer.invoke('remote:window-toggle-maximize'),
@@ -30,7 +52,7 @@ const bridge: RemoteWindowBridge = {
   agentDownload: (content, id) => ipcRenderer.invoke('remote:agent-download', content, id),
   bootstrap: () => ipcRenderer.invoke('remote:bootstrap'),
   connection: () => ipcRenderer.invoke('remote:connection'),
-  reconnect: () => ipcRenderer.invoke('remote:reconnect'),
+  reconnect: resume => ipcRenderer.invoke('remote:reconnect', resume),
   request: (request, id) => ipcRenderer.invoke('remote:request', request, id),
   selectTransfer: (input, id) => ipcRenderer.invoke('remote:select-transfer', input, id),
   localTransfers: id => ipcRenderer.invoke('remote:local-transfers', id),

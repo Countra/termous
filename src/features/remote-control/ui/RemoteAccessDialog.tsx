@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Grid, Modal, Popconfirm, Skeleton, Switch, Tabs } from 'antd'
-import { Bot, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
+import { Bot, FileCode2, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
 import type { RemotePolicyChange } from '#common/contracts'
 import { modalSurfaceStyles, termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
@@ -10,23 +10,28 @@ import { HostDesktopSharing } from './HostDesktopSharing'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
 import { RemoteCodingAccess } from './RemoteCodingAccess'
-import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel } from './RemoteAccessPanels'
+import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel, RemoteSnippetAccessPanel } from './RemoteAccessPanels'
 import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './RemoteProfileAccessPanel'
 import { useTranslation } from 'react-i18next'
 
 interface Props {
+  localHostId?: string
+  focusDesktopAccess?: object
   hostDesktopAccesses?: ReactNode; copy: RemoteCopy; state: PolicyEditorState
   change(value: PolicyEditorChange): void
   onClose(): void; onRefresh(): void; onDirectory(write: boolean): void
 }
 
-export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, onClose, onRefresh, onDirectory }: Props) {
+export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, copy, localHostId, state, change, onClose, onRefresh, onDirectory }: Props) {
   const { t } = useTranslation()
   const screens = Grid.useBreakpoint()
   const [confirmation, setConfirmation] = useState<RemotePolicyChange>()
   const [activeTab, setActiveTab] = useState('hosts')
   const { view, pending, loading, blocked, picking, open } = state
   useEffect(() => { if (!open) setConfirmation(undefined) }, [open])
+  useEffect(() => {
+    if (open && focusDesktopAccess) setActiveTab('host-desktop')
+  }, [open, focusDesktopAccess])
   const policy = view?.policy
   const full = policy?.access_mode === 'full'
   const inactive = loading || blocked || !policy
@@ -36,6 +41,9 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
   const selectedExchanges = (policy?.hosts ?? []).flatMap(h => (h.connections ?? []).filter(g => g.kind === 'desktop_exchange').map(g => g.id))
   const fullHosts = (view?.hosts ?? []).filter(h => h.status !== 'unavailable').map(h => h.id)
   const fullDesktops = (view?.desktops ?? []).filter(d => d.status !== 'unavailable').map(d => d.id)
+  const hosts = view?.hosts.map(host => host.id === localHostId ? { ...host, name: t('localConnections.title') } : host) ?? []
+  const hostConnections = view?.host_connections?.map(profile => profile.host_id === localHostId
+    ? { ...profile, host_name: t('localConnections.title') } : profile)
   const codingScope = view?.coding_scope
   const codingCount = full ? view?.coding_projects?.length : codingScope?.legacy || !codingScope?.device_version
     ? undefined : codingScope.device_ids.length ? codingScope.project_ids.length : 0
@@ -60,11 +68,11 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
         <Popconfirm {...confirmProps} trigger={[]} open={open && confirmation?.kind === 'mode'}><div className={styles['mode-control']}><RemoteAccessModeControl mode={policy.access_mode ?? 'custom'} copy={copy} disabled={inactive || pending.has('mode')} onChange={mode => modeChange({ kind: 'mode', mode })} /></div></Popconfirm>
         <Tabs className={styles.tabs} tabPlacement={screens.md ? 'start' : 'top'} activeKey={activeTab} onChange={setActiveTab} animated={false} items={[
           { key: 'hosts', label: label(<Server size={16} aria-hidden="true" />, copy.hostConnections),
-            children: view.host_connections ? <RemoteHostConnectionsPanel copy={copy} sources={view.host_connections} hosts={policy.hosts}
+            children: hostConnections ? <RemoteHostConnectionsPanel copy={copy} sources={hostConnections} hosts={policy.hosts}
               full={full} disabled={inactive || pending.has('mode') || pending.has('enabled')} pending={pending} onChange={change} />
-              : <RemoteHostAccessPanel copy={copy} hosts={view.hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
+              : <RemoteHostAccessPanel copy={copy} hosts={hosts} selected={full ? fullHosts : selected} full={full} disabled={inactive || full} pending={pending} onChange={change} /> },
           { key: 'desktops', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.desktopAccess, full ? fullDesktops.length : selectedDesktops.length),
-            children: <RemoteDesktopAccessPanel copy={copy} hosts={view.hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
+            children: <RemoteDesktopAccessPanel copy={copy} hosts={hosts} desktops={view.desktops} selected={full ? fullDesktops : selectedDesktops} full={full}
               exchanges={full ? view.desktops.filter(d => d.protocol === 'rdp' && d.status !== 'unavailable').map(d => d.id) : selectedExchanges} disabled={inactive || full} pending={pending} onChange={change} /> },
           ...(view.forwarding_sources ? [{ key: 'forwarding', label: label(<Route size={16} aria-hidden="true" />, t('forwards.title')),
             children: <RemoteForwardingAccessPanel copy={copy} sources={view.forwarding_sources} grants={policy.forwarding_grants ?? []}
@@ -79,6 +87,10 @@ export function RemoteAccessDialog({ hostDesktopAccesses, copy, state, change, o
               onDirectory={(write, id) => id ? change({ kind: 'directory_remove', directory_id: id }) : onDirectory(write)} /> },
           { key: 'agent', label: label(<Bot size={16} aria-hidden="true" />, copy.agent),
             children: <RemoteAgentAccessPanel copy={copy} enabled={full || policy.agent_enabled === true} disabled={inactive || full || pending.has('agent')} working={pending.has('agent')} onChange={enabled => change({ kind: 'agent', enabled })} /> },
+          ...(policy.snippet_access !== undefined ? [{ key: 'snippets', label: label(<FileCode2 size={16} aria-hidden="true" />, t('snippets.title')),
+            children: <RemoteSnippetAccessPanel access={full ? 'manage' : policy.snippet_access} full={full}
+              disabled={inactive || full || pending.has('mode') || pending.has('enabled') || pending.has('snippets')}
+              onChange={snippet_access => change({ kind: 'snippets', snippet_access })} /> }] : []),
           ...(codingScope ? [{ key: 'coding', label: label(<PanelsTopLeft size={16} aria-hidden="true" />, copy.coding, codingCount),
             children: <RemoteCodingAccess view={view} scope={codingScope} copy={copy}
               disabled={inactive || pending.has('mode') || pending.has('enabled') || pending.has('coding_scope')}

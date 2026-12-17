@@ -28,11 +28,15 @@ function resourceTerms(keywords: string, query: string) {
   return keywords.toLowerCase().split(' ').filter((word) => word.length > 1 && (/[\u4e00-\u9fff]/u.test(word) ? query.includes(word) : query.split(/[^a-z0-9_]+/u).includes(word)))
 }
 
-export function toolUsageAlias(name: string, query: string) {
+function usagePhrases(name: string) {
   const capability = runtimeCapability(name)
-  const aliases = Object.entries(capability?.discovery.aliases ?? {}).find(([tool]) => capabilityToolName(capability!, tool) === name)?.[1]
+  return Object.entries(capability?.discovery.aliases ?? {}).find(([tool]) => capabilityToolName(capability!, tool) === name)?.[1] ?? []
+}
+
+export function toolUsageAlias(name: string, query: string) {
   const normalized = query.trim().toLowerCase()
-  return aliases?.some(phrase => phrase.toLowerCase().split(/\s+/u).every(term => resourceTerms(term, normalized).length > 0)) ?? false
+  return usagePhrases(name).some(phrase => phrase.toLowerCase() === normalized
+    || phrase.toLowerCase().split(/\s+/u).every(term => resourceTerms(term, normalized).length > 0))
 }
 
 export function createToolSearch(args: DiscoveryInput, preferredCapabilities: ReadonlySet<string> = new Set()) {
@@ -64,6 +68,9 @@ export function createToolSearch(args: DiscoveryInput, preferredCapabilities: Re
       return terms ? genericSearchScore(terms, entry.searchText ?? `${entry.original} ${entry.tool.description}`) : 1
     }
     const operations = runtimeToolOperations(entry.original)
+    // 完整用途短语优先于其中的推测动作，例如「临时执行环境」中的「执行」。显式动作仍按原规则过滤。
+    if (query && !args.operation && (!args.group || args.group === entry.group)
+      && usagePhrases(entry.original).some(phrase => phrase.toLowerCase() === query)) return 1000
     const role = runtimeCapabilityStep(original)?.role
     const lexicalScore = genericSearchScore(query, entry.searchText ?? `${entry.original} ${entry.tool.description}`)
     const score = query.split(/[\s,，。/]+/u).filter(Boolean).reduce((sum, token) => sum + (original.split('.').includes(token) ? 20 : entry.tool.description.toLowerCase().includes(token) ? 3 : 0), 0)

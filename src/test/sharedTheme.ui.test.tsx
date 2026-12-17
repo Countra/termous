@@ -29,7 +29,9 @@ describe('Ant Design 主题合同', () => {
     const block = sharedStyles.match(mode === 'dark' ? /:root \{([^}]+)\}/ : /:root\[data-theme="light"\] \{([^}]+)\}/)?.[1]
     expect(block).toBeDefined()
     const variables = Object.fromEntries([...block!.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(([, key, value]) => [key, value]))
-    const { token } = createAntdTheme(mode)
+    const { token, components } = createAntdTheme(mode)
+    expect(components?.Modal?.boxShadow).toBe('var(--termous-modal-shadow)')
+    expect(variables['termous-modal-shadow']).toMatch(/^[^,]+$/)
     expect(token).toMatchObject({
       colorPrimary: variables.accent,
       colorInfo: variables.accent,

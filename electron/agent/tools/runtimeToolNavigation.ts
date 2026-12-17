@@ -11,8 +11,9 @@ import { progressData } from './runtimeToolEvidence.ts'
 import { runtimeFailureKind } from './runtimeToolRecovery.ts'
 import { desktopAttachment, desktopGrantCurrent } from './runtimeDesktopObservation.ts'
 import { executionRecovery } from './recovery/execution.ts'
-import { desktopObservationNavigation } from './recovery/desktop.ts'
+import { desktopObservationNavigation, minimizedWindowNavigation } from './recovery/desktop.ts'
 import { revisionConflictNavigation } from './recovery/revisions.ts'
+import { commandEnvironmentNavigation, type CommandEnvironmentTools } from './guidance/commandEnvironments.ts'
 import type { ToolNavigation } from './recovery/contracts.ts'
 export type { ToolNavigation } from './recovery/contracts.ts'
 
@@ -26,12 +27,14 @@ function runtimePrerequisiteTools(data: Record<string, unknown>) {
 // 导航解释声明式生命周期，只加载候选声明；执行和授权仍由模型选择及 Core 校验。
 export function runtimeToolNavigation(name: string, result: AgentToolResult<unknown>,
   bindings: RuntimeResourceBinding[] = [], isError = false,
-  preparationCode?: 'AGENT_TOOL_ARGUMENTS_INVALID' | 'AGENT_TOOL_UNAVAILABLE', args?: unknown): ToolNavigation | undefined {
+  preparationCode?: 'AGENT_TOOL_ARGUMENTS_INVALID' | 'AGENT_TOOL_UNAVAILABLE', args?: unknown,
+  environment?: CommandEnvironmentTools): ToolNavigation | undefined {
   const response = isMCPToolDetails(result.details) ? result.details.result : undefined
   let data = response ? isRecord(response.structuredContent) ? response.structuredContent : {} : isError ? progressData(result) : {}
   const attachment = name.startsWith('termous.desktops.') ? desktopAttachment(data) : undefined
+  const grantCurrent = Boolean(attachment && desktopGrantCurrent(attachment, Date.now()))
   // 导航只提示最近确认的有效授权；不修改原始回执或增加执行门禁。
-  if (attachment && !desktopGrantCurrent(attachment, Date.now())) {
+  if (attachment && !grantCurrent) {
     const observed = { ...attachment, grant: undefined }
     data = isRecord(data.control) ? { ...data, control: { ...data.control, attachment: observed } } : { ...data, attachment: observed }
   }
@@ -59,6 +62,14 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
     const discovery = desktopObservationNavigation(name, data, bindings)
     if (discovery) return discovery
   }
+  if (structured?.dispatch === 'not_started' && structured.kind === 'reread'
+    && structured.tool === 'termous.desktops.sources' && structured.arguments?.kind === 'window') {
+    return {
+      names: [structured.tool, 'termous.desktops.attach'], recovery: true, observationOnly: true,
+      prerequisite: { tool: structured.tool, arguments: structured.arguments },
+      guidance: `${structured.guidance} Explicitly select the intended window from the new results and attach it before another action.`,
+    }
+  }
   if (structured && !settledSuccess && !batchObservation && (structured.tool || !['reread', 'correct_parameters'].includes(structured.kind))) {
     const tool = structured.tool && runtimeCapabilityStep(structured.tool) ? structured.tool : undefined
     const observationOnly = ['termous.desktops.get', 'termous.desktops.capture'].includes(name)
@@ -73,6 +84,10 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
   }
   const desktopRecovery = response ? desktopObservationNavigation(name, data, bindings) : undefined
   if (desktopRecovery) return desktopRecovery
+  if (response && outcome === 'settled' && (name === 'termous.desktops.attach' || name === 'termous.desktops.get')) {
+    const minimized = minimizedWindowNavigation(attachment, grantCurrent)
+    if (minimized) return { ...minimized, skill: capability?.skill }
+  }
   const revisionRecovery = response && failed && (!structured || structured.dispatch === 'not_started')
     ? revisionConflictNavigation(name, isRecord(data.error) ? data.error.code : undefined, args) : undefined
   if (revisionRecovery) return { ...revisionRecovery, guidance: [isRecord(data.error) && typeof data.error.message === 'string' ? data.error.message : '', revisionRecovery.guidance].filter(Boolean).join(' ') }
@@ -116,6 +131,10 @@ export function runtimeToolNavigation(name: string, result: AgentToolResult<unkn
       : recovery.guidance }
   }
   if (outcome === 'failed') return fallback()
+  if (environment && (name === 'termous.commands.presets.list' || name === 'termous.commands.contexts.create' || capability.id === 'environments')) {
+    const pinned = bindings.some(binding => (binding.kind === 'ssh_session' || binding.kind === 'ssh_profile') && binding.environment_preset_id)
+    return commandEnvironmentNavigation(name, data, environment, pinned, capabilityTools(capability, step.next ?? []))
+  }
   if (step.role === 'poll' && outcome !== 'settled') return { names: [], guidance: roleGuidance.poll, skill: capability.skill }
   const names = capabilityTools(capability, step.next ?? [])
   if (step.completion && step.next === undefined && data[step.completion.flag] === true) names.push(...capabilityTools(capability, [step.completion.next]))

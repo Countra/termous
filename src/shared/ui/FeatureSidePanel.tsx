@@ -13,6 +13,7 @@ export interface FeatureSidePanelTab<Key extends string> {
   label: ReactNode
   icon: ReactNode
   children: ReactNode
+  forceRender?: boolean
 }
 
 interface FeatureSidePanelProps<Key extends string>
@@ -130,6 +131,7 @@ export function FeatureSidePanel<Key extends string>({
             key: item.key,
             label: item.label,
             children: item.children,
+            forceRender: item.forceRender,
           }))}
         />
       </div>

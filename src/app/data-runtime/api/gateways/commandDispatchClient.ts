@@ -1,10 +1,8 @@
-import type { AppConfig } from '#common/contracts'
-import type {
-  CommandDispatchTask,
-  CommandDispatchTaskInput,
-} from '#entities/command-dispatch'
+import type { RendererConfig } from '#common/contracts'
+import type { CommandDispatchTask, CommandDispatchTaskInput } from '#entities/command-dispatch'
 import { decodeCommandDispatchTask, decodeCommandDispatchCollection } from '#features/command-dispatch'
-import { TermousApiError, TermousApiTransport } from '#shared/api'
+import { TermousApiError } from '#shared/api'
+import { CommandEnvironmentClient } from './commandEnvironmentClient'
 
 interface RequestOptions {
   signal?: AbortSignal
@@ -15,22 +13,37 @@ interface LatestRequestOptions extends RequestOptions {
 }
 
 const commandDispatchTasksPath = '/api/v1/command-dispatch-tasks'
+// 纯浏览器开发环境中按文档隔离，不向持久化存储写入窗口或上下文标识。
+const browserWindowId = globalThis.crypto?.randomUUID?.()
 
-export class CommandDispatchClient extends TermousApiTransport {
+export class CommandDispatchClient extends CommandEnvironmentClient {
   private latestTaskInFlight: Promise<CommandDispatchTask | null> | null = null
 
-  constructor(config: Partial<AppConfig> = {}) {
-    super(config)
+  constructor(config: Partial<RendererConfig> = {}) {
+    super({ commandWindowId: browserWindowId, ...config })
   }
 
   createTask(input: CommandDispatchTaskInput, options: RequestOptions = {}) {
-    return this.request<unknown>(commandDispatchTasksPath, {
+    return this.submitTaskRequest(commandDispatchTasksPath, input, options)
+  }
+
+  lookupTask(input: CommandDispatchTaskInput) {
+    return this.submitTaskRequest(commandDispatchTasksPath + '/lookup', input, {})
+  }
+
+  private submitTaskRequest(path: string, input: CommandDispatchTaskInput, options: RequestOptions) {
+    return this.request<unknown>(path, {
       method: 'POST',
+      // 普通发送继续使用旧版 Core 已允许的请求头，只有绑定临时环境时才需要窗口身份。
+      commandWindow: !!(input.context_id || input.target_contexts?.length),
       body: {
         client_request_id: input.client_request_id,
         scope: input.scope,
         command: input.command,
         target_session_ids: [...input.target_session_ids],
+        execution_mode: input.execution_mode,
+        context_id: input.context_id,
+        target_contexts: input.target_contexts?.map(({ session_id, context_id }) => ({ session_id, context_id })),
       },
       signal: options.signal,
       timeoutMs: 20_000,

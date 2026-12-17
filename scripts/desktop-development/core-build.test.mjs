@@ -9,11 +9,14 @@ import { buildDevelopmentCore } from './core-build.mjs'
 import { captureBuildEnvironment } from './native-build.mjs'
 
 async function prepareNativeSources(workspace) {
-  const root = path.join(workspace, 'termous-libwebrtc')
+  const root = path.join(workspace, 'termous-capture')
   for (const target of ['windows/amd64', 'linux/amd64', 'darwin/arm64']) {
     const sdk = path.join(root, 'sdk', target)
     await mkdir(sdk, { recursive: true })
     await writeFile(path.join(sdk, 'manifest.json'), JSON.stringify({ target, sha256: 'fixture-sdk' }))
+    const opus = path.join(workspace, 'termous-media', 'sdk', target, 'opus')
+    await mkdir(opus, { recursive: true })
+    await writeFile(path.join(opus, 'manifest.json'), 'fixture-opus')
   }
   const native = path.join(root, 'internal', 'native', 'windows')
   await mkdir(native, { recursive: true })
@@ -32,7 +35,7 @@ test('开发构建为三平台保留原生标签并只为 Core 启用全文索�
         workspace, platform, arch: platform === 'darwin' ? 'arm64' : 'x64',
         env: { TERMOUS_DESKTOP_CAPTURE_NATIVE: enabled ? '1' : '0' },
         run: async (command, args, options) => {
-          if (args[0] === 'env') return '-O2 -g\n'
+          if (args[0] === 'env') return JSON.stringify({ CGO_CFLAGS: '-O2 -g', CGO_CXXFLAGS: '-O2 -g' })
           calls.push({ command, args, env: options?.env })
         },
       })
@@ -63,7 +66,7 @@ test('Windows 成组构建为三个真实输出生成摘要清单，管理服务
   const calls = []
   const core = await buildDevelopmentCore({ workspace, platform: 'win32', arch: 'x64', env: {}, includeDaemon: true,
     run: async (command, args) => {
-      if (args[0] === 'env') return '-O2 -g'
+      if (args[0] === 'env') return JSON.stringify({ CGO_CFLAGS: '-O2 -g', CGO_CXXFLAGS: '-O2 -g' })
       calls.push(args)
       await writeFile(args[args.indexOf('-o') + 1], args.at(-1))
     },
@@ -86,7 +89,7 @@ test('桌面进程构建失败时不继续构建或启动 Core', async t => {
   await assert.rejects(buildDevelopmentCore({
     workspace, env: {}, run: async (command, args) => {
       assert.equal(command, 'go')
-      if (args[0] === 'env') return '-O2 -g'
+      if (args[0] === 'env') return JSON.stringify({ CGO_CFLAGS: '-O2 -g', CGO_CXXFLAGS: '-O2 -g' })
       calls.push(args.at(-1))
       throw new Error('构建失败')
     },
@@ -101,10 +104,10 @@ test('SDK 或原生子目录头文件更新会使开发构建缓存失效，保�
   const env = { CGO_CXXFLAGS: '-O3 -g', TERMOUS_DESKTOP_CAPTURE_NATIVE: '1' }
   const options = { workspace, env, platform: 'win32', arch: 'x64', run: async (command, args, options) => {
     assert.equal(command, 'go')
-    assert.deepEqual(args, ['env', 'CGO_CXXFLAGS'])
+    assert.deepEqual(args, ['env', '-json', 'CGO_CFLAGS', 'CGO_CXXFLAGS'])
     assert.equal(options.env, env)
     assert.equal(options.captureOutput, true)
-    return env.CGO_CXXFLAGS + '\n'
+    return JSON.stringify({ CGO_CFLAGS: '-O2 -g', CGO_CXXFLAGS: env.CGO_CXXFLAGS })
   } }
   const first = await captureBuildEnvironment(options)
   assert.deepEqual(await captureBuildEnvironment(options), first)
@@ -115,6 +118,11 @@ test('SDK 或原生子目录头文件更新会使开发构建缓存失效，保�
   const third = await captureBuildEnvironment(options)
   assert.notEqual(third.CGO_CXXFLAGS, second.CGO_CXXFLAGS)
   assert.match(third.CGO_CXXFLAGS, /^-O3 -g -DTERMOUS_CAPTURE_SOURCE_/)
+  await writeFile(path.join(workspace, 'termous-media/sdk/windows/amd64/opus/manifest.json'), 'updated-opus')
+  const fourth = await captureBuildEnvironment(options)
+  assert.notEqual(fourth.CGO_CFLAGS, third.CGO_CFLAGS)
+  assert.match(fourth.CGO_CFLAGS, /^-O2 -g -DTERMOUS_OPUS_SDK_/)
+  assert.equal(fourth.CGO_CXXFLAGS, third.CGO_CXXFLAGS)
   assert.equal(env.CGO_CXXFLAGS, '-O3 -g')
 })
 

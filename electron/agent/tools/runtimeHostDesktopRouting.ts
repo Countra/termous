@@ -36,19 +36,26 @@ export function bindRuntimeHostDesktopTools(mcp: AgentMCPConnection, binding: Ru
   return mcp.tools.map(tool => {
     const name = mcp.originalName(tool.name) ?? ''
     if (!builtinTool(tool) || !name.startsWith('termous.desktops.') && !name.startsWith('termous.desktop_workflows.')) return tool
+    const attaches = name === 'termous.desktops.attach' || name === 'termous.desktops.elements.attach'
     const validate = (args: unknown) => {
       if (!isRecord(args)) return
       if (args.session_id !== undefined || args.profile_id !== undefined || args.connection_generation !== undefined
         || name === 'termous.desktops.connect' || name === 'termous.desktops.close') reject()
       if (name === 'termous.desktops.sources' && args.kind !== target.host.kind) reject()
-      if (name === 'termous.desktops.attach' || name === 'termous.desktop_workflows.runs.start') {
-        if (!matches(args.target)) reject()
+      if (attaches || name === 'termous.desktop_workflows.runs.start') {
+        const windows = args.window_targets
+        if (name === 'termous.desktop_workflows.runs.start' && windows !== undefined) {
+          if (args.target !== undefined || !Array.isArray(windows) || !windows.length ||
+            !windows.every(window => isRecord(window) && matches(window.target))) reject()
+        } else if (!matches(args.target)) reject()
         if (!sourceReady) reject(true)
       }
       if ('attachment_id' in args) {
         const receipt = typeof args.attachment_id === 'string' ? attachments.get(args.attachment_id) : undefined
         const cleanup = ['termous.desktops.get', 'termous.desktops.detach', 'termous.desktops.control.release', 'termous.desktops.operations.get'].includes(name)
-        if (!receipt || receipt.detached || !cleanup && !receipt.usable) reject(true)
+        const readElementReceipt = name === 'termous.desktops.elements.operations.get'
+          || name === 'termous.desktops.operations.get' && args.operation_kind === 'element'
+        if (!receipt || !readElementReceipt && (receipt.detached || !cleanup && !receipt.usable)) reject(true)
       }
     }
     return { ...tool,
@@ -74,7 +81,7 @@ export function bindRuntimeHostDesktopTools(mcp: AgentMCPConnection, binding: Ru
         }
         const attachment = isRecord(output.control) ? output.control.attachment : output.attachment
         if (isRecord(attachment) && typeof attachment.id === 'string' && matches(attachment.target)
-          && isRecord(args) && (name === 'termous.desktops.attach' || attachment.id === args.attachment_id)
+          && isRecord(args) && (attaches || attachment.id === args.attachment_id)
           && !attachments.get(attachment.id)?.detached) {
           remember(attachment.id, { usable: attachment.state === 'ready', detached: false, revision: current })
         }

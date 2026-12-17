@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { WorkflowDetachedCommand } from '#common/contracts'
+import type { HostDesktopTarget, WindowRule, WorkflowDetachedCommand } from '#common/contracts'
 import type { WorkflowGateway } from '#entities/desktop-workflow'
 import type { DetachedClient } from '#shared/detached-window'
 import { WorkflowController } from '../workspace/WorkflowController'
@@ -56,6 +56,51 @@ it('模板来源随草稿跨窗口传递，并在宿主回执后保留独立查�
     await f.remote.flush()
     expect(f.controller.getSnapshot().state.draft?.definition).toEqual(definition)
     expect(f.connect().state.draft?.definition).toEqual(definition)
+  } finally { f.controller.dispose() }
+})
+
+it('独立窗口在宿主回执前后同步选窗与对应规则，可清除无法重新核验的旧规则', async () => {
+  const f = fixture()
+  const oldRule: WindowRule = { application_id: 'old-app', title_match: 'contains', title: '旧窗口' }
+  const rule: WindowRule = { application_id: 'current-app', title_match: 'exact', title: '新窗口' }
+  const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'local', host: { id: 'current', kind: 'window', generation: 1, title: '新窗口' } }
+  const sibling = { id: 'other', name: '', kind: 'window.scope' as const, action: {}, window_rule: oldRule }
+  try {
+    f.controller.actions.change({ definition: { schema_version: 5, parameters: [], steps: [{ ...sibling, id: 'group' }, sibling] } })
+    const { state: { draft }, actions } = f.connect()
+    const selection = { editingID: draft!.editingID, scopeID: 'group', target }
+    const pending = actions.windowSelection({ ...selection, rule })
+    const optimistic = f.connect().state
+    expect(optimistic.windowSelections?.targets.group).toEqual(target)
+    expect(optimistic.draft?.definition.steps).toEqual([{ ...sibling, id: 'group', window_rule: rule }, sibling])
+    await f.remote.flush()
+    await pending
+    expect(f.request).toHaveBeenCalledTimes(1)
+    expect(f.controller.getSnapshot().state.windowSelections).toEqual(optimistic.windowSelections)
+    expect(f.controller.getSnapshot().state.draft?.definition).toEqual(optimistic.draft?.definition)
+
+    await f.connect().actions.windowSelection({ ...selection, rule: null })
+    expect(f.connect().state.draft?.definition.steps.map(step => step.window_rule)).toEqual([undefined, oldRule])
+    expect(f.controller.getSnapshot().state.windowSelections?.targets.group).toEqual(target)
+  } finally { f.controller.dispose() }
+})
+
+it('还未收到宿主回执时，草稿输入按顺序保留选窗规则', async () => {
+  const f = fixture()
+  const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'local', host: { id: 'current', kind: 'window', generation: 1, title: '新窗口' } }
+  const rule: WindowRule = { application_id: 'current-app', title_match: 'exact', title: '新窗口' }
+  try {
+    const { state: { draft }, actions } = f.connect()
+    const group = { id: 'group', name: '', kind: 'window.scope' as const, action: {} }
+    actions.change({ definition: { schema_version: 5, parameters: [], steps: [group] } })
+    actions.windowSelection({ editingID: draft!.editingID, scopeID: group.id, target, rule })
+    actions.change({ description: '追加说明' })
+    const optimistic = f.connect().state
+    expect(optimistic.windowSelections?.targets.group).toEqual(target)
+    expect(optimistic.draft?.definition.steps[0]).toEqual({ ...group, window_rule: rule })
+    expect(optimistic.draft?.description).toBe('追加说明')
+    await f.remote.flush()
+    expect(f.controller.getSnapshot().state.draft).toEqual(optimistic.draft)
   } finally { f.controller.dispose() }
 })
 
@@ -116,4 +161,30 @@ it('收回窗口等待尚未开始上传的媒体编辑，并确认其最后一�
   await handoff
   expect(f.controller.getSnapshot().state.draft?.description).toBe('裁剪上传后的模板配置')
   f.controller.dispose()
+})
+
+it('单步执行等待已提交的草稿输入，耗时派发不阻塞窗口交接', async () => {
+  const f = fixture()
+  const input = { schema_version: 7, client_request_id: 'step-request',
+    step: { id: 'key', name: '', kind: 'keyboard.key' as const, action: { code: 'Enter' } } }
+  let finish!: () => void
+  f.request.mockImplementationOnce((_, command) => f.deliver(command))
+    .mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve({ ok: true, value: { state: 'accepted' } })
+    }))
+  const changed = f.connect().actions.change({ description: '待确认的草稿编辑' })
+  const running = f.remote.media.executePreviewStep!('preview', input)
+  let handedOff = false
+  const handoff = f.remote.flush().then(() => { handedOff = true })
+  try {
+    await changed
+    await waitFor(() => expect(f.request).toHaveBeenCalledTimes(2))
+    expect(f.request.mock.calls.map(([operation]) => operation)).toEqual(['command', 'binary'])
+    await waitFor(() => expect(handedOff).toBe(true))
+    expect(f.controller.getSnapshot().state.draft?.description).toBe('待确认的草稿编辑')
+  } finally {
+    finish?.()
+    await Promise.allSettled([running, handoff])
+    f.controller.dispose()
+  }
 })

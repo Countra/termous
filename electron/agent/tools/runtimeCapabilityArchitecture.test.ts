@@ -198,6 +198,9 @@ test('真实模型搜索词覆盖过去状态、复合目标、错组选项及�
   assert.ok(corrected.group_correction)
   assert.ok(corrected.tools.some((tool) => tool.original_name === 'termous.desktop_workflows.captures.create'))
   assert.ok(corrected.tools.every((tool) => tool.original_name !== 'termous.desktop_workflows.create'))
+  for (const query of ['设置控件值', '清空控件文本', 'clear text control']) {
+    assert.equal((await search(query)).tools[0]?.original_name, 'termous.desktops.elements.action', query)
+  }
   assert.ok((await search('将已有快照同帧裁剪放大生成局部图像模板', 'workflow_templates')).tools.some((tool) => tool.original_name === 'termous.desktop_workflows.captures.view'))
   for (const [query, wanted] of [
     ['对已连接的远程桌面立即截取一张当前屏幕截图用于观察', 'termous.desktops.capture'],
@@ -216,6 +219,7 @@ test('显式动作独立于资源描述及工具后缀，所有能力使用同�
     ['create', 'workflow 固定快照', 'termous.desktop_workflows.captures.create', 'termous.desktop_workflows.captures.release'],
     ['view', '同帧截图局部', 'termous.desktop_workflows.captures.view', 'termous.desktops.capture'],
     ['capture', '已连接远程桌面', 'termous.desktops.capture', 'termous.desktops.connect'],
+    ['text', '窗口控件', 'termous.desktops.elements.action', 'termous.desktops.keyboard.text'],
     ['read', '待执行的 SSH 命令', 'termous.commands.get', 'termous.commands.dispatch'],
   ]) {
     const discovery = new RuntimeToolDiscovery(mapped.tools, (name) => mapped.originalNames.get(name) ?? null, [])

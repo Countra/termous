@@ -56,6 +56,10 @@ export function getShortcutReservation(
     scope: action.scope,
   })
 
+  // 仅在补全面板作用域放行 Tab，并兼容已保存的回车绑定。
+  if (actionId === 'terminal.completion.accept' && (matches(resolved, 'Tab', []) || matches(resolved, 'Enter', []))) {
+    return null
+  }
   if (resolved.code === 'Tab') return reserve('focus_traversal')
   if (resolved.code === 'Escape') return reserve('dismiss')
   if (resolved.code === 'ContextMenu') return reserve('context_menu')
@@ -93,10 +97,8 @@ export function getShortcutReservation(
     return reserve('file_selection')
   }
 
-  if (
-    (ariaNavigationCodes.has(resolved.code) || resolved.code === 'Enter')
-    && hasOnlyOptionalShift(resolved)
-  ) {
+  const previewControlActivation = action.scope === 'workflow.preview' && (resolved.code === 'Space' || resolved.code === 'NumpadEnter')
+  if ((ariaNavigationCodes.has(resolved.code) || resolved.code === 'Enter' || previewControlActivation) && hasOnlyOptionalShift(resolved)) {
     return reserve('aria_navigation')
   }
 

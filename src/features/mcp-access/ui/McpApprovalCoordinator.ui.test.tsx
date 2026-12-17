@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { McpApproval, McpApprovalOperation, McpClient } from '#entities/mcp-access'
+import { decodeMcpApproval } from '../model/mcpAccessProtocol'
 
 const testState = vi.hoisted(() => ({
   clients: [] as McpClient[],
@@ -26,7 +27,7 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('antd', async (importOriginal) => ({
   ...await importOriginal<typeof import('antd')>(),
-  App: { useApp: () => ({ notification: { error: vi.fn() } }) },
+  App: { useApp: () => ({ notification: { error: vi.fn(), warning: vi.fn(), success: vi.fn() } }) },
   Modal: ({ children, open, title }: { children?: ReactNode; open?: boolean; title?: ReactNode }) => open ? <div role="dialog">{title}{children}</div> : null,
   Button: ({ children, disabled, onClick }: { children?: ReactNode; disabled?: boolean; onClick?: () => void }) => (
     <button type="button" disabled={disabled} onClick={onClick}>{children}</button>
@@ -59,6 +60,41 @@ describe('McpApprovalCoordinator', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('变量读值只显示所选键与目标，并按看到的审批版本作出决定', () => {
+    const request = { ...approvalFixture('2026-08-13T00:02:00Z'), kind: 'environment', agent_session_id: 'conversation-1',
+      operation: { domain: 'environments', action: 'values.read', environment: {
+        action: 'values.read', kind: 'template', name: 'Build', id: 'e', revision: 4, source: 'user',
+        ssh_profile_ids: ['profile-one', 'profile-two'], names: ['MODE'], env: { MODE: 'private-value' },
+      } } }
+    testState.approvals = [decodeMcpApproval(request)]
+    const view = render(<McpApprovalCoordinator />)
+    expect(screen.getByText('conversation-1')).toBeInTheDocument()
+    expect(screen.getByText('MODE')).toBeInTheDocument()
+    expect(screen.getByText('profile-one')).toBeInTheDocument()
+    expect(screen.getByText('profile-two')).toBeInTheDocument()
+    expect(screen.getByText('settings.mcp.approval.environment.disclosure')).toBeInTheDocument()
+    expect(screen.queryByText('private-value')).toBeNull()
+    fireEvent.click(screen.getByText('settings.mcp.approval.allowOnce'))
+    expect(testState.decideApproval).toHaveBeenCalledWith(request.id, 'approve', false, request.revision)
+    testState.approvals = [decodeMcpApproval({ ...request, operation: {} })]
+    view.rerender(<McpApprovalCoordinator />)
+    expect(screen.getByText('settings.mcp.approval.allowOnce')).toBeDisabled()
+    expect(screen.getByText('settings.mcp.approval.reject')).toBeEnabled()
+    expect(screen.getByText('settings.mcp.approval.environment.invalid')).toBeInTheDocument()
+  })
+
+  it('重新确认预设的 SSH 连接目标时明确展示变更与影响范围', () => {
+    testState.approvals = [decodeMcpApproval({ ...approvalFixture('2026-08-13T00:02:00Z'), kind: 'environment',
+      operation: { domain: 'environments', action: 'presets.update', environment: {
+        action: 'presets.update', kind: 'preset', name: 'Build', id: 'e', revision: 4, source: 'external',
+        ssh_profile_ids: ['profile-one'], fields: ['ssh_route'],
+      } } })]
+    render(<McpApprovalCoordinator />)
+    expect(screen.getByText('settings.mcp.approval.environment.field.ssh_route')).toBeInTheDocument()
+    expect(screen.getByText('profile-one')).toBeInTheDocument()
+    expect(screen.getByText('settings.mcp.approval.allowOnce')).toBeEnabled()
   })
 
   it('显示真实倒计时，过期后禁用决定并只触发一次权威刷新', () => {

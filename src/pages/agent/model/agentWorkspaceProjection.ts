@@ -329,6 +329,7 @@ function projectMessageParts(
         status: toolResultStatus(result.tool_result, batch?.state === 'running'),
         images: projectAgentToolImages(sessionID, result),
         desktop_batch: batch,
+        command_environments: toolDetails.commandEnvironments(result),
         web_search: toolDetails.webSearch(result), local_file: toolDetails.localFile(result),
         runtime_wait: readRuntimeWait(undefined, result.tool_result),
         detail: toolDetails.detail(undefined, result),
@@ -398,7 +399,8 @@ function projectToolPart(
         ?? toolEvents.find(event => event.kind === 'tool_started')
       return { ...value, startedAt: started?.created_at }
     })(),
-    ...(result ? { images: projectAgentToolImages(sessionID, result), desktop_batch: batch, web_search: toolDetails.webSearch(result), local_file: toolDetails.localFile(result) } : {}),
+    ...(result ? { images: projectAgentToolImages(sessionID, result), desktop_batch: batch, web_search: toolDetails.webSearch(result),
+      local_file: toolDetails.localFile(result), command_environments: toolDetails.commandEnvironments(result) } : {}),
     detail: toolDetails.detail(call, result),
   }
 }

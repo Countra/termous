@@ -237,7 +237,7 @@ export async function validatePackageArtifacts({
     await assertFile(noticePath, `包内第三方声明 ${relativePath}`)
     thirdPartyNoticePaths.push(noticePath)
   }
-  for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
+  for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'Opus', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
     await assertFile(path.join(packagedApplication, 'licenses', 'rdp', `${library}-LICENSE.txt`), `RDP 许可证: ${library}`)
   }
 

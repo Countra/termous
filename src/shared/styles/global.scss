@@ -23,7 +23,7 @@
   --radius: 8px;
   --sidebar-width: 236px;
   --sidebar-collapsed: 64px;
-  --topbar-height: 46px;
+  --topbar-height: 48px;
   --app-bg: #0f1116;
   --app-bg-elevated: #171a21;
   --surface: rgba(24, 27, 34, 0.9);
@@ -44,6 +44,7 @@
   --warning: #f0b84c;
   --shadow: 0 22px 68px rgba(0, 0, 0, 0.38);
   --shadow-soft: 0 10px 34px rgba(0, 0, 0, 0.24);
+  --termous-modal-shadow: 0 20px 64px rgb(0 0 0 / 36%);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --terminal-bg: #080a0f;
   --terminal-frame: #10131a;
@@ -91,6 +92,7 @@
   --warning: #9b6306;
   --shadow: 0 22px 58px rgba(30, 44, 64, 0.16);
   --shadow-soft: 0 12px 30px rgba(30, 44, 64, 0.1);
+  --termous-modal-shadow: 0 20px 64px rgb(30 44 64 / 16%);
   --inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.84);
   --terminal-bg: #fbfcfe;
   --terminal-frame: #ffffff;

@@ -24,22 +24,23 @@ describe('Agent SSH 资源投影', () => {
       session(),
       session({ id: 'ses-connecting', phase: 'dialing' }),
       session({ id: 'ses-failed', status: 'failed', phase: 'failed' }),
+      session({ id: 'ses-probing', ssh_runtime: { status: 'probing', directory_follow: false, isolated_command: false, linux_tools: false } }),
     ], hosts, profiles).map(({ status }) => status)).toEqual([
-      'ready', 'unavailable', 'unavailable',
+      'ready', 'unavailable', 'unavailable', 'unavailable',
     ])
   })
 
-  it('不把后端无法绑定的非 Linux SSH 会话投影为候选资源', () => {
+  it('Windows SSH 会话可作为 Agent 资源', () => {
     const hosts = [{
       id: 'host-one',
       name: 'Windows',
       platform: 'windows',
-    }] as unknown as Host[]
+    }] as Host[]
     expect(projectAgentSSHResources(
       [session()],
       hosts,
       [{ id: 'ssh-one', name: 'Primary' }] as SSHAccessProfile[],
-    )).toEqual([])
+    )).toMatchObject([{ session_id: 'ses-one', host_name: 'Windows', status: 'ready' }])
   })
 })
 

@@ -32,8 +32,8 @@ export async function checkWorkflowLayout(window: BrowserWindow, harness: Harnes
   await click(window, '收起执行链')
   await click(window, '收起步骤属性')
   await until(async () => (await widths()).every(n => Math.abs(n) < 1), '折叠没有完全释放画面空间')
-  await click(window, '执行链')
-  await click(window, '步骤属性')
+  await click(window, '展开执行链')
+  await click(window, '展开步骤属性')
   await until(async () => (await widths()).every((n, i) => Math.abs(n - expanded[i]) < 1), '展开未恢复拖动后的宽度')
   assert(await js(window, `window.layoutCanvas===document.querySelector('section[aria-label="画面编排"]')`), '折叠时重新挂载了截图编辑器')
   return expanded

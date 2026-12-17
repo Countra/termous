@@ -1,17 +1,23 @@
 import { Alert, Button, Spin } from 'antd'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DetachedStateReceiver, finishDetachedMotion,
   settleDetachedRender, type DetachedClient, type DetachedStateFrame } from '#shared/detached-window'
 import { DetachedWindowButton, detachedWindowStyles as styles } from '#shared/ui'
+import { normalizeShortcutSettings, type ShortcutSettings } from '#entities/shortcuts'
 import type { WorkflowSurfaceModel } from '../../model/workspace/types'
 import { WorkflowRemoteAdapter } from '../../model/window/WorkflowRemoteAdapter'
 import { useWorkflowComposition } from '../../model/window/useWorkflowComposition'
 import { WorkflowWorkspaceView } from '../WorkflowWorkspaceView'
 
-export function DetachedWorkflowSurface({ client }: { client: DetachedClient }) {
+export function DetachedWorkflowSurface({ client, shortcutProvider: ShortcutProvider }: {
+  client: DetachedClient
+  shortcutProvider?: ComponentType<{ settings: ShortcutSettings; children: ReactNode }>
+}) {
   const { t } = useTranslation()
   const [partitions, setPartitions] = useState<Record<string, unknown>>()
+  const { inputSequence, shortcuts, ...projection } = partitions ?? {}
+  const shortcutSettings = useMemo(() => normalizeShortcutSettings(shortcuts), [shortcuts])
   const [error, setError] = useState<'failed' | 'syncFailed' | 'operationFailed'>()
   const [ready, setReady] = useState(false)
   const [frozen, setFrozen] = useState(false)
@@ -78,9 +84,8 @@ export function DetachedWorkflowSurface({ client }: { client: DetachedClient }) 
   }
   if (!partitions || !ready) return error ? <Alert type="error" title={t(`desktopWorkflow.window.${error}`)}
     action={<Button onClick={() => void retry()}>{t('app.reload')}</Button>} /> : <Spin fullscreen />
-  const { inputSequence, ...projection } = partitions
   const model = adapter.connect(projection as unknown as Omit<WorkflowSurfaceModel, 'actions'>, Number(inputSequence ?? 0))
-  return <div className={styles.surface}>
+  const surface = <div className={styles.surface}>
     {error && <Alert className={styles.error} type="warning" showIcon title={t(`desktopWorkflow.window.${error}`)}
       action={<><Button size="small" onClick={() => void retry()}>{t('app.reload')}</Button><Button size="small" onClick={() => void returnWindow()}>{t('desktopWorkflow.window.return')}</Button></>} />}
     <div ref={content} className={styles.content} data-motion={leaving ? 'leaving' : 'entering'} inert={frozen}>
@@ -88,4 +93,5 @@ export function DetachedWorkflowSurface({ client }: { client: DetachedClient }) 
         windowAction={<DetachedWindowButton label={t('desktopWorkflow.window.return')} returning busy={frozen} onClick={() => void returnWindow()} />} />
     </div>
   </div>
+  return ShortcutProvider ? <ShortcutProvider settings={shortcutSettings}>{surface}</ShortcutProvider> : surface
 }

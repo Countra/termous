@@ -4,12 +4,15 @@ import type { CredentialView } from '#entities/credential'
 import type { FileBookmark, FileBookmarkGroup, FileSession } from '#entities/file'
 import type { FileAccessProfile } from '#entities/file-access-profile'
 import type { Host, HostGroup, HostReachability } from '#entities/host'
+import type { HostAsset } from '#entities/host-asset'
 import type { Session } from '#entities/session'
 import type { CodeSnippet, CodeSnippetGroup } from '#entities/snippet'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 
 export interface WorkbenchHostView {
+  localHostId?: string
   hosts: Host[]
+  hostAssets: HostAsset[]
   groups: HostGroup[]
   proxies: ConnectionProxy[]
   credentials: CredentialView[]

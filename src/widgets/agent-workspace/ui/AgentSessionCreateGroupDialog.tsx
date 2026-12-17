@@ -1,6 +1,7 @@
 import { Button, Input, Modal, type InputRef } from 'antd'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { modalSurfaceStyles } from '#shared/ui'
 import { sessionSidebarNameValid } from '../model/sessionSidebar.ts'
 import styles from './AgentSessionCreateGroupDialog.module.scss'
 
@@ -45,7 +46,7 @@ export function AgentSessionCreateGroupDialog({ open, disabled, onCreate, onClos
   return (
     <Modal
       open={open} centered width={400} title={t('agent.sessions.createGroup')}
-      className={`termous-modal ${styles.dialog}`} destroyOnHidden
+      className={`termous-modal ${styles.dialog}`} rootClassName={modalSurfaceStyles.root} destroyOnHidden
       mask={{ closable: !busy }} keyboard={!busy} closable={!busy}
       onCancel={() => { if (!busy) onClose() }}
       afterOpenChange={(visible) => { if (visible) inputRef.current?.focus() }}

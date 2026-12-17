@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentWorkspaceResourceContext } from '../model/types.ts'
@@ -42,7 +42,7 @@ vi.mock('antd', () => ({
     )
   },
   Select: ({ options, disabled, className, classNames, onChange }: {
-    options: Array<{ value: string; label: string }>
+    options: Array<{ value: string; label: string; disabled?: boolean }>
     disabled?: boolean
     className?: string
     classNames?: { popup?: { root?: string } }
@@ -52,7 +52,7 @@ vi.mock('antd', () => ({
     data-select-class={className}
     data-popup-class={classNames?.popup?.root}
   >{options.map((option) => (
-    <button key={option.value} type="button" disabled={disabled} onClick={() => onChange(option.value)}>{option.label}</button>
+    <button key={option.value} type="button" disabled={disabled || option.disabled} onClick={() => onChange(option.value)}>{option.label}</button>
   ))}</div>,
 }))
 
@@ -83,6 +83,108 @@ vi.mock('#shared/ui', () => ({
 }))
 
 import { AgentResourceBindingControl } from './AgentResourceBindingControl.tsx'
+
+describe('Agent SSH 命令环境', () => {
+  it('按当前配置加载，用户确认后才固定预设版本', async () => {
+    const replace = vi.fn(async () => true)
+    const list = vi.fn(async () => ({ items: [
+      { id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' },
+      { id: 'other', name: 'Other', revision: 3, ssh_profile_id: 'ssh-other' },
+    ] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
+    expect(list).not.toHaveBeenCalled()
+    const chip = screen.getByRole('button', { name: /agent.resource.aria/ })
+    expect(chip).toHaveAttribute('data-tour', 'agent-ssh-environment')
+    fireEvent.click(chip)
+    expect(screen.getByText('agent.resource.environmentChoiceHint')).toBeVisible()
+    fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
+    expect(screen.queryByText('agent.resource.environmentChoiceHint')).toBeNull()
+    expect(screen.queryByText('Other · v3')).not.toBeInTheDocument()
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'one', environment_preset_revision: 2,
+    }))
+  })
+
+  it('未授权且未固定时不加载预设，撤权后仍可解除已有绑定', async () => {
+    const replace = vi.fn(async () => true)
+    const list = vi.fn(async () => ({ items: [{ id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }] }))
+    const context = { ...resourceContext(), canUseEnvironmentPresets: false, listEnvironmentPresets: list }
+    const props = { disabled: false, onReplace: replace, onRemove: vi.fn() }
+    const view = render(<AgentResourceBindingControl {...props} context={context} />)
+    const chip = screen.getByRole('button', { name: /agent.resource.aria/ })
+    expect(chip).not.toHaveAttribute('data-tour')
+    fireEvent.click(chip)
+    expect(screen.getByRole('status')).toHaveTextContent('agent.resource.environmentUnauthorized')
+    expect(list).not.toHaveBeenCalled()
+    const binding = { ...context.binding, environment_preset_id: 'one', environment_preset_revision: 2 }
+    view.rerender(<AgentResourceBindingControl {...props} context={{ ...context, binding }} />)
+    expect(await screen.findByRole('button', { name: 'Node · v2' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.noEnvironment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', clear_environment_preset: true,
+    }))
+  })
+
+  it('选择后收到目录更新时保留原版本并提示失效，重新选择前不能应用', async () => {
+    const replace = vi.fn(async () => true)
+    const item = { id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }
+    const list = vi.fn(async () => ({ items: [item] }))
+    let refresh!: () => void
+    const unsubscribe = vi.fn()
+    const subscribe = vi.fn((listener: () => void) => { refresh = listener; return unsubscribe })
+    const view = render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list, subscribeEnvironmentChanges: subscribe }} />)
+    expect(subscribe).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Node · v2' }))
+    list.mockResolvedValue({ items: [{ ...item, revision: 3 }] })
+    await act(async () => refresh())
+    expect(screen.getByText('agent.resource.staleEnvironment')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'agent.resource.applyEnvironment' })).toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Node · v3' }))
+    expect(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' })).toBeEnabled()
+    view.unmount()
+    expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('全局模板展示配置版本，按关联版本绑定，路由变更时禁用选择', async () => {
+    const replace = vi.fn(async () => true)
+    const link = { id: 'link', name: 'Build', revision: 2, ssh_profile_id: 'ssh-one', template_id: 't', template_revision: 5 }
+    const list = vi.fn(async () => ({ items: [link, { ...link, id: 'other', name: 'Stale', route_changed: true }] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ ...resourceContext(), independent_ssh: true, listEnvironmentPresets: list }} />)
+    fireEvent.click(screen.getByRole('button', { name: /agent.resource.aria/ }))
+    expect(await screen.findByRole('button', { name: /Stale.*routeChanged/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Build · commandDispatch.environment.global · v5' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_session', session_id: 'ses-one', environment_preset_id: 'link', environment_preset_revision: 2,
+    }))
+  })
+
+  it('过期预设不得跟随新版本，用户可以主动清除', async () => {
+    const replace = vi.fn(async () => true)
+    const binding = { kind: 'ssh_profile' as const, host_id: 'host', host_name: '主机', ssh_profile_id: 'ssh-one',
+      ssh_profile_name: '测试', platform: 'windows' as const, environment_preset_id: 'one', environment_preset_revision: 1,
+      bound_at: '2026-08-31T08:00:00Z' }
+    const list = vi.fn(async () => ({ items: [{ id: 'one', name: 'Node', revision: 2, ssh_profile_id: 'ssh-one' }] }))
+    render(<AgentResourceBindingControl disabled={false} onReplace={replace} onRemove={vi.fn()}
+      context={{ binding, status: 'ready', candidates: [], listEnvironmentPresets: list }} />)
+    fireEvent.click(screen.getByRole('button', { name: /agent.sshProfileResource.aria/ }))
+    expect(await screen.findByRole('status')).toHaveTextContent('agent.resource.staleEnvironment')
+    expect(replace).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.noEnvironment' }))
+    fireEvent.click(screen.getByRole('button', { name: 'agent.resource.applyEnvironment' }))
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith({
+      kind: 'ssh_profile', ssh_profile_id: 'ssh-one', clear_environment_preset: true,
+    }))
+  })
+})
 
 describe('Agent 桌面与脚本引用控件', () => {
   it('脚本保留固定版本，只有确认替换后才提交新版，解除不执行目标操作', async () => {

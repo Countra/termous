@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Button, Modal, Skeleton } from 'antd'
+import { Alert, App, Button, Modal, Skeleton } from 'antd'
 import { ArrowRight, ChevronDown, CloudOff, Monitor, ShieldCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import type { CloudStatus } from '#common/contracts'
 import type { CloudGateway } from '#entities/cloud'
 import { AccountAuth, AccountEmergencyRecovery, useCloudAccount } from '#features/cloud-account'
 import { FeedbackMessageScope, WorkspaceEmptyState } from '#shared/ui'
@@ -17,10 +18,24 @@ interface Props {
   onBusyChange?: (busy: boolean) => void
 }
 
+function signInComplete(status?: CloudStatus) {
+  return status?.authenticated === true && status.error_code !== 'login_required' && status.error_code !== 'refresh_unconfirmed'
+}
+
 export function AccountAuthDialog({ api, onClose, onAuthenticated, reauthenticate = false, guided = false, onBusyChange }: Props) {
   const { t } = useTranslation()
+  const { notification } = App.useApp()
   const { status, busy, error, run, refresh, clearError } = useCloudAccount(api)
   const contentRef = useRef<HTMLDivElement>(null)
+  const signInAttempt = useRef<{ api: CloudGateway; generation?: string; sessionId?: string } | undefined>(undefined)
+  const trackSignIn = useCallback(() => {
+    const current = api.getStatus()
+    const attempt = { api, generation: current?.generation, sessionId: current?.current_session_id }
+    signInAttempt.current = attempt
+    return () => {
+      if (signInAttempt.current === attempt) signInAttempt.current = undefined
+    }
+  }, [api])
   const resetContentScroll = useCallback(() => { if (contentRef.current) contentRef.current.scrollTop = 0 }, [])
   const [authFeedback, setAuthFeedback] = useState(true)
   // 本机初始化故障通过成功返回的状态报告，不能仅依赖请求异常。
@@ -30,9 +45,27 @@ export function AccountAuthDialog({ api, onClose, onAuthenticated, reauthenticat
   const runEmergency: typeof run = action => { setAuthFeedback(false); return run(action) }
   const emergencyAvailable = status?.device_status === 'active' && Boolean(status.binding_id)
     && (!status.authenticated || status.error_code === 'login_required' || status.error_code === 'refresh_unconfirmed')
+  useEffect(() => api.subscribeStatus(() => {
+    // Core 状态发布后认证页可能立即卸载，用应用级通知承接这次登录结果。
+    const attempt = signInAttempt.current
+    const current = api.getStatus()
+    if (attempt?.api !== api || !current?.current_session_id || !signInComplete(current)
+      || current.generation === attempt.generation || current.current_session_id === attempt.sessionId) return
+    signInAttempt.current = undefined
+    const summary = reauthenticate
+      ? current.email || t('cloud.reauthWelcome')
+      : current.email ? t('cloud.loginWelcomeAccount', { email: current.email }) : t('cloud.loginWelcome')
+    notification.success({
+      key: 'cloud-login-success',
+      title: t(reauthenticate ? 'cloud.reauthSuccess' : 'cloud.loginSuccess'),
+      description: <div className={styles['sign-in-summary']} title={summary}>{summary}</div>,
+      duration: 5, role: 'status',
+      style: { width: 320 }, closable: { 'aria-label': t('app.close') },
+    })
+  }), [api, notification, reauthenticate, t])
   useEffect(() => {
     // 密码和扫码都以 Core 的最终认证状态为准，不把二步验证挑战视为登录成功。
-    if (status?.authenticated && status.error_code !== 'login_required' && status.error_code !== 'refresh_unconfirmed') (onAuthenticated ?? onClose)()
+    if (signInComplete(status)) (onAuthenticated ?? onClose)()
   }, [status, onAuthenticated, onClose])
   useEffect(() => { onBusyChange?.(busy); return () => onBusyChange?.(false) }, [busy, onBusyChange])
 
@@ -49,6 +82,7 @@ export function AccountAuthDialog({ api, onClose, onAuthenticated, reauthenticat
         <div ref={contentRef} className={styles.content} data-tour="account-workspace">
           {status?.configured ? <AccountAuth key={status.generation} api={api} generation={status.generation}
             email={reauthenticate ? status.email : undefined} reauthenticate={reauthenticate}
+            trackSignIn={trackSignIn}
             busy={busy} run={runAuthentication} error={authenticationError} onClearError={clearError} onViewChange={resetContentScroll} />
             : status ? <div className={styles.fallback}>
               {authenticationError ? <Alert showIcon type="error" title={t(`cloud.errors.${authenticationError}`, { defaultValue: t('cloud.operationFailed') })} /> : null}

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import type { HostAccessCatalog } from '#entities/host-asset'
+import { NoteNavigation } from '#entities/note'
 import { AccessProfileCatalog } from './AccessProfileCatalog.tsx'
 
 vi.mock('react-i18next', () => ({
@@ -60,6 +61,7 @@ function accessCatalog(): HostAccessCatalog {
 describe('访问方式目录', () => {
   it('通过行内编辑操作传递 Profile，目录不再提供旧 AI 入口', () => {
     const onEditSSH = vi.fn()
+    const onManageSSHEnvironments = vi.fn()
     render(
       <AccessProfileCatalog
         catalog={accessCatalog()}
@@ -69,6 +71,7 @@ describe('访问方式目录', () => {
         onRefreshSSHReachability={vi.fn()}
         onCreateSSH={vi.fn()}
         onEditSSH={onEditSSH}
+        onManageSSHEnvironments={onManageSSHEnvironments}
         onDeleteSSH={vi.fn()}
         onSetDefaultSSH={vi.fn()}
         onCreateFile={vi.fn()}
@@ -86,6 +89,9 @@ describe('访问方式目录', () => {
       name: 'app.edit Primary SSH',
     }))
     expect(onEditSSH).toHaveBeenCalledWith(accessCatalog().ssh[0])
+    fireEvent.click(screen.getByRole('button', { name: 'commandEnvironmentManager.title Primary SSH' }))
+    expect(onManageSSHEnvironments).toHaveBeenCalledExactlyOnceWith('ssh-a')
+    expect(screen.queryByRole('button', { name: 'commandEnvironmentManager.title Bound SFTP' })).toBeNull()
     expect(screen.queryByRole('button', { name: /agent.launch.action/ })).not.toBeInTheDocument()
   })
 
@@ -237,6 +243,7 @@ describe('访问方式目录', () => {
       sort_order: 1,
     })
     const onRefresh = vi.fn()
+    const openNotes = vi.fn()
     const view = render(
       <AccessProfileCatalog
         catalog={source}
@@ -273,6 +280,7 @@ describe('访问方式目录', () => {
         onDeleteRemoteDesktop={vi.fn()}
         onSetDefaultRemoteDesktop={vi.fn()}
       />,
+      { wrapper: ({ children }) => <NoteNavigation.Provider value={openNotes}>{children}</NoteNavigation.Provider> },
     )
 
     const onlineLabel = screen.getByText('hosts.access.reachability.online')
@@ -297,6 +305,21 @@ describe('访问方式目录', () => {
     expect(screen.getByRole('button', {
       name: 'hosts.access.setDefault Secondary SSH',
     })).toBeEnabled()
+    const secondaryRow = offlineLabel.closest<HTMLElement>('[data-default]')!
+    expect(within(secondaryRow).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual([
+      'hosts.access.setDefault Secondary SSH',
+      'notes.related',
+      'app.edit Secondary SSH',
+      'app.delete Secondary SSH',
+    ])
+    const noteButtons = screen.getAllByRole('button', { name: 'notes.related' })
+    expect(noteButtons).toHaveLength(3)
+    for (const button of noteButtons) fireEvent.click(button)
+    expect(openNotes.mock.calls).toEqual([
+      [{ kind: 'ssh_profile', id: 'ssh-a' }],
+      [{ kind: 'ssh_profile', id: 'ssh-b' }],
+      [{ kind: 'file_profile', id: 'file-a' }],
+    ])
     const defaultDeleteReason = screen.getByRole('note', {
       name: 'hosts.access.switchDefaultBeforeDelete',
     })

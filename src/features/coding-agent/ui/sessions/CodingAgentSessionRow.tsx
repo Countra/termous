@@ -1,18 +1,20 @@
 import { useRef, useState } from 'react'
 import type { DragEventHandler } from 'react'
 import { Dropdown } from 'antd'
-import { Archive, Info, Infinity as InfinityIcon, LoaderCircle, MessageSquare, SquarePen, Pin, PinOff, FolderInput, CircleHelp, GripVertical } from 'lucide-react'
+import { Archive, Info, Infinity as InfinityIcon, LoaderCircle, MessageSquare, SquarePen, Pin, PinOff, FolderInput, CircleHelp, GripVertical, Trash2 } from 'lucide-react'
+import type { MenuProps } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentSession } from '#common/coding-agent'
 import type { CodingAgentOrganization } from '#common/coding-workspace'
 import { contextActionMenuPopupClassName } from '#shared/ui'
 import styles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentSessionRow({ session, selected, formatter, select, rename, properties, organization, pin, move, archive, pending, unavailable, projectName, renameDisabled, drag }: {
+export function CodingAgentSessionRow({ session, selected, formatter, select, rename, properties, organization, pin, move, archive, deleteSession, pending, unavailable, projectName, renameDisabled, drag }: {
   session: CodingAgentSession; selected: boolean; formatter: Intl.DateTimeFormat
   select: () => void; rename: () => void; properties: () => void
   organization?: CodingAgentOrganization; pin?: () => void; move?: () => void; archive?: () => void; pending?: boolean; unavailable?: string; projectName?: string
   renameDisabled?: boolean
+  deleteSession?: () => void
   drag?: { active: boolean; disabled: boolean; descriptionId: string; start: DragEventHandler<HTMLSpanElement>; end: () => void }
 }) {
   const { t } = useTranslation()
@@ -33,23 +35,27 @@ export function CodingAgentSessionRow({ session, selected, formatter, select, re
     const bounds = button.getBoundingClientRect()
     event.dataTransfer.setDragImage(button, event.clientX - bounds.left, event.clientY - bounds.top)
   }
+  const items: MenuProps['items'] = [
+    ...(pin ? [{ key: 'pin', icon: organization?.pinned_at ? <PinOff size={15} /> : <Pin size={15} />, label: t(organization?.pinned_at ? 'codingAgent.unpin' : 'codingAgent.pin') }] : []),
+    ...(move ? [{ key: 'move', icon: <FolderInput size={15} />, label: t('codingAgent.moveToProject') }] : []),
+    { key: 'rename', icon: <SquarePen size={15} aria-hidden="true" />, label: t('codingAgent.rename'), disabled: renameDisabled },
+    { key: 'properties', icon: <Info size={15} aria-hidden="true" />, label: t('codingAgent.details') },
+  ]
+  if (deleteSession) items.push({ type: 'divider' },
+    { key: 'delete', icon: <Trash2 size={15} aria-hidden="true" />, label: t('codingAgent.delete'), danger: true })
   return <Dropdown open={open} trigger={keyboard ? ['click'] : ['contextMenu']} autoFocus destroyOnHidden
     classNames={{ root: contextActionMenuPopupClassName }}
     onOpenChange={value => { setOpen(value); if (!value) setKeyboard(false) }}
     menu={{ rootClassName: contextActionMenuPopupClassName, onKeyDown: event => {
       if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setOpen(false); setKeyboard(false); trigger.current?.focus() }
-    }, items: [
-      ...(pin ? [{ key: 'pin', icon: organization?.pinned_at ? <PinOff size={15} /> : <Pin size={15} />, label: t(organization?.pinned_at ? 'codingAgent.unpin' : 'codingAgent.pin') }] : []),
-      ...(move ? [{ key: 'move', icon: <FolderInput size={15} />, label: t('codingAgent.moveToProject') }] : []),
-      { key: 'rename', icon: <SquarePen size={15} aria-hidden="true" />, label: t('codingAgent.rename'), disabled: renameDisabled },
-      { key: 'properties', icon: <Info size={15} aria-hidden="true" />, label: t('codingAgent.details') },
-    ], onClick: ({ key, domEvent }) => {
+    }, items, onClick: ({ key, domEvent }) => {
       domEvent.stopPropagation(); setOpen(false); setKeyboard(false)
       trigger.current?.focus()
       if (key === 'rename') rename()
       else if (key === 'properties') properties()
       else if (key === 'pin') pin?.()
       else if (key === 'move') move?.()
+      else if (key === 'delete') deleteSession?.()
     } }}>
     <div className={styles.row} data-selected={selected} data-dragging={drag?.active || undefined}
       title={[title, session.directory, updatedLabel, unavailable].filter(Boolean).join('\n')}>

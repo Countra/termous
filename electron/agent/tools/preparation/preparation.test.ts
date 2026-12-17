@@ -7,6 +7,7 @@ import { prepareBuiltinTools } from './index.ts'
 import { PreparationSnapshots } from './identity.ts'
 import type { PreparedCall } from '../../contracts/toolPreparation.ts'
 import type { RuntimeResourceBinding } from '../../contracts/resourceBindings.ts'
+import { DesktopObservationContext } from '../../context/desktop/state.ts'
 import { isMCPToolDetails } from '../../contracts/mcpTools.ts'
 import type { AgentToolResult } from '@earendil-works/pi-agent-core'
 
@@ -24,7 +25,7 @@ const click = definition('termous.desktops.pointer.click', { attachment_id: stri
 const capture = definition('termous.desktops.capture', { attachment_id: string }, ['attachment_id'])
 const control = definition('termous.desktops.control.acquire', { attachment_id: string, client_request_id: string }, ['attachment_id', 'client_request_id'], false)
 
-function harness(definitions: Tool[], respond: (name: string, args: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>, bindings: RuntimeResourceBinding[] = [], failPersist = false) {
+function harness(definitions: Tool[], respond: (name: string, args: Record<string, unknown>) => Record<string, unknown> | Promise<Record<string, unknown>>, bindings: RuntimeResourceBinding[] = [], failPersist = false, observation?: DesktopObservationContext) {
   const calls: { name: string; args: Record<string, unknown> }[] = []
   const persisted = new Map<string, PreparedCall>()
   const phases: string[] = []
@@ -35,7 +36,7 @@ function harness(definitions: Tool[], respond: (name: string, args: Record<strin
   })
   const mcp = { ...mapped, originalName: (name: string) => mapped.originalNames.get(name) ?? null, close: async () => {}, readOnly: (name: string) => definitions.find((tool) => tool.name === name)?.annotations?.readOnlyHint === true }
   const tools = prepareBuiltinTools({ ...mcp, tools: bindRuntimeResourceTools(mcp, bindings) }, {
-    runID: 'run', generation: 2, bindings,
+    runID: 'run', generation: 2, bindings, desktop: observation,
     progress: (_id, _name, phase) => { phases.push(phase) },
     persist: async (record) => { if (failPersist) throw new Error('disk'); persisted.set(`${record.tool_call_id}:${record.step}`, structuredClone(record)) },
     lookup: async (id, step) => persisted.get(`${id}:${step}`),
@@ -45,6 +46,155 @@ function harness(definitions: Tool[], respond: (name: string, args: Record<strin
   }
 }
 function output(result: AgentToolResult<unknown>) { assert.ok(isMCPToolDetails(result.details)); return result.details.result.structuredContent as Record<string, unknown> }
+
+test('执行环境修改要求已读版本和完整关联范围，重试沿用原请求且不持久化变量', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const update = definition('termous.environments.templates.update', {
+    id: string, expected_revision: integer, client_request_id: string, impact_token: string,
+    env_set: { type: 'object', additionalProperties: string }, path_entries: { type: 'array', items: string },
+  }, ['id', 'expected_revision', 'client_request_id', 'impact_token'], false)
+  const h = harness([get, update], name => name === get.name
+    ? { item: { id: 'template', revision: 4, impact_token: 'a'.repeat(64) } }
+    : { id: 'template', revision: 5 })
+  const args = { id: 'template', env_set: { FLAG: 'private-value' }, path_entries: ['/private-path'] }
+  assert.equal((output(await h.run(update.name, 'before', args)).error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  await h.run(get.name, 'get', { id: args.id })
+  await h.run(update.name, 'update', args)
+  await h.run(update.name, 'update', args)
+  assert.equal(h.calls[1]?.args.expected_revision, 4)
+  assert.equal(h.calls[1]?.args.impact_token, 'a'.repeat(64))
+  assert.match(String(h.calls[1]?.args.client_request_id), /^agt_[a-f0-9]{48}$/u)
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+  assert.doesNotMatch(JSON.stringify([...h.persisted.values()]), /private-/u)
+  assert.equal((output(await h.run(update.name, 'after', args)).error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [get.name, update.name, update.name])
+})
+
+test('配置已有更新时，仅刷新关联列表不能覆盖新版配置或读取变量', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const links = definition('termous.environments.templates.bindings.list', { id: string }, ['id'])
+  const revision = { expected_revision: integer, client_request_id: string, id: string }
+  const update = definition('termous.environments.templates.update', { ...revision, name: string, impact_token: string }, ['id'], false)
+  const remove = definition('termous.environments.templates.delete', { ...revision, impact_token: string }, ['id'], false)
+  const unlink = definition('termous.environments.templates.bindings.update', {
+    ...revision, impact_token: string, remove: { type: 'array', items: string },
+  }, ['id'], false)
+  const values = definition('termous.environments.values.read', { ...revision, include_path_entries: { type: 'boolean' } }, ['id'])
+  const h = harness([get, links, update, values, remove, unlink], name => name === get.name
+    ? { item: { id: 'template', revision: 4, impact_token: 'a'.repeat(64) } }
+    : { bindings: { revision: 5, impact_token: 'b'.repeat(64), items: [] } })
+  await h.run(get.name, 'get', { id: 'template' })
+  await h.run(links.name, 'list', { id: 'template' })
+  const edit = output(await h.run(update.name, 'edit', { id: 'template', name: 'new' }))
+  const read = output(await h.run(values.name, 'read', { id: 'template', include_path_entries: true }))
+  const deletion = output(await h.run(remove.name, 'delete', { id: 'template' }))
+  const change = output(await h.run(unlink.name, 'unlink', { id: 'template', remove: ['binding'] }))
+  for (const response of [edit, read, deletion, change]) assert.equal((response.error as { code: string })?.code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [get.name, links.name])
+})
+
+test('一次核验全部 64 个目标不挤掉模板版本，也不隐式重新查询已确认路由', async () => {
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const profiles = { type: 'array', items: string }
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: profiles })
+  const link = definition('termous.environments.templates.bindings.update', {
+    id: string, expected_revision: integer, client_request_id: string, impact_token: string, add: profiles,
+    route_tokens: { type: 'object', additionalProperties: string },
+  }, ['id', 'add', 'impact_token', 'expected_revision', 'route_tokens', 'client_request_id'], false)
+  const ids = Array.from({ length: 64 }, (_, i) => 'profile-' + i)
+  const targets = ids.map(ssh_profile_id => ({ ssh_profile_id, route_token: 'a'.repeat(64) }))
+  for (const checkFirst of [true, false]) {
+    const h = harness([get, check, link], name => name === get.name
+      ? { item: { id: 'template', revision: 4, impact_token: 'b'.repeat(64) } }
+      : name === check.name ? { targets } : { id: 'template', revision: 5 })
+    if (checkFirst) await h.run(check.name, 'check', { ssh_profile_ids: ids })
+    await h.run(get.name, 'get', { id: 'template' })
+    if (!checkFirst) await h.run(check.name, 'check', { ssh_profile_ids: ids })
+    const receipt = output(await h.run(link.name, 'link', { id: 'template', add: ids }))
+    assert.equal(receipt.revision, 5)
+    assert.equal(h.calls.length, 3)
+    assert.equal(Object.keys(h.calls[2]!.args.route_tokens as object).length, ids.length)
+  }
+})
+
+test('专属预设从绑定目标准备路由，禁止切换到其他 SSH 配置', async () => {
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: { type: 'array', items: string } })
+  const create = definition('termous.environments.presets.create', {
+    name: string, ssh_profile_id: string, client_request_id: string, route_tokens: { type: 'object', additionalProperties: string },
+  }, ['name', 'ssh_profile_id', 'client_request_id', 'route_tokens'], false)
+  const h = harness([check, create], name => name === check.name
+    ? { targets: [{ ssh_profile_id: 'profile', route_token: 'b'.repeat(64) }] }
+    : { id: 'preset', revision: 1 }, [{ kind: 'ssh_profile', host_id: 'host', host_name: 'Host', ssh_profile_id: 'profile',
+      ssh_profile_name: 'SSH', platform: 'linux', bound_at: '2026-10-24T00:00:00Z' }])
+  const args = { name: 'preset' }
+  const wrong = output(await h.run(create.name, 'wrong', { ...args, ssh_profile_id: 'other' }))
+  assert.equal((wrong.error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+  await h.run(create.name, 'create', args)
+  await h.run(create.name, 'create', args)
+  assert.deepEqual(h.calls.map(v => v.name), [check.name, create.name, create.name])
+  assert.deepEqual(h.calls[0]?.args, { ssh_profile_ids: ['profile'] })
+  assert.equal(h.calls[1]?.args.ssh_profile_id, 'profile')
+  assert.deepEqual(h.calls[1]?.args.route_tokens, { profile: 'b'.repeat(64) })
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+})
+
+test('路由已改变的预设需要显式核对新目标，其他创建操作的内部查询不作确认', async () => {
+  const check = definition('termous.environments.targets.check', { ssh_profile_ids: { type: 'array', items: string } })
+  const get = definition('termous.environments.get', { id: string }, ['id'])
+  const fields = { client_request_id: string, route_tokens: { type: 'object', additionalProperties: string } }
+  const create = definition('termous.environments.presets.create', { ...fields, name: string, ssh_profile_id: string }, ['name'], false)
+  const patch = definition('termous.environments.presets.update', { ...fields, id: string, name: string, expected_revision: integer }, ['id'], false)
+  const h = harness([check, get, create, patch], name => name === check.name
+    ? { targets: [{ ssh_profile_id: 'profile', route_token: 'c'.repeat(64) }] }
+    : name === get.name ? { item: { id: 'preset', revision: 1, route_changed: true, ssh_profile_ids: ['profile'] } }
+      : { id: name === create.name ? 'other' : 'preset', revision: 2 })
+  await h.run(create.name, 'create', { name: 'other', ssh_profile_id: 'profile' })
+  await h.run(get.name, 'get', { id: 'preset' })
+  const args = { id: 'preset', name: 'new' }
+  const blocked = output(await h.run(patch.name, 'blocked', args))
+  assert.equal((blocked.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.deepEqual(h.calls.map(v => v.name), [check.name, create.name, get.name])
+  await h.run(check.name, 'check', { ssh_profile_ids: ['profile'] })
+  await h.run(patch.name, 'patch', args)
+  assert.deepEqual(h.calls[h.calls.length - 1]?.args.route_tokens, { profile: 'c'.repeat(64) })
+})
+
+test('未固定预设时仅使用对应 SSH 会话已列出的环境版本', async () => {
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const list = definition('termous.commands.presets.list', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', {
+    session_id: string, client_request_id: string, preset_id: string, expected_revision: integer,
+  }, ['session_id', 'client_request_id'], false)
+  const h = harness([list, create, get], (name, args) => name === get.name
+    ? { session: { id: args.session_id, phase: 'ready', status: 'connected' } }
+    : name === list.name ? { items: [{ preset_id: 'preset', revision: 7 }] } : { context: {} })
+  await h.run(list.name, 'list', { session_id: 'one' })
+  const wrong = output(await h.run(create.name, 'wrong', { session_id: 'two', preset_id: 'preset' }))
+  assert.equal((wrong.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  await h.run(create.name, 'selected', { session_id: 'one', preset_id: 'preset' })
+  assert.equal(h.calls.filter(v => v.name === create.name).length, 1)
+  assert.equal(h.calls[h.calls.length - 1]?.args.expected_revision, 7)
+})
+
+test('挂载配置按已读版本修改并使用稳定请求标识', async () => {
+  const read = definition('termous.mounts.profiles.get', { profile_id: string }, ['profile_id'])
+  const patchShape = { type: 'object', properties: { name: string }, required: ['name'], additionalProperties: false }
+  const update = definition('termous.mounts.profiles.update', {
+    profile_id: string, patch: patchShape, expected_updated_at: string, client_request_id: string,
+  }, ['profile_id', 'patch', 'expected_updated_at', 'client_request_id'], false)
+  const version = '2026-12-05T00:00:00Z'
+  const h = harness([read, update], () => ({ result: { profile_id: 'mount-profile', updated_at: version } }))
+  const args = { profile_id: 'mount-profile', patch: { name: 'Team' } }
+  const missing = output(await h.run(update.name, 'no-read', args))
+  assert.equal((missing.error as { code: string }).code, 'AGENT_READ_REQUIRED')
+  assert.equal(h.calls.length, 0)
+  await h.run(read.name, 'read', { profile_id: 'mount-profile' })
+  await h.run(update.name, 'update', args)
+  await h.run(update.name, 'update', args)
+  assert.equal(h.calls[1]?.args.expected_updated_at, version)
+  assert.match(String(h.calls[1]?.args.client_request_id), /^agt_[a-f0-9]{48}$/u)
+  assert.deepEqual(h.calls[1]?.args, h.calls[2]?.args)
+})
 
 test('桌面只读查询自动选择唯一已连接目标，但不为查询创建连接', async () => {
   const list = definition('termous.desktops.list', {})
@@ -267,9 +417,180 @@ test('输入响应丢失只查询原操作，跨执行代次不会恢复旧授�
   const stale = output(await h.run(operation.name, 'query-old', { tool_call_id: 'click' }))
   assert.equal((stale.error as { code: string }).code, 'AGENT_OPERATION_OUTCOME_UNAVAILABLE')
   assert.equal(h.calls.length, before)
-  prepared.operation_result = { id: prepared.request_id, state: 'accepted' }
+  prepared.operation_result = { client_request_id: prepared.request_id, state: 'accepted' }
   const completed = output(await h.run(operation.name, 'query-receipt', { tool_call_id: 'click' }))
   assert.equal((completed.operation as { state: string }).state, 'accepted')
+  assert.equal(h.calls.length, before)
+})
+
+test('控件动作响应丢失和重入都只读核查原请求', async () => {
+  const action = definition('termous.desktops.elements.action', { attachment_id: string, client_request_id: string,
+    action: { type: 'object', oneOf: [{ type: 'object', properties: { kind: { type: 'string', enum: ['expand'] } },
+      required: ['kind'], additionalProperties: false }] } }, ['attachment_id', 'client_request_id', 'action'], false)
+  const receipt = definition('termous.desktops.elements.operations.get', { attachment_id: string, client_request_id: string },
+    ['attachment_id', 'client_request_id'])
+  const h = harness([action, receipt], (name, args) => {
+    if (name === action.name) throw new Error('响应丢失')
+    return { element_operation: { client_request_id: args.client_request_id, delivery: 'delivered' } }
+  })
+  const input = { attachment_id: 'window', action: { kind: 'expand' } }
+  const recovered = output(await h.run(action.name, 'expand', input))
+  const request = h.calls[0]!.args.client_request_id
+  assert.match(String(request), /^agt_[a-f0-9]{48}$/u)
+  assert.deepEqual(h.calls.map(call => call.name), [action.name, receipt.name])
+  assert.deepEqual(h.calls[1]!.args, { attachment_id: 'window', client_request_id: request })
+  assert.deepEqual(recovered.element_operation, { client_request_id: request, delivery: 'delivered' })
+  assert.deepEqual(output(await h.run(action.name, 'expand', input)), recovered)
+  assert.equal(h.calls.filter(call => call.name === action.name).length, 1)
+})
+
+test('控件动作回执仍待处理时保留原请求身份供后续核查', async () => {
+  const action = definition('termous.desktops.elements.action', { attachment_id: string, client_request_id: string, action: { type: 'object' } },
+    ['attachment_id', 'client_request_id', 'action'], false)
+  const receipt = definition('termous.desktops.elements.operations.get', { attachment_id: string, client_request_id: string },
+    ['attachment_id', 'client_request_id'])
+  const h = harness([action, receipt], (name, args) => {
+    if (name === action.name) throw new Error('响应丢失')
+    return { element_operation: { client_request_id: args.client_request_id, pending: true } }
+  })
+  const lost = output(await h.run(action.name, 'set', { attachment_id: 'window', action: { kind: 'set_value', value: '' } }))
+  const { code, execution } = lost.error as { code: string; execution: { request_id: string; recovery: { tool: string; arguments: Record<string, unknown> } } }
+  assert.equal(code, 'desktop_input_uncertain')
+  assert.equal(execution.recovery.tool, receipt.name)
+  assert.deepEqual(execution.recovery.arguments, { attachment_id: 'window', client_request_id: execution.request_id })
+  assert.deepEqual(h.calls[h.calls.length - 1]!.args, execution.recovery.arguments)
+  assert.deepEqual(h.calls.map(call => call.name), [action.name, receipt.name])
+})
+
+const localWindow = { kind: 'host_desktop' as const, instance_id: 'core', host: { kind: 'window' as const, id: 'window-1', title: '编辑器', generation: 2 } }
+const windowTools = {
+  sources: definition('termous.desktops.sources', { kind: string }),
+  attach: definition(attach.name, { target: { type: 'object' }, window_ref: string, client_request_id: string }, ['client_request_id'], false),
+  inspect: definition('termous.desktops.elements.inspect', { attachment_id: string, query: string }, ['attachment_id']),
+  read: definition('termous.desktops.elements.read', { attachment_id: string, selector: { type: 'object' } }, ['attachment_id', 'selector']),
+  action: definition('termous.desktops.elements.action', { attachment_id: string, client_request_id: string, selector: { type: 'object' }, action: { type: 'object' } },
+    ['attachment_id', 'client_request_id', 'selector', 'action'], false),
+  management: definition('termous.desktops.windows.action', { attachment_id: string, client_request_id: string, grant_id: string, action: string },
+    ['attachment_id', 'client_request_id', 'grant_id', 'action'], false),
+  receipt: definition('termous.desktops.operations.get', { attachment_id: string, client_request_id: string, operation_kind: string }, ['attachment_id', 'client_request_id']),
+}
+
+test('选窗后在附着期间关闭目标时要求重新选窗', async () => {
+  const { sources, attach, inspect } = windowTools
+  const binding = { kind: 'host_desktop' as const, desktop_target: localWindow, host_name: '' as const, bound_at: '2026-12-03T00:00:00Z' } satisfies RuntimeResourceBinding
+  const h = harness(Object.values(windowTools), name => {
+    if (name === sources.name) return { sources: [{ target: localWindow }] }
+    if (name === attach.name) return { attachment: { id: 'ended', target: localWindow, state: 'failed', reason: 'desktop_generation_stale' } }
+    assert.fail(`不应调用 ${name}`)
+  }, [binding])
+  const result = output(await h.run(inspect.name, 'inspect-closed', {}))
+  assert.equal((result.error as { code: string }).code, 'AGENT_WINDOW_SELECTION_REQUIRED')
+  assert.deepEqual(h.calls.map(call => call.name), [sources.name, attach.name])
+})
+
+test('绑定 Agent 用目录短引用选窗，共用附着读写控件并核查原回执', async () => {
+  const { sources, attach, inspect, read, action, receipt } = windowTools
+  const other = { ...localWindow, host: { ...localWindow.host, id: 'same-title' } }
+  const view = { id: 'attached-window', target: localWindow, state: 'ready', capabilities: { screenshot: true } }
+  const binding = { kind: 'host_desktop' as const, desktop_target: localWindow, host_name: '' as const, bound_at: '2026-12-03T00:00:00Z' } satisfies RuntimeResourceBinding
+  const h = harness([get, control, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: localWindow }, { window_ref: 'win_other', target: other }] }
+    if (name === attach.name) return { attachment: view }
+    if (name === inspect.name) return { element_tree: { nodes: [] } }
+    if (name === read.name) return { element_read: { value: '' } }
+    if (name === receipt.name) return { element_operation: { client_request_id: args.client_request_id, delivery: 'confirmed' } }
+    if (name === action.name) throw new Error('动作响应丢失')
+    assert.fail(`不应调用 ${name}`)
+  }, [binding])
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  assert.equal((output(await h.run(attach.name, 'invalid-ref', { window_ref: 'win_other' })).error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  await h.run(inspect.name, 'inspect', { query: '文档' })
+  const selector = { role: 'textfield', native_id: 'editor' }
+  assert.deepEqual(output(await h.run(read.name, 'read', { selector })).element_read, { value: '' })
+  const args = { selector, action: { kind: 'clear' } }
+  const delivered = output(await h.run(action.name, 'action', args))
+  assert.equal((delivered.element_operation as { delivery: string }).delivery, 'confirmed')
+  assert.deepEqual(output(await h.run(action.name, 'action', args)), delivered)
+  assert.deepEqual(output(await h.run(receipt.name, 'query', { tool_call_id: 'action' })), delivered)
+  assert.deepEqual(h.calls.map(call => call.name), [sources.name, attach.name, inspect.name, read.name, action.name, receipt.name, receipt.name, receipt.name])
+  assert.equal((h.calls[1]!.args.target as typeof localWindow).host.id, localWindow.host.id)
+  for (const call of h.calls.slice(2)) assert.equal(call.args.attachment_id, view.id)
+  for (const call of h.calls.slice(5)) assert.deepEqual(call.args, {
+    attachment_id: view.id, client_request_id: h.calls[4]!.args.client_request_id, operation_kind: 'element',
+  })
+  const saved = h.persisted.get('action:dispatch')!
+  saved.element_operation_result = delivered.element_operation as Record<string, unknown>
+  const before = h.calls.length
+  assert.deepEqual(output(await h.run(action.name, 'action', args)), delivered)
+  assert.deepEqual(output(await h.run(receipt.name, 'recorded-query', { tool_call_id: 'action' })), delivered)
+  assert.equal(h.calls.length, before)
+})
+
+test('最小化窗口先在原附着取得授权并还原，随后可用同一附着截图', async () => {
+  const { sources, attach, management } = windowTools
+  const view = { id: 'attached-window', target: {
+    ...localWindow, host: { ...localWindow.host, window_state: 'minimized' },
+  }, state: 'ready', capabilities: { window_restore_minimized: true } }
+  const observation = new DesktopObservationContext('chat', 'core')
+  const h = harness([get, control, capture, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: view.target }] }
+    if (name === attach.name) return { attachment: view }
+    assert.equal(args.attachment_id, view.id)
+    if (name === get.name) return { attachment: view }
+    if (name === control.name) return { control: { attachment: { grant: { id: 'grant' } } } }
+    if (name === management.name) {
+      assert.equal(args.action, 'restore_minimized')
+      assert.equal(args.grant_id, 'grant')
+      view.target.host.window_state = 'normal'
+      return { operation: { state: 'accepted', client_request_id: args.client_request_id,
+        window: { status: 'confirmed', after: { state: 'normal' } } } }
+    }
+    assert.equal(name, capture.name)
+    assert.equal(view.target.host.window_state, 'normal')
+    return { capture: { screenshot_id: 'fresh' } }
+  }, [], false, observation)
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  const restored = output(await h.run(management.name, 'restore', { attachment_id: view.id, action: 'restore_minimized' }))
+  assert.equal((restored.operation as { state: string }).state, 'accepted')
+  assert.deepEqual(output(await h.run(capture.name, 'capture', { attachment_id: view.id })).capture, { screenshot_id: 'fresh' })
+  assert.deepEqual(h.calls.filter(call => call.name !== get.name).map(call => call.name),
+    [sources.name, attach.name, control.name, management.name, capture.name])
+})
+
+test('窗口管理先核对能力，失败的准备保留原窗口', async () => {
+  const { sources, attach, inspect, management, receipt } = windowTools
+  const view = { id: 'attached-window', target: localWindow, state: 'ready', capabilities: { window_management: true } }
+  const observation = new DesktopObservationContext('chat', 'core')
+  const h = harness([get, control, ...Object.values(windowTools)], (name, args) => {
+    if (name === sources.name) return { sources: [{ window_ref: 'win_first', target: localWindow }] }
+    if (name === attach.name) return { attachment: view }
+    if (name === get.name) return { attachment: args.attachment_id === view.id ? view : { ...view, id: args.attachment_id,
+      target: { ...localWindow, host: { ...localWindow.host, id: 'other' } } } }
+    if (name === control.name) return { control: { attachment: { grant: { id: 'grant' } } } }
+    if (name === receipt.name) return { operation: { client_request_id: args.client_request_id, state: 'accepted' } }
+    if (name === management.name) throw new Error('窗口管理响应丢失')
+    return { element_tree: { nodes: [] } }
+  }, [], false, observation)
+  await h.run(sources.name, 'sources', { kind: 'window' })
+  await h.run(attach.name, 'select', { window_ref: 'win_first' })
+  const unsupported = output(await h.run(management.name, 'restore', { action: 'restore_minimized' }))
+  assert.equal((unsupported.error as { code: string }).code, 'AGENT_DESKTOP_CAPABILITY_UNSUPPORTED')
+  assert.equal(h.calls.some(call => call.name === control.name || call.name === management.name), false)
+  assert.ok(output(await h.run(management.name, 'wrong', { action: 'minimize', attachment_id: 'other' })).error)
+  await h.run(inspect.name, 'inspect', {})
+  assert.equal(h.calls[h.calls.length - 1]?.args.attachment_id, view.id)
+  assert.equal((observation.current() as typeof localWindow).host.id, localWindow.host.id)
+  const minimized = output(await h.run(management.name, 'minimize', { action: 'minimize' }))
+  assert.deepEqual(output(await h.run(management.name, 'minimize', { action: 'minimize' })), minimized)
+  assert.equal(h.calls.filter(call => call.name === management.name).length, 1)
+  assert.equal(h.calls.filter(call => call.name === control.name).length, 1)
+  const dispatched = h.calls.find(call => call.name === management.name)!
+  assert.deepEqual(h.calls[h.calls.length - 1]?.args, { attachment_id: dispatched.args.attachment_id, client_request_id: dispatched.args.client_request_id })
+  h.persisted.get('minimize:dispatch')!.operation_result = minimized.operation as Record<string, unknown>
+  const before = h.calls.length
+  assert.deepEqual(output(await h.run(management.name, 'minimize', { action: 'minimize' })), minimized)
   assert.equal(h.calls.length, before)
 })
 
@@ -282,6 +603,117 @@ test('SSH 精确绑定自动补充会话，命令与新请求身份保持显式�
   assert.deepEqual(h.calls[1]!.args.session_ids, ['ssh'])
   assert.equal(h.calls[1]!.args.command, 'pwd')
   assert.equal(h.calls.length, 2)
+})
+
+test('SSH 新建连接后必须等到命令运行环境就绪，识别失败时不发送命令', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string }, [], false)
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', { session_id: string, client_request_id: string, cwd: string }, ['session_id', 'client_request_id'], false)
+  const dispatch = definition('termous.commands.dispatch', { session_ids: { type: 'array', items: string }, command: string, client_request_id: string }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host', platform: 'linux', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const ready = { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready' }
+  const states = ['probing', 'ready', 'unknown']
+  const h = harness([list, connect, get, create, dispatch], name => {
+    if (name === list.name) return { sessions: states.length === 3 ? [] : [ready] }
+    if (name === connect.name) return { session: { ...ready, status: 'connecting' } }
+    if (name === get.name) return { session: { ...ready, runtime_status: states.shift() } }
+    return { context: { context_id: 'temporary' } }
+  }, [binding])
+  assert.ok(output(await h.run(create.name, 'create', { cwd: '/tmp' })).context)
+  assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name, get.name, create.name])
+  const result = output(await h.run(dispatch.name, 'dispatch', { command: 'pwd' }))
+  assert.equal((result.error as { code: string }).code, 'AGENT_SSH_NOT_READY')
+  assert.deepEqual(h.calls.slice(5).map(v => v.name), [list.name, get.name])
+})
+
+test('读取历史输出只接受原任务的明确会话，不按当前 SSH 绑定查询或建连', async () => {
+  const read = definition('termous.commands.read_output', { task_id: string, session_id: string }, ['task_id', 'session_id'])
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string, client_request_id: string }, ['client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host',
+    platform: 'windows', environment_preset_id: 'fixed', environment_preset_revision: 3, bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([read, list, connect], () => ({ output: 'done' }), [binding])
+  assert.ok(output(await h.run(read.name, 'missing', { task_id: 'old' })).error)
+  const args = { task_id: 'old', session_id: 'previous' }
+  assert.equal(output(await h.run(read.name, 'history', args)).output, 'done')
+  assert.deepEqual(h.calls, [{ name: read.name, args }])
+})
+
+test('固定环境的 Profile 自动建连后核验探测平台，仅派发原命令及精确会话', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string, client_request_id: string }, ['client_request_id'], false)
+  const get = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', { session_id: string }, ['session_id'], false)
+  const dispatch = definition('termous.commands.dispatch', {
+    session_ids: { type: 'array', items: string }, command: string, client_request_id: string,
+    context_id: string, target_contexts: { type: 'array' }, execution_mode: string,
+  }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host',
+    platform: 'windows', environment_preset_id: 'fixed', environment_preset_revision: 3, bound_at: 'now' } satisfies RuntimeResourceBinding
+  const ready = { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready', runtime_status: 'ready' }
+  for (const runtime_platform of ['linux', 'windows']) {
+    const h = harness([list, connect, get, create, dispatch], name => {
+      if (name === list.name) return {}
+      if (name === connect.name) return { session: { ...ready, status: 'connecting' } }
+      if (name === get.name) return { session: { ...ready, runtime_platform } }
+      return { task: { id: 'task' } }
+    }, [binding])
+    assert.equal(h.tool(create.name), undefined)
+    assert.doesNotMatch(JSON.stringify(h.tool(dispatch.name).parameters), /context_id|target_contexts|execution_mode/u)
+    assert.ok(output(await h.run(dispatch.name, 'bad', { command: 'pwd', context_id: 'other' })).error)
+    assert.equal(h.calls.length, 0)
+    const result = output(await h.run(dispatch.name, 'send', { command: 'pwd' }))
+    assert.equal(h.calls[1]?.args.ssh_profile_id, 'profile')
+    if (runtime_platform !== binding.platform) {
+      assert.equal((result.error as { code: string }).code, 'AGENT_RESOURCE_BINDING_MISMATCH')
+      assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name])
+    } else {
+      assert.ok(result.task)
+      assert.deepEqual(h.calls.map(v => v.name), [list.name, connect.name, get.name, dispatch.name])
+      const args = h.calls[3]!.args
+      assert.match(String(args.client_request_id), /^agt_/u)
+      assert.deepEqual(args, { command: 'pwd', session_ids: ['ssh'], client_request_id: args.client_request_id })
+    }
+  }
+})
+
+test('SSH 预设查询不为绑定的 Profile 自动创建连接', async () => {
+  const list = definition('termous.sessions.list', {})
+  const connect = definition('termous.sessions.connect', { ssh_profile_id: string }, [], false)
+  const presets = definition('termous.commands.presets.list', { session_id: string }, ['session_id'])
+  const binding = { kind: 'ssh_profile', ssh_profile_id: 'profile', ssh_profile_name: 'Profile', host_id: 'host', host_name: 'Host', platform: 'linux', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([list, connect, presets], () => ({ sessions: [] }), [binding])
+  const result = output(await h.run(presets.name, 'presets', {}))
+  assert.equal((result.error as { code: string }).code, 'AGENT_TARGET_SELECTION_REQUIRED')
+  assert.match((result.error as { message: string }).message, /No connection was opened/)
+  assert.deepEqual(h.calls.map(v => v.name), [list.name])
+})
+
+test('SSH 临时环境只接收业务参数，托管身份不得记录变量值或环境标识', async () => {
+  const read = definition('termous.sessions.get', { session_id: string }, ['session_id'])
+  const create = definition('termous.commands.contexts.create', {
+    session_id: string, client_request_id: string, preset_id: string, expected_revision: integer, env: { type: 'object' },
+  }, ['session_id', 'client_request_id'], false)
+  create._meta = { 'termous/capability': { version: 1, base_description: '选择 preset_id 与 expected_revision。' } }
+  const dispatch = definition('termous.commands.dispatch', {
+    session_ids: { type: 'array', items: string }, command: string, client_request_id: string, context_id: string,
+  }, ['session_ids', 'command', 'client_request_id'], false)
+  const binding = { kind: 'ssh_session', session_id: 'ssh', ssh_profile_id: 'profile', host_id: 'host', host_name: 'Host', platform: 'windows', bound_at: 'now' } satisfies RuntimeResourceBinding
+  const h = harness([read, create, dispatch], name => name === read.name
+    ? { session: { id: 'ssh', host_id: 'host', ssh_profile_id: 'profile', status: 'connected', phase: 'ready' } }
+    : name === create.name ? { context: { context_id: 'temporary_ctx' } } : { task: { id: 'task' } }, [binding])
+  assert.doesNotMatch(JSON.stringify(h.tool(create.name).parameters), /preset_id|expected_revision|client_request_id/u)
+  assert.doesNotMatch(h.tool(create.name).description, /preset_id|expected_revision/u)
+  assert.ok(output(await h.run(create.name, 'bad', { preset_id: 'untrusted', expected_revision: 3 })).error)
+  assert.equal(h.calls.length, 0)
+  const env = { LANG: 'temporary_value' }
+  await h.run(create.name, 'ctx', { env })
+  assert.deepEqual(h.calls[1]?.args.env, env)
+  assert.equal(h.calls[1]?.args.session_id, 'ssh')
+  await h.run(dispatch.name, 'dispatch', { command: 'pwd', context_id: 'temporary_ctx' })
+  assert.equal(h.calls[3]?.args.context_id, 'temporary_ctx')
+  assert.doesNotMatch(JSON.stringify([...h.persisted.values()]), /temporary_value|temporary_ctx/u)
 })
 
 test('文件计划只复用完全相同的路径与删除范围，修改参数必须重新预览', async () => {

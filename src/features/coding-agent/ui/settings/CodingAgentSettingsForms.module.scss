@@ -13,6 +13,23 @@
 .numeric-row { @include settings.row; grid-template-columns: minmax(0, 1fr) minmax(0, 284px); align-items: center; gap: 12px 20px; }
 .field-heading { display: grid; align-content: start; min-width: 0; }
 .field-heading p { margin-top: 5px; }
+.installation-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+.installation-version {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .field-control { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; min-width: 0; }
 .field-control > :global(.termous-select) { width: 100%; }
 .native-value { color: var(--text-secondary); font-size: 11px; line-height: 1.6; text-align: right; overflow-wrap: anywhere; }

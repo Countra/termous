@@ -7,6 +7,7 @@ import { desktopChannel, identity, initializeDesktopEnvironment, registerDevelop
 import { prepareNativeNotifications } from './platform/nativeNotifications'
 import { nativeNotificationOptions } from './notifications/nativeOptions'
 import { registerFileSystemClipboardIPC } from './fileSystemClipboardIPC'
+import { createCommandWindowOwner } from './commandWindow'
 import { registerSystemClipboardCapabilities } from './system-clipboard/lifecycle'
 import { registerTextClipboardIPC } from './system-clipboard/text-ipc'
 import { DesktopSettingsRuntime, registerSettingsIPC } from './settings/runtime'
@@ -16,6 +17,7 @@ import { DesktopAutomationRuntime } from './desktopAutomation/runtime'
 import { DesktopIndicatorRuntime } from './desktopIndicator/runtime'
 import { reportDesktopReclaimFailure } from './desktopIndicator/feedback'
 import { registerDesktopFilesIPC } from './desktopFilesIPC'
+import { registerDeviceSharingIPC } from './device-sharing/ipc'
 import { RemoteCore } from './remoteControl/core'
 import { createProcessLogger, type LogLevel } from './platform/logging/runtime'
 import { notificationSettingsAdapter, updateSettingsAdapter, loginItemSettingsAdapter } from './settings/adapters'
@@ -75,7 +77,8 @@ import { formatStartupDiagnostics } from './coreDiagnostics'
 import { StartupPresentation, type StartupPresentationView } from './startupPresentation'
 import { registerStartupIPC } from './startupIPC'
 import { sanitizeCoreStartupText } from './coreStartupProtocol'
-import { createElectronUpdaterEngine } from './electronUpdaterEngine'
+import { createReleaseEngine } from './releases/engine'
+import { cloudOrigin } from './releases/client'
 import { openExternalUrl, type ExternalUrlOpenResult } from './externalUrl'
 import { TermousTrayController } from './tray'
 import { ApplicationUpdateRuntime } from './updateRuntime'
@@ -1329,9 +1332,16 @@ function registerWindowControls() {
 }
 
 function registerCoreProcessControls() {
-  ipcMain.handle('core:get-config', () => coreProcess.initialize())
+  const owner = createCommandWindowOwner(() => reportElectronProcessEvent('command_window_cleanup_failed', {}, 'warn'))
+  ipcMain.handle('core:get-config', async event => {
+    if (!isTrustedMainIPCEvent(event)) throw new Error('CORE_CONFIG_SENDER_INVALID')
+    const config = await coreProcess.initialize()
+    if (event.sender.isDestroyed() || !isTrustedMainIPCEvent(event)) throw new Error('CORE_CONFIG_SENDER_INVALID')
+    return { ...config, commandWindowId: owner(event.sender, config) }
+  })
   ipcMain.handle('core:status', () => coreProcess.status())
   ipcMain.handle('core:get-fatal', () => coreProcess.getFatal())
+  ipcMain.handle('desktop-workflow:grant-foreground', event => isTrustedMainIPCEvent(event) && coreProcess.grantWorkflowForeground())
   coreProcess.onStatusChanged(observeCoreStartup)
   refreshStartupPresentation()
 }
@@ -1510,11 +1520,25 @@ async function readUpdateWindowApplicationInfo() {
   }
 }
 
+async function currentUpdateOrigin() {
+  const core = new RemoteCore(() => coreProcess.initialize())
+  try {
+    return cloudOrigin(await core.request('/cloud/status'))
+  } catch {
+    throw new UpdateOperationError('UPDATE_CHECK_FAILED', '暂时无法获取云服务地址', true)
+  }
+}
+
 function createApplicationUpdateEngine(): UpdateEngine {
   try {
-    if (desktopChannel === 'production') return createElectronUpdaterEngine({
-      onInstallError: code => reportElectronProcessEvent('update_install_launch_failed', { code }, 'error'),
-    })
+    if (desktopChannel === 'production') return createReleaseEngine(
+      currentUpdateOrigin, app.getPath('userData'), () => appLanguage,
+      code => reportElectronProcessEvent('update_install_launch_failed', { code }, 'error'),
+      async url => {
+        const result = await openExternalUrl(url, target => shell.openExternal(target))
+        if (!result.ok) throw new UpdateOperationError('UPDATE_DOWNLOAD_FAILED', '无法打开下载地址', true)
+      },
+    )
   } catch (error) {
     reportElectronProcessEvent('update-engine-initialize-failed', {
       message: error instanceof Error ? error.name : 'UnknownError',
@@ -1939,6 +1963,12 @@ async function initializeApplication() {
     warn: code => reportElectronProcessEvent(code, {}, 'warn'),
   })
   registerDesktopFilesIPC({ ipc: ipcMain, core: new RemoteCore(() => coreProcess.initialize()), trusted: isTrustedMainIPCEvent, focused: event => !!BrowserWindow.fromWebContents(event.sender)?.isFocused(), warn: code => reportElectronProcessEvent(code, {}, 'warn') })
+  registerDeviceSharingIPC({
+    ipc: ipcMain,
+    core: new RemoteCore(() => coreProcess.initialize()),
+    trusted: isTrustedMainIPCEvent,
+    warn: code => reportElectronProcessEvent(code, {}, 'warn'),
+  })
   remoteControlRuntime = new RemoteControlRuntime({
     core: new RemoteCore(() => coreProcess.initialize()),
     trusted: isTrustedMainIPCEvent,
@@ -1993,7 +2023,9 @@ async function initializeApplication() {
       getApplicationInfo: readUpdateWindowApplicationInfo,
       releasePageUrl: termousReleasePageUrl(app.getVersion()) ?? undefined,
       openReleasePage: async (url) => {
-        const result = await openExternalUrl(url, (target) => shell.openExternal(target))
+        const origin = await currentUpdateOrigin()
+        const targetPath = '/releases' + new URL(url).pathname
+        const result = await openExternalUrl(origin+targetPath, (target) => shell.openExternal(target))
         if (!result.ok) {
           reportElectronProcessEvent('update-release-page-open-failed', {
             error_code: result.error,

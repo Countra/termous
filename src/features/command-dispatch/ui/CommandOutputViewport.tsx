@@ -3,7 +3,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { AppTheme, TerminalSettings } from '#common/contracts'
+import type { AppTheme, CommandExecutionMode, TerminalSettings } from '#common/contracts'
 import {
   commandDispatchOutputTheme,
 } from '../model/commandDispatchOutputRender'
@@ -14,6 +14,7 @@ import styles from './CommandOutputViewport.module.scss'
 interface CommandOutputViewportProps {
   taskId?: string
   sessionId?: string
+  executionMode?: CommandExecutionMode
   terminalSettings: TerminalSettings
   appTheme: AppTheme
 }
@@ -21,6 +22,7 @@ interface CommandOutputViewportProps {
 export function CommandOutputViewport({
   taskId,
   sessionId,
+  executionMode,
   terminalSettings,
   appTheme,
 }: CommandOutputViewportProps) {
@@ -36,6 +38,8 @@ export function CommandOutputViewport({
   terminalSettingsRef.current = terminalSettings
   appThemeRef.current = appTheme
   const output = useCommandDispatchTargetOutput(taskId, sessionId)
+  // 独立执行的输出未经 PTY 处理，仅在显示时让 LF 回到行首，保留原始字节偏移。
+  const convertEol = executionMode === 'isolated'
   const outputBackground = commandDispatchOutputTheme(terminalSettings, appTheme).background ?? '#080a0f'
 
   useLayoutEffect(() => {
@@ -44,7 +48,7 @@ export function CommandOutputViewport({
     const initialSettings = terminalSettingsRef.current
     const terminal = new Terminal({
       allowProposedApi: false,
-      convertEol: false,
+      convertEol,
       cursorBlink: false,
       disableStdin: true,
       fontFamily: terminalFontFamily(),
@@ -113,7 +117,7 @@ export function CommandOutputViewport({
       fitRef.current = null
       outputWriterRef.current = null
     }
-  }, [sessionId, taskId])
+  }, [convertEol, sessionId, taskId])
 
   useEffect(() => {
     const terminal = terminalRef.current
@@ -134,7 +138,7 @@ export function CommandOutputViewport({
   useEffect(() => {
     if (output.revision === 0) return
     outputWriterRef.current?.update(output)
-  }, [output])
+  }, [convertEol, output, sessionId, taskId])
 
   return (
     <div

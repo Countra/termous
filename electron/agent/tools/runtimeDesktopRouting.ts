@@ -99,6 +99,7 @@ export function bindRuntimeDesktopTools(mcp: AgentMCPConnection, bindings: Runti
         reject({ script_id: workflow.workflow_id, version: workflow.workflow_version })
       }
       if (!desktop) return
+      if (name === 'termous.desktops.elements.attach') reject(expectedTarget)
       if (name === 'termous.desktops.connect') {
         if (desktop.kind !== 'desktop_profile' || args.profile_id !== desktop.desktop_profile_id || args.host_id !== undefined) reject(expectedTarget)
       }
@@ -121,6 +122,7 @@ export function bindRuntimeDesktopTools(mcp: AgentMCPConnection, bindings: Runti
           : owned ? { session_id: owned.session } : {})
       }
       if (name === 'termous.desktop_workflows.runs.start') {
+        if (args.window_targets !== undefined) reject(expectedTarget)
         if (desktop.kind === 'desktop_session') {
           if (args.profile_id !== undefined || args.session_id !== desktop.session_id || args.connection_generation !== desktop.connection_generation) reject(expectedTarget)
         } else if (args.profile_id !== undefined) {

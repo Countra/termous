@@ -13,7 +13,7 @@ test('终端与会话组件显式加载各自的 SCSS Module', () => {
   const owners = [
     ['../shared/ui/SessionTabStrip.tsx', './SessionTabs.module.scss', "styles['session-tabs-shell']"],
     ['../shared/ui/SessionTabButton.tsx', './SessionTabs.module.scss', "styles['session-tab-button']"],
-    ['../features/hosts/ui/SessionQuickConnect.tsx', './SessionQuickConnect.module.scss', 'styles.popover'],
+    ['../features/hosts/ui/SessionProfileQuickConnect.tsx', './SessionQuickConnect.module.scss', 'styles.popover'],
     ['../shared/ui/contextActionMenuStyles.ts', './ContextActionMenu.module.scss', 'styles.root'],
     ['../shared/ui/termousPopconfirm.ts', './TermousPopconfirm.module.scss', 'styles.root'],
     ['../features/terminal/ui/TerminalContextMenu.tsx', './TerminalContextMenu.module.scss', 'styles.root'],

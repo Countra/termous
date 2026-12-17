@@ -1,8 +1,9 @@
 import type { MenuProps } from 'antd'
-import { ClipboardCopy, Copy, Download, Eye, ListRestart, Pencil, Scissors, Send, ShieldCheck, Trash2 } from 'lucide-react'
+import { ClipboardCopy, Copy, Download, Eye, HardDrive, ListRestart, Pencil, Scissors, Send, ShieldCheck, Trash2 } from 'lucide-react'
 import type { TFunction } from 'i18next'
-import type { ReactNode } from 'react'
-import type { RemoteFileEntry } from '#entities/file'
+import { useContext, type ReactNode } from 'react'
+import { DirectoryMountContext } from '#entities/mount'
+import type { FileSession, RemoteFileEntry } from '#entities/file'
 import {
   remoteFileActionDescriptors,
   type RemoteFileActionKey,
@@ -10,6 +11,7 @@ import {
 } from '../model/remoteFileActions'
 
 const icons: Record<RemoteFileActionKey, ReactNode> = {
+  mountDirectory: <HardDrive size={14} />,
   openFile: <Eye size={14} />,
   download: <Download size={14} />,
   sendToHost: <Send size={14} />,
@@ -24,6 +26,7 @@ const icons: Record<RemoteFileActionKey, ReactNode> = {
 }
 
 const translationKeys: Record<RemoteFileActionKey, string> = {
+  mountDirectory: 'mounts.mountDirectory',
   openFile: 'files.openFile',
   download: 'files.download',
   sendToHost: 'files.remoteCopy.action',
@@ -56,4 +59,21 @@ export function buildRemoteFileActionMenu(
       ? [{ type: 'divider' as const }, item]
       : [item]
   })
+}
+
+export function useDirectoryMount(session: FileSession | undefined | null, path: string, enabled: boolean, t: TFunction) {
+  const open = useContext(DirectoryMountContext)
+  const profileId = session?.file_access_profile_id
+  const request = enabled && profileId && open && session?.origin === 'app' && session.status === 'connected'
+    ? (directory: string) => open({ sessionId: session.id, generation: session.connection_generation ?? 0, profileId, path: directory })
+    : undefined
+  const item = request && path ? {
+    key: 'mountDirectory', icon: icons.mountDirectory, label: t(translationKeys.mountDirectory), onClick: () => request(path),
+  } : undefined
+  return {
+    items: item ? [item] : [],
+    available: (entry: RemoteFileEntry, selected: readonly string[]) => !!request && entry.kind === 'directory'
+      && (!selected.includes(entry.path) || selected.length === 1),
+    mount: (entry: RemoteFileEntry) => { if (entry.kind === 'directory') request?.(entry.path) },
+  }
 }

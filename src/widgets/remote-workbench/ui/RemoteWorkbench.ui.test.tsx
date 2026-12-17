@@ -4,14 +4,16 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { ConfigProvider } from 'antd'
 import { expect, test, vi } from 'vitest'
 import type { RemoteConnection, RemoteWindowBridge } from '#common/contracts'
+import type { RemoteClient } from '#entities/remote-control'
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import { changeLanguage } from '#shared/i18n'
 import { RemoteWorkbench } from './RemoteWorkbench'
 
-const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined }))
+const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined, client: undefined as RemoteClient | undefined }))
 vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
 vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, selected, close, onMediaDetails }: { client: { connection: RemoteConnection }; selected: string; close(id: string): void; onMediaDetails?: RemoteDesktopMediaChanged }) => {
   mediaFixture.changed = onMediaDetails
+  mediaFixture.client = client as RemoteClient
   return <div data-testid="session">{client.connection.id}:{selected}<button onClick={() => close(selected)}>关闭视图</button></div>
 } }))
 
@@ -27,6 +29,130 @@ async function openTool(name: string) {
 function showSessions() {
   fireEvent.click(screen.getByRole('tab', { name: '会话' }))
 }
+
+test('主机排序保留搜索和最近选择，旧清单及无记录主机维持相对顺序', async () => {
+  const key = 'termous.remote-workbench.host-sort.v1'
+  const hosts = [{ name: 'Node10', recentRank: 2 }, { name: 'Node2' }, { name: 'Node1', recentRank: 1 }, { name: 'Node20' }].map(host => ({
+    ...host, id: host.name,
+    connections: [{ id: host.name, kind: 'ssh', name: 'deploy', available: true }],
+  }))
+  const bridge = {
+    connection: async () => ({ ok: true, value: { id: 'connection', state: 'connected', scope: { generation: '1' } } }),
+    request: async () => ({ ok: true, value: { inventory: { hosts } } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  const start = () => render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const sidebar = () => within(screen.getByRole('complementary'))
+  const names = () => sidebar().getAllByRole('region', { name: /^Node/ }).map(item => item.getAttribute('aria-label'))
+  const select = async (name: string) => {
+    fireEvent.click(sidebar().getByRole('button', { name: /^主机排序/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name }))
+  }
+  const toggle = (direction: '升序' | '降序') =>
+    fireEvent.click(sidebar().getByRole('button', { name: `切换为${direction}` }))
+  localStorage.setItem(key, '"invalid"')
+  const first = start()
+  try {
+    await sidebar().findByRole('region', { name: 'Node10' })
+    expect(names()).toEqual(['Node10', 'Node2', 'Node1', 'Node20'])
+    await select('名称')
+    expect(names()).toEqual(['Node1', 'Node2', 'Node10', 'Node20'])
+    toggle('降序')
+    expect(names()).toEqual(['Node20', 'Node10', 'Node2', 'Node1'])
+    const search = sidebar().getByRole('textbox')
+    fireEvent.change(search, { target: { value: 'node2' } })
+    await select('最近连接')
+    expect(search).toHaveValue('node2')
+    expect(names()).toEqual(['Node2', 'Node20'])
+    fireEvent.change(search, { target: { value: '' } })
+    expect(names()).toEqual(['Node1', 'Node10', 'Node2', 'Node20'])
+    toggle('升序')
+    expect(names()).toEqual(['Node10', 'Node1', 'Node2', 'Node20'])
+    first.unmount()
+    start()
+    await sidebar().findByRole('region', { name: 'Node10' })
+    expect(names()).toEqual(['Node10', 'Node1', 'Node2', 'Node20'])
+    toggle('降序')
+    expect(names()).toEqual(['Node1', 'Node10', 'Node2', 'Node20'])
+    await select('默认顺序')
+    toggle('降序')
+    expect(names()).toEqual(['Node20', 'Node1', 'Node2', 'Node10'])
+    toggle('升序')
+    expect(names()).toEqual(['Node10', 'Node2', 'Node1', 'Node20'])
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
+
+test('旧会话按配置定位被控端连接，明确指定其他主机时不能借用本机配置', async () => {
+  const inventory = {
+    localHostId: 'local',
+    hosts: [{ id: 'local', name: 'Local', connections: [{ id: 'ssh', name: 'deploy', kind: 'ssh', available: true }] }],
+    sessions: [
+      { id: 'legacy', profileId: 'ssh', kind: 'ssh', state: 'connected' },
+      { id: 'missing', hostId: 'removed', profileId: 'ssh', name: 'other', kind: 'ssh', state: 'connected' },
+    ],
+  }
+  const bridge = {
+    connection: async () => ({ ok: true, value: { id: 'connection', state: 'connected', scope: { generation: '1' } } }),
+    request: async () => ({ ok: true, value: { inventory } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
+  const sidebar = within(screen.getByRole('complementary'))
+  const local = await sidebar.findByRole('button', { name: 'deploy' })
+  expect(local).toHaveTextContent('被控端连接')
+  expect(sidebar.getByRole('button', { name: 'other' })).not.toHaveTextContent('被控端连接')
+  fireEvent.change(sidebar.getByRole('textbox'), { target: { value: '被控端连接' } })
+  expect(sidebar.queryByRole('button', { name: 'other' })).toBeNull()
+  expect(local).toBeVisible()
+})
+
+test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗口状态', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    request: async () => ({ ok: true, value: { inventory: {} } }),
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  const getBounds = HTMLElement.prototype.getBoundingClientRect
+  let height = 56
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.tagName === 'HEADER' ? new DOMRect(0, 0, 860, height) : getBounds.call(this)
+  })
+  const callbacks = new Map<Element, () => void>()
+  vi.stubGlobal('ResizeObserver', class {
+    private element?: Element
+    constructor(private readonly update: () => void) {}
+    observe(element: Element) { this.element = element; callbacks.set(element, this.update) }
+    unobserve(element: Element) { callbacks.delete(element) }
+    disconnect() { if (this.element) this.unobserve(this.element) }
+  })
+
+  try {
+    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+    await screen.findByRole('heading', { name: '远程工作台' })
+    const header = screen.getByRole('button', { name: '连接详情' }).closest('header')!
+    const heightProperty = '--notification-header-height'
+    expect(document.body.dataset.termousRemoteSurface).toBe('true')
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('56px')
+    height = 72
+    act(() => callbacks.get(header)?.())
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('72px')
+    view.unmount()
+    expect(callbacks.has(header)).toBe(false)
+    expect(document.body.style.getPropertyValue(heightProperty)).toBe('')
+    expect(document.body.dataset.termousRemoteSurface).toBeUndefined()
+  } finally {
+    bounds.mockRestore()
+    vi.unstubAllGlobals()
+  }
+})
 
 test.each([[false, true], [true, false]])('端口转发入口同时要求协议协商和转发授权（%s、%s）', async (negotiated, enabled) => {
   await changeLanguage('zh-CN')
@@ -214,22 +340,57 @@ test('转发重启预读阻止并发写入，撤权时清理详情并丢弃迟�
   expect(localTransfers).toHaveBeenCalledTimes(1)
 })
 
-test('选中终端时展示分屏中的唯一可见桌面，忽略旧连接并实时撤销隐藏媒体', async () => {
+test('连接详情和桌面活动只跟随当前会话，忽略旧连接和隐藏桌面', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
-  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: { sessions: [{ id: 'ssh', name: 'Existing SSH', kind: 'ssh', generation: '1', state: 'connected' }] } } })
-  const bridge = { connection: async () => ({ ok: true, value: connection }), request, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: { sessions: [
+    { id: 'ssh', name: 'Existing SSH', kind: 'ssh', generation: '1', state: 'connected' },
+    { id: 'desktop', name: 'Existing RDP', kind: 'desktop', generation: '1', state: 'streaming' },
+  ] } } })
+  const reportDesktopActivity = vi.fn()
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request, reportDesktopActivity,
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
   render(<ConfigProvider theme={{ token: { motion: false } }}><RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} /></ConfigProvider>)
   showSessions()
-  fireEvent.click(await screen.findByRole('button', { name: 'Existing SSH' }))
-  act(() => {
-    mediaFixture.changed?.('desktop', { connectionId: 'connection', title: '分屏桌面', transport: 'h264', phase: 'viewing' })
-    mediaFixture.changed?.('stale', { connectionId: 'old', title: '旧连接桌面', transport: 'h264', phase: 'viewing' })
-  })
+  fireEvent.click(await screen.findByRole('button', { name: 'Existing RDP' }))
+  act(() => mediaFixture.changed?.('desktop', { connectionId: 'old', title: '旧连接桌面', transport: 'h264', phase: 'viewing' }))
   fireEvent.click(screen.getByRole('button', { name: '连接详情' }))
-  await waitFor(() => expect(screen.getByText('分屏桌面')).toBeVisible())
+  await waitFor(() => expect(screen.getByText('控制连接')).toBeVisible())
   expect(screen.queryByText('旧连接桌面')).not.toBeInTheDocument()
-  act(() => mediaFixture.changed?.('desktop', undefined))
-  expect(screen.queryByText('分屏桌面')).not.toBeInTheDocument()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
+
+  act(() => mediaFixture.changed?.('desktop', { connectionId: 'connection', title: '当前桌面', transport: 'h264', phase: 'viewing', controlling: true }))
+  expect(await screen.findByText('当前桌面')).toBeVisible()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: true, controlling: true })
+  fireEvent.click(screen.getByRole('button', { name: 'Existing SSH' }))
+  expect(screen.queryByText('当前桌面')).not.toBeInTheDocument()
+  expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
+})
+
+test('观看时仅重挂同一代次桌面，重复结束事件不再发起准入', async () => {
+  const connection = (id: string) => ({ id, state: 'connected', capabilities: ['desktop-resume-v1'], scope: { generation: '1' } }) as RemoteConnection
+  const ended = vi.fn()
+  const reconnect = vi.fn(async () => ({ ok: true, value: connection('next') }))
+  const preserveForResume = vi.fn()
+  const bridge = {
+    onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
+    connection: async () => ({ ok: true, value: connection('first') }),
+    request: async () => ({ ok: true, value: { inventory: { sessions: [
+      { id: 'desktop', name: 'Existing RDP', kind: 'desktop', engine: 'rdp', generation: '3', state: 'streaming' },
+    ] } } }),
+    reconnect, subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  showSessions()
+  fireEvent.click(await screen.findByRole('button', { name: 'Existing RDP' }))
+  await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('first:desktop'))
+  const resumeIntent = { attachmentId: 'a', sessionId: 'desktop', generation: 3n, protocol: 'rdp', deadline: performance.now() + 40_000 }
+  Object.assign(mediaFixture.client!, { activeDesktop: { preserveForResume, resumeIntent } })
+  act(() => { ended('first'); ended('first') })
+  await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('next:desktop'))
+  expect(reconnect).toHaveBeenCalledTimes(1)
+  expect(reconnect).toHaveBeenCalledWith({ connectionId: 'first', attachmentId: 'a', remainingMs: expect.any(Number) })
+  expect(preserveForResume).toHaveBeenCalledTimes(1)
+  expect(mediaFixture.client?.pendingDesktop).toBe(resumeIntent)
 })
 
 test.each([true, false, undefined])('AI 入口不依赖本机配置或清单权限标记（%s），首次点击才装配工作区', async agentEnabled => {
@@ -555,4 +716,58 @@ test('笔记入口按需加载，并在切回工作台时恢复页码和选中�
   expect(await screen.findByRole('button', { name: 'Second page' })).toHaveAttribute('aria-current', 'true')
   expect(request.mock.calls.slice(requestCount).map(([input]) => input)).toContainEqual({ notes: { read: { id: 'second' } } })
   expect(screen.getByText('第 2 页')).toBeVisible()
+})
+
+test('按需加载受控设备命令片段，仅在选中时读取正文，撤权即撤下正文', async () => {
+  await changeLanguage('zh-CN')
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['snippets-v1'] } as RemoteConnection
+  let grant = 'read'
+  let groups = [{ id: 'ops', name: '部署分组', version: '2026-12-05T01:00:00Z' }]
+  let receive!: Parameters<RemoteWindowBridge['subscribe']>[0]
+  const item = { id: 'snippet', name: '部署脚本', version: '2026-12-05T01:00:00Z' }
+  const request = vi.fn<RemoteWindowBridge['request']>(async (input): ReturnType<RemoteWindowBridge['request']> => {
+    const call = input as { snippets?: { list?: unknown; get?: unknown; listGroups?: unknown } }
+    if (call.snippets?.list) return { ok: true, value: { snippets: { page: { items: [item] } } } }
+    if (call.snippets?.get) return { ok: true, value: { snippets: { snippet: { ...item, command: 'printf fixture' } } } }
+    if (call.snippets?.listGroups) return { ok: true, value: { snippets: { groupPage: { items: groups } } } }
+    return { ok: true, value: { inventory: { snippetAccess: grant } } }
+  })
+  const bridge = { connection: async () => ({ ok: true, value: connection }), request: request,
+    subscribe: (onData: typeof receive) => { receive = onData; return () => {} }, consume: () => {},
+    localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await screen.findByRole('heading', { name: '远程工作台' })
+  expect(request.mock.calls.map(([input]) => input)).toEqual([{ inventory: {} }])
+  await openTool('命令片段')
+  const main = screen.getByRole('main', { name: '远程控制' })
+  const workspace = within(main).getByRole('region', { name: '命令片段' })
+  expect(workspace.parentElement).toBe(main)
+  expect(screen.queryByRole('button', { name: '新建命令片段' })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: /部署脚本/ }))
+  expect(await screen.findByText('printf fixture')).toBeVisible()
+  expect(request.mock.calls.map(([input]) => input)).toContainEqual({ snippets: { get: { id: 'snippet' } } })
+
+  fireEvent.click(screen.getByRole('button', { name: '概览' }))
+  expect(workspace).toHaveAttribute('hidden')
+  await openTool('命令片段')
+  expect(workspace).toBeVisible()
+  expect(within(workspace).getByRole('button', { name: '部署脚本' })).toHaveAttribute('aria-current', 'true')
+
+  fireEvent.mouseDown(within(workspace).getByRole('combobox', { name: '分组' }))
+  fireEvent.click(await screen.findByText('部署分组', { selector: '.ant-select-item-option-content span span' }))
+  await waitFor(() => expect(request.mock.lastCall?.[0]).toEqual({ snippets: { list: { groupId: 'ops', limit: 30 } } }))
+  groups = []
+  await act(async () => receive(1, toBinary(EnvelopeSchema, create(EnvelopeSchema, {
+    connectionId: 'connection', generation: 1n, payload: { case: 'event', value: { type: 'snippets_changed',
+      value: { case: 'snippetChange', value: { revision: 1n } } } },
+  }))))
+  await waitFor(() => expect(request.mock.lastCall?.[0]).toEqual({ snippets: { list: { limit: 30 } } }))
+
+  grant = ''
+  await act(async () => receive(2, toBinary(EnvelopeSchema, create(EnvelopeSchema, {
+    connectionId: 'connection', generation: 1n, payload: { case: 'event', value: { type: 'snippets_changed',
+      value: { case: 'snippetChange', value: { revision: 2n, accessChanged: true } } } },
+  }))))
+  expect(screen.queryByText('printf fixture')).not.toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: '远程工作台' })).toBeVisible()
 })

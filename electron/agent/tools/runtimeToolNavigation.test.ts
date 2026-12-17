@@ -91,6 +91,57 @@ test('已失败附着或会话不会被导航当成仍在准备，禁止建议�
   }
 })
 
+test('已就绪的最小化窗口只建议还原该附着，精简导航也保留附着身份', () => {
+  const originalTool = 'termous.desktops.windows.action'
+  const attachment = {
+    id: 'minimized-attachment', state: 'ready', capabilities: { window_restore_minimized: true },
+    target: { kind: 'host_desktop', instance_id: 'core', host: {
+      kind: 'window', id: 'display:second', generation: 1, title: '同名窗口', window_state: 'minimized',
+    } },
+  }
+  const navigate = (name: string, data: Record<string, unknown>) => runtimeToolNavigation(name, { content: [], details: {
+    kind: 'mcp', originalToolName: name, result: { content: [], structuredContent: data },
+  } })
+  for (const name of ['termous.desktops.attach', 'termous.desktops.get']) {
+    const { discovery, calls } = fixture(undefined, ['windows.action'])
+    const navigation = navigate(name, { attachment })!
+    assert.deepEqual(navigation.names, [originalTool])
+    const hint = JSON.parse(discovery.navigate(navigation, true)).tool_navigation
+    assert.match(hint.guidance, /"attachment_id":"minimized-attachment","action":"restore_minimized"/u)
+    assert.deepEqual(hint.available_next_turn.map((tool: { original_name: string }) => tool.original_name), [originalTool])
+    assert.equal(hint.next_action, undefined)
+    assert.deepEqual(calls, [])
+  }
+
+  const restricted = fixture(undefined, ['get']).discovery
+  const restrictedHint = JSON.parse(restricted.navigate(navigate('termous.desktops.get', { attachment })!, true)).tool_navigation
+  assert.deepEqual(restrictedHint.available_next_turn, [])
+  assert.equal(restrictedHint.unavailable[0].name, originalTool)
+  assert.doesNotMatch(restrictedHint.guidance ?? '', /restore_minimized/u)
+  const expires = new Date(Date.now() + 60_000).toISOString()
+  const held = { ...attachment, control: { state: 'held' }, grant: { id: 'current', expires_at: expires, idle_expires_at: expires } }
+  assert.ok(navigate('termous.desktops.get', { attachment: held })?.names.includes(originalTool))
+  for (const [control, guidance] of [
+    [{ state: 'blocked', reason: 'cleanup_pending' }, /control is blocked/u],
+    [{ state: 'takeover_required' }, /explicitly authorized takeover/u],
+    [{ state: 'held' }, /grant.*missing, expired, or unverifiable/u],
+  ] as const) {
+    const current = navigate('termous.desktops.get', { attachment: { ...attachment, control } })!
+    assert.ok(!current.names.includes(originalTool), control.state)
+    assert.match(current.guidance, guidance)
+  }
+  for (const other of [
+    { ...attachment, state: 'preparing' },
+    { ...attachment, state: 'detached' },
+    { ...attachment, capabilities: {} },
+    { ...attachment, target: { ...attachment.target, host: { ...attachment.target.host, kind: 'screen' } } },
+    { ...attachment, target: { ...attachment.target, host: { ...attachment.target.host, window_state: 'normal' } } },
+  ]) {
+    assert.ok(!navigate('termous.desktops.get', { attachment: other })?.names.includes(originalTool))
+  }
+  assert.ok(!navigate('termous.desktops.sources', { sources: [attachment] })?.names.includes(originalTool))
+})
+
 test('导航不加载未授权工具，不把权限拒绝当成重新附着指令', async () => {
   const restricted = fixture(undefined, ['list'])
   await restricted.discovery.tool.execute('find', { names: ['termous.desktops.list', 'termous.desktops.attach'] })

@@ -2,15 +2,17 @@ import type { ProductTourStep } from './productTourSteps.ts'
 import { findProductTourTarget } from './productTourTargets.ts'
 
 const PREPARATION_TIMEOUT_MS = 1200
-const settingsTabActions = {
-  settingsTerminal: '[data-tour="settings-terminal-tab"]',
-  settingsMount: '[data-tour="settings-mount-tab"]',
-  settingsMcp: '[data-tour="settings-mcp-tab"]',
-  settingsAgent: '[data-tour="settings-agent-tab"]',
-  settingsData: '[data-tour="settings-data-tab"]',
-  settingsModels: '[data-tour="settings-models-tab"]',
-  settingsConnection: '[data-tour="settings-connection-tab"]',
-  settingsDesktop: '[data-tour="settings-remote-desktop-tab"]',
+const hostCatalogAdd = '[data-active-view="catalog"] [data-tour="hosts-add"]'
+const settingsTabs = {
+  settingsTerminal: 'terminal',
+  settingsMount: 'mount',
+  settingsMcp: 'mcp',
+  settingsAgent: 'agent',
+  settingsData: 'data',
+  settingsModels: 'models',
+  settingsConnection: 'connection',
+  settingsDesktop: 'remote-desktop',
+  settingsUpdates: 'updates',
 } as const
 
 const extensionTabs = { extensionsMcp: 'mcp', extensionsSkills: 'skill', extensionsSearch: 'search' } as const
@@ -20,7 +22,8 @@ export async function prepareProductTourDom(
   signal: AbortSignal,
 ) {
   if (step.workflowView && !signal.aborted) {
-    await waitForElement(`[data-tour="automation-view"][data-active-view="${step.workflowView}"]`, signal)
+    // 流程已在独立窗口时保留占位页，无需等候或收回工作区。
+    await waitForElement(`[data-tour="automation-view"][data-active-view="${step.workflowView}"], [data-tour="automation-workspace"][data-tour-detached]`, signal)
   }
   if (!step.preparation || signal.aborted) {
     return
@@ -43,7 +46,7 @@ export async function prepareProductTourDom(
       return
     case 'hostCatalog':
       await ensureTarget(
-        step.element,
+        hostCatalogAdd,
         '[data-active-view="editor"] [data-tour="host-back"]',
         signal,
       )
@@ -60,10 +63,18 @@ export async function prepareProductTourDom(
     case 'settingsModels':
     case 'settingsConnection':
     case 'settingsDesktop':
+    case 'settingsUpdates': {
       // 通过原页签动作展示设置，保留已经挂载的表单、编辑稿和导入会话。
-      await ensureTarget(settingsPanel(step.preparation), settingsTabActions[step.preparation], signal)
+      const tab = settingsTabs[step.preparation]
+      const panel = `[role="tabpanel"][aria-hidden="false"] [data-tour="settings-${tab}"]`
+      await ensureTarget(panel, `[data-tour="settings-${tab}-tab"]`, signal)
+      if (step.id === 'transferDirectory') {
+        // 仅在目录请求尚未完成时等待，未提供直传能力的设备直接使用页签说明。
+        await waitForMatch(() => document.querySelector(`${panel} [data-tour="transfer-directory-pending"]`) ? null : true, signal)
+      }
       scrollTarget(step, signal)
       return
+    }
     case 'extensionsMcp':
     case 'extensionsSkills':
     case 'extensionsSearch': {
@@ -80,11 +91,6 @@ export async function prepareProductTourDom(
   }
 }
 
-function settingsPanel(preparation: keyof typeof settingsTabActions) {
-  const name = { settingsTerminal: 'terminal', settingsMount: 'mount', settingsMcp: 'mcp', settingsAgent: 'agent', settingsData: 'data', settingsModels: 'models', settingsConnection: 'connection', settingsDesktop: 'remote-desktop' }[preparation]
-  return `[role="tabpanel"][aria-hidden="false"] [data-tour="settings-${name}"]`
-}
-
 function scrollTarget(step: ProductTourStep, signal: AbortSignal) {
   if (signal.aborted) return
   const content = step.element && findProductTourTarget(step.element)
@@ -97,7 +103,6 @@ function scrollTarget(step: ProductTourStep, signal: AbortSignal) {
 
 async function prepareHostEditor(step: ProductTourStep, signal: AbortSignal) {
   const hostEditor = '[data-active-view="editor"] [data-tour="host-editor"]'
-  const hostCatalogAdd = '[data-active-view="catalog"] [data-tour="hosts-add"]'
   if (!findProductTourTarget(hostEditor)) {
     await ensureTarget(
       hostCatalogAdd,
@@ -202,7 +207,7 @@ function waitForMatch<Result>(
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['data-active-view', 'aria-hidden', 'hidden', 'inert', 'aria-disabled', 'disabled', 'style', 'class'],
+      attributeFilter: ['data-active-view', 'data-tour-detached', 'aria-hidden', 'hidden', 'inert', 'aria-disabled', 'disabled', 'style', 'class'],
     })
   })
 }

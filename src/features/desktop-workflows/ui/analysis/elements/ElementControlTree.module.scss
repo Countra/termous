@@ -1,0 +1,155 @@
+.tools {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 7px;
+}
+
+.search { min-width: 0; }
+
+.list {
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
+  padding-inline: 6px;
+}
+
+.tree { --control-tree-guide: color-mix(in srgb, var(--text-secondary) 30%, transparent); }
+
+.tree .row {
+  min-width: 0;
+  margin-block-end: 0;
+  color: var(--text-primary);
+
+  &::before { pointer-events: none; }
+}
+
+.tree .row > :global(.ant-tree-node-content-wrapper) {
+  min-width: 0;
+  min-height: 0;
+  padding-inline: 7px 9px;
+  margin-block: 2px;
+  border-radius: 6px;
+}
+
+.tree .row[aria-disabled='false'] > :global(.ant-tree-node-content-wrapper:hover) { background: var(--row-hover-bg); }
+
+.tree .row:global(.ant-tree-treenode-selected) > :global(.ant-tree-node-content-wrapper) {
+  background: var(--row-active-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.tree .row > :global(.ant-tree-indent) {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.tree .row :global(.ant-tree-indent-unit) { position: relative; }
+
+// 每列对齐父节点的展开按钮。后一级未到末项时，祖先线贯穿本行。
+.tree .row :global(.ant-tree-indent-unit:last-child)::before,
+.tree .row :global(.ant-tree-indent-unit:has(+ .ant-tree-indent-unit:not(.ant-tree-indent-unit-end)))::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--control-tree-guide-center);
+  width: 1px;
+  background: var(--control-tree-guide);
+  content: '';
+}
+
+.tree .row :global(.ant-tree-indent-unit:last-child)::after {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: var(--control-tree-guide-center) -4px;
+  height: 1px;
+  background: var(--control-tree-guide);
+  content: '';
+}
+
+.tree .row:global(.ant-tree-treenode-leaf-last) :global(.ant-tree-indent-unit:last-child)::before {
+  inset-block-end: calc(50% - 1px);
+}
+
+.tree .row:global(.ant-tree-treenode-leaf) :global(.ant-tree-indent-unit:last-child)::after {
+  inset-inline-end: calc(-1 * var(--control-tree-guide-center));
+}
+
+.tree .switcher {
+  display: grid;
+  place-items: center;
+  margin-inline-end: 0;
+  color: var(--text-secondary);
+}
+
+.tree .row[aria-expanded='true'] > .switcher::after {
+  position: absolute;
+  inset-block: calc(50% + 8px) 0;
+  inset-inline-start: var(--control-tree-guide-center);
+  width: 1px;
+  background: var(--control-tree-guide);
+  content: '';
+  pointer-events: none;
+}
+
+.tree .switcher svg {
+  &[data-expanded='true'] { transform: rotate(90deg); }
+}
+
+.node {
+  display: flex;
+  min-width: 0;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+}
+
+.node > svg {
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+}
+
+.row:global(.ant-tree-treenode-selected) .node > svg { color: var(--accent); }
+
+.row[aria-disabled='true'] .node { opacity: 0.6; }
+
+.name,
+.role {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name { flex: 1; }
+
+.role {
+  max-width: 36%;
+  flex: 0 0 auto;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.empty {
+  padding: 16px 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.hint {
+  flex: 0 0 auto;
+  padding: 5px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+@media (width < 820px) {
+  .list {
+    height: clamp(106px, 20dvh, 172px);
+    flex: 0 0 auto;
+  }
+}

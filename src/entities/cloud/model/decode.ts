@@ -1,7 +1,9 @@
 import type { CloudConflict, CloudDevice, CloudDeviceManagementPage, CloudEvent, CloudManagedDevice, CloudPreview, CloudRekeyStatus, CloudSession, CloudStatus } from '#common/contracts'
 import { normalizeDevicePlatform } from './devicePlatform.ts'
 import type { CloudProfile, CloudQRLogin } from '#common/contracts'
+import type { CloudSessionEntry, CloudSessionPage } from '#common/contracts'
 import { cloudAccountAreas } from '#common/contracts'
+import { observeCloudTime } from './deadline.ts'
 
 export function decodeCloudProfile(value: unknown): CloudProfile {
   const r = record(value)
@@ -93,6 +95,39 @@ export function decodeCloudSession(value: unknown): CloudSession {
   const r = record(value)
   return { id: text(r.id), device_id: text(r.device_id), created_at: date(r.created_at), expires_at: date(r.expires_at), revoked: boolean(r.revoked) }
 }
+
+function decodeSessionEntry(value: unknown): CloudSessionEntry {
+  const r = record(value)
+  const platform = text(r.platform, 64)
+  const id = text(r.id, 128)
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) throw new Error('CLOUD_RESPONSE_INVALID')
+  return {
+    id,
+    kind: choice(r.kind, ['client', 'browser']),
+    device_id: text(r.device_id, 128),
+    device_name: optional(r.device_name),
+    client_version: r.client_version === undefined ? undefined : text(r.client_version, 64),
+    platform: platform === 'ios' ? platform : normalizeDevicePlatform(platform),
+    login_ip: r.login_ip === undefined ? undefined : text(r.login_ip, 45),
+    created_at: date(r.created_at),
+    expires_at: date(r.expires_at),
+    valid_until: r.valid_until === undefined ? undefined : date(r.valid_until),
+    ended_at: r.ended_at === undefined ? undefined : date(r.ended_at),
+    history_expires_at: r.history_expires_at === undefined ? undefined : date(r.history_expires_at),
+    state: choice(r.state, ['active', 'revoked', 'expired']),
+    current: boolean(r.current),
+  }
+}
+
+export function decodeCloudSessionPage(value: unknown): CloudSessionPage {
+  const r = record(value)
+  const next = text(r.next, 512)
+  const hasMore = boolean(r.has_more)
+  if (hasMore !== Boolean(next) || !Array.isArray(r.items) || r.items.length > 100 || (hasMore && r.items.length === 0)) throw new Error('CLOUD_RESPONSE_INVALID')
+  const items = r.items.map(decodeSessionEntry)
+  if (new Set(items.map(item => item.id)).size !== items.length) throw new Error('CLOUD_RESPONSE_INVALID')
+  return observeCloudTime({ items, next, has_more: hasMore, server_time: date(r.server_time) })
+}
 export function decodeCloudPreview(value: unknown): CloudPreview {
   const r = record(value)
   return { id: text(r.id), generation: text(r.generation), blocked: boolean(r.blocked), error_code: optional(r.error_code), items: decodeCloudList(r.items, (item) => {
@@ -102,7 +137,7 @@ export function decodeCloudPreview(value: unknown): CloudPreview {
 }
 export function decodeCloudConflict(value: unknown): CloudConflict {
   const r = record(value)
-  return { id: text(r.id), dataset: text(r.dataset), object_id: text(r.object_id), name: text(r.name), local_deleted: boolean(r.local_deleted), remote_deleted: boolean(r.remote_deleted) }
+  return { id: text(r.id), dataset: text(r.dataset), object_id: text(r.object_id), name: text(r.name), local_deleted: boolean(r.local_deleted), remote_deleted: boolean(r.remote_deleted), reason: optional(r.reason) }
 }
 export function decodeCloudRekey(value: unknown): CloudRekeyStatus {
   const r = record(value)

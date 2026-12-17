@@ -139,8 +139,10 @@ export function AccountSyncPreview({ api, status, open, enableAutoSync, busy, bl
         {conflicts.length ? <section className={styles.conflicts} aria-label={t('cloud.conflicts')}>
           <h3>{t('cloud.syncFlow.resolve')}</h3><p className={styles.description}>{t('cloud.conflictHint')}</p>
           {conflicts.map(conflict => <div className={styles.conflict} key={conflict.id}>
-            <div><strong>{conflict.name}</strong><small>{t(`cloud.datasets.${conflict.dataset}`)}{conflict.local_deleted || conflict.remote_deleted ? ` · ${t('cloud.deleteConflict')}` : ''}</small></div>
-            <Space wrap>{(['local', 'remote'] as const).map(choice => <Button key={choice} disabled={disabled} onClick={() => void feedback.perform(async current => {
+            <div><strong>{conflict.name}</strong><small>{t(`cloud.datasets.${conflict.dataset}`)}{conflict.local_deleted || conflict.remote_deleted ? ` · ${t('cloud.deleteConflict')}` : ''}</small>
+              {conflict.reason === 'device_connection_dependency' && <small>{t('cloud.deviceConnectionDependency')}</small>}
+            </div>
+            <Space wrap>{(['local', 'remote'] as const).map(choice => <Button key={choice} disabled={disabled || (choice === 'remote' && conflict.reason === 'device_connection_dependency')} onClick={() => void feedback.perform(async current => {
               await api.resolve(generation, conflict.id, choice)
               if (current() && life.current?.active) await load(life.current)
             })}>{t(`cloud.keep.${choice}`)}</Button>)}</Space>

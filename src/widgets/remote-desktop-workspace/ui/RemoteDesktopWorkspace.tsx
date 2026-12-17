@@ -45,6 +45,7 @@ import styles from './RemoteDesktopWorkspace.module.scss'
 import { DesktopFilesPanel, type DesktopFilesTab } from './files/DesktopFilesPanel.tsx'
 import { DesktopAutomationStatus } from './DesktopAutomationStatus.tsx'
 import { VncHandoffState, type VncHandoffPhase } from './VncHandoffState.tsx'
+import { useRemoteViewerDevice } from '#entities/remote-control'
 import { RemoteDesktopWorkspaceActions, type RemoteDesktopWorkspaceTool } from './RemoteDesktopWorkspaceActions.tsx'
 import { RemoteDesktopDisplayControls } from './RemoteDesktopDisplayControls.tsx'
 import { DesktopPresentationControls } from '#entities/desktop-presentation'
@@ -57,12 +58,13 @@ export interface RemoteDesktopWorkspaceProps extends Omit<RemoteDesktopSessionTa
 }
 
 export function RemoteDesktopWorkspace({
+  active = true,
   onOpenConnectionLauncher,
   tools,
   toolsButtonRef,
   getAgentConnectionReferenceSnapshot,
   onReferenceAgentConnection,
-  profiles, hosts, sshAccessProfiles, getHostIconUrl,
+  profiles, hosts, localHostId, sshAccessProfiles, getHostIconUrl,
 }: RemoteDesktopWorkspaceProps) {
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
@@ -76,6 +78,7 @@ export function RemoteDesktopWorkspace({
   const viewerState = activeSession ? runtime.viewerStates[activeSession.id] : undefined
   const liveVnc = activeSession?.protocol === 'vnc' && !['failed', 'stopping'].includes(activeSession.status)
   const remoteViewer = liveVnc ? activeSession.remote_viewer : undefined
+  const remoteDevice = useRemoteViewerDevice(activeSession?.remote_viewer?.device_id)
   const pendingReclaim = liveVnc ? runtime.pendingRemoteViewerReclaims.get(activeSession.id) : undefined
   const returningAttachment = pendingReclaim?.connectionGeneration === activeSession?.connection_generation ? pendingReclaim?.attachmentId : undefined
   // Core 先发布远端席位移除，再等待旧连接关闭。期间保留收回状态。
@@ -217,8 +220,8 @@ export function RemoteDesktopWorkspace({
         }}
       >
         <header className={styles.tabs}>
-          <RemoteDesktopSessionTabs onOpenLauncher={onOpenConnectionLauncher} onClose={closeSession}
-            profiles={profiles} hosts={hosts} sshAccessProfiles={sshAccessProfiles} getHostIconUrl={getHostIconUrl}
+          <RemoteDesktopSessionTabs active={active} onOpenLauncher={onOpenConnectionLauncher} onClose={closeSession}
+            profiles={profiles} hosts={hosts} localHostId={localHostId} sshAccessProfiles={sshAccessProfiles} getHostIconUrl={getHostIconUrl}
             getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
             onReferenceAgentConnection={onReferenceAgentConnection}
           />
@@ -258,7 +261,7 @@ export function RemoteDesktopWorkspace({
           <main className={styles.viewer}>
             {!handoffPhase && <DesktopAutomationStatus key={activeSession.id} session={activeSession} onReclaimFailed={() => notification.error({ title: t('remoteDesktop.automation.actionFailed'), className: termousNotificationClassName })} />}
             <RemoteDesktopViewport sessionId={activeSession.id} suspended={Boolean(handoffPhase)} />
-            {handoffPhase ? <VncHandoffState phase={handoffPhase} reclaimPending={Boolean(returningAttachment)}
+            {handoffPhase ? <VncHandoffState phase={handoffPhase} remoteDevice={remoteDevice} reclaimPending={Boolean(returningAttachment)}
               onReclaim={runtime.reclaimRemoteViewer ? () => void reclaimVncViewer() : undefined} />
               : !activeSession.automation_host_id && <ViewerOverlay session={activeSession} viewerState={viewerState} />}
           </main>
@@ -274,7 +277,7 @@ export function RemoteDesktopWorkspace({
         </main>
       )}
 
-      {activeSession && <RemoteDesktopStatusBar session={activeSession} viewerState={viewerState} vncHandoffPhase={handoffPhase} filesOpen={filesOpen}
+      {activeSession && <RemoteDesktopStatusBar session={activeSession} viewerState={viewerState} vncHandoffPhase={handoffPhase} remoteDevice={remoteDevice} filesOpen={filesOpen}
         onOpenTransfers={runtime.desktopFiles ? () => {
           setFilesSelection({ sessionKey, tab: 'tasks' })
           setFilesOpen(true)
@@ -358,7 +361,6 @@ function RemoteDesktopToolbar({
         <Button size="small" onClick={() => onViewOnly(false)}>{t('remoteDesktop.reclaimControl')}</Button>
       ) : null}
       <div className={styles['toolbar-spacer']} />
-      <RelatedNotesButton target={{kind: 'desktop_profile', id: session.profile_id}} />
       {fullscreen ? (
         <ToolbarButton
           title={t(fullscreenPinned ? 'remoteDesktop.unpinToolbar' : 'remoteDesktop.pinToolbar')}
@@ -390,6 +392,10 @@ function RemoteDesktopToolbar({
           icon={<MoreHorizontal size={16} />}
         />
       </Dropdown>
+      <RelatedNotesButton
+        target={{ kind: 'desktop_profile', id: session.profile_id }}
+        className={styles['tool-button']}
+      />
       <ToolbarButton
         title={t('remoteDesktop.reconnect')}
         icon={<RefreshCw size={16} />}

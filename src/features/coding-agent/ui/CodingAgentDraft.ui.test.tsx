@@ -9,7 +9,7 @@ import { CodingAgentWorkspace } from './CodingAgentWorkspace'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, options?: { defaultValue?: string }) => key.startsWith('codingAgent.effort_') ? options?.defaultValue ?? key : key }) }))
 
-function fixture(executionSettings?: CodingAgentExecutionSettings) {
+function fixture(executionSettings?: CodingAgentExecutionSettings, supportsPersistent?: boolean) {
   const scope = { source_id: 'source', generation: 'one' }
   const sessions = ['Alpha', 'Beta'].map((title) => ({ id: title, title, preview: '', directory: '/fixture', status: 'idle', loaded: true, created_at: 1, updated_at: 1, execution_settings: title === 'Alpha' ? executionSettings : undefined }))
   let finish!: () => void
@@ -22,8 +22,8 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
     sessions: vi.fn().mockResolvedValue({ items: sessions }),
     session: vi.fn(async (_scope, id) => sessions.find((s) => s.id === id)),
     history: vi.fn().mockResolvedValue({ items: [], mode: 'items', truncated: false }),
-    models: vi.fn().mockResolvedValue([{ id: 'native', name: 'Native model', efforts: ['low', 'high'], default_effort: 'low', default: true }]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
-    upload: vi.fn(),
+    models: vi.fn().mockResolvedValue([{ id: 'native', name: 'Native model', efforts: ['low', 'high'], default_effort: 'low', default: true, supports_persistent: supportsPersistent }]), catalog: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
+    upload: vi.fn(), operation: vi.fn(),
     answer: vi.fn().mockResolvedValue(undefined),
     command: vi.fn(() => new Promise((resolve) => { finish = () => resolve({ operation: { state: 'completed' } }) })),
   }
@@ -31,6 +31,51 @@ function fixture(executionSettings?: CodingAgentExecutionSettings) {
   const view = render(element)
   return { api, view, element, finish: () => finish(), event: (value: CodingAgentEvent) => event(value) }
 }
+
+test('持续执行附任务只提交一次，携带当前摘要并保留 Goal', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high', settings_digest: 'revision' }, true)
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  await waitFor(() => expect(f.api.command).toHaveBeenCalledExactlyOnceWith('send', 'Alpha', expect.objectContaining({
+    input: expect.objectContaining({ text: 'inspect' }), options: { model: 'native', effort: 'persistent' }, expected_settings_digest: 'revision',
+  })))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+})
+
+test('不可用的持续执行命令不作为原文发送，保留完整输入', async () => {
+  const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high' })
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  expect(input).toHaveValue('/persistent inspect')
+  expect(f.api.command).not.toHaveBeenCalled()
+})
+
+test('快捷命令在主机拒绝旧摘要后保留任务，再次发送前确认新强度', async () => {
+  const f = fixture({ model: 'native', effort: 'high', settings_digest: 'first' }, true)
+  await screen.findByText('Native model · high')
+  const input = screen.getByPlaceholderText('codingAgent.placeholder')
+  const [session] = (await f.api.snapshot()).sessions
+  f.api.session.mockResolvedValue({ ...session, execution_settings: { model: 'native', effort: 'low', settings_digest: 'second' } })
+  f.api.command.mockRejectedValueOnce(new TermousApiError('stale', 'CODING_AGENT_ERROR', 409, { reason: 'settings_conflict' }))
+  fireEvent.change(input, { target: { value: '/persistent inspect' } })
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  await screen.findByText('Native model · low')
+  expect(input).toHaveValue('/persistent inspect')
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.send' }))
+  const mine = await screen.findByRole('button', { name: 'codingAgent.reasoningUseMine' })
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+  fireEvent.click(mine)
+  await waitFor(() => expect(f.api.command).toHaveBeenLastCalledWith('send', 'Alpha', expect.objectContaining({
+    input: expect.objectContaining({ text: 'inspect' }), expected_settings_digest: 'second',
+  })))
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+})
 
 test('模型与强度来自原生设置，普通发送不覆盖参数', async () => {
   const user = userEvent.setup(), f = fixture({ model: 'native', effort: 'high', mode: 'default', sandbox: 'workspace-write', approval: 'custom' })
@@ -117,7 +162,7 @@ test('一起选择两张图片和启动日志时，消息保留两张原图及�
   }
 })
 
-test('发送按钮在执行时直接显示停止方块，并保留后续草稿', async () => {
+test('执行时同一主按钮随草稿切换发送与停止，停止期间保留新草稿', async () => {
   const user = userEvent.setup(), f = fixture()
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
   const primary = screen.getByRole('button', { name: 'codingAgent.send' })
@@ -130,13 +175,30 @@ test('发送按钮在执行时直接显示停止方块，并保留后续草稿',
   let finishStop!: (result: { operation: { state: string } }) => void
   f.api.command.mockImplementationOnce(() => new Promise(resolve => { finishStop = resolve }))
   const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'active-turn' }
+  // 发送回执会触发会话重读，模拟服务端此时仍在执行同一轮次。
+  const active = { ...(await f.api.snapshot()).sessions[0], status: 'inProgress', turn_id: scope.turn_id }
+  f.api.session.mockResolvedValueOnce(active)
   act(() => f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' }))
+  expect(primary).toBeDisabled()
+  expect(input).toHaveValue('begin task')
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  await act(async () => f.finish())
+  expect(input).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'codingAgent.stop' })).toBe(primary)
   expect(primary.querySelectorAll('svg')).toHaveLength(1)
   expect(primary.querySelector('svg')).toHaveClass('lucide-square')
   expect(screen.queryByRole('button', { name: 'codingAgent.send' })).not.toBeInTheDocument()
-  fireEvent.change(input, { target: { value: 'keep this draft' } })
+  fireEvent.change(input, { target: { value: 'another instruction' } })
+  expect(screen.getByRole('button', { name: 'codingAgent.queue' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBe(primary)
+  expect(primary).toHaveAttribute('aria-keyshortcuts', 'Enter')
+  expect(primary.querySelector('svg')).toHaveClass('lucide-arrow-up')
+  expect(screen.queryByRole('button', { name: 'codingAgent.stop' })).not.toBeInTheDocument()
+  fireEvent.change(input, { target: { value: '  ' } })
+  expect(screen.getByRole('button', { name: 'codingAgent.stop' })).toBe(primary)
   await user.click(primary)
+  fireEvent.change(input, { target: { value: 'keep this draft' } })
   expect(primary).toHaveAccessibleName('codingAgent.stopping')
   expect(primary).toBeDisabled()
   expect(primary.querySelector('svg')).toHaveClass('lucide-square')
@@ -147,11 +209,25 @@ test('发送按钮在执行时直接显示停止方块，并保留后续草稿',
   act(() => f.event({ ...scope, type: 'turn', sequence: 3, status: 'interrupted' }))
   await act(async () => {
     finishStop({ operation: { state: 'completed' } })
-    f.finish()
   })
   expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBe(primary)
   expect(primary).toBeEnabled()
   expect(input).toHaveValue('keep this draft')
+})
+
+test('只有活跃轮次允许入队，轮次结束后立即收起入口且保留未发草稿', async () => {
+  const f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha', turn_id: 'active-turn' }
+  act(() => f.event({ ...scope, type: 'turn', sequence: 2, status: 'inProgress' }))
+  fireEvent.change(input, { target: { value: 'do this later' } })
+  expect(await screen.findByRole('button', { name: 'codingAgent.queue' })).toBeEnabled()
+  act(() => f.event({ ...scope, type: 'turn', sequence: 3, status: 'completed' }))
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  expect(f.api.command).not.toHaveBeenCalled()
+  expect(input).toHaveValue('do this later')
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBeEnabled()
 })
 
 test('切换会话和重新进入工作区后，同一轮次仍等待已有停止请求', async () => {
@@ -183,7 +259,8 @@ test('切换会话和重新进入工作区后，同一轮次仍等待已有停�
   expect(f.api.command).toHaveBeenCalledTimes(1)
 
   await act(async () => f.finish())
-  expect(await screen.findByRole('button', { name: 'codingAgent.stop' })).toBeEnabled()
+  expect(await screen.findByRole('button', { name: 'codingAgent.send' })).toBeEnabled()
+  expect(input).toHaveValue('Keep this during stop')
 })
 
 test('发送等待原生状态时立即显示 Thinking，并且不会跨会话或在轮次结束后残留', async () => {
@@ -386,16 +463,59 @@ test('未知命令保留草稿，明确选择普通消息后才发送', async ()
   await act(async () => f.finish())
 })
 
-test('发送回执不清空等待期间编辑的新草稿', async () => {
+test('任务已开始时，等待发送回执期间编辑的新草稿仅在回执后展开入队入口', async () => {
   const user = userEvent.setup(), f = fixture()
   const input = await screen.findByPlaceholderText('codingAgent.placeholder')
   await user.type(input, 'first message')
   await user.click(screen.getByRole('button', { name: 'codingAgent.send' }))
   await waitFor(() => expect(f.api.command).toHaveBeenCalledTimes(1))
+  const snapshot = await f.api.snapshot()
+  const active = { ...snapshot.sessions[0], status: 'inProgress', turn_id: 'active-turn' }
+  f.api.session.mockResolvedValueOnce(active)
+  act(() => f.event({ ...snapshot.connection, type: 'turn', sequence: 2, session_id: active.id, turn_id: active.turn_id, status: active.status }))
   await user.clear(input)
   await user.type(input, 'new draft')
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
   await act(async () => f.finish())
   expect(input).toHaveValue('new draft')
+  expect(await screen.findByRole('button', { name: 'codingAgent.queue' })).toBeEnabled()
+})
+
+test('发送结果待确认时，任务开始事件不会让原消息变成可排队草稿', async () => {
+  const f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha' }
+  f.api.command.mockResolvedValueOnce({ operation: { ...scope, id: 'pending-send', action: 'send', state: 'submitted', created_at: 'now' } })
+  fireEvent.change(input, { target: { value: 'sent once' } })
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }) })
+  act(() => f.event({ ...scope, type: 'turn', sequence: 2, turn_id: 'turn', status: 'inProgress' }))
+  expect(input).toHaveValue('sent once')
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  fireEvent.change(input, { target: { value: 'next message' } })
+  expect(await screen.findByRole('button', { name: 'codingAgent.queue' })).toBeEnabled()
+})
+
+test.each(['steer', 'queue-add'])('%s 未收到终态时阻止原稿重复发送和入队，核对完成后清理', async action => {
+  const f = fixture()
+  const input = await screen.findByPlaceholderText('codingAgent.placeholder')
+  const scope = { source_id: 'source', generation: 'one', session_id: 'Alpha' }
+  const receipt = { ...scope, id: 'pending', action, state: 'submitted', created_at: 'now' }
+  f.api.command.mockResolvedValueOnce({ operation: receipt })
+  f.api.operation.mockResolvedValue({ ...receipt, state: 'completed' })
+  act(() => f.event({ ...scope, type: 'turn', sequence: 2, turn_id: 'turn', status: 'inProgress' }))
+  fireEvent.change(input, { target: { value: 'submit once' } })
+  await screen.findByRole('button', { name: 'codingAgent.queue' })
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter', ctrlKey: action === 'queue-add' }) })
+  expect(f.api.command).toHaveBeenCalledExactlyOnceWith(action, 'Alpha', expect.anything())
+  expect(screen.getByRole('button', { name: 'codingAgent.send' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'codingAgent.queue' })).not.toBeInTheDocument()
+  fireEvent.keyDown(input, { key: 'Enter' })
+  fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true })
+  expect(f.api.command).toHaveBeenCalledTimes(1)
+  expect(input).toHaveValue('submit once')
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.checkOperation' }))
+  await waitFor(() => expect(input).toHaveValue(''))
+  expect(f.api.operation).toHaveBeenCalledWith(expect.anything(), receipt.id)
 })
 
 test('切换会话期间发送成功仍清理原会话已提交草稿', async () => {

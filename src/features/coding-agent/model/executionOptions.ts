@@ -11,8 +11,9 @@ export function displayExecutionOptions(settings: CodingAgentExecutionSettings, 
 }
 
 export function submissionExecutionOptions(settings: CodingAgentExecutionSettings, overrides: CodingAgentOptions): CodingAgentOptions {
-  if (!overrides.mode) return { ...overrides }
+  // 新主机在提交锁内补齐模式，避免把显示时的旧值当作本次覆盖提交。
+  if (!overrides.mode || settings.settings_digest) return { ...overrides }
   const displayed = displayExecutionOptions(settings, overrides)
-  // 原生模式切换需要模型及强度；其余未修改的权限等选项继续由 Codex 继承。
+  // 旧主机仍要求模型及强度随模式传入。
   return { ...overrides, model: displayed.model, effort: displayed.effort || undefined }
 }

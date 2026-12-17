@@ -1,6 +1,6 @@
-import { Alert, Button, Input, Popconfirm, Radio, Select, Tooltip } from 'antd'
-import { ArrowLeft, DatabaseZap, FileKey2, FileUp, Fingerprint, KeyRound, Plus, Save, ShieldCheck, Trash2 } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { Button, Popconfirm, Radio, Tooltip } from 'antd'
+import { ArrowLeft, DatabaseZap, KeyRound, Plus, Save, Trash2 } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   credentialTypeIcon,
@@ -8,14 +8,13 @@ import {
   type CredentialType,
   type CredentialView,
 } from '#entities/credential'
-import { ConnectionActionButton, customSelectStyles, EditorModeContext, ManagementPanel } from '#shared/ui'
+import { ConnectionActionButton, EditorModeContext, ManagementPanel } from '#shared/ui'
 import type { CredentialValidationErrors } from '../model/credentialCatalog.ts'
-import { sshKeyAlgorithmSummary } from '../model/sshKeyUi.ts'
 import styles from './CredentialManagement.module.scss'
-import { PrivateKeyDropTarget } from './PrivateKeyDropTarget.tsx'
+import { CredentialFields } from './CredentialFields.tsx'
 
 interface CredentialEditorProps {
-  credentials: CredentialView[]
+  passphrases: CredentialView[]
   editingCredential?: CredentialView
   draft: CredentialInput
   dirty: boolean
@@ -35,7 +34,7 @@ interface CredentialEditorProps {
 }
 
 export function CredentialEditor({
-  credentials,
+  passphrases,
   editingCredential,
   draft,
   dirty,
@@ -61,18 +60,6 @@ export function CredentialEditor({
   const hasErrors = Object.values(errors).some(Boolean)
   const visibleErrors = dirty ? errors : {}
   const deleteBlocked = Boolean(editingCredential?.bound_host_count)
-  const passphraseOptions = useMemo(
-    () => [
-      ...(draft.pending_passphrase
-        ? [{ value: '__pending__', label: t('vault.sshKey.pendingPassphrase', { name: draft.pending_passphrase.name }) }]
-        : []),
-      { value: '', label: t('vault.noPassphrase') },
-      ...credentials
-        .filter((credential) => credential.type === 'private_key_passphrase')
-        .map((credential) => ({ value: credential.id, label: credential.name })),
-    ],
-    [credentials, draft.pending_passphrase, t],
-  )
 
   const changeType = (type: CredentialType) => {
     if (type === draft.type) {
@@ -157,87 +144,18 @@ export function CredentialEditor({
       </CredentialEditorSection>
 
       <CredentialEditorSection icon={<DatabaseZap size={16} />} title={t('vault.detailsSection')}>
-        <div className={styles['credential-editor-grid']}>
-          <label className={styles['credential-editor-field']}>
-            <span className={styles['credential-editor-field-label']}>{t('vault.name')}</span>
-            <Input
-              name="credential-name"
-              value={draft.name}
-              status={visibleErrors.name ? 'error' : undefined}
-              placeholder={t('vault.namePlaceholder')}
-              onChange={(event) => onChange({ name: event.target.value })}
-            />
-            {visibleErrors.name ? <small className={styles['credential-editor-field-error']}>{visibleErrors.name}</small> : null}
-          </label>
-          {draft.type === 'private_key' ? (
-            <label className={styles['credential-editor-field']}>
-              <span className={styles['credential-editor-field-label']}>{t('vault.bindPassphrase')}</span>
-              <Select
-                value={draft.pending_passphrase ? '__pending__' : draft.metadata.passphrase_credential_id ?? ''}
-                options={passphraseOptions}
-                disabled={Boolean(draft.pending_passphrase)}
-                className={`${customSelectStyles.select} termous-select`}
-                classNames={{ popup: { root: `${customSelectStyles['select-popup']} termous-select-popup ${styles['credential-passphrase-popup']}` } }}
-                onChange={(value) => onChange({ metadata: value
-                  ? { ...draft.metadata, passphrase_credential_id: value }
-                  : omitKey(draft.metadata, 'passphrase_credential_id') })}
-              />
-            </label>
-          ) : null}
-          <div className={`${styles['credential-editor-field']} ${styles['is-wide']}`}>
-            <span className={styles['credential-editor-field-heading']}>
-              <span className={styles['credential-editor-field-label']}>{t('vault.secret')}</span>
-              {draft.type === 'private_key' ? (
-                <Button size="small" icon={<FileUp size={14} />} loading={importBusy} disabled={actionBusy} onClick={onImportKey}>
-                  {t('vault.importKey')}
-                </Button>
-              ) : null}
-            </span>
-            {draft.type === 'private_key' ? (
-              <PrivateKeyDropTarget
-                disabled={actionBusy || importBusy}
-                activeLabel={t('vault.sshKey.dropActive')}
-                onFiles={onImportKeyFiles}
-              >
-                <Input.TextArea
-                  name="credential-private-key"
-                  value={draft.secret}
-                  autoSize={{ minRows: 7, maxRows: 12 }}
-                  disabled={importBusy}
-                  status={visibleErrors.secret ? 'error' : undefined}
-                  placeholder={requireSecret ? t('vault.secretRequiredPlaceholder') : t('vault.secretKeepPlaceholder')}
-                  onChange={(event) => onChange({
-                    secret: event.target.value,
-                    ssh_key_info: undefined,
-                    pending_passphrase: undefined,
-                  })}
-                />
-              </PrivateKeyDropTarget>
-            ) : (
-              <Input.Password
-                name="credential-secret"
-                value={draft.secret}
-                status={visibleErrors.secret ? 'error' : undefined}
-                placeholder={requireSecret ? t('vault.secretRequiredPlaceholder') : t('vault.secretKeepPlaceholder')}
-                onChange={(event) => onChange({ secret: event.target.value })}
-              />
-            )}
-            {visibleErrors.secret
-              ? <small className={styles['credential-editor-field-error']}>{visibleErrors.secret}</small>
-              : <small className={styles['credential-editor-field-hint']}>{requireSecret ? t('vault.secretRequiredHint') : t('vault.secretKeepHint')}</small>}
-            {importError ? <Alert className={styles['credential-import-error']} type="error" showIcon title={importError} /> : null}
-            {draft.ssh_key_info ? (
-              <div className={styles['credential-key-summary']}>
-                <span className={styles['credential-key-summary-icon']}><FileKey2 size={18} aria-hidden="true" /></span>
-                <div className={styles['credential-key-summary-main']}>
-                  <strong>{sshKeyAlgorithmSummary(draft.ssh_key_info, t)}</strong>
-                  <span><Fingerprint size={13} aria-hidden="true" />{draft.ssh_key_info.fingerprint_sha256}</span>
-                </div>
-                <span className={styles['credential-key-verified']}><ShieldCheck size={13} />{t('vault.sshKey.verified')}</span>
-              </div>
-            ) : null}
-          </div>
-        </div>
+        <CredentialFields
+          passphrases={passphrases}
+          draft={draft}
+          requireSecret={requireSecret}
+          errors={visibleErrors}
+          actionBusy={actionBusy}
+          importBusy={importBusy}
+          importError={importError}
+          onChange={onChange}
+          onImportKey={onImportKey}
+          onImportKeyFiles={onImportKeyFiles}
+        />
       </CredentialEditorSection>
 
     </ManagementPanel>
@@ -251,10 +169,4 @@ function CredentialEditorSection({ icon, title, children }: { icon: ReactNode; t
       {children}
     </section>
   )
-}
-
-function omitKey(source: Record<string, string>, key: string) {
-  const next = { ...source }
-  delete next[key]
-  return next
 }

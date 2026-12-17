@@ -64,6 +64,7 @@ function decodeSession(value: unknown): Session {
   requireString(session.started_at, '会话开始时间缺失')
   requireNonNegativeInteger(session.pty_cols, '会话终端列数无效')
   requireNonNegativeInteger(session.pty_rows, '会话终端行数无效')
+  validateObservationRevision(session.observation_revision)
   return {
     ...session,
     origin: normalizeSessionOrigin(session.origin),
@@ -72,6 +73,10 @@ function decodeSession(value: unknown): Session {
 
 export function normalizeSessionResponse(value: unknown): Session {
   return decodeSession(value)
+}
+
+export function validateObservationRevision(value: unknown) {
+  if (value !== undefined) requireNonNegativeInteger(value, '会话观测修订号无效')
 }
 
 export function normalizeSessionResponseList(value: unknown): Session[] {

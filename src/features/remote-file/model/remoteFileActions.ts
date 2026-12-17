@@ -1,6 +1,7 @@
 import { fileOperationCapabilities, type FileAccessCapability, type RemoteFileEntry } from '#entities/file'
 
 export type RemoteFileActionKey =
+  | 'mountDirectory'
   | 'openFile'
   | 'download'
   | 'sendToHost'
@@ -20,6 +21,7 @@ export interface RemoteFileActionDescriptor {
 }
 
 export interface RemoteFileActionOptions {
+  mountDirectory?: boolean
   systemCopy?: boolean
   systemCopyUnavailable?: string
   capabilities?: FileAccessCapability[]
@@ -27,6 +29,7 @@ export interface RemoteFileActionOptions {
 }
 
 export interface RemoteFileActionHandlers {
+  mountDirectory?: (entry: RemoteFileEntry) => void
   copyToSystem?: (entry: RemoteFileEntry) => void
   openFile: (entry: RemoteFileEntry) => void
   download: (entry: RemoteFileEntry) => void
@@ -80,6 +83,10 @@ export function remoteFileActionDescriptors(
   actions.push(
     { key: 'download' },
     { key: 'sendToHost' },
+  )
+  const mountable = entry.kind === 'directory' && options.mountDirectory
+  if (mountable) actions.push({ key: 'mountDirectory' })
+  actions.push(
     { key: 'copy' },
     { key: 'cut' },
     { key: 'copyAbsolutePath' },
@@ -96,11 +103,16 @@ export function remoteFileActionDescriptors(
   if (options.systemCopy) actions.splice(actions.findIndex(action => action.key === 'copy'), 0, { key: 'copyToSystem' })
   const can = fileOperationCapabilities({ capabilities: options.capabilities })
   const available: Record<RemoteFileActionKey, boolean> = {
-    copyToSystem: can.transfer, openFile: can.read, download: can.transfer, sendToHost: can.transfer, copy: can.transfer,
+    mountDirectory: !!options.mountDirectory, copyToSystem: can.transfer, openFile: can.read, download: can.transfer, sendToHost: can.transfer, copy: can.transfer,
     cut: can.rename, rename: can.rename, advancedRename: can.batchRename,
     permissions: can.permissions, delete: can.remove, copyAbsolutePath: true,
   }
-  return actions.filter((action) => available[action.key])
+  const visible = actions.filter((action) => available[action.key])
+  if (mountable) {
+    const next = visible[visible.findIndex(action => action.key === 'mountDirectory') + 1]
+    if (next) next.dividerBefore = true
+  }
+  return visible
 }
 
 export function runRemoteFileAction(
@@ -116,7 +128,7 @@ export function runRemoteFileAction(
 }
 
 function isRemoteFileActionKey(value: string): value is RemoteFileActionKey {
-  return value === 'copyToSystem' || value === 'openFile'
+  return value === 'mountDirectory' || value === 'copyToSystem' || value === 'openFile'
     || value === 'download'
     || value === 'sendToHost'
     || value === 'copy'

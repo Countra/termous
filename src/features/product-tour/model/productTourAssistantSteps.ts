@@ -10,6 +10,7 @@ export const productTourAssistantSteps: ProductTourStepBlueprint[] = [
   { id: 'agentHostDesktop', route: 'settings', preparation: 'settingsAgent', element: `${settings} [data-tour="agent-host-desktop"]`, fallbackElement: `${settings} [data-tour="settings-agent"]` },
   { id: 'agent', route: 'agent', element: agent },
   { id: 'agentContext', route: 'agent', element: '[data-tour="agent-composer"]', fallbackElement: agent },
+  { id: 'agentEnvironment', route: 'agent', element: '[data-tour="agent-ssh-environment"]', fallbackElement: agent, side: 'top' },
   { id: 'agentWorkspace', route: 'agent', element: '[data-tour="agent-local-workspace"]', fallbackElement: agent },
   { id: 'agentExtensions', route: 'agent', element: '[data-tour="agent-extensions"]', fallbackElement: agent },
   { id: 'agentApproval', route: 'agent', element: agent },

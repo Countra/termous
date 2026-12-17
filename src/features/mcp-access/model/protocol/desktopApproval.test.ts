@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { elementActionKinds } from '#common/contracts'
 import { decodeMcpApprovalDecisionResult, decodeMcpApprovalEvent, decodeMcpApprovalSnapshot } from './approval.ts'
 import { McpAccessProtocolError } from './base.ts'
 
@@ -35,11 +36,45 @@ test('本机桌面审批不会阻断同一快照里的其他待审批请求', ()
   assert.deepEqual(result.items.map(item => item.id), ['command-approval', 'desktop-approval'])
 })
 
+test('审批显示来源在快照、事件和决定回执中一致，旧字段缺失时保持可审批', () => {
+  for (const [resource_kind, host_source, expected] of [
+    ['host_desktop', { kind: 'window' }, { kind: 'window' }],
+    ['host_desktop', { kind: 'screen' }, { kind: 'screen' }],
+    ['host_desktop', undefined, undefined],
+    ['host_desktop', { kind: 'unknown' }, undefined],
+    ['rdp', { kind: 'window' }, undefined],
+  ] as const) {
+    const approval = approvalFixture('desktop', { resource_kind, host_source })
+    const snapshot = { instance_id: 'core-1', revision: 1, items: [approval] }
+    assert.deepEqual(decodeMcpApprovalSnapshot(snapshot).items[0]?.operation?.host_source, expected)
+    assert.deepEqual(decodeMcpApprovalEvent({ type: 'mcp_approval_update', snapshot }).snapshot.items[0]?.operation?.host_source, expected)
+    assert.deepEqual(decodeMcpApprovalDecisionResult({ approval: { ...approval, state: 'dispatching' } }).approval.operation?.host_source, expected)
+  }
+})
+
+test('窗口语义动作使用单窗口审批，保留原键鼠控制审批合同', () => {
+  for (const action of elementActionKinds) {
+    const direct = approvalFixture('desktop', {
+      action: `elements.${action}`, mode: 'window_write', target_resource_name: 'AutomationID', timeout_seconds: undefined,
+    })
+    const operation = decodeMcpApprovalDecisionResult({ approval: direct }).approval.operation
+    assert.equal(operation?.action, `elements.${action}`)
+    assert.equal(operation?.target_resource_name, 'AutomationID')
+  }
+  for (const mode of ['window_read', 'window_write']) {
+    const workflow = approvalFixture('desktop_workflow', { action: 'run', mode, script_id: 'script', script_version: 3,
+      run_id: 'run', lifecycle: 'binding_only', timeout_seconds: undefined })
+    assert.equal(decodeMcpApprovalSnapshot({ instance_id: 'core', revision: 1, items: [workflow] }).items[0]?.operation?.mode, mode)
+  }
+})
+
 test('本机桌面仍拒绝未知类型、缺失目标和超出合同的控制范围', () => {
   for (const operation of [
     { resource_kind: 'unknown' }, { resource_kind: 'images' }, { resource_kind: '' },
     { resource_id: '' }, { action: 'input' }, { mode: 'unknown' },
     { timeout_seconds: 3600 }, { timeout_seconds: '1800' },
+    { action: 'elements.unknown', mode: 'window_write', timeout_seconds: undefined, target_resource_name: 'x' },
+    { action: 'elements.click', mode: 'window_write', timeout_seconds: undefined },
   ]) {
     assert.throws(() => decodeMcpApprovalSnapshot({ instance_id: 'core-1', revision: 1,
       items: [approvalFixture('desktop', operation)] }), McpAccessProtocolError)

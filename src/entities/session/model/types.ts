@@ -177,34 +177,34 @@ export interface LinuxSystemInfo {
   cpu_frequency_mhz?: number
   memory_total_bytes?: number
   uptime_seconds?: number
-  network?: LinuxNetworkInfo | null
+  network?: NetworkInfo | null
   collected_at?: string
 }
 
-export type LinuxNetworkStatus = 'ready' | 'partial' | 'unavailable' | 'failed'
+export type NetworkStatus = 'ready' | 'partial' | 'unavailable' | 'failed'
 
-export type LinuxIPAddressFamily = 'ipv4' | 'ipv6'
+export type IPAddressFamily = 'ipv4' | 'ipv6'
 
-export interface LinuxIPAddress {
-  family: LinuxIPAddressFamily
+export interface IPAddress {
+  family: IPAddressFamily
   address: string
   prefix_length: number
   scope?: string
 }
 
-export interface LinuxNetworkInterface {
+export interface NetworkInterface {
   index: number
   name: string
   oper_state?: string
   mac_address?: string
   mtu?: number
-  addresses: LinuxIPAddress[]
+  addresses: IPAddress[]
 }
 
-export interface LinuxNetworkInfo {
-  status: LinuxNetworkStatus
+export interface NetworkInfo {
+  status: NetworkStatus
   message?: string
-  interfaces: LinuxNetworkInterface[]
+  interfaces: NetworkInterface[]
 }
 
 export interface Session {
@@ -223,7 +223,11 @@ export interface Session {
   host_key_challenge_id?: string
   inventory_status?: InventoryStatus
   inventory_message?: string
+  observation_revision?: number
+  system_info?: SystemInfo
   linux_system_info?: LinuxSystemInfo
+  ssh_runtime?: SSHRuntime
+  windows_system_info?: WindowsSystemInfo
   started_at: string
   connected_at?: string
   ended_at?: string
@@ -231,4 +235,63 @@ export interface Session {
   exit_code?: number
   pty_cols: number
   pty_rows: number
+}
+
+export interface SSHRuntime {
+  status: 'probing' | 'unknown' | 'ready'
+  platform?: string
+  tools?: {
+    inventory: boolean
+    aliases: boolean
+    crontab: boolean
+    docker: boolean
+    services: boolean
+    firewall: boolean
+    command_mode: 'interactive' | 'isolated' | 'unsupported'
+    supports_isolated?: boolean
+    execution_environment?: boolean
+    shells?: string[]
+  }
+  directory_follow: boolean
+  isolated_command: boolean
+  linux_tools: boolean
+  observability?: {
+    monitor?: MonitorCapabilities
+    process?: ProcessCapabilities
+  }
+}
+
+export interface MonitorCapabilities {
+  shared_control?: boolean
+  minimum_interval_seconds: number
+  cpu_cores: boolean
+  load_average: boolean
+  swap: boolean
+  disk_io: boolean
+}
+
+export interface ProcessCapabilities {
+  port_filter: boolean
+  sort_options: ('cpu' | 'memory' | 'pid' | 'name' | 'runtime')[]
+  default_sort: 'cpu' | 'memory' | 'pid' | 'name' | 'runtime'
+  terminate: boolean
+  usage_percent: boolean
+  context_details: boolean
+}
+
+export interface SystemInfo {
+  hostname: string
+  os_name: string
+  os_version: string
+  architecture: string
+  logical_processors: number
+  memory_total_bytes: number
+  collected_at: string
+}
+
+export interface WindowsSystemInfo extends SystemInfo {
+  build: string
+  booted_at?: string
+  cpu_model?: string
+  network?: NetworkInfo | null
 }

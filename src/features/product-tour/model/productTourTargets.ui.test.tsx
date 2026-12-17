@@ -52,6 +52,43 @@ it('允许定位包含禁用子控件的说明区域，不将其误认为可点�
   expect(resolveProductTourTarget({ ...step, element: '[data-tour="workspace"]' }).description).toBe(step.description)
 })
 
+it('命令台收起或没有可执行目标时讲解展开入口，环境可用后再定位执行方式', () => {
+  const mode = buildProductTourSteps(key => key, 'commands').find(item => item.id === 'commandEnvironment')!
+  document.body.innerHTML = `
+    <div inert><button data-tour="command-environment" disabled></button></div>
+    <footer><button data-tour="command-console"></button></footer>`
+  const trigger = document.querySelector('footer button')
+  const picker = document.querySelector('div button') as HTMLButtonElement
+  const fallback = { element: trigger, description: mode.fallbackDescription }
+  expect(resolveProductTourTarget(mode)).toEqual(fallback)
+  picker.disabled = false
+  expect(resolveProductTourTarget(mode)).toEqual(fallback)
+  picker.parentElement!.removeAttribute('inert')
+  expect(resolveProductTourTarget(mode)).toEqual({ element: picker, description: mode.description })
+})
+
+it('目录挂载不可用时讲解文件工作区，可用后定位列表右键区域', () => {
+  const mount = buildProductTourSteps(key => key, 'files').find(item => item.id === 'filesMountDirectory')!
+  document.body.innerHTML = '<section data-tour="files-workspace"><div></div></section>'
+  const workspace = document.querySelector('section')!
+  const list = workspace.querySelector('div')!
+  expect(resolveProductTourTarget(mount)).toEqual({ element: workspace, description: mount.fallbackDescription })
+  list.dataset.tour = 'files-mount-directory'
+  expect(resolveProductTourTarget(mount)).toEqual({ element: list, description: mount.description })
+})
+
+it('远程桌面的显示设置不误选设备远控中的同名控件', () => {
+  const display = buildProductTourSteps(key => key, 'desktop').find(item => item.id === 'desktopPresentation')!
+  document.body.innerHTML = `
+    <button data-tour="desktop-presentation"></button>
+    <section data-tour="desktop-workspace"><button data-tour="desktop-presentation" disabled></button></section>`
+  const workspace = document.querySelector('section')!
+  const button = workspace.querySelector('button')!
+  expect(resolveProductTourTarget(display)).toEqual({ element: workspace, description: display.fallbackDescription })
+  button.disabled = false
+  expect(resolveProductTourTarget(display).element).toBe(button)
+})
+
 it('笔记侧栏收起或编辑器未打开时，定位到对应的备用入口', () => {
   document.body.innerHTML = `
     <section data-tour="notes-workspace">
@@ -78,16 +115,23 @@ it('编程智能体在本机和跨设备视图分别定位可见区域', () => {
       <section data-tour="coding-agent-local"><button data-tour="coding-agent-cross-device"></button></section>
       <section data-tour="coding-agent-inbox" hidden></section>
     </main>`
-  const [intro, , , crossDevice] = buildProductTourSteps(key => key, 'codingAgent')
+  const coding = buildProductTourSteps(key => key, 'codingAgent')
+  const intro = coding.find(item => item.id === 'codingAgent')!
+  const crossDevice = coding.find(item => item.id === 'codingAgentCrossDevice')!
+  const receipts = coding.find(item => item.id === 'codingAgentReceipts')!
   const local = document.querySelector<HTMLElement>('[data-tour="coding-agent-local"]')!
   const inbox = document.querySelector<HTMLElement>('[data-tour="coding-agent-inbox"]')!
   expect(resolveProductTourTarget(intro)).toEqual({ element: local, description: intro.description })
   expect(resolveProductTourTarget(crossDevice).element).toBe(local.querySelector('button'))
+  expect(resolveProductTourTarget(receipts).description).toBe(receipts.fallbackDescription)
+  local.insertAdjacentHTML('beforeend', '<button data-tour="coding-agent-receipts"></button>')
+  expect(resolveProductTourTarget(receipts).description).toBe(receipts.description)
 
   local.hidden = true
   inbox.hidden = false
   expect(resolveProductTourTarget(intro)).toEqual({ element: document.querySelector('main'), description: intro.fallbackDescription })
   expect(resolveProductTourTarget(crossDevice).element).toBe(inbox)
+  expect(resolveProductTourTarget(receipts).description).toBe(receipts.fallbackDescription)
 })
 
 it.each(['关闭', '卸载'] as const)('真实 Driver %s 后恢复功能按钮原有的 ARIA 属性', async ending => {

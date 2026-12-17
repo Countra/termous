@@ -23,13 +23,13 @@ function decodeOperation(value: unknown, sessionId: string, instanceId: string):
     || !agentResourceConnectionStatuses.includes(source.status as never)) invalid()
 
   const targetSource = record(source.target)
-  if (targetSource.platform !== 'linux') invalid()
-  const target = {
+  if (targetSource.platform !== 'linux' && targetSource.platform !== 'windows') invalid()
+  const target: AgentResourceConnectionOperation['target'] = {
     host_id: text(targetSource.host_id),
     host_name: text(targetSource.host_name, 1024),
     ssh_profile_id: text(targetSource.ssh_profile_id),
     profile_name: text(targetSource.profile_name, 1024),
-    platform: 'linux' as const,
+    platform: targetSource.platform,
   }
   const binding = source.source_binding === null ? null : decodeAgentResourceBinding(source.source_binding)
   if (binding && binding.kind !== 'ssh_session' && binding.kind !== 'ssh_profile') invalid()
@@ -38,6 +38,7 @@ function decodeOperation(value: unknown, sessionId: string, instanceId: string):
   const resultBinding = getAgentResourceBindingBySlot(result?.resource_bindings, 'ssh')
   if (result && (resultBinding?.kind !== 'ssh_session'
     || resultBinding.host_id !== target.host_id
+    || resultBinding.platform !== target.platform
     || resultBinding.ssh_profile_id !== target.ssh_profile_id)) invalid()
   const createdAt = timestamp(source.created_at)
   const updatedAt = timestamp(source.updated_at)

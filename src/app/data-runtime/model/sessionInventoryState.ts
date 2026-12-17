@@ -1,4 +1,4 @@
-import type { Session } from './sessionTypes'
+import { mergeInventoryResponse, mergeSessionSnapshot, type Session } from '#entities/session'
 
 export interface SessionInventoryResponseGuard {
   sessionId: string
@@ -7,6 +7,8 @@ export interface SessionInventoryResponseGuard {
   latestRequestRevision: number
   baselineEventRevision: number
   latestEventRevision: number
+  responseObservationRevision?: number
+  currentObservationRevision?: number
   aborted: boolean
 }
 
@@ -15,11 +17,13 @@ export function shouldApplySessionInventoryResponse(guard: SessionInventoryRespo
     !guard.aborted &&
       guard.sessionId === guard.responseSessionId &&
       guard.requestRevision === guard.latestRequestRevision &&
-      guard.baselineEventRevision === guard.latestEventRevision,
+      (guard.baselineEventRevision === guard.latestEventRevision ||
+        (guard.currentObservationRevision !== undefined && guard.responseObservationRevision !== undefined &&
+          guard.responseObservationRevision > guard.currentObservationRevision)),
   )
 }
 
-export function sessionChangedSince(
+function sessionChangedSince(
   sessionId: string,
   baseline: ReadonlyMap<string, number>,
   latest: ReadonlyMap<string, number>,
@@ -39,12 +43,15 @@ export function mergeSessionReloadSnapshot(
 
   incoming.forEach((session) => {
     if (!sessionChangedSince(session.id, baseline, latest)) {
-      merged.push(session)
+      merged.push(mergeSessionSnapshot(currentById.get(session.id), session))
       return
     }
     const currentSession = currentById.get(session.id)
     if (currentSession) {
-      merged.push(currentSession)
+      // 终端事件可能只更新尺寸。若清单含有更新的观测结果，仅采纳这部分字段。
+      const newer = currentSession.observation_revision !== undefined && session.observation_revision !== undefined &&
+        session.observation_revision > currentSession.observation_revision
+      merged.push(newer ? mergeInventoryResponse(currentSession, session) : currentSession)
     }
   })
   current.forEach((session) => {

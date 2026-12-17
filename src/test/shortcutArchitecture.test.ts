@@ -22,6 +22,7 @@ const sources = {
   workbenchFiles: readSource('../features/workbench-files/ui/WorkbenchFileList.tsx'),
   editor: readSource('../features/remote-file/ui/RemoteTextEditorModal.tsx'),
   noteEditor: readSource('../features/notes/model/useNoteSaveShortcut.ts'),
+  workflowPreview: readSource('../features/desktop-workflows/ui/editor/useWorkflowPreviewShortcut.ts'),
   recorder: readSource('../features/settings/ui/shortcuts/ShortcutRecorderModal.tsx'),
 }
 
@@ -34,6 +35,7 @@ test('所有已声明动作均由统一动作目录和上下文适配器承接',
     sources.workbenchFiles,
     sources.editor,
     sources.noteEditor,
+    sources.workflowPreview,
   ].join('\n')
 
   assert.deepEqual(SHORTCUT_ACTIONS.map(({ id }) => id), SHORTCUT_ACTION_IDS)

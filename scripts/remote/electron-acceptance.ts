@@ -7,6 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { WebSocketServer } from 'ws'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { EnvelopeSchema, StreamFrameSchema } from '@termous/remote-protocol'
+import type { RemoteConnection, RemoteConnectionStatusSnapshot } from '#common/contracts'
 import { RemoteCore } from '../../electron/remoteControl/core'
 import { RemoteControlRuntime } from '../../electron/remoteControl/runtime'
 import { RemoteTerminalStream } from '../../electron/remoteControl/stream'
@@ -25,6 +26,9 @@ let creates = 0, closes = 0, authenticatedRequests = 0, terminalFrames = 0
 let rejectUpgrade = false
 let localTransferStatus: 'empty' | 'active' | 'failed' | 'disconnected' = 'empty'
 let pauseNextCreate: Promise<void> | undefined
+let closedWithoutAck: string | undefined
+const connectionStatus: RemoteConnectionStatusSnapshot = { instance_id: 'fixture', generation: '1',
+  revision: 1, available: true, signaling: 'online', connections: [], close_results: [] }
 const originalMessageBox = dialog.showMessageBox
 const server = createServer(async (request, response) => {
   try {
@@ -67,7 +71,15 @@ const server = createServer(async (request, response) => {
       const result = await bridge.request(input.request, 'preview')
       if (!result.ok) { response.writeHead(400, { 'Content-Type': 'application/json' }); response.end(JSON.stringify({ error: { code: result.code } })); return }
       value = result.value
-    } else if (route.endsWith('/close')) { closes++; value = {} }
+    } else if (route.endsWith('/close')) {
+      closes++
+      if (closedWithoutAck && route.endsWith(`/${closedWithoutAck}/close`)) {
+        response.writeHead(409, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({ error: { code: 'remote_signaling_unavailable' } }))
+        return
+      }
+      value = {}
+    }
     else if (route.includes('/connections/preview')) value = (await bridge.connection() as { value: unknown }).value
     else throw new Error('未预期的本机接口')
     response.writeHead(200, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value))
@@ -76,8 +88,13 @@ const server = createServer(async (request, response) => {
   }
 })
 const sockets = new WebSocketServer({ noServer: true })
+const statusSockets = new WebSocketServer({ noServer: true })
 server.on('upgrade', (request, socket, head) => {
   if (request.headers['x-termous-token'] !== token) { socket.destroy(); return }
+  if (request.url === '/api/v1/remote-control/connection-status/events') {
+    statusSockets.handleUpgrade(request, socket, head, ws => ws.send(JSON.stringify(connectionStatus)))
+    return
+  }
   if (rejectUpgrade) { socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\nContent-Length: 0\r\n\r\n'); return }
   sockets.handleUpgrade(request, socket, head, ws => sockets.emit('connection', ws))
 })
@@ -306,13 +323,37 @@ try {
     socket.send('invalid text frame')
     await until(() => streamClosed)
   } finally { stream.close() }
+
+  // 受控端已结束链接但通知未确认时，主控端仍可原地建立新连接。
+  const endedWindow = await openWindow()
+  const { value: ended } = await endedWindow.webContents.executeJavaScript('window.termousRemote.connection()') as { value: RemoteConnection }
+  connectionStatus.connections = [{ direction: 'outbound', phase: 'connected', connection_id: ended.id,
+    connection_generation: ended.scope.generation, device: { id: 'host' } }]
+  connectionStatus.revision++
+  for (const socket of statusSockets.clients) socket.send(JSON.stringify(connectionStatus))
+  const readStatus = () => launcher.webContents.executeJavaScript('window.acceptance.call("remote:connection-status")')
+  await until(async () => (await readStatus()).snapshot?.connections[0]?.connection_id === ended.id)
+  closedWithoutAck = ended.id
+  connectionStatus.connections = []
+  connectionStatus.close_results = [{ connection_id: ended.id, closed: true, notification: 'unconfirmed' }]
+  connectionStatus.revision++
+  for (const socket of statusSockets.clients) socket.send(JSON.stringify(connectionStatus))
+  await until(async () => (await endedWindow.webContents.executeJavaScript('window.termousRemote.connection()')).code === 'remote_disconnected')
+  const beforeReconnect = closes
+  const reconnected = await endedWindow.webContents.executeJavaScript('window.termousRemote.reconnect()')
+  assert.equal(reconnected.ok, true)
+  assert.notEqual(reconnected.value.id, ended.id)
+  assert.equal(closes, beforeReconnect, '已结束的连接不应再次请求关闭')
+  endedWindow.destroy()
+
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, customTitlebar: true, windowControls: true, windowControlsOwnedIPC: true, closeTransferConfirmation: true, sandbox: true, windowReuse: true, ownedIPC: true, protobufRPC: true, binaryRoundTrip: true, agentRPC: true, agentAttachmentRoundTrip: true, agentOwnedIPC: true, failedStreamRetry: true, disconnectOnly: true, reconnect: true, staleConnectionRejected: true, boundedTerminalBackpressure: true, authenticatedRequests, terminalFrames }, null, 2))
   console.log('Electron 独立窗口及 IPC 验收通过')
 } finally {
   dialog.showMessageBox = originalMessageBox
   runtime.close(); launcher.destroy(); ipcMain.removeAllListeners()
   for (const socket of sockets.clients) socket.terminate()
-  sockets.close(); server.close(); app.quit()
+  for (const socket of statusSockets.clients) socket.terminate()
+  sockets.close(); statusSockets.close(); server.close(); app.quit()
 }
 
 }

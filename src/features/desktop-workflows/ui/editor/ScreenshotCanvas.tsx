@@ -14,12 +14,13 @@ interface Props {
   url: string; size: ImageSize; mode: PreviewMode; disabled: boolean; busy: boolean
   initialRegion?: Region; point?: Point; matches?: Candidate[]; emptyHint?: string
   editing?: boolean
+  keepStageHeight?: boolean
   overlay?: ReactNode
   onPoint: (point: Point) => void
   onApply: (region: Region, image: HTMLImageElement) => Promise<boolean>
 }
 
-export function ScreenshotCanvas({ url, size, mode, disabled, busy, initialRegion, point, matches, emptyHint, overlay, onPoint, onApply, editing = true }: Props) {
+export function ScreenshotCanvas({ url, size, mode, disabled, busy, initialRegion, point, matches, emptyHint, keepStageHeight, overlay, onPoint, onApply, editing = true }: Props) {
   const { t } = useTranslation()
   const [ready, setReady] = useState(false)
   const [control, setControl] = useState(false)
@@ -56,7 +57,7 @@ export function ScreenshotCanvas({ url, size, mode, disabled, busy, initialRegio
   const changed = selection && !sameSelection(selection, applied)
   const recapture = mode === 'template' && !changed
 
-  return <div className={styles.root} data-analysis={!!overlay} onKeyDown={keyDown} onBlur={event => {
+  return <div className={styles.root} data-keep-stage-height={keepStageHeight} onKeyDown={keyDown} onBlur={event => {
     if (!event.currentTarget.contains(event.relatedTarget)) { setControl(false); cancel(); stopPanning() }
   }}>
     <div className={styles.stage}>

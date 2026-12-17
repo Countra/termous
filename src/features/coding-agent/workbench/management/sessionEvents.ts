@@ -15,6 +15,11 @@ export function watchManagedSession(call: ManagementCall, scope: CodingAgentScop
       if (controller.signal.aborted) return
       const events = value.events.map(decodeCodingAgentEvent)
       if (events.some(e => e.generation !== scope.generation || e.source_id !== scope.source_id || e.session_id && e.session_id !== sessionId)) throw new Error('coding_watch_invalid')
+      const deleted = events.find(e => e.type === 'invalidate' && e.reason === 'deleted' && e.session_id === sessionId)
+      if (deleted) {
+        emit(deleted)
+        return
+      }
       if (!cursor || value.resync || events.some(e => e.type === 'invalidate')) {
         // 历史不一定已持久化当前流式正文。将完整活动项叠加到下一次最新页读取。
         baseline(events)

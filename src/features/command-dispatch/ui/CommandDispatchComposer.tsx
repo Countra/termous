@@ -1,7 +1,9 @@
 import { App as AntdApp, Tooltip } from 'antd'
-import { CornerDownLeft, Send, TriangleAlert } from 'lucide-react'
-import { useId, type RefObject } from 'react'
+import { ChevronRight, CornerDownLeft, FolderOpen, SquareTerminal, TriangleAlert } from 'lucide-react'
+import { useId, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { describeCommandEnvironment } from '#common/contracts'
+import type { CommandExecutionContext } from '#entities/command-dispatch'
 import { uiStyles } from '#shared/ui'
 import { containsCommandLineBreak } from '../model/commandDispatchSelection'
 import styles from './CommandDispatchComposer.module.scss'
@@ -16,6 +18,8 @@ interface CommandDispatchComposerProps {
   invalid: boolean
   validationMessage: string
   targetCount: number
+  environmentPicker: ReactNode
+  context?: CommandExecutionContext
 }
 
 const tooltipClassNames = { root: `${uiStyles.tooltip} termous-tooltip` }
@@ -30,22 +34,16 @@ export function CommandDispatchComposer({
   invalid,
   validationMessage,
   targetCount,
+  environmentPicker,
+  context,
 }: CommandDispatchComposerProps) {
   const { t } = useTranslation()
   const { message } = AntdApp.useApp()
   const validationId = useId()
   return (
     <section className={styles.root} aria-label={t('commandDispatch.editor')}>
-      <header className={styles.header}>
-        <strong>{t('commandDispatch.editor')}</strong>
-        {validationMessage ? (
-          <span className={styles.validation}>{validationMessage}</span>
-        ) : (
-          <span className={styles.hint}>{t('commandDispatch.enterToSend')}<CornerDownLeft size={12} aria-hidden="true" /></span>
-        )}
-      </header>
-      <div className={styles.editor} data-invalid={invalid || undefined}>
-        <span className={styles.prompt} aria-hidden="true">$</span>
+      <label className={styles.editor} data-invalid={invalid || undefined}>
+        <ChevronRight className={styles.prompt} size={16} aria-hidden="true" />
         <textarea
           ref={inputRef}
           value={value}
@@ -79,31 +77,39 @@ export function CommandDispatchComposer({
             if (!event.repeat && canSend) onSubmit()
           }}
         />
-      </div>
+      </label>
+      {validationMessage ? (
+        <Tooltip title={validationMessage} classNames={tooltipClassNames} trigger={['hover', 'focus']}>
+          <span id={validationId} className={styles.validation} role="alert" tabIndex={0}>
+            <TriangleAlert size={15} aria-hidden="true" />
+            <span>{validationMessage}</span>
+          </span>
+        </Tooltip>
+      ) : context ? (
+        <Tooltip title={describeCommandEnvironment(context, t('commandDispatch.environment.temporary'))}
+          trigger={['hover', 'focus']} classNames={tooltipClassNames}>
+          <span className={styles.location} tabIndex={0}>
+            {context.cwd ? <FolderOpen size={14} /> : <SquareTerminal size={14} />}
+            <span dir="auto">{context.cwd || context.shell || t('commandDispatch.environment.defaultShell')}</span>
+          </span>
+        </Tooltip>
+      ) : null}
       <footer className={styles.footer}>
-        <span className={styles.count}>
-          {targetCount ? t('commandDispatch.targetCount', { count: targetCount }) : t('commandDispatch.noTargets')}
-        </span>
-        {validationMessage ? (
-          <Tooltip title={validationMessage} classNames={tooltipClassNames} trigger={['hover', 'focus']}>
-            <span id={validationId} className={styles['validation-icon']} role="alert" tabIndex={0}>
-              <TriangleAlert size={15} aria-hidden="true" />
-              <span className={styles['validation-message']}>{validationMessage}</span>
-            </span>
-          </Tooltip>
-        ) : null}
+        {environmentPicker}
         <button
           type="button"
           className={styles.send}
           disabled={!canSend}
           aria-label={busy ? t('commandDispatch.sending') : t('commandDispatch.sendToCount', { count: targetCount })}
           aria-busy={busy || undefined}
+          aria-keyshortcuts="Enter"
+          title={t('commandDispatch.enterToSend')}
           data-command-dispatch-send=""
           onClick={onSubmit}
         >
-          <Send size={14} aria-hidden="true" />
           <span>{busy ? t('commandDispatch.sending') : t('commandDispatch.execute')}</span>
-          {targetCount > 1 ? <small className={styles['send-count']} aria-hidden="true">{targetCount}</small> : null}
+          {targetCount > 1 ? <small className={styles['send-count']} aria-hidden="true">{targetCount}</small>
+            : <kbd aria-hidden="true"><CornerDownLeft size={12} /></kbd>}
         </button>
       </footer>
     </section>

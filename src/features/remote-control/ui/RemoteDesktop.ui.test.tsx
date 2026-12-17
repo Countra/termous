@@ -5,22 +5,31 @@ import type { PropsWithChildren } from 'react'
 import { EventSchema, ResponseSchema, SessionSchema } from '@termous/remote-protocol'
 import type { DesktopGateway, DesktopSessionEvents } from '@termous/remote-protocol/desktop'
 import { DesktopPresentationPreferences } from '@termous/remote-protocol/presentation'
-import { DesktopExchangeSchema, DesktopStateSchema } from '@termous/remote-protocol/desktop-protocol'
+import { DesktopExchangeSchema, DesktopStateSchema, DesktopTargetSchema } from '@termous/remote-protocol/desktop-protocol'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
+import { desktopAudioPreference } from '../model/desktopAudioPreference'
 import { RemoteDesktop } from './RemoteDesktop'
 
 function WithoutMotion({ children }: PropsWithChildren) { return <ConfigProvider theme={{ token: { motion: false } }}>{children}</ConfigProvider> }
 function desktopClient(request = vi.fn()) { return { request, bridge: {}, connection: { id: 'parent' }, presentations: new DesktopPresentationPreferences() } as unknown as RemoteClient }
 
+const audioFixture = vi.hoisted(() => ({ ready: true, set: vi.fn(), suspend: vi.fn() }))
+beforeEach(() => { audioFixture.ready = true; audioFixture.set.mockReset(); audioFixture.suspend.mockReset() })
 const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], firstFrame: true, controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
 beforeEach(() => { fixture.gateways = []; fixture.firstFrame = true; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
+const windowFixture = vi.hoisted(() => ({ available: false, holdsControl: true, restore: vi.fn() }))
+beforeEach(() => { windowFixture.available = false; windowFixture.holdsControl = true; windowFixture.restore.mockReset() })
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }))
-vi.mock('@termous/remote-protocol/desktop', () => ({
+vi.mock('@termous/remote-protocol/desktop', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@termous/remote-protocol/desktop')>(),
   RemoteDesktopSession: class {
     // 模拟尚未过期的旧租约，验证界面不依赖远端清理消息才能禁用操作。
     get owned() { return fixture.controlAvailable }
-    holdsControl = true
+    get holdsControl() { return windowFixture.holdsControl }
+    get windowManagement() { return windowFixture.available }
+    get windowManagementAvailable() { return windowFixture.available }
+    restoreMinimizedWindow = windowFixture.restore
     get controlAvailable() { return fixture.controlAvailable }
     controlGeneration = 1n
     get cleanupConfirmed() { return fixture.cleanupConfirmed }
@@ -33,12 +42,127 @@ vi.mock('@termous/remote-protocol/desktop', () => ({
       return Promise.resolve()
     }
     close() { return fixture.close() }
+    get audioReady() { return audioFixture.ready }
+    setAudio = audioFixture.set
+    suspendAudio = audioFixture.suspend
     input = fixture.input
     display = fixture.display
     openFileExchange = fixture.openFileExchange
     readClipboard = fixture.readClipboard
   },
 }))
+
+test('最小化时可直接还原，控制权占用和访问暂停时保留原门禁', async () => {
+  const client = desktopClient()
+  Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })
+  const target = create(DesktopTargetSchema, { kind: 'host_desktop', instanceId: 'core', sourceId: 'window', sourceKind: 'window', sourceGeneration: 1n })
+  windowFixture.available = true
+  windowFixture.holdsControl = false
+  windowFixture.restore.mockResolvedValue(undefined)
+  render(<RemoteDesktop client={client} active target={target} />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const minimized = { capabilities: ['window_management'], window: { state: 'minimized' }, streamState: { status: 'paused', reason: 'window_minimized' } }
+  act(() => {
+    fixture.events?.state(create(DesktopStateSchema, minimized))
+    fixture.events?.status('paused', 'window_minimized')
+  })
+  fireEvent.click(screen.getByRole('button', { name: '获取控制权并还原' }))
+  await waitFor(() => expect(windowFixture.restore).toHaveBeenCalledOnce())
+  act(() => fixture.events?.state(create(DesktopStateSchema, { ...minimized, control: { id: 'occupied', owner: 'local' } })))
+  expect(screen.queryByRole('button', { name: /还原/u })).not.toBeInTheDocument()
+  expect(screen.getByText('控制权已被占用，可显式接管。')).toBeVisible()
+  act(() => {
+    fixture.events?.state(create(DesktopStateSchema, { ...minimized, streamState: { status: 'restricted', reason: 'desktop_access_restricted' } }))
+    fixture.events?.status('paused', 'desktop_access_restricted')
+  })
+  expect(screen.queryByText('窗口已最小化')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /还原/u })).not.toBeInTheDocument()
+})
+
+test('弹层状态提示使用当前播放容器，状态切换保留同一个视频节点', async () => {
+  const client = desktopClient()
+  Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })
+  const target = create(DesktopTargetSchema, { kind: 'host_desktop', instanceId: 'core', sourceId: 'window', sourceKind: 'window', sourceGeneration: 1n })
+  const { container } = render(<RemoteDesktop client={client} active target={target} />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const video = container.querySelector('video')
+  const publish = (windowPopupStatus: string) => act(() => fixture.events?.state(create(DesktopStateSchema, {
+    streamState: { status: 'ready', windowPopupStatus },
+  })))
+  publish('view_only')
+  expect(screen.getByText('部分弹层仅可查看').parentElement).toBe(video?.parentElement)
+  publish('limited')
+  expect(screen.getByText('部分弹层暂时无法显示')).toBeVisible()
+  publish('')
+  expect(screen.queryByText('部分弹层暂时无法显示')).not.toBeInTheDocument()
+  expect(container.querySelector('video')).toBe(video)
+})
+
+test('声音在首次就绪时自动播放，恢复时沿用同一音源的静音选择', async () => {
+  const client = desktopClient()
+  Object.assign(client, { accountScope: 'test-audio-account' })
+  Object.assign(client.connection, { scope: { host_id: 'test-host' } })
+  const scope = JSON.stringify(['test-audio-account', 'test-host'])
+  const legacyKey = 'termous.desktop.audio.v1.' + scope
+  const currentKey = 'termous.desktop.audio.v2.' + scope
+  const source = JSON.stringify(['rdp', 'audio', '1'])
+  localStorage.setItem(legacyKey, JSON.stringify([source]))
+  localStorage.removeItem(currentKey)
+  let power!: (available: boolean) => void
+  client.bridge.onDesktopAudioAvailable = listener => { power = listener; return () => {} }
+  const publish = (enabled: boolean) => fixture.events?.audio?.({ source: 'rdp', status: enabled ? 'on' : 'off' })
+  audioFixture.set.mockImplementation(publish)
+  audioFixture.suspend.mockImplementation(() => publish(false))
+  const session = create(SessionSchema, { id: 'audio', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
+  const view = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  act(() => publish(false))
+  expect(audioFixture.set).not.toHaveBeenCalled()
+  act(() => power(true))
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledExactlyOnceWith(true))
+  act(() => { power(false); power(true) })
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(2))
+  expect(audioFixture.suspend).toHaveBeenCalledOnce()
+
+  act(() => { audioFixture.ready = false; fixture.events?.inputReset?.(); publish(false) })
+  expect(screen.getByRole('button', { name: '开启会话声音' })).toBeDisabled()
+  expect(audioFixture.set).toHaveBeenCalledTimes(2)
+  act(() => { audioFixture.ready = true; fixture.events?.status('viewing'); fixture.events?.state(create(DesktopStateSchema)) })
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(3))
+  fireEvent.click(screen.getByRole('button', { name: '关闭会话声音' }))
+  act(() => { power(false); power(true) })
+  expect(audioFixture.set.mock.calls).toEqual([[true], [true], [true], [false]])
+  expect(localStorage.getItem(currentKey)).toBe(JSON.stringify([source]))
+  expect(localStorage.getItem(legacyKey)).toBe(JSON.stringify([source]))
+
+  view.unmount()
+  const next = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+  act(() => { power(true); publish(false) })
+  expect(audioFixture.set).toHaveBeenCalledTimes(4)
+  expect(screen.getByRole('button', { name: '开启会话声音' })).toBeEnabled()
+
+  next.rerender(<RemoteDesktop client={client} session={{ ...session, generation: 2n }} active />)
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(3))
+  act(() => publish(false))
+  await waitFor(() => expect(audioFixture.set).toHaveBeenCalledTimes(5))
+  expect(audioFixture.set).toHaveBeenLastCalledWith(true)
+})
+
+test('新增静音来源后仍保留先前的静音选择', () => {
+  const account = 'mute-history-account', host = 'mute-history-host'
+  const key = 'termous.desktop.audio.v2.' + JSON.stringify([account, host])
+  localStorage.removeItem(key)
+  try {
+    for (let index = 0; index < 33; index++) {
+      desktopAudioPreference(account, host, `source-${index}`).save(false)
+    }
+    expect(desktopAudioPreference(account, host, 'source-0').enabled()).toBe(false)
+    expect(desktopAudioPreference(account, host, 'source-33').enabled()).toBe(true)
+  } finally {
+    localStorage.removeItem(key)
+  }
+})
 
 test('内容恢复只更新输入可用性，保留画面且不显示切换加载层', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
@@ -265,7 +389,7 @@ test('全屏状态切换不重建观看，显示设置浮层保持在桌面容�
   }
 })
 
-test('窗口模式浮层使用页面容器，避免分屏面板裁剪详情和下拉菜单', async () => {
+test('窗口模式浮层使用页面容器，避免会话容器裁剪详情和下拉菜单', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
   const view = render(<RemoteDesktop client={desktopClient()} session={session} active />, { wrapper: WithoutMotion })
   await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(1))

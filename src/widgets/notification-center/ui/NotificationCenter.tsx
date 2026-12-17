@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Drawer, Pagination, Select, Spin, Tooltip } from 'antd'
 import { Bell, Bot, CheckCheck, Cloud, FolderSync, ShieldCheck, Trash2, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { notificationText, type NotificationMessage, type NotificationKind, type NotificationState } from '#entities/notification'
 import { customSelectStyles, ManagementFilterTabs, uiStyles, WorkspaceEmptyState } from '#shared/ui'
@@ -26,6 +26,20 @@ export function NotificationCenter(props: NotificationCenterProps) {
   const { state, open, filter, selected, busy, error, unavailable } = props
   const { t, i18n } = useTranslation()
   const trigger = useRef<HTMLButtonElement>(null)
+  const drawerPanel = useRef<HTMLDivElement>(null)
+  const setDrawerPanel = useCallback((panel: HTMLDivElement | null) => {
+    const previousPanel = drawerPanel.current
+    drawerPanel.current = panel
+    if (panel || !previousPanel) return
+
+    // 入场动画被打断时，Drawer 会直接卸载面板，等它离开 DOM 后再补回焦点。
+    queueMicrotask(() => {
+      const button = trigger.current
+      if (previousPanel.isConnected || button?.getAttribute('aria-expanded') !== 'false') return
+      const { ownerDocument } = button
+      if (ownerDocument.activeElement === ownerDocument.body) button.focus({ preventScroll: true })
+    })
+  }, [])
   const [unread, setUnread] = useState(false)
   const [page, setPage] = useState(1)
   const filtered = state.items.filter((m) => (filter === 'all' || m.kind === filter) && (!unread || !m.read))
@@ -46,8 +60,8 @@ export function NotificationCenter(props: NotificationCenterProps) {
       </span>}
       open={open} size={440} destroyOnHidden onClose={() => props.onOpen(false)} closeIcon={<X size={18} aria-hidden="true" />}
       closable={{ placement: 'end', 'aria-label': t('app.close') }} rootClassName={styles.root}
-      afterOpenChange={(visible) => { if (!visible) trigger.current?.focus({ preventScroll: true }) }}
-      classNames={{ wrapper: styles.wrapper, section: styles.panel, header: styles.header, body: styles.body, footer: styles.footer, close: styles.close }}
+      panelRef={setDrawerPanel}
+      classNames={{ section: styles.panel, header: styles.header, body: styles.body, footer: styles.footer, close: styles.close }}
       footer={filtered.length > 30 ? <Pagination size="small" current={currentPage} pageSize={30} total={filtered.length} showSizeChanger={false} onChange={setPage} /> : null}>
       <div className={styles.controls}>
         <div className={styles.toolbar}>
@@ -67,7 +81,8 @@ export function NotificationCenter(props: NotificationCenterProps) {
       </div>
       <div className={styles.scroll}>
         {(error || state.error) && <Alert className={styles.notice} type="warning" title={t(error ? 'notifications.operationFailed' : 'notifications.reconnecting')} />}
-        {unavailable && selectedText && <Alert className={styles.notice} type="info" title={selectedText.title} description={<>{selectedText.body}<br /><span>{t(selected?.kind === 'approval' ? 'notifications.approvalMissing' : 'notifications.targetMissing')}</span></>} />}
+        {unavailable && selectedText && (!selected?.transfer_scope || state.items.some(message => message.id === selected.id)) &&
+          <Alert className={styles.notice} type="info" title={selectedText.title} description={<>{selectedText.body}<br /><span>{t(selected?.kind === 'approval' ? 'notifications.approvalMissing' : 'notifications.targetMissing')}</span></>} />}
         {!state.loaded && !state.error ? <div className={styles.loading}><Spin /></div> : filtered.length === 0 ? state.loaded && <div className={styles.empty}>
           <WorkspaceEmptyState className={styles['empty-state']} icon={<Bell size={22} strokeWidth={1.6} aria-hidden="true" />}
             title={t(emptyTitle)} description={t(state.items.length ? 'notifications.emptyFilteredHint' : 'notifications.emptyHint')}

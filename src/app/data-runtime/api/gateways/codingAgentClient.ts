@@ -58,7 +58,7 @@ export class CodingAgentClient extends TermousApiTransport implements CodingAgen
     return this.request(`${root}/sessions/${part(session)}/items/${part(item)}/diffs/${index}?${params(scope, { turn_id: turn })}`, { signal }).then(decodeCodingAgentFileDiff)
   }
   latestPlan(scope: CodingAgentScope, id: string, signal?: AbortSignal) { return this.request(`${root}/sessions/${part(id)}/plan-review?${params(scope)}`, { signal }).then(decodeCodingAgentPlanReview) }
-  models(scope: CodingAgentScope, signal?: AbortSignal) { return this.request<CodingAgentModel[]>(`${root}/models?${params(scope)}`, { signal }).then(decodeCodingAgentModels) }
+  models(scope: CodingAgentScope, signal?: AbortSignal, sessionId?: string) { return this.request<CodingAgentModel[]>(`${root}/models?${params(scope, { session_id: sessionId })}`, { signal }).then(decodeCodingAgentModels) }
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal) { return this.request<CodingAgentCatalogEntry[]>(`${root}/catalog/${kind}?${params(scope, { scope: value })}`, { signal, timeoutMs: 30_000 }).then(decodeCodingAgentCatalog) }
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal) { return this.request<CodingAgentQueuePage>(`${root}/sessions/${part(id)}/queue?${params(scope, { cursor })}`, { signal }).then(decodeCodingAgentQueue) }
   queueImage(scope: CodingAgentScope, session: string, item: string, cursor: string, signal?: AbortSignal) {

@@ -5,10 +5,13 @@ import type { AppLanguage, AppTheme } from './application'
 import type { NotificationTarget } from './notification'
 import type { RemoteDisconnectPromptBridge } from './remote-disconnect'
 import type { SettingsSnapshot } from './settings-center'
-import type { HostDesktopTarget } from './desktop-target'
+import type { DesktopControlTarget } from './desktop-controls'
+import type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusState, RemoteDeviceIdentity } from './remote-connection-status'
+import type { RemoteResult } from './remote-result'
 
 export interface HostDesktopAccess {
-  id: string; device_id: string; target: HostDesktopTarget; title: string
+  id: string; device_id: string; target: DesktopControlTarget; title: string
+  connection_id?: string; remote_device?: RemoteDeviceIdentity
   controlling: boolean; stopping: boolean
 }
 
@@ -32,9 +35,11 @@ export interface RemoteDevice {
   advertisement: { protocol: string; host_enabled: boolean; platform: string; policy_revision: string }
 }
 export type RemoteAccessMode = 'full' | 'custom'
+export type RemoteSnippetAccess = 'off' | 'read' | 'manage'
 
 export interface RemotePolicy {
   forwarding_grants?: { host_id: string; ssh_profile_id: string }[]
+  snippet_access?: RemoteSnippetAccess
   access_mode?: RemoteAccessMode
 	host_desktop?: { observe: boolean; control: boolean; secure_capture?: boolean; secure_control?: boolean }
   revision: number; enabled: boolean
@@ -45,12 +50,12 @@ export interface RemotePolicy {
 }
 export interface RemoteAgentQuote { key: number; text: string; sessionId: string; capturedAt: string }
 export interface RemoteBootstrap {
+  accountScope?: string
   platform?: string
   agentTarget?: { id: string; sessionId: string; approvalId?: string }
   generation: string; deviceId: string; deviceName: string
   language: AppLanguage; theme: AppTheme
 }
-export type RemoteResult<T> = { ok: true; value: T } | { ok: false; code: string; uncertain?: boolean }
 export interface RemoteLocalTask {
   id: string; state: string; error_code?: string; remote_id: string; name: string
   direction: 'upload' | 'download'; confirmed_bytes: number; total_bytes: number; resumable: boolean
@@ -63,6 +68,9 @@ export interface RemoteLocalSelection {
   directory?: boolean
 }
 export interface RemoteLauncher {
+  connectionStatus?(receive: (state: RemoteConnectionStatusState) => void): () => void
+  viewConnection?(target: RemoteConnectionSelection): Promise<RemoteResult<RemoteAccessLocation | null>>
+  stopConnection?(target: RemoteConnectionSelection): Promise<RemoteResult<RemoteConnectionCloseReceipt | null>>
   editPolicy?(generation: string, editor: string): Promise<RemoteResult<RemotePolicyEditor>>
   closePolicyEditor?(editor: string): Promise<RemoteResult<boolean>>
   changePolicy?(generation: string, editor: string, revision: number, change: RemotePolicyChange): Promise<RemoteResult<RemotePolicyReceipt>>
@@ -90,6 +98,7 @@ export type RemotePolicyChange =
   | { kind: 'hosts' | 'desktops' | 'exchange'; add?: string[]; remove?: string[]; reauthorize?: string[] }
   | { kind: 'host_connections'; connections: { add?: RemoteHostConnectionRef[]; remove?: RemoteHostConnectionRef[] } }
   | { kind: 'forwarding'; add?: string[]; remove?: string[] }
+  | { kind: 'snippets'; snippet_access: RemoteSnippetAccess }
   | { kind: 'host_desktop'; host_desktop: Required<NonNullable<RemotePolicy['host_desktop']>> }
   | { kind: 'directory_add'; selection: string; write: boolean }
   | { kind: 'directory_remove'; directory_id: string }
@@ -126,12 +135,15 @@ export interface RemotePolicyReceipt {
   coding_scope?: RemoteCodingScopeView
 }
 export interface RemoteWindowBridge {
+  connectionStatus?(receive: (state: RemoteConnectionStatusState) => void): () => void
+  remoteFileTransfer?: import('./remote-file-transfer').RemoteFileTransferBridge
   disconnectPrompt?: RemoteDisconnectPromptBridge
   desktopReceiverPolicy?: 'native' | 'prefer_level_51'
   desktopQualityDefaults?(connectionId: string): Promise<RemoteResult<SettingsSnapshot>>
   debugMode?: boolean
   desktopICE?(connectionId: string): Promise<RemoteResult<ICEConfiguration>>
   desktopDiagnostic?(connectionId: string, value: DesktopConnectionDiagnostic): void
+  onDesktopAudioAvailable?(callback: (available: boolean) => void): () => void
   windowControls?: {
     minimize(): Promise<RemoteResult<boolean>>
     toggleMaximize(): Promise<RemoteResult<boolean>>
@@ -142,7 +154,7 @@ export interface RemoteWindowBridge {
   agentDownload(id: string, connectionId: string): Promise<RemoteResult<Uint8Array>>
   bootstrap(): Promise<RemoteBootstrap>
   connection(): Promise<RemoteResult<RemoteConnection>>
-  reconnect(): Promise<RemoteResult<RemoteConnection>>
+  reconnect(resume?: { connectionId: string; attachmentId: string; remainingMs: number }): Promise<RemoteResult<RemoteConnection>>
   request(request: JsonValue, connectionId: string): Promise<RemoteResult<JsonValue>>
   selectTransfer(input: RemoteLocalSelection, connectionId: string): Promise<RemoteResult<RemoteLocalTask | null>>
   localTransfers(connectionId: string): Promise<RemoteResult<RemoteLocalTask[]>>
@@ -153,4 +165,6 @@ export interface RemoteWindowBridge {
   disconnect(): Promise<RemoteResult<boolean>>
   close(): Promise<void>
   onAppearance(callback: (value: RemoteBootstrap) => void): () => void
+  reportDesktopActivity?(connectionId: string, generation: string, value: RemoteConnectionDesktopActivity): void
+  onConnectionEnded?(receive: (connectionId: string) => void): () => void
 }

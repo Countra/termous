@@ -43,7 +43,9 @@ try {
     await run(path.join(workspace, 'TEMP', 'core-development', `${process.platform}-${process.arch}`, 'termous-desktopd.exe'), ['status', ...args])
   } else if (core) {
     const command = await buildDevelopmentCore({ workspace, env, run })
-    await run(command, args)
+    await run(command, args, {
+      env: { ...env, TERMOUS_AGENT_DESKTOP_ROOT: path.join(workspace, 'termous-buildbin', 'bin', 'agent-desktop') },
+    })
   } else {
     const command = packageManagerCommand(args)
     await run(command.command, command.args)

@@ -95,7 +95,7 @@ export interface FileAccessProfileEditorDefinition {
   configVersion: number
   label: string
   Editor: ComponentType<FileAccessProfileEditorViewProps>
-  createDraft: (hostId: string, sshProfiles: SSHAccessProfile[]) => FileAccessProfileEditorDraft
+  createDraft: (hostId: string, sshProfiles: SSHAccessProfile[], defaultAddress?: string) => FileAccessProfileEditorDraft
   editDraft: (profile: FileAccessProfile) => FileAccessProfileEditorDraft | undefined
   normalize: (draft: FileAccessProfileEditorDraft) => FileAccessProfileEditorDraft
   validate: (

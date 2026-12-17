@@ -230,6 +230,7 @@ describe('AgentSessionSidebar', () => {
   it('新建分组使用弹窗并在成功后关闭，不选择或创建会话', async () => {
     const value = props()
     renderSidebar(value)
+    expect(screen.getByRole('heading', { level: 2, name: 'agent.sessions.title' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'agent.sessions.createGroup' }))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'agent.sessions.groupName' }), { target: { value: '  发布排查  ' } })

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { FileGateway } from '#features/files'
-import type { Session, SessionCwdState } from '#entities/session'
+import { supportsSessionTool, type Session, type SessionCwdState } from '#entities/session'
 import type {
   FileSession,
   FileSessionConnectInput,
@@ -157,10 +157,12 @@ export function useWorkbenchSessionFiles({
     [activeSession, data.fileAccessProfiles],
   )
   const sourceFileProfileId = sourceFileProfile?.id ?? ''
-  const cwdState = useSessionCwdState(sourceSessionId)
-  const cwdRequestError = useSessionCwdRequestError(sourceSessionId, 'cwd_change')
-  const cwdRefreshError = useSessionCwdRequestError(sourceSessionId, 'cwd_refresh')
-  const cwdTransportState = useSessionCwdTransportState(sourceSessionId)
+  const supportsDirectoryFollow = supportsSessionTool(activeSession?.ssh_runtime, 'directory_follow')
+  const cwdSessionId = supportsDirectoryFollow ? sourceSessionId : null
+  const cwdState = useSessionCwdState(cwdSessionId)
+  const cwdRequestError = useSessionCwdRequestError(cwdSessionId, 'cwd_change')
+  const cwdRefreshError = useSessionCwdRequestError(cwdSessionId, 'cwd_refresh')
+  const cwdTransportState = useSessionCwdTransportState(cwdSessionId)
   const [viewStates, dispatchViewStates] = useReducer(sessionFilesViewStatesReducer, {})
   const viewStatesRef = useRef(viewStates)
   const [sessionOverrides, setSessionOverrides] = useState<Record<string, FileSession>>({})
@@ -363,9 +365,11 @@ export function useWorkbenchSessionFiles({
   }
 
   const initialPath = cwdState?.confirmed_path || fileSession?.current_path || '/'
-  const viewState = sourceSessionId
-    ? getSessionFilesViewState(viewStates, sourceSessionId, initialPath)
-    : null
+  const viewState = useMemo(() => {
+    if (!sourceSessionId) return null
+    const state = getSessionFilesViewState(viewStates, sourceSessionId, initialPath)
+    return supportsDirectoryFollow || !state.followTerminal ? state : { ...state, followTerminal: false }
+  }, [initialPath, sourceSessionId, supportsDirectoryFollow, viewStates])
   const listingPath = viewState?.listing?.path
     ? normalizeRemotePath(viewState.listing.path)
     : ''
@@ -1768,6 +1772,7 @@ export function useWorkbenchSessionFiles({
   }, [cwdRequestError, cwdRuntime, cwdState, cwdTransportState, fileSessionId, fileSessionStatus, loadDirectory, sourceFileProfileId, sourceHostId, sourceSessionId, sourceSSHProfileId, updateView, viewState])
 
   const setFollowTerminal = useCallback((followTerminal: boolean) => {
+    if (!supportsDirectoryFollow) return
     const startsRefresh = followTerminal && !viewState?.followTerminal
     let invalidatedRequestSequence = 0
     if (startsRefresh && sourceSessionId) {
@@ -1831,7 +1836,7 @@ export function useWorkbenchSessionFiles({
         syncError: derived.error,
       }
     }, initialPath)
-  }, [cwdRequestError, cwdState, cwdTransportState, fileSessionId, initialPath, sourceSessionId, updateView, viewState?.cwdRefresh.requestId, viewState?.followTerminal, viewState?.listing, viewState?.requestSequence])
+  }, [cwdRequestError, cwdState, cwdTransportState, fileSessionId, initialPath, sourceSessionId, supportsDirectoryFollow, updateView, viewState?.cwdRefresh.requestId, viewState?.followTerminal, viewState?.listing, viewState?.requestSequence])
 
   const retryCwdSync = useCallback(() => {
     if (

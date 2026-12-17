@@ -20,6 +20,21 @@ const start: AgentWorkerStartMessage = {
   skills: testAgentSkillBundle(),
 }
 
+test('运行准备核对窗口动作回执的原请求身份', async () => {
+  const preparation = { tool_call_id: 'call', step: 'dispatch', tool_name: 'termous.desktops.windows.action',
+    arguments_sha256: 'a'.repeat(64), generation: start.generation, values: { attachment_id: 'window' }, request_id: 'request' }
+  const operation = { client_request_id: 'request', state: 'accepted' }
+  const element = { client_request_id: 'request', delivery: 'not_dispatched', reason: 'desktop_element_binding_stale' }
+  let reply: Record<string, unknown> = { preparation, operation }
+  const client = new WorkerCoreClient({ fetch: async () => Response.json(reply) })
+  const get = () => client.readToolPreparation(start, 'fixture', 'call', 'dispatch')
+  assert.deepEqual((await get())?.operation_result, operation)
+  reply = { preparation: { ...preparation, tool_name: 'termous.desktops.elements.action' }, element_operation: element }
+  assert.deepEqual((await get())?.element_operation_result, element)
+  reply.element_operation = { ...element, client_request_id: 'other' }
+  await assert.rejects(get, /AGENT_PREPARATION_RESPONSE_INVALID/u)
+})
+
 test('文本附件启动只传引用，二进制校验后恢复原文且不改写启动合同', async () => {
   const bytes = Buffer.from('中文文件\nline two\n', 'utf8')
   const reference = { resource_id: 'agres_text', kind: 'text' as const, mime_type: 'text/plain', size_bytes: bytes.length,
@@ -163,6 +178,23 @@ test('bootstrap 绑定 Run、generation、Session 与 reasoning 枚举', async (
   await assert.rejects(invalidTokenRange.bootstrap(start), /AGENT_RUNTIME_BOOTSTRAP_INVALID/)
 })
 
+test('bootstrap 支持 Windows、固定版本和独立执行策略，拒绝缺失版本或矛盾的兼容字段', async () => {
+  const bootstrap = (session: Record<string, unknown>) => new WorkerCoreClient({ fetch: async () => Response.json({
+    ...bootstrapResponse(), session: { ...bootstrapResponse().session, ...session },
+  }) }).bootstrap(start)
+  for (const base of [runtimeResourceBinding(), runtimeSSHProfileBinding()]) {
+    const binding = { ...base, platform: 'windows', environment_preset_id: 'preset', environment_preset_revision: 3 }
+    const result = await bootstrap({ independent_ssh: true, resource_bindings: [binding] })
+    assert.deepEqual(result.session.resource_bindings, [binding])
+    assert.equal(result.session.independent_ssh, true)
+    await assert.rejects(bootstrap({ resource_bindings: [{ ...binding, environment_preset_revision: undefined }] }))
+    await assert.rejects(bootstrap({ resource_bindings: [{ ...binding, environment_preset_id: undefined }] }))
+  }
+  const resource_binding = runtimeResourceBinding()
+  await assert.rejects(bootstrap({ resource_binding, resource_bindings: [{ ...resource_binding, environment_preset_id: 'preset', environment_preset_revision: 3 }] }))
+  await assert.rejects(bootstrap({ resource_binding, independent_ssh: 'true' }))
+})
+
 test('bootstrap 严格校验可信 SSH 资源绑定且拒绝未声明字段', async () => {
   const valid = bootstrapResponse()
   valid.session.resource_bindings = [runtimeResourceBinding()]
@@ -175,7 +207,7 @@ test('bootstrap 严格校验可信 SSH 资源绑定且拒绝未声明字段', as
   for (const mutate of [
     (value: Record<string, unknown>) => { value.kind = 'file_session' },
     (value: Record<string, unknown>) => { value.session_id = 'ses invalid' },
-    (value: Record<string, unknown>) => { value.platform = 'windows' },
+    (value: Record<string, unknown>) => { value.platform = 'unknown' },
     (value: Record<string, unknown>) => { value.bound_at = 'not-a-time' },
     (value: Record<string, unknown>) => { value.host_address = '192.0.2.1' },
     (value: Record<string, unknown>) => { delete value.ssh_profile_id },
@@ -202,7 +234,7 @@ test('bootstrap 严格校验可信 SSH Profile 绑定且冻结规范快照', asy
   for (const mutate of [
     (value: Record<string, unknown>) => { value.ssh_profile_name = '  ' },
     (value: Record<string, unknown>) => { value.ssh_profile_id = 'ssh invalid' },
-    (value: Record<string, unknown>) => { value.platform = 'windows' },
+    (value: Record<string, unknown>) => { value.platform = 'unknown' },
     (value: Record<string, unknown>) => { value.session_id = 'ses_not_allowed' },
     (value: Record<string, unknown>) => { delete value.host_id },
   ]) {

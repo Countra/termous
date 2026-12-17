@@ -42,6 +42,7 @@ export function phaseTitle(snapshot: UpdateSnapshot, text: UpdateWindowText) {
     installing: text.installing,
     error: text.updateFailed,
   }
+  if (snapshot.phase === 'up_to_date' && snapshot.check_reason) return text.noUpdate
   return titles[snapshot.phase]
 }
 
@@ -57,6 +58,11 @@ export function phaseDescription(snapshot: UpdateSnapshot, text: UpdateWindowTex
     preparing_install: text.preparingDescription,
     installing: text.installingDescription,
     error: text.errorDescription,
+  }
+  if (snapshot.phase === 'up_to_date') {
+    if (snapshot.check_reason === 'unpublished')
+      return snapshot.preferences.release_channel === 'beta' ? text.noPreview : text.noStable
+    if (snapshot.check_reason === 'ahead') return text.ahead
   }
   return descriptions[snapshot.phase]
 }
@@ -118,10 +124,20 @@ export function windowCopy(language: UpdateWindowLanguage) {
       minimize: 'Minimize',
       close: 'Close',
       later: 'Later',
+      skipVersion: 'Skip this version',
+      muteToday: 'Mute for today',
+      skipVersionHint: 'Stop reminders for this version. You can still update manually.',
+      muteTodayHint: 'Pause all update reminders until tomorrow.',
+      reminderFailed: 'Could not save the reminder setting. Check the current version and try again.',
       applicationVersion: 'App',
       system: 'System',
       unavailable: 'Unavailable',
-      githubRelease: 'View this release on GitHub',
+      releasePage: 'View release notes',
+      openDownloads: 'Download DMG',
+      noUpdate: 'No update available',
+      noPreview: 'No preview is currently available.',
+      noStable: 'No stable version is currently available.',
+      ahead: 'Your version is newer. You’ll be notified when a later version is available.',
       versionRoute: 'Current and target version',
       currentVersion: 'Current',
       targetVersion: 'Available',
@@ -174,10 +190,20 @@ export function windowCopy(language: UpdateWindowLanguage) {
     minimize: '最小化',
     close: '关闭',
     later: '稍后',
+    skipVersion: '忽略此版本',
+    muteToday: '今日不再提醒',
+    skipVersionHint: '不再提醒此版本，仍可手动更新。',
+    muteTodayHint: '今天不再弹出更新提醒，明天恢复。',
+    reminderFailed: '未能保存提醒设置，请确认当前版本后重试。',
     applicationVersion: '应用版本',
     system: '系统',
     unavailable: '暂不可用',
-    githubRelease: '在 GitHub 查看当前版本',
+    releasePage: '查看版本说明',
+    openDownloads: '下载 DMG',
+    noUpdate: '暂无可用更新',
+    noPreview: '暂未发布预览版。',
+    noStable: '暂未发布稳定版。',
+    ahead: '当前安装的版本更高，无需更新。',
     versionRoute: '当前版本与目标版本',
     currentVersion: '当前版本',
     targetVersion: '可用版本',

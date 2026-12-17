@@ -1,4 +1,4 @@
-import { Camera, Clipboard, Clock3, GitBranch, Hand, Keyboard, Maximize, MousePointer2, MousePointerClick, Move, Pause, Repeat2, ScanSearch, ScanLine, ScrollText, TextCursorInput } from 'lucide-react'
+import { AppWindow, BringToFront, Camera, Clipboard, Clock3, GitBranch, Hand, Keyboard, Maximize, Maximize2, Minus, MousePointer2, MousePointerClick, Move, Pause, Repeat2, Scaling, ScanSearch, ScanLine, ScrollText, TextCursorInput } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import type { Step, StepKind } from '#entities/desktop-workflow'
 
@@ -9,6 +9,9 @@ export const stepIcons = {
   'clipboard.set_text': Clipboard, resize: Maximize, capture: Camera, delay: Clock3,
   'image.wait': ScanSearch, 'image.assert': ScanLine, if: GitBranch, repeat: Repeat2, breakpoint: Pause,
   'ocr.read': ScrollText, 'ocr.wait': ScanSearch, 'ocr.assert': ScanLine,
+  'element.read': ScanLine, 'element.action': MousePointerClick,
+  'window.scope': AppWindow,
+  'window.maximize': Maximize2, 'window.minimize': Minus, 'window.restore': Scaling, 'window.activate': BringToFront,
 } satisfies Record<StepKind, typeof MousePointer2>
 
 export const stepGroups: { key: string; kinds: StepKind[] }[] = [
@@ -16,13 +19,16 @@ export const stepGroups: { key: string; kinds: StepKind[] }[] = [
   { key: 'keyboard', kinds: ['keyboard.key', 'keyboard.shortcut', 'keyboard.text', 'clipboard.set_text'] },
   { key: 'image', kinds: ['image.wait', 'image.assert', 'capture', 'resize'] },
   { key: 'ocr', kinds: ['ocr.read', 'ocr.wait', 'ocr.assert'] },
+  { key: 'elements', kinds: ['element.read', 'element.action'] },
   { key: 'flow', kinds: ['delay', 'if', 'repeat', 'breakpoint'] },
+  { key: 'windows', kinds: ['window.scope', 'window.restore', 'window.activate', 'window.maximize', 'window.minimize'] },
 ]
 
 export const stepLabel = (kind: StepKind, t: TFunction) => t(`desktopWorkflow.kinds.${kind.replace(/\./g, '_')}`, { defaultValue: kind })
 
 export function stepSummary(step: Step, t: TFunction): string {
   if (step.disabled) return t('desktopWorkflow.disabledStep')
+  if (step.kind === 'element.action' && step.element?.action) return t(`desktopWorkflow.elements.actions.${step.element.action.kind}`)
   if (Object.keys(step.bindings ?? {}).length) return t('desktopWorkflow.parameterizedStep')
   if (step.kind === 'delay') return `${step.delay_ms ?? 0} ms`
   if (step.kind === 'repeat') return t('desktopWorkflow.repeatCount', { count: step.iterations ?? 2 })

@@ -11,12 +11,12 @@
 
 .panel-header {
   display: flex;
-  min-height: 46px;
+  min-height: var(--workflow-panel-header-height, 46px);
   flex: 0 0 auto;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 9px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
@@ -59,6 +59,7 @@
   overflow: auto;
   padding: 12px 8px;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
 }
 
 .steps {
@@ -232,10 +233,15 @@
 }
 
 .branch {
-  min-width: 210px;
-  margin: 0 0 0 17px;
-  padding-left: 10px;
-  border-left: 1px solid var(--border-strong);
+  min-width: 0;
+  margin-inline-start: 14px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border-strong);
+}
+
+.branch .branch {
+  margin-inline-start: 4px;
+  padding-inline-start: 4px;
 }
 
 .branch[hidden] {
@@ -244,6 +250,7 @@
 
 .branch-header {
   display: flex;
+  min-width: 0;
   min-height: 34px;
   align-items: center;
   justify-content: space-between;
@@ -252,11 +259,21 @@
   font-size: 10px;
 }
 
+.branch-header > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.branch-header > button { flex: 0 0 auto; }
+
 .branch-toggle {
   display: flex;
   align-items: center;
   gap: 5px;
-  margin: 5px 0 0 14px;
+  margin-block-start: 5px;
+  margin-inline-start: 8px;
   padding: 4px 0;
   border: 0;
   color: var(--text-muted);
@@ -265,6 +282,8 @@
   font-size: 10px;
   cursor: pointer;
 }
+
+.branch .branch-toggle { margin-inline-start: 0; }
 
 .branch-toggle > span {
   margin-left: 4px;

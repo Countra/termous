@@ -37,6 +37,12 @@ function groupOrder(container: HTMLElement) {
   return within(container).getAllByRole('listitem').map(row => row.textContent)
 }
 
+async function findGroupRemovalDialog(name: string) {
+  // Ant Design 在测试环境为叠层弹窗复用标题 ID，通过可见标题定位所属弹窗。
+  const title = await screen.findByRole('heading', {name: `notes.removeGroup ${name}`})
+  return title.closest<HTMLElement>('[role="dialog"]')!
+}
+
 function dataTransfer() {
   const payload = new Map<string, string>()
   return {
@@ -157,16 +163,17 @@ it('新建分组使用独立输入，删除按打开确认时的版本提交', a
 
   const removeButton = within(dialog).getByRole('button', {name: 'notes.removeGroup Backups'})
   fireEvent.click(removeButton)
-  const cancelPopup = await screen.findByRole('region', {name: 'notes.removeGroup Backups'})
+  const cancelPopup = await findGroupRemovalDialog('Backups')
   fireEvent.click(within(cancelPopup).getByRole('button', {name: 'notes.cancel'}))
   await waitFor(() => expect(removeButton).toHaveFocus())
 
   fireEvent.click(removeButton)
-  const confirmation = await screen.findByText('notes.deleteGroupDescription')
+  const confirmation = await findGroupRemovalDialog('Backups')
+  expect(within(confirmation).getByText('notes.deleteGroupDescription')).toBeInTheDocument()
   catalog = [{...groups[0], name: 'Archives', revision: 2}, addition]
   view.rerender(library(1))
   await within(dialog).findByText('Archives')
-  fireEvent.click(within(confirmation.closest('[role="dialog"]') as HTMLElement).getByRole('button', {name: 'notes.remove'}))
+  fireEvent.click(within(confirmation).getByRole('button', {name: 'notes.remove'}))
   await waitFor(() => expect(api.removeGroup).toHaveBeenCalledExactlyOnceWith(groups[0]))
   expect(await within(dialog).findByText(/分组版本已更新/)).toBeInTheDocument()
 })
@@ -223,7 +230,7 @@ it('删除确认后立即移除分组，新建笔记保留内容并保存为未�
   fireEvent.click(within(nav).getByRole('button', {name: 'notes.manage'}))
   const dialog = await screen.findByRole('dialog')
   fireEvent.click(within(dialog).getByRole('button', {name: 'notes.removeGroup Backups'}))
-  const confirmation = await screen.findByRole('region', {name: 'notes.removeGroup Backups'})
+  const confirmation = await findGroupRemovalDialog('Backups')
   fireEvent.click(within(confirmation).getByRole('button', {name: 'notes.remove'}))
   await within(dialog).findByText('notes.noGroups')
   expect(within(nav).queryByRole('button', {name: groups[0].name})).toBeNull()

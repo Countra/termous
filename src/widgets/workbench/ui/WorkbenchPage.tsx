@@ -24,16 +24,13 @@ import {
   type TerminalSplitWorkspaceHandle,
   type TerminalAIReferenceProps,
 } from '#features/terminal'
-import {
-  CommandDispatchDock,
-  isCommandDispatchTaskTerminal,
-  useCommandDispatchRuntime,
-} from '#features/command-dispatch'
+import { CommandDispatchDock } from '#features/command-dispatch'
+import { formatSSHProfileEndpoint } from '#features/hosts'
 import type { AppTheme as ThemeMode } from '#common/contracts'
 import type { CodeSnippet } from '#entities/snippet'
 import type { ForwardInstance, ForwardStartRequest } from '#entities/forward'
 import type { Host } from '#entities/host'
-import type { Session } from '#entities/session'
+import { sessionInventorySignature, supportsSessionTool, type Session } from '#entities/session'
 import type { AgentConnectionReferenceProps } from '#entities/agent'
 import type {
   FileBookmark,
@@ -57,6 +54,7 @@ import { FirewallPanel, type FirewallGateway } from '#features/firewall'
 import {
   ProcessPanel,
   SystemMonitorPanel,
+  SystemInfoPanel as WorkbenchSystemInfoPanel,
   type ObservabilityGateway,
 } from '#features/observability'
 import { ServicePanel, type ServiceGateway } from '#features/service'
@@ -66,6 +64,7 @@ import {
   type WorkbenchFilesPathNavigationIntent,
 } from '#features/workbench-files'
 import {
+  canRefreshSessionInventory,
   canRetrySessionInventory,
   getAutomaticSessionInventoryDemand,
   getSessionInventoryVisibleScope,
@@ -79,8 +78,7 @@ import {
 } from '#features/session-tabs'
 import snippetStyles from './SnippetWorkbench.module.scss'
 import pageStyles from './WorkbenchPage.module.scss'
-import { parseDetailsTabKey, type DetailsTabKey } from '../model/workbenchDetails'
-import { formatWorkbenchTime } from '../model/workbenchFormatters'
+import { isWorkbenchDetailsTabAvailable, parseDetailsTabKey, type DetailsTabKey } from '../model/workbenchDetails'
 import type {
   WorkbenchFilesView,
   WorkbenchHostView,
@@ -102,7 +100,6 @@ import {
   SnippetVariablePrompt,
   WorkbenchSnippetPanel,
 } from './WorkbenchSnippetPanel'
-import { WorkbenchSystemInfoPanel } from './WorkbenchSystemInfoPanel'
 import { WorkbenchTerminalPanel } from './WorkbenchTerminalPanel'
 import { RelatedNotes } from '#features/notes'
 import type { NoteGateway, NoteResource } from '#entities/note'
@@ -158,7 +155,7 @@ export interface WorkbenchPageProps extends TerminalAIReferenceProps, AgentConne
   activeSession: Session | null
   actionBusy: boolean
   onOpenConnectionLauncher: () => void
-  onConnect: (hostId: string) => Promise<void>
+  onQuickConnectSSHProfile: (profileId: string) => Promise<unknown>
   onConnectSSHProfile: (sshProfileId: string) => Promise<void>
   onSelectSession: (sessionId: string) => void
   onDisconnect: (sessionId: string) => Promise<boolean>
@@ -203,7 +200,7 @@ export function WorkbenchPage({
   activeSession,
   actionBusy,
   onOpenConnectionLauncher,
-  onConnect,
+  onQuickConnectSSHProfile,
   onConnectSSHProfile,
   onSelectSession,
   onDisconnect,
@@ -229,7 +226,6 @@ export function WorkbenchPage({
   const { t } = useTranslation()
   const { modal, notification } = AntdApp.useApp()
   const { searchActive, clearActiveSearch, focusSession, sendTextToSession, captureSessionInputBinding } = useTerminalRuntime()
-  const commandDispatchRuntime = useCommandDispatchRuntime()
   const [commandDockOpen, setCommandDockOpen] = usePersistentBooleanState(
     'termous.ui.workbench.commandDispatchDockOpen.v1',
     false,
@@ -255,7 +251,7 @@ export function WorkbenchPage({
     cssVariableName: '--workbench-details-width',
     onExpand: expandDetailsPanel,
   })
-  const [detailsActiveTab, setDetailsActiveTab] = usePersistentJsonState<DetailsTabKey>(
+  const [preferredDetailsTab, setDetailsActiveTab] = usePersistentJsonState<DetailsTabKey>(
     'termous.ui.workbench.detailsActiveTab.v1',
     'overview',
     parseDetailsTabKey,
@@ -305,12 +301,9 @@ export function WorkbenchPage({
     'termous.ui.workbench.sessionTabPreferences.v1',
     sessionView.sessions,
   )
-  const [durationNow, setDurationNow] = useState(() => Date.now())
   const [renamingSessionId, setRenamingSessionId] = useState<string | null>(null)
   const [renameValue, setRenameValue] = useState('')
   const [colorSessionId, setColorSessionId] = useState<string | null>(null)
-  const [quickConnectOpen, setQuickConnectOpen] = useState(false)
-  const [quickConnectQuery, setQuickConnectQuery] = useState('')
   const [inventoryRequestView, setInventoryRequestView] = useState<SessionInventoryRequestView>({
     sessionId: '',
     loading: false,
@@ -318,18 +311,15 @@ export function WorkbenchPage({
     baselineSignature: '',
   })
   const selectedHost = hostView.hosts.find((host) => host.id === selectedHostId) ?? hostView.hosts[0]
+  const runtime = activeSession?.ssh_runtime
+  const detailsActiveTab = isWorkbenchDetailsTabAvailable(preferredDetailsTab, runtime)
+    ? preferredDetailsTab : 'overview'
   const activeSessionId = activeSession?.id
-  const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, detailsCollapsed)
-  const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, detailsCollapsed)
+  const inventoryHidden = !active || detailsCollapsed
+  const inventoryVisibleSessionId = getSessionInventoryVisibleScope(activeSession, detailsActiveTab, inventoryHidden)
+  const automaticInventorySessionId = getAutomaticSessionInventoryDemand(activeSession, detailsActiveTab, inventoryHidden)
 
-  useEffect(() => {
-    if (active) {
-      return
-    }
-    setQuickConnectOpen(false)
-    setQuickConnectQuery('')
-  }, [active])
-  const activeInventorySignature = sessionInventoryViewSignature(activeSession)
+  const activeInventorySignature = sessionInventorySignature(activeSession)
   inventoryVisibleSessionIdRef.current = inventoryVisibleSessionId
   inventoryVisibleSignatureRef.current = activeInventorySignature
   refreshInventoryRef.current = onRefreshInventory
@@ -347,10 +337,6 @@ export function WorkbenchPage({
       activeSession.status !== 'disconnected' &&
       (activeSession.status !== 'connected' || showRecentConnectionProgress),
   )
-  const [terminalSize, setTerminalSize] = useState({ cols: activeSession?.pty_cols ?? 120, rows: activeSession?.pty_rows ?? 32 })
-  const handleTerminalResize = useCallback((cols: number, rows: number) => {
-    setTerminalSize({ cols, rows })
-  }, [])
   const sessionHost = activeSession?.host_id ? hostView.hosts.find((host) => host.id === activeSession.host_id) : undefined
   const sessionSSHProfile = activeSession?.ssh_profile_id
     ? hostView.sshAccessProfiles.find((profile) => profile.id === activeSession.ssh_profile_id)
@@ -361,13 +347,13 @@ export function WorkbenchPage({
   )
   const aliasSessionIds = useMemo(
     () => sessionView.sessions
-      .filter((session) => session.kind === 'ssh')
+      .filter((session) => session.kind === 'ssh' && supportsSessionTool(session.ssh_runtime, 'aliases'))
       .map((session) => session.id),
     [sessionView.sessions],
   )
   const activeSessionIndex = activeSession ? visibleSessions.findIndex((session) => session.id === activeSession.id) : -1
   const sessionPositionLabel =
-    activeSessionIndex >= 0 ? `${activeSessionIndex + 1} / ${visibleSessions.length}` : '0'
+    activeSessionIndex >= 0 ? `${activeSessionIndex + 1} / ${visibleSessions.length}` : ''
   const sessionStateLabel = activeSessionClosing
     ? t('workbench.closingSession')
     : activeSession?.proxy_id && activeSession.phase === 'dialing'
@@ -377,16 +363,13 @@ export function WorkbenchPage({
     : activeSession?.phase
       ? t(`connection.phase.${activeSession.phase}`)
       : t(`status.${sessionStatus}`)
-  const targetLabel =
-    activeSession?.kind === 'local'
-      ? t('workbench.localTerminal')
-      : sessionHost
-        ? sessionSSHProfile
-          ? `${sessionSSHProfile.username}@${sessionSSHProfile.address}:${sessionSSHProfile.port}`
-          : t('workbench.connectionOverview.profileUnavailable')
-        : t('workbench.noHost')
-  const startedAt = activeSession?.started_at ? formatWorkbenchTime(activeSession.started_at) : t('fields.none')
-  const sessionDuration = formatSessionDuration(activeSession, durationNow, t('fields.none'))
+  const terminalConnection = activeSession?.kind === 'ssh' && sessionSSHProfile && sessionSSHProfile.host_id === activeSession.host_id
+    ? {
+        hostName: sessionHost?.name ?? hostView.hostAssets.find(host => host.id === activeSession.host_id)?.name,
+        profileName: sessionSSHProfile.name,
+        endpoint: formatSSHProfileEndpoint(sessionSSHProfile),
+      }
+    : undefined
   const terminalThemeMode = sessionView.terminalSettings.theme_mode === 'follow_app'
     ? theme
     : sessionView.terminalSettings.theme_mode
@@ -475,7 +458,6 @@ export function WorkbenchPage({
       }
     } catch (error) {
       if (
-        !shouldIgnoreInventoryRequestError(error) &&
         isSessionInventoryRequestCurrent(
           request,
           inventoryRequestRef.current,
@@ -486,7 +468,9 @@ export function WorkbenchPage({
         setInventoryRequestView({
           sessionId,
           loading: false,
-          error: error instanceof Error ? error.message : translateRef.current('workbench.systemInfo.requestFailed'),
+          error: shouldIgnoreInventoryRequestError(error)
+            ? ''
+            : error instanceof Error ? error.message : translateRef.current('workbench.systemInfo.requestFailed'),
           baselineSignature: request.baselineSignature,
         })
       }
@@ -556,10 +540,6 @@ export function WorkbenchPage({
     onSelectSession(sessionId)
     window.requestAnimationFrame(() => focusSession(sessionId))
   }, [focusSession, onSelectSession])
-  const commandTaskActive = Boolean(
-    commandDispatchRuntime.state.task
-    && !isCommandDispatchTaskTerminal(commandDispatchRuntime.state.task.status),
-  )
   const openRenameSession = useCallback(
     (session: Session) => {
       setRenamingSessionId(session.id)
@@ -661,17 +641,6 @@ export function WorkbenchPage({
       await onConnectSSHProfile(session.ssh_profile_id)
     },
     [actionBusy, onConnectSSHProfile],
-  )
-  const connectQuickHost = useCallback(
-    async (hostId: string) => {
-      if (actionBusy) {
-        return
-      }
-      setQuickConnectOpen(false)
-      setQuickConnectQuery('')
-      await onConnect(hostId)
-    },
-    [actionBusy, onConnect],
   )
   useEffect(() => {
     const sessionIds = sessionView.sessions.map((session) => session.id)
@@ -1123,12 +1092,6 @@ export function WorkbenchPage({
   )
 
   useEffect(() => {
-    if (activeSession) {
-      setTerminalSize({ cols: activeSession.pty_cols, rows: activeSession.pty_rows })
-    }
-  }, [activeSession])
-
-  useEffect(() => {
     const currentSessionIds = new Set(sessionView.sessions.map((session) => session.id))
     const clearReadyState = (sessionId: string) => {
       const timer = recentConnectionTimersRef.current.get(sessionId)
@@ -1276,15 +1239,6 @@ export function WorkbenchPage({
     }
   }, [activeSession?.id, closeTerminalSearch, pendingSearchRequest, terminalSearch.open, terminalSearch.sessionId])
 
-  useEffect(() => {
-    if (activeSession?.status !== 'connected') {
-      return undefined
-    }
-    setDurationNow(Date.now())
-    const timer = window.setInterval(() => setDurationNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [activeSession?.id, activeSession?.status])
-
   return (
     <>
       <section
@@ -1300,6 +1254,8 @@ export function WorkbenchPage({
           commandDock={(
             <CommandDispatchDock
               sessions={sessionView.sessions}
+              directory={{ hostAssets: hostView.hostAssets, groups: hostView.groups, localHostId: hostView.localHostId,
+                sshAccessProfiles: hostView.sshAccessProfiles, sessions: sessionView.sessions }}
               hosts={hostView.hosts}
               activeSession={activeSession}
               terminalSettings={sessionView.terminalSettings}
@@ -1310,28 +1266,26 @@ export function WorkbenchPage({
           )}
           commandDockOpen={commandDockOpen}
           commandDockHeight={commandDockHeight}
-          commandTaskActive={commandTaskActive}
-          commandTargetCount={commandDispatchRuntime.state.task?.total_targets ?? 0}
           sessionTabs={(
             <WorkbenchSessionTabs
               getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
               onReferenceAgentConnection={onReferenceAgentConnection}
               sessions={visibleSessions}
               hosts={hostView.hosts}
+              hostAssets={hostView.hostAssets}
+              localHostId={hostView.localHostId}
+              sshAccessProfiles={hostView.sshAccessProfiles}
+              active={active}
               activeSessionId={activeSession?.id}
               actionBusy={actionBusy}
               preferences={sessionTabPreferences}
               closingSessionIds={closingSessionIds}
               colorSessionId={colorSessionId}
               draggingSessionId={terminalTabDrag?.dragging ? terminalTabDrag.sessionId : null}
-              quickConnectOpen={quickConnectOpen}
-              quickConnectQuery={quickConnectQuery}
               suppressNextClickRef={suppressNextTabClickRef}
               getHostIconUrl={getHostIconUrl}
               resolveTitle={resolveSessionTitle}
-              onQuickConnectOpenChange={setQuickConnectOpen}
-              onQuickConnectQueryChange={setQuickConnectQuery}
-              onQuickConnect={connectQuickHost}
+              onQuickConnect={onQuickConnectSSHProfile}
               onOpenConnectionLauncher={onOpenConnectionLauncher}
               onMenuAction={handleSessionTabMenuAction}
               onColorPopoverOpenChange={(sessionId, open) => {
@@ -1362,11 +1316,8 @@ export function WorkbenchPage({
           dragPoint={terminalTabDrag?.dragging ? terminalTabDrag.point : null}
           search={terminalSearch}
           sessionPositionLabel={sessionPositionLabel}
-          targetLabel={targetLabel}
+          connection={terminalConnection}
           sessionStateLabel={sessionStateLabel}
-          startedAt={startedAt}
-          sessionDuration={sessionDuration}
-          terminalSize={terminalSize}
           onOpenConnectionLauncher={onOpenConnectionLauncher}
           onOpenAgentSettings={onOpenAgentSettings}
           getAgentReferenceSnapshot={getAgentReferenceSnapshot}
@@ -1378,7 +1329,6 @@ export function WorkbenchPage({
           onToggleSearchRegex={toggleSearchRegex}
           onCloseSearch={closeTerminalSearch}
           onSelectSession={onSelectSession}
-          onResize={handleTerminalResize}
           onReconnectSession={reconnectSession}
           onSearchSession={requestSessionSearch}
           onTerminalCleared={handleTerminalCleared}
@@ -1390,6 +1340,7 @@ export function WorkbenchPage({
 
       <WorkbenchDetailsPanel
         activeKey={detailsActiveTab}
+        runtime={runtime}
         collapsed={detailsCollapsed}
         resizing={detailsPanelResize.resizing}
         onActiveKeyChange={setDetailsActiveTab}
@@ -1453,19 +1404,21 @@ export function WorkbenchPage({
                 requesting={currentInventoryRequestView.loading}
                 requestError={currentInventoryRequestView.error}
                 onRetry={() => {
-                  if (activeSessionId && (
-                    canRetrySessionInventory(activeSession) || currentInventoryRequestView.error
+                  if (activeSessionId && activeSessionId === inventoryVisibleSessionId && !currentInventoryRequestView.loading && (
+                    canRefreshSessionInventory(activeSession) || canRetrySessionInventory(activeSession) || currentInventoryRequestView.error
                   )) {
                     void requestSessionInventory(activeSessionId, true)
                   }
                 }}
               />
           ),
-          monitor: (
+          monitor: (slot) => (
               <SystemMonitorPanel
+                slot={slot}
                 api={observabilityGateway}
-                session={activeSession}
-                enabled={active && detailsActiveTab === 'monitor' && !detailsCollapsed}
+                sessions={sessionView.sessions}
+                activeSessionId={activeSessionId}
+                visible={active && detailsActiveTab === 'monitor' && !detailsCollapsed}
                 theme={theme}
                 inventoryRequesting={currentInventoryRequestView.loading}
                 inventoryRequestError={currentInventoryRequestView.error}
@@ -1606,27 +1559,6 @@ function shortId(id: string) {
   return id.length > 8 ? id.slice(0, 8) : id
 }
 
-function formatSessionDuration(session: Session | null, now: number, fallback: string) {
-  if (!session) {
-    return fallback
-  }
-  const start = Date.parse(session.connected_at ?? session.started_at)
-  if (Number.isNaN(start)) {
-    return fallback
-  }
-  const end = session.status === 'connected' ? now : Date.parse(session.ended_at ?? session.connected_at ?? session.started_at)
-  if (Number.isNaN(end) || end < start) {
-    return fallback
-  }
-  const totalSeconds = Math.floor((end - start) / 1000)
-  const days = Math.floor(totalSeconds / 86400)
-  const hours = Math.floor((totalSeconds % 86400) / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  const clock = `${padDurationPart(hours)}:${padDurationPart(minutes)}:${padDurationPart(seconds)}`
-  return days > 0 ? `${days}d ${clock}` : clock
-}
-
 function normalizeSessionBadgeStatus(status: string): 'connecting' | 'connected' | 'disconnected' | 'failed' {
   if (status === 'waiting_host_trust') {
     return 'connecting'
@@ -1637,22 +1569,10 @@ function normalizeSessionBadgeStatus(status: string): 'connecting' | 'connected'
   return 'disconnected'
 }
 
-function padDurationPart(value: number) {
-  return String(value).padStart(2, '0')
-}
-
 function shouldIgnoreInventoryRequestError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false
   }
   const code = (error as { code?: string }).code
   return code === 'REQUEST_ABORTED' || code === 'REQUEST_SUPERSEDED'
-}
-
-function sessionInventoryViewSignature(session: Session | null) {
-  return [
-    session?.inventory_status ?? 'idle',
-    session?.inventory_message ?? '',
-    session?.linux_system_info?.collected_at ?? '',
-  ].join('\u0000')
 }

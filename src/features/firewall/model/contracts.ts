@@ -12,6 +12,8 @@ import type {
   FirewallSnapshot,
 } from '#entities/firewall'
 
+import type { Session } from '#entities/session'
+
 interface FirewallRequestOptions {
   signal?: AbortSignal
 }
@@ -69,6 +71,7 @@ export interface FirewallGateway {
 
 export interface FirewallSessionContext {
   id: string
+  ssh_runtime?: Session['ssh_runtime']
   kind: 'ssh' | 'local'
   status: string
 }

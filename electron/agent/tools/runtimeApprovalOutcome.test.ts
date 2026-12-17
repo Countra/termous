@@ -4,8 +4,8 @@ import { runtimeToolFailureCode, runtimeToolOutcome } from './runtimeToolOutcome
 import { runtimeToolNavigation } from './runtimeToolNavigation.ts'
 
 const name = 'termous.desktops.control.acquire'
-const receipt = (data: Record<string, unknown>) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }],
-  details: { kind: 'mcp', originalToolName: name, result: { content: [], structuredContent: data, isError: false } } })
+const receipt = (data: Record<string, unknown>, tool = name) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }],
+  details: { kind: 'mcp', originalToolName: tool, result: { content: [], structuredContent: data, isError: false } } })
 
 test('真实的审批后执行冲突保留领域错误码，并立即采用占用恢复导航', () => {
   for (const code of ['desktop_control_locked', 'desktop_control_already_held']) {
@@ -35,4 +35,22 @@ test('通用审批与工作流报告使用同一冲突语义，不从远端正�
     ['termous.desktop_workflows.runs.get', { report: { approval } }],
   ] as const) assert.equal(runtimeToolFailureCode(tool, data), 'fixture_conflict')
   assert.equal(runtimeToolFailureCode('termous.commands.get', { output: { approval }, text: JSON.stringify(approval) }), undefined)
+})
+
+test('控件动作按回执识别审批失败、进行中和已派发状态', () => {
+  const action = 'termous.desktops.elements.action'
+  const query = 'termous.desktops.elements.operations.get'
+  const denied = { element_operation: { delivery: 'not_dispatched', reason: 'approval_rejected' } }
+  assert.equal(runtimeToolFailureCode(action, denied), 'approval_rejected')
+  assert.equal(runtimeToolOutcome(action, denied), 'failed')
+  const navigation = runtimeToolNavigation(action, receipt(denied, action))!
+  assert.equal(navigation.recovery, true)
+  assert.match(navigation.guidance, /等待用户处理/u)
+  assert.equal(runtimeToolOutcome(query, { element_operation: { pending: true } }), 'pending')
+  for (const delivery of ['delivered', 'confirmed']) {
+    assert.equal(runtimeToolOutcome(query, { element_operation: { delivery } }), 'settled')
+  }
+  assert.equal(runtimeToolFailureCode(query, { element_operation: { delivery: 'uncertain', reason: 'desktop_element_option_not_found' } }),
+    'desktop_input_uncertain')
+  assert.equal(runtimeToolOutcome('termous.files.read_text', denied), 'unknown')
 })

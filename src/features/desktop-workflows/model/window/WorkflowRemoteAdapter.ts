@@ -1,15 +1,16 @@
 import { isWorkflowDetachedCommand, isWorkflowDetachedMedia, isWorkflowDetachedNoArgumentAction, workflowDetachedActions, workflowDetachedInputs,
-  type WorkflowDetachedCommand, type WorkflowDetachedMedia } from '#common/contracts'
+  type WorkflowDetachedCommand, type WorkflowDetachedMedia, type WorkflowWindowSelection, type WindowResolution } from '#common/contracts'
 import { TermousApiError } from '#shared/api'
 import type { DetachedClient } from '#shared/detached-window'
-import type { Asset, ImageTarget, Located, Preview, Snapshot } from '#entities/desktop-workflow'
+import type { Asset, ImageTarget, Located, Preview, PreviewStepResult, Snapshot } from '#entities/desktop-workflow'
 import { analysisRemoteGateway } from '#entities/screen-analysis'
 import type { WorkflowActions, WorkflowFailure, WorkflowMediaGateway, WorkflowSurfaceModel } from '../workspace/types'
+import { applyWindowSelection } from '../windows'
 
 interface Echo { sequence: number; command: WorkflowDetachedCommand }
 export class WorkflowRemoteAdapter {
   private sequence = 0
-  private echoes = new Map<string, Echo>()
+  private echoes: Echo[] = []
   private inputs: { id: string; command: WorkflowDetachedCommand }[] = []
   private sendingInputs?: Promise<void>
   private inputFailed = false
@@ -50,9 +51,9 @@ export class WorkflowRemoteAdapter {
   }
   connect(model: Omit<WorkflowSurfaceModel, 'actions'>, acknowledged: number): WorkflowSurfaceModel {
     this.sequence = Math.max(this.sequence, acknowledged)
-    for (const [key, echo] of this.echoes) if (echo.sequence <= acknowledged) this.echoes.delete(key)
+    this.echoes = this.echoes.filter(echo => echo.sequence > acknowledged)
     let next = structuredClone(model)
-    for (const echo of [...this.echoes.values()].sort((a, b) => a.sequence - b.sequence)) next = optimistic(next, echo.command)
+    for (const echo of this.echoes) next = optimistic(next, echo.command)
     const actions = Object.fromEntries(workflowDetachedActions.map(name => [name, (...suppliedArgs: unknown[]) => {
       if (!this.interactive) return this.failed('detached_editor_inactive')
       // 只序列化契约声明的业务参数，避免按钮或对话框事件泄漏到 IPC。
@@ -63,11 +64,14 @@ export class WorkflowRemoteAdapter {
       if (!isWorkflowDetachedCommand(command)) return this.failed('workflow_command_invalid')
       let operation: Promise<unknown>
       if (input) {
-        const key = `${owner}:${name}`
-        const previous = this.echoes.get(key)?.command
-        const echo = previous && ['change', 'changeRun', 'presentation'].includes(name)
-          ? { ...command, args: [{ ...previous.args[0] as object, ...args[0] as object }] } : command
-        this.echoes.set(key, { sequence: command.inputSequence!, command: echo }); this.changed()
+        const last = this.echoes[this.echoes.length - 1]?.command
+        const merge = last?.name === name && last.owner === owner && name !== 'windowSelection'
+        // 选窗会改写流程定义，只合并相邻输入，避免旧定义跨过选窗覆盖新规则。
+        const echo = merge && ['change', 'changeRun', 'presentation'].includes(name)
+          ? { ...command, args: [{ ...last.args[0] as object, ...args[0] as object }] } : command
+        if (merge) this.echoes.pop()
+        this.echoes.push({ sequence: command.inputSequence!, command: echo })
+        this.changed()
         this.inputs.push({ id: crypto.randomUUID(), command })
         operation = this.flushInputs(false)
       } else operation = this.flushInputs(false).then(() => this.request('command', command, undefined, name === 'exchange' ? 360000 : 120000))
@@ -78,6 +82,35 @@ export class WorkflowRemoteAdapter {
     return this.model
   }
   readonly media: WorkflowMediaGateway = {
+    elements: {
+      sources: signal => this.elementRequest({ operation: 'sources' }, signal),
+      resolveWindows: async (windows, signal) => {
+        signal?.throwIfAborted()
+        const id = crypto.randomUUID()
+        const cancel = () => { void this.mediaRequest({ kind: 'window-rules-cancel', id }).catch(this.report) }
+        signal?.addEventListener('abort', cancel, { once: true })
+        try {
+          const result = await this.mediaRequest({ kind: 'window-rules', id, windows }) as WindowResolution[]
+          signal?.throwIfAborted()
+          return result
+        } finally {
+          signal?.removeEventListener('abort', cancel)
+        }
+      },
+      open: target => this.elementRequest({ operation: 'open', target }),
+      close: id => this.elementRequest({ operation: 'close', id }),
+      inspect: (id, screenshot_id, signal) => this.elementRequest({ operation: 'inspect', id, screenshot_id }, signal),
+      resolve: (id, selector, signal) => this.elementRequest({ operation: 'resolve', id, selector }, signal),
+      read: (id, selector, signal) => this.elementRequest({ operation: 'read', id, selector }, signal),
+      write: (id, input) => this.elementRequest({ operation: 'write', id, input }),
+      receipt: (id, client_request_id, signal) => this.elementRequest({ operation: 'receipt', id, client_request_id }, signal),
+      capture: async (id, signal) => {
+        const { metadata, screenshotID, ...binary } = await this.elementRequest<Binary & {
+          metadata: Snapshot['metadata']; screenshotID: string
+        }>({ operation: 'capture', id }, signal)
+        return { metadata, screenshotID, blob: blob(binary) }
+      },
+    },
     importAsset: async (id, hash, signal) => {
       signal?.throwIfAborted()
       const result = await this.mediaRequest({ kind: 'import-asset', id, hash }) as Binary
@@ -109,16 +142,40 @@ export class WorkflowRemoteAdapter {
     }),
     openPreview: (session, generation, target) => this.mediaRequest(target ? { kind: 'open-host', target } : { kind: 'open', session, generation }) as Promise<Preview>,
     closePreview: async id => { await this.mediaRequest({ kind: 'close', id }) },
+    restorePreviewWindow: async (id, signal) => {
+      signal?.throwIfAborted()
+      await this.mediaRequest({ kind: 'restore-window', id })
+      signal?.throwIfAborted()
+    },
+    executePreviewStep: async (id, input, signal) => {
+      signal?.throwIfAborted()
+      try { await this.flushInputs(false) }
+      catch {
+        signal?.throwIfAborted()
+        this.report()
+        throw new TermousApiError('工作流草稿同步失败', 'desktop_workflow_draft_sync_failed', 409)
+      }
+      signal?.throwIfAborted()
+      const result = await this.mediaRequest({ kind: 'execute-step', id, input: { ...input } }, { timeout: 150_000, waitForHandoff: false })
+      signal?.throwIfAborted()
+      return result as PreviewStepResult
+    },
     upload: async blob => this.mediaRequest({ kind: 'upload', type: blob.type, bytes: await blob.arrayBuffer() }) as Promise<Asset>,
     asset: async (id, signal) => {
       signal?.throwIfAborted()
       const result = await this.mediaRequest({ kind: 'asset', id }) as Binary
       signal?.throwIfAborted(); return blob(result)
     },
-    capture: async (id, signal) => {
+    capture: async (id, signal, scene) => {
       signal?.throwIfAborted()
-      const result = await this.mediaRequest({ kind: 'capture', id }) as Binary & Pick<Snapshot, 'metadata'>
+      const result = await this.mediaRequest({ kind: 'capture', id, scene }) as Binary & Pick<Snapshot, 'metadata'>
       signal?.throwIfAborted(); return { metadata: result.metadata, blob: blob(result) }
+    },
+    windowPoint: async (id, screenshot, point, signal) => {
+      signal?.throwIfAborted()
+      const result = await this.mediaRequest({ kind: 'window-point', id, screenshot, ...point })
+      signal?.throwIfAborted()
+      return result as import('#entities/desktop-workflow').Target
     },
     match: async (id, target: ImageTarget, signal) => {
       signal?.throwIfAborted()
@@ -126,10 +183,16 @@ export class WorkflowRemoteAdapter {
       signal?.throwIfAborted(); return { capture: result.capture, result: result.result, image: blob(result) }
     },
   }
-  private mediaRequest(payload: WorkflowDetachedMedia) {
+  private async elementRequest<T>(request: Extract<WorkflowDetachedMedia, { kind: 'elements' }>['request'], signal?: AbortSignal) {
+    signal?.throwIfAborted()
+    const result = await this.mediaRequest({ kind: 'elements', request })
+    signal?.throwIfAborted()
+    return result as T
+  }
+  private mediaRequest(payload: WorkflowDetachedMedia, { timeout = 120_000, waitForHandoff = true } = {}) {
     if (!isWorkflowDetachedMedia(payload)) return Promise.reject(new Error('workflow_media_invalid'))
-    const task = this.request('binary', payload, undefined, 120000)
-    this.trackMediaTask(task)
+    const task = this.request('binary', payload, undefined, timeout)
+    if (waitForHandoff) this.trackMediaTask(task)
     return task
   }
   readonly trackMediaTask = (task: Promise<unknown>) => {
@@ -150,6 +213,7 @@ function optimistic(model: Omit<WorkflowSurfaceModel, 'actions'>, command: Workf
   switch (command.name) {
     case 'change': if (state.draft && state.draft.editingID === command.owner) { state.draft = { ...state.draft, ...arg as object }; state.dirty = true }; break
     case 'selectStep': state.selected = arg as string | undefined; break
+    case 'windowSelection': Object.assign(state, applyWindowSelection(state, arg as WorkflowWindowSelection)); break
     case 'view': state.view = arg as WorkflowSurfaceModel['state']['view']; break
     case 'target': state.chosenTarget = arg as WorkflowSurfaceModel['target']; model.target = state.chosenTarget
       if (model.execution.launch && !model.execution.launch.request) model.execution.launch.target = model.target

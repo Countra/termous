@@ -1,6 +1,7 @@
 import { capabilityValue, runtimeCapability } from './runtimeCapabilityCatalog.ts'
 import { isRecord } from '../contracts/validation.ts'
 import { runtimeApprovalFailure, runtimeToolApprovals } from '../contracts/runtimeToolResult.ts'
+import { desktopElementFailureCode, readDesktopElementReceipt } from '../contracts/desktopElementTools.ts'
 
 export type ToolOutcome = 'failed' | 'waiting' | 'pending' | 'settled' | 'unknown'
 const pending = new Set(['preparing', 'queued', 'running', 'pending', 'connecting', 'reconnecting', 'starting', 'stopping', 'cancelling', 'executing', 'validating', 'verifying', 'enqueued', 'interrupting'])
@@ -13,6 +14,8 @@ export function runtimeToolFailureCode(name: string, data: Record<string, unknow
   if (isRecord(data.error)) return typeof data.error.code === 'string' ? data.error.code.slice(0, 128) : 'tool_failed'
   const approval = runtimeApprovalFailure(name, data)
   if (approval) return approval
+  const elementFailure = desktopElementFailureCode(readDesktopElementReceipt(name, data))
+  if (elementFailure) return elementFailure
   for (const path of runtimeCapability(name)?.evidence?.states ?? []) {
     const state = capabilityValue(data, path)
     if (!isFailedToolState(state)) continue
@@ -30,6 +33,9 @@ export function runtimeToolFailureCode(name: string, data: Record<string, unknow
 export function runtimeToolOutcome(name: string, data: Record<string, unknown>, isError = false): ToolOutcome {
   if (runtimeToolFailureCode(name, data, isError)) return 'failed'
   if (runtimeToolApprovals(name, data).some((approval) => ['pending', 'waiting', 'dispatching'].includes(String(approval.state)))) return 'waiting'
+  const element = readDesktopElementReceipt(name, data)
+  if (element?.pending) return 'pending'
+  if (element?.delivery === 'confirmed' || element?.delivery === 'delivered') return 'settled'
   const evidence = runtimeCapability(name)?.evidence
   const states = (evidence?.states ?? []).map((path) => capabilityValue(data, path)).filter((state): state is string => typeof state === 'string')
   if (states.some((state) => state === 'paused' || state.startsWith('waiting'))) return 'waiting'

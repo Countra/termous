@@ -1,13 +1,13 @@
 import { useContext, useMemo, type ReactNode } from 'react'
-import { Empty } from 'antd'
 import { useTranslation } from 'react-i18next'
+import { WorkspaceEmptyState } from '#shared/ui'
 import type { CodingAgentHistoryWindow } from '#entities/coding-agent'
 import { codingAgentSourceKey, type CodingAgentFailure } from '#common/coding-agent'
 import { codingAgentViewPrefix, isCodingAgentTurnBetweenOutputs } from '../../model/timeline'
 import { turnPresentations, formatWorkDuration } from '../../model/turnPresentation'
 import { CodingAgentWork } from './CodingAgentWork'
 import { finalFileChanges } from '../../model/fileChanges'
-import { ArrowDown, ChevronDown, ChevronUp, LoaderCircle, RotateCw } from 'lucide-react'
+import { ArrowDown, ChevronDown, ChevronUp, LoaderCircle, MessageSquareCode, RotateCw } from 'lucide-react'
 import { useTimelineScroll } from './useTimelineScroll'
 import { useTimelineGroups } from './useTimelineGroups'
 import { CodingAgentMessage } from './CodingAgentMessage'
@@ -23,10 +23,12 @@ import { CodingAgentSubagentActivity } from '../subagents/CodingAgentSubagentAct
 import { CodingAgentActivityText } from './CodingAgentActivityText'
 import styles from './CodingAgentTimeline.module.scss'
 
-export function CodingAgentTimeline({ history, reading, older, olderStatus, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, failure, failed, emptyDescription, ...context }: CodingAgentMessageContext & {
+export function CodingAgentTimeline({ history, reading, older, olderStatus, newer, latest, processViews, showReasoningSummaries = false, awaitingTurn = false, activeTurnId, failure, failed, emptyDescription, canCompose, historyUnavailable, ...context }: CodingAgentMessageContext & {
   history?: CodingAgentHistoryWindow; reading: boolean; older: () => Promise<void>; newer?: () => Promise<void>; latest?: () => void; processViews?: Map<string, boolean>; showReasoningSummaries?: boolean
   awaitingTurn?: boolean; activeTurnId?: string; failure?: CodingAgentFailure; failed?: boolean
   emptyDescription?: string
+  canCompose?: boolean
+  historyUnavailable?: boolean
   olderStatus?: 'loading' | 'failed'
 }) {
   const { t, i18n } = useTranslation()
@@ -128,16 +130,21 @@ export function CodingAgentTimeline({ history, reading, older, olderStatus, newe
     timelineRows.splice(position, 0, <CodingAgentTurnFailure key={`failure:${currentFailure?.turn_id || context.session}`} failure={currentFailure}
       onExpand={expanded => { if (expanded) scroll.holdPosition() }} />)
   }
-  return <div className={styles.viewport}><div ref={scroll.ref} className={styles.timeline} tabIndex={0} role="region" aria-label={t('codingAgent.history')} aria-busy={reading}
+  const hasOlder = !!history?.next_cursor || !!history?.paging?.older.length
+  const empty = !!history && !hasOlder && !history.latestEvicted && !reading && !thinking && !showFailure && !historyUnavailable && !timelineRows.some(Boolean)
+  const showPrompt = canCompose && !emptyDescription && !history?.items.length
+  return <div className={styles.viewport}><div ref={scroll.ref} className={styles.timeline} data-empty={empty || undefined} tabIndex={0} role="region" aria-label={t('codingAgent.history')} aria-busy={reading}
     onScroll={scroll.onScroll} onWheel={event => { if (event.deltaY !== 0 && event.target instanceof Element && event.currentTarget === event.target.closest('[tabindex="0"]')) scroll.scrollEdge(event.deltaY < 0 ? 'older' : 'newer') }}
     onKeyDown={event => { if (event.target !== event.currentTarget) return; if (['Home', 'PageUp', 'ArrowUp'].includes(event.key)) scroll.scrollEdge('older'); else if (['End', 'PageDown', 'ArrowDown'].includes(event.key)) scroll.scrollEdge('newer') }}>
     <div ref={scroll.content} className={styles.column}>
-      {(history?.next_cursor || !!history?.paging?.older.length) && <button type="button" className={styles['page-link']} disabled={reading}
+      {hasOlder && <button type="button" className={styles['page-link']} disabled={reading}
         aria-live="polite" onClick={() => scroll.loadPage('older')}>
         {olderStatus === 'loading' ? <LoaderCircle className={styles.spinner} size={14} aria-hidden="true" /> : olderStatus === 'failed' ? <RotateCw size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
         {t(olderStatus === 'loading' ? 'codingAgent.loadingOlderHistory' : olderStatus === 'failed' ? 'codingAgent.retryOlderHistory' : 'codingAgent.loadOlderHistory')}
       </button>}
-      {!history?.items.length && !reading && !thinking && !showFailure && <div className={styles.empty}><Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={emptyDescription ?? t('codingAgent.empty')} /></div>}
+      {empty && <WorkspaceEmptyState className={styles.empty} icon={<MessageSquareCode size={24} strokeWidth={1.65} aria-hidden="true" />}
+        title={emptyDescription ?? t(showPrompt ? 'codingAgent.emptyTitle' : 'codingAgent.empty')}
+        description={showPrompt ? t('codingAgent.emptyHint') : undefined} />}
       {timelineRows}
       {thinking && !thinkingProcess && <div className={styles.thinking} role="status">
         <CodingAgentActivityText>{t('codingAgent.thinking')}</CodingAgentActivityText>

@@ -10,7 +10,7 @@ import { noteTagFilterCapability, ungroupedNotes, type NoteFilters } from '../mo
 import { useRemoteNotes } from '../model/useRemoteNotes'
 import { RemoteFeedback } from './RemoteFeedback'
 import { RemoteNoteCatalog } from './RemoteNoteCatalog'
-import styles from './RemoteNotes.module.scss'
+import styles from './RemoteLibrary.module.scss'
 
 interface Props {
   client: RemoteClient
@@ -31,7 +31,7 @@ const minReaderWidth = 420
 
 export function RemoteNotesWorkspace({ contextName, active = true, connected = true, ...props }: Props) {
   const [navigation, setNavigation] = useState<Navigation>({ query: '', groupId: '', tag: '', pages: [0], noteId: '' })
-  return <section className={styles.workspace} hidden={!active} aria-label={props.copy.notes}>
+  return <section className={styles.workspace} data-embedded={contextName === undefined} hidden={!active} aria-label={props.copy.notes}>
     {contextName !== undefined && <header className={styles['workspace-header']}>
       <div className={styles.heading}><span className={styles['heading-mark']}><BookOpen size={21} strokeWidth={1.65} aria-hidden="true" /></span>
         <div><h1>{props.copy.notes}</h1><span title={contextName}>{contextName}</span></div>

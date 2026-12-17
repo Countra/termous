@@ -4,7 +4,8 @@ import { Cable, Layers3, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { SkillInstallBridge, SkillSessionTarget } from '#common/contracts'
 import type { CodingAgentGateway, CodexMcpGateway } from '#entities/coding-agent'
-import { SkillChangeReview } from '#shared/skill-installation'
+import { SkillChangeReview, SkillOperationFeedback } from '#shared/skill-installation'
+import { FeedbackMessage, FeedbackMessageScope } from '#shared/ui'
 import { useCodingAgentMcpStatus, type McpIntegrationConfiguration } from '../../model/useCodingAgentMcpStatus'
 import { useCodingAgentSkillsStatus } from '../../model/useCodingAgentSkillsStatus'
 import { CodingAgentPopover } from '../primitives/CodingAgentPopover'
@@ -54,7 +55,8 @@ export function CodingAgentIntegrations({ gateway, bridge, target, loaded, activ
   const skillsTone = skills.state === 'installed' ? 'positive'
     : skills.state === 'update' || skills.state === 'attention' || skills.state === 'unavailable' ? 'attention' : 'muted'
   const canManageMcp = authorization && gateway.mcpConfiguration && gateway.mcpAction && target.engine_id === 'codex'
-  const skillsLabel = t(`codingAgent.integrations.skills.${skills.state}`)
+  const uninstallPending = Boolean(skills.row?.removal_pending)
+  const skillsLabel = t(uninstallPending ? 'settings.mcp.skills.manage.summaryUninstall' : `codingAgent.integrations.skills.${skills.state}`)
   const title = t('codingAgent.integrations.entryTitle')
 
   useEffect(() => {
@@ -126,6 +128,14 @@ export function CodingAgentIntegrations({ gateway, bridge, target, loaded, activ
       onOpenMCP={openSettings} onClose={() => setView('details')} />}
     {active && view === 'details' && reviewingSkills && <SkillChangeReview plan={skills.change.plan}
       onApply={replace => { void skills.change.applyReview(replace) }} onClose={skills.change.closeReview} />}
+    <SkillOperationFeedback active={active} feedback={skills.change.feedback} onDismiss={skills.change.dismissFeedback} />
+    {expanded && selected.key === 'skills' && !skills.change.feedback && skills.inspectionError && (
+      <FeedbackMessageScope scope={id}>
+        <FeedbackMessage type={uninstallPending ? 'warning' : 'error'}
+          title={uninstallPending ? skillsLabel : t('settings.mcp.skills.checkFailed')}
+          description={t(uninstallPending ? 'settings.mcp.skills.manage.removal.retryInSettings' : `settings.mcp.skills.errors.${skills.inspectionError}`)} />
+      </FeedbackMessageScope>
+    )}
   </>
 }
 

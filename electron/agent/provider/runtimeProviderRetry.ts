@@ -15,6 +15,7 @@ import type { RuntimeRetryEvent } from '../contracts/runtimeEvents.ts'
 export type RuntimeRetryActivity = Omit<RuntimeRetryEvent, 'assistant_message_id' | 'purpose' | 'after_part_sequence'>
 
 export interface RuntimeProviderRetryOptions {
+  singleUse?: boolean
   onActivity?(activity: RuntimeRetryActivity): Promise<void> | void
   onDiscardedUsage?(usage: RuntimeUsage): Promise<void> | void
   onFailedAttempt?(message: AssistantMessage): Promise<void> | void
@@ -170,7 +171,8 @@ export function createRuntimeRetryStreamFunction(
       if ('error' in settled) throw settled.error
       const stream = settled.stream
       for await (const event of stream) {
-        if (event.type === 'done' || event.type === 'error') continue
+        // 单次读值请求只交付最终消息。断流前转发的增量会立即落入事件历史，无法在失败后撤回。
+        if (options.singleUse || event.type === 'done' || event.type === 'error') continue
         hasOutput ||= hasRuntimeAssistantOutput(event.partial)
           || ((event.type === 'text_delta' || event.type === 'thinking_delta') && event.delta.length > 0)
           || event.type === 'toolcall_start' || event.type === 'toolcall_delta' || event.type === 'toolcall_end'
@@ -187,6 +189,10 @@ export function createRuntimeRetryStreamFunction(
         }
       }
       const message = await stream.result()
+      if (options.singleUse && (message.stopReason === 'error' || message.stopReason === 'aborted')) {
+        // 上游错误可能回显整段请求。单次读值只保留错误分类，也不进入自动重试。
+        return { ...message, content: [], errorMessage: runtimeProviderFailure(message.errorMessage).code }
+      }
       previous = message
       previousAccounted = false
       if (message.stopReason !== 'error') return message
@@ -212,7 +218,7 @@ export function createRuntimeRetryStreamFunction(
     const run = async () => {
       let message: AssistantMessage
       try {
-        message = await retryAssistantCall(produce, retryPolicy, retrySignal, {
+        message = options.singleUse ? await produce() : await retryAssistantCall(produce, retryPolicy, retrySignal, {
           onRetryScheduled: async (_nextAttempt, _maximum, delayMs, detail) => {
             errorMessage = previous?.errorMessage ?? detail
             if (options.onFailedAttempt && previous) {
@@ -261,7 +267,9 @@ export function createRuntimeRetryStreamFunction(
       }
       output.end()
     }
-    void run().catch((error) => output.fail(error))
+    void run().catch((error: unknown) => output.fail(options.singleUse
+      ? new Error(runtimeProviderFailure(error instanceof Error ? error.message : undefined).code)
+      : error))
     return output
   }
 }

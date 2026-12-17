@@ -2,9 +2,11 @@ import { bindAnalysisGateway } from '#entities/screen-analysis'
 import type { WorkflowGateway, WorkflowExchangeGateway } from '#entities/desktop-workflow'
 import type { WorkflowFileBridge } from '#common/contracts'
 import { WorkflowExchangeController } from '../exchange/WorkflowExchangeController'
+import { WorkflowHistoryController } from '../history/WorkflowHistoryController'
 import { newDefinition } from '../steps'
+import { applyWindowSelection, legacyWindowScope, rememberedWindows } from '../windows'
 import { sessionTarget } from '../target'
-import { WorkflowExecution } from './WorkflowExecution'
+import { prepareWorkflowForeground, WorkflowExecution } from './WorkflowExecution'
 import { workflowFailure, type WorkflowActions, type WorkflowEnvironment, type WorkflowState, type WorkflowSurfaceModel } from './types'
 import type { WorkflowMediaGateway } from './types'
 import { readWorkflowLayoutPreferences, saveWorkflowLayoutPreferences } from './workflowLayoutPreferences'
@@ -18,10 +20,12 @@ export class WorkflowController {
   private snapshot: WorkflowSurfaceModel
   private serial = 0
   private edits = 0
+  private scriptRequest?: AbortController
   private mediaTasks = new Set<Promise<unknown>>()
   readonly execution: WorkflowExecution
   readonly media: WorkflowMediaGateway
   readonly exchange: WorkflowExchangeController
+  private readonly history: WorkflowHistoryController
   reload = () => {}
   onViewDesktop: (id: string) => void | Promise<void> = () => {}
   runtimeStatus?: WorkflowMediaGateway['runtimeStatus']
@@ -29,6 +33,7 @@ export class WorkflowController {
   onRuntimeSettings?: () => Promise<void>
 
   constructor(private readonly gateway: WorkflowGateway, exchangeGateway?: WorkflowExchangeGateway, files?: WorkflowFileBridge) {
+    this.history = new WorkflowHistoryController(gateway, history => this.update({ history }))
     this.exchange = new WorkflowExchangeController(exchangeGateway, files, gateway, {
       context: () => ({ draft: this.state.draft, dirty: this.state.dirty, token: `${this.serial}:${this.edits}:${this.state.draft?.editingID}` }),
       changed: exchange => this.update({ exchange }),
@@ -39,12 +44,13 @@ export class WorkflowController {
         if (context.token !== `${this.serial}:${this.edits}:${this.state.draft?.editingID}`) return
         this.serial++
         this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
-          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined, versions: undefined })
+          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined })
       },
     })
     this.state.exchange = this.exchange.getSnapshot()
     // 原生类字段先于参数属性赋值；在构造函数内绑定，避免捕获未初始化的 gateway。
     this.media = {
+      elements: gateway.elements,
       importAsset: (...args) => this.exchange.asset(...args),
       runtimeStatus: async () => this.runtimeStatus?.() ?? {},
       warmupRuntime: async () => { await this.warmupRuntime?.() },
@@ -52,13 +58,20 @@ export class WorkflowController {
       ...bindAnalysisGateway(gateway),
       ocrDefaults: (...args) => this.gateway.ocrDefaults(...args), previewOCR: (...args) => this.gateway.previewOCR(...args), ocrReport: (...args) => this.gateway.ocrReport(...args),
       openPreview: (...args) => this.gateway.openPreview(...args), closePreview: id => this.gateway.closePreview(id),
-      capture: (...args) => this.gateway.capture(...args), match: (...args) => this.gateway.match(...args), asset: (...args) => this.gateway.asset(...args),
+      restorePreviewWindow: gateway.restorePreviewWindow?.bind(gateway),
+      executePreviewStep: gateway.executePreviewStep && (async (id, input, signal) => {
+        signal?.throwIfAborted()
+        if (input.step.kind === 'window.activate') await prepareWorkflowForeground()
+        signal?.throwIfAborted()
+        return gateway.executePreviewStep!(id, input, signal)
+      }),
+      capture: (...args) => this.gateway.capture(...args), windowPoint: this.gateway.windowPoint?.bind(this.gateway), match: (...args) => this.gateway.match(...args), asset: (...args) => this.gateway.asset(...args),
       upload: blob => {
         const task = this.gateway.upload(blob); this.trackMediaTask(task)
         return task
       },
     }
-    this.execution = new WorkflowExecution(gateway, run => { this.update({ selectedRun: run.id, view: 'runs' }); this.reload() })
+    this.execution = new WorkflowExecution(gateway, run => { this.showRun(run.id); this.reload() })
     this.execution.subscribe(() => this.publish())
     this.snapshot = this.project()
   }
@@ -74,7 +87,15 @@ export class WorkflowController {
       target: this.state.chosenTarget ?? sessionTarget(this.environment.sessions, this.environment.activeSessionId), actions: this.actions }
   }
   private publish() { this.snapshot = this.project(); for (const listener of this.listeners) listener() }
-  private update(patch: Partial<WorkflowState>) { this.state = { ...this.state, ...patch }; this.publish() }
+  private update(patch: Partial<WorkflowState>) {
+    this.state = { ...this.state, ...patch }
+    const { history, draft, view, loadingScriptID } = this.state
+    if (history && (draft?.editingID !== history.editingID || view !== 'scripts' || (loadingScriptID && loadingScriptID !== history.scriptID))) {
+      this.history.close()
+      return
+    }
+    this.publish()
+  }
   configure(environment: WorkflowEnvironment, data: typeof this.data) {
     this.environment = environment; this.execution.environment = environment; this.data = data; this.publish()
   }
@@ -84,32 +105,70 @@ export class WorkflowController {
     try { await action() } catch (reason) { this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } }) }
     finally { this.update({ busy: false }) }
   }
+
+  private showRun(selectedRun = this.state.selectedRun) {
+    const request = this.scriptRequest
+    if (request) {
+      this.scriptRequest = undefined
+      request.abort()
+      this.update({ selectedRun, view: 'runs', busy: false, loadingScriptID: undefined })
+    } else {
+      this.update({ selectedRun, view: 'runs' })
+    }
+  }
+
+  private async loadScript(id: string, canApply?: () => boolean) {
+    const { busy, loadingScriptID } = this.state
+    if ((busy && !loadingScriptID) || loadingScriptID === id || canApply?.() === false) return false
+    this.scriptRequest?.abort()
+    const request = new AbortController()
+    this.scriptRequest = request
+    this.serial++
+    this.update({ busy: true, loadingScriptID: id })
+    try {
+      const value = await this.gateway.get(id, request.signal)
+      if (request.signal.aborted || canApply?.() === false) return false
+      const draft = { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
+        description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }
+      this.scriptRequest = undefined
+      this.update({ view: 'scripts', draft,
+        busy: false, loadingScriptID: undefined, dirty: false, selected: undefined,
+        presentation: { ...this.state.presentation, foldedSteps: [] } })
+      return true
+    } catch (reason) {
+      if (!request.signal.aborted) this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } })
+      return false
+    } finally {
+      if (this.scriptRequest === request) {
+        this.scriptRequest = undefined
+        this.update({ busy: false, loadingScriptID: undefined })
+      }
+    }
+  }
+
   readonly actions: WorkflowActions = {
     exchange: command => this.exchange.dispatch(command),
     create: name => {
       if (this.state.busy) return
       this.serial++
       this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), name, description: '', tags: [], definition: newDefinition() },
-        dirty: true, selected: undefined, versions: undefined, presentation: { ...this.state.presentation, foldedSteps: [] } })
+        dirty: true, selected: undefined, presentation: { ...this.state.presentation, foldedSteps: [] } })
     },
-    load: async id => {
-      if (this.state.busy) return
-      const serial = ++this.serial
-      await this.work(async () => {
-        const value = await this.gateway.get(id)
-        if (serial === this.serial) this.update({ view: 'scripts', draft: { editingID: crypto.randomUUID(), script: value.script, name: value.script.name,
-          description: value.script.description, tags: value.script.tags ?? [], definition: value.version.definition }, dirty: false, selected: undefined, versions: undefined,
-          presentation: { ...this.state.presentation, foldedSteps: [] } })
-      })
-    },
+    load: id => this.loadScript(id),
     change: patch => {
       if (!this.state.draft) return
       this.edits++; this.update({ draft: { ...this.state.draft, ...patch }, dirty: true })
     },
     selectStep: selected => this.update({ selected }),
     target: target => { this.update({ chosenTarget: target }); this.execution.change({ target }) },
-    view: view => this.update({ view }),
-    showRun: selectedRun => this.update({ selectedRun, view: 'runs' }),
+    windowSelection: selection => {
+      const patch = applyWindowSelection(this.state, selection)
+      if (!patch) return
+      if (patch.draft) this.edits++
+      this.update(patch)
+    },
+    view: view => { if (view === 'runs') this.showRun(); else this.update({ view }) },
+    showRun: selectedRun => this.showRun(selectedRun),
     save: async () => {
       const draft = this.state.draft
       if (!draft) return
@@ -129,32 +188,39 @@ export class WorkflowController {
         this.update({ notice: { id: crypto.randomUUID(), kind: 'validation', editor: draft.editingID, diagnostics } })
       })
     },
-    history: async () => { if (this.state.draft?.script) await this.work(async () => this.update({ versions: await this.gateway.versions(this.state.draft!.script!.id) })) },
-    closeHistory: () => this.update({ versions: undefined }),
-    restore: async number => {
-      const script = this.state.draft?.script
-      if (!script) return
-      let restored = false
-      await this.work(async () => { await this.gateway.restore(script.id, number, script.revision); this.update({ versions: undefined }); this.reload(); restored = true })
-      if (restored) await this.actions.load(script.id)
+    history: async () => {
+      const { draft, busy, view } = this.state
+      if (draft?.script && !busy && view === 'scripts') await this.history.open(draft.editingID, draft.script)
+    },
+    historyCommand: async command => {
+      const { history, busy } = this.state
+      if (!history || busy && command.kind !== 'close') return
+      const edits = this.edits
+      await this.history.dispatch(command, async () => {
+        this.reload()
+        // 重载期间也可能有模板上传结果写回草稿，应用读取结果前再次确认归属和编辑次数。
+        return this.loadScript(history.scriptID, () => this.state.history?.id === history.id &&
+          this.state.draft?.editingID === history.editingID && this.edits === edits)
+      })
     },
     remove: async () => {
       const script = this.state.draft?.script
       if (!script) return
       if (this.state.busy) return
       this.update({ busy: true })
-      try { await this.gateway.remove(script.id, script.revision); this.update({ draft: undefined, dirty: false, versions: undefined }); this.reload() }
+      try { await this.gateway.remove(script.id, script.revision); this.update({ draft: undefined, dirty: false }); this.reload() }
       catch (reason) { this.update({ notice: { id: crypto.randomUUID(), kind: 'error', error: workflowFailure(reason) } }); throw reason }
       finally { this.update({ busy: false }) }
     },
     copy: name => {
-      if (this.state.draft && !this.state.busy) this.update({ draft: { ...structuredClone(this.state.draft), editingID: crypto.randomUUID(), script: undefined, name }, dirty: true, versions: undefined })
+      if (this.state.draft && !this.state.busy) this.update({ draft: { ...structuredClone(this.state.draft), editingID: crypto.randomUUID(), script: undefined, name }, dirty: true })
     },
     openRun: debug => {
       const draft = this.state.draft
       if (!draft?.script || this.state.dirty || this.state.busy || this.execution.getSnapshot().launch) return
       const target = this.snapshot.target
-      this.update({ chosenTarget: target }); this.execution.open(draft.script, draft.definition, target, debug)
+      this.update({ chosenTarget: target })
+      this.execution.open(draft.script, draft.definition, target, debug, rememberedWindows(this.state)?.[legacyWindowScope])
     },
     closeRun: () => this.execution.close(),
     changeRun: patch => this.execution.change(patch),
@@ -173,5 +239,5 @@ export class WorkflowController {
     },
   }
   activate() { this.exchange.activate() }
-  dispose() { this.serial++; this.exchange.dispose(); this.execution.dispose() }
+  dispose() { this.serial++; this.scriptRequest?.abort(); this.history.close(); this.exchange.dispose(); this.execution.dispose() }
 }

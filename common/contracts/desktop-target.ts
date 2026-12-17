@@ -3,7 +3,7 @@ export interface HostDesktopSource { target: HostDesktopTarget; name: string; re
 export interface HostDesktopTarget {
   kind: 'host_desktop'
   instance_id: string
-  host: { id: string; kind: 'screen' | 'window'; title: string; generation: number }
+  host: { id: string; kind: 'screen' | 'window'; title: string; generation: number; window_state?: 'normal' | 'maximized' | 'minimized'; foreground?: boolean }
 }
 
 export function isHostDesktopTarget(value: unknown): value is HostDesktopTarget {

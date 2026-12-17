@@ -10,6 +10,7 @@ interface ManagementWorkspaceProps {
   className?: string
   catalogLabel?: string
   editorLabel?: string
+  inert?: boolean
 }
 
 interface ManagementPanelProps extends Omit<ComponentPropsWithoutRef<'section'>, 'children'> {
@@ -26,11 +27,13 @@ export function ManagementWorkspace({
   className,
   catalogLabel,
   editorLabel,
+  inert,
 }: ManagementWorkspaceProps) {
   return (
     <section
       className={['management-workspace', styles['management-workspace'], className].filter(Boolean).join(' ')}
       data-active-view={activeView}
+      inert={inert}
     >
       <div className={`management-workspace-grid ${styles['management-workspace-grid']}`}>
         <div

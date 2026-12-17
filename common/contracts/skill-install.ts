@@ -25,6 +25,7 @@ export interface SkillInstallation {
   items: InstalledSkill[]
   error?: SkillInstallError
   recovery_path?: string
+  removal_pending?: boolean
 }
 
 export interface SkillSessionTarget {
@@ -55,6 +56,16 @@ export interface SkillInstallResult {
   }>
 }
 
+export interface SkillInstallRemovalRequest {
+  installation_id: string
+  recorded_at: string
+  mode: 'keep_files' | 'remove_files'
+}
+
+export interface SkillInstallRemovalResult extends SkillInstallResult {
+  record_removed: boolean
+}
+
 export type SkillInstallResponse<T> = { ok: true; value: T } | { ok: false; error: SkillInstallError }
 
 export interface SkillInstallBridge {
@@ -66,6 +77,7 @@ export interface SkillInstallBridge {
     prepare: (selection: SkillInstallSelection) => Promise<SkillInstallResponse<SkillInstallPlan>>
     remember: (planId: string) => Promise<SkillInstallResponse<SkillInstallation>>
     relocate: (id: string) => Promise<SkillInstallResponse<SkillInstallation | null>>
+    remove?: (request: SkillInstallRemovalRequest) => Promise<SkillInstallResponse<SkillInstallRemovalResult>>
   }
 }
 
@@ -77,4 +89,5 @@ export const skillInstallIPCChannels = {
   prepare: 'skills-install:prepare',
   remember: 'skills-install:remember',
   relocate: 'skills-install:relocate',
+  remove: 'skills-install:remove',
 } as const

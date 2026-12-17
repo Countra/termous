@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   createBlankCredentialInput,
@@ -9,26 +9,18 @@ import {
   type CredentialType,
   type CredentialView,
   type SSHKeyGenerateRequest,
-  type SSHKeyInspectResult,
   type SSHKeyPair,
 } from '#entities/credential'
-import { getTermousBridge } from '#shared/bridge'
-import { TermousApiError } from '#shared/api'
 import { ConfirmDialog } from '#shared/ui'
 import { ManagementWorkspace, type ManagementWorkspaceView } from '#shared/ui'
 import {
   type CredentialGatewayFactory,
 } from '../api/credentialGateway.ts'
-import { validateCredentialInput } from '../model/credentialCatalog.ts'
-import {
-  privateKeyNameFromFile,
-  readDroppedPrivateKeyFile,
-  sshKeyErrorMessage,
-  type PrivateKeyImportSource,
-} from '../model/sshKeyUi.ts'
+import { listVaultPassphrases, validateCredentialInput } from '../model/credentialCatalog.ts'
+import { usePrivateKeyImport } from '../model/usePrivateKeyImport.ts'
 import { CredentialCatalog } from './CredentialCatalog'
 import { CredentialEditor } from './CredentialEditor'
-import { PrivateKeyPassphraseModal, type PrivateKeyUnlockInput } from './PrivateKeyPassphraseModal'
+import { PrivateKeyPassphraseModal } from './PrivateKeyPassphraseModal'
 import { SSHKeyGenerationModal } from './SSHKeyGenerationModal'
 
 export interface VaultWorkspaceProps {
@@ -65,21 +57,16 @@ export function VaultWorkspace({
   const [activeView, setActiveView] = useState<ManagementWorkspaceView>('catalog')
   const [pendingIntent, setPendingIntent] = useState<CredentialIntent | null>(null)
   const [generationOpen, setGenerationOpen] = useState(false)
-  const [importBusy, setImportBusy] = useState(false)
-  const [importError, setImportError] = useState('')
-  const [pendingImport, setPendingImport] = useState<PrivateKeyImportSource | null>(null)
-  const gatewayRef = useRef<ReturnType<CredentialGatewayFactory> | null>(null)
-  const gatewayFactoryRef = useRef(createGateway)
-  const importControllerRef = useRef<AbortController | null>(null)
-  const importRevisionRef = useRef(0)
+  const { getGateway, importBusy, importError, pendingImport, cancelImport, clearImportError,
+    beginImport, beginDroppedImport, inspectImportedKey } = usePrivateKeyImport(createGateway, setDraft)
   const dirty = useMemo(() => !credentialInputsEqual(draft, baseline), [baseline, draft])
   const editingCredential = useMemo(
     () => credentials.find((credential) => credential.id === editingId),
     [credentials, editingId],
   )
   const passphraseCredentials = useMemo(
-    () => credentials.filter((credential) => credential.type === 'private_key_passphrase'),
-    [credentials],
+    () => listVaultPassphrases(credentials, draft.vault_id),
+    [credentials, draft.vault_id],
   )
   const requireSecret = !editingCredential || draft.type !== editingCredential.type
   const errors = useMemo(() => validateCredentialInput(draft, requireSecret, {
@@ -110,165 +97,16 @@ export function VaultWorkspace({
     setActiveView('editor')
   }, [])
 
-  const getGateway = useCallback(() => {
-    if (gatewayFactoryRef.current !== createGateway) {
-      gatewayFactoryRef.current = createGateway
-      gatewayRef.current = null
-    }
-    if (!gatewayRef.current) {
-      gatewayRef.current = createGateway()
-    }
-    return gatewayRef.current
-  }, [createGateway])
-
   const applyPrivateKeyDraft = useCallback((input: CredentialInput) => {
     setEditingId(null)
     setDraft(input)
     setBaseline(createBlankCredentialInput('private_key'))
-    setImportError('')
+    cancelImport()
     setActiveView('editor')
-  }, [])
-
-  const clearPendingImport = useCallback(() => {
-    importRevisionRef.current += 1
-    importControllerRef.current?.abort()
-    importControllerRef.current = null
-    setImportBusy(false)
-    setPendingImport(null)
-  }, [])
-
-  const applyImportedKey = useCallback((source: PrivateKeyImportSource, result: SSHKeyInspectResult, unlock?: PrivateKeyUnlockInput) => {
-    const importedName = privateKeyNameFromFile(source.fileName, t('vault.sshKey.defaultName'))
-    setDraft((current) => {
-      const credentialName = current.name.trim() || importedName
-      const metadata = { ...current.metadata }
-      delete metadata.passphrase_credential_id
-      if (result.encrypted && unlock?.source === 'existing') {
-        metadata.passphrase_credential_id = unlock.credentialId
-      }
-      return {
-        ...current,
-        name: credentialName,
-        type: 'private_key',
-        secret: source.privateKey,
-        metadata,
-        ssh_key_info: result.info,
-        pending_passphrase: result.encrypted && unlock?.source === 'new'
-          ? {
-              name: t('vault.sshKey.generatedPassphraseName', { name: credentialName }),
-              secret: unlock.passphrase,
-            }
-          : undefined,
-      }
-    })
-    setImportError('')
-    setActiveView('editor')
-    clearPendingImport()
-  }, [clearPendingImport, t])
-
-  const inspectImportedKey = useCallback(async (source: PrivateKeyImportSource, unlock?: PrivateKeyUnlockInput) => {
-    const revision = importRevisionRef.current + 1
-    importRevisionRef.current = revision
-    importControllerRef.current?.abort()
-    const controller = new AbortController()
-    importControllerRef.current = controller
-    setImportBusy(true)
-    setImportError('')
-    try {
-      const gateway = await getGateway()
-      if (revision !== importRevisionRef.current || controller.signal.aborted) {
-        return
-      }
-      const result = await gateway.inspectSSHKey({
-        private_key_openssh: source.privateKey,
-        passphrase: unlock?.source === 'new' ? unlock.passphrase : undefined,
-        passphrase_credential_id: unlock?.source === 'existing' ? unlock.credentialId : undefined,
-      }, controller.signal)
-      if (revision === importRevisionRef.current) {
-        applyImportedKey(source, result, unlock)
-      }
-    } catch (error) {
-      if (revision !== importRevisionRef.current || controller.signal.aborted) {
-        return
-      }
-      if (!unlock && error instanceof TermousApiError && error.code === 'passphrase_required') {
-        setPendingImport(source)
-        setImportError('')
-      } else {
-        setImportError(sshKeyErrorMessage(error, t))
-      }
-    } finally {
-      if (revision === importRevisionRef.current) {
-        setImportBusy(false)
-        importControllerRef.current = null
-      }
-    }
-  }, [applyImportedKey, getGateway, t])
-
-  const beginImport = useCallback(async () => {
-    setImportError('')
-    const bridge = getTermousBridge()?.sshKeys
-    if (!bridge) {
-      setImportError(t('vault.sshKey.errors.file_integration_unavailable'))
-      return
-    }
-    const revision = importRevisionRef.current + 1
-    importRevisionRef.current = revision
-    setImportBusy(true)
-    try {
-      const selected = await bridge.selectPrivateKey()
-      if (revision !== importRevisionRef.current || selected.canceled) {
-        return
-      }
-      if (!selected.file_name || !selected.private_key) {
-        setImportError(t('vault.sshKey.errors.private_key_read_failed'))
-        return
-      }
-      await inspectImportedKey({ fileName: selected.file_name, privateKey: selected.private_key })
-    } catch (error) {
-      if (revision === importRevisionRef.current) {
-        setImportError(sshKeyErrorMessage(error, t))
-      }
-    } finally {
-      if (revision === importRevisionRef.current) {
-        setImportBusy(false)
-      }
-    }
-  }, [inspectImportedKey, t])
-
-  const beginDroppedImport = useCallback(async (files: File[]) => {
-    setImportError('')
-    if (files.length !== 1) {
-      setImportError(t('vault.sshKey.errors.single_file_required'))
-      return
-    }
-
-    const revision = importRevisionRef.current + 1
-    importRevisionRef.current = revision
-    importControllerRef.current?.abort()
-    importControllerRef.current = null
-    setPendingImport(null)
-    setImportBusy(true)
-    try {
-      const source = await readDroppedPrivateKeyFile(files[0])
-      if (revision !== importRevisionRef.current) {
-        return
-      }
-      await inspectImportedKey(source)
-    } catch (error) {
-      if (revision === importRevisionRef.current) {
-        setImportError(sshKeyErrorMessage(error, t))
-      }
-    } finally {
-      if (revision === importRevisionRef.current) {
-        setImportBusy(false)
-      }
-    }
-  }, [inspectImportedKey, t])
+  }, [cancelImport])
 
   const applyIntent = useCallback(async (intent: CredentialIntent) => {
-    clearPendingImport()
-    setImportError('')
+    cancelImport()
     if (intent.type === 'select') {
       loadCredentialById(intent.credentialId)
       return
@@ -294,7 +132,7 @@ export function VaultWorkspace({
     }
     setDraft(baseline)
     setActiveView('catalog')
-  }, [baseline, clearPendingImport, loadCredentialById, startCreate])
+  }, [baseline, cancelImport, loadCredentialById, startCreate])
 
   const requestIntent = useCallback((intent: CredentialIntent) => {
     if (intent.type === 'select' && intent.credentialId === editingId) {
@@ -324,13 +162,6 @@ export function VaultWorkspace({
   }, [dirty, onDirtyChange])
 
   useEffect(() => () => onDirtyChange(false), [onDirtyChange])
-
-  useEffect(() => () => {
-    importRevisionRef.current += 1
-    importControllerRef.current?.abort()
-    importControllerRef.current = null
-    gatewayRef.current = null
-  }, [])
 
   const save = async () => {
     const saved = await onSave(editingId, normalizeCredentialInput(draft))
@@ -380,7 +211,7 @@ export function VaultWorkspace({
         )}
         editor={(
           <CredentialEditor
-            credentials={credentials}
+            passphrases={passphraseCredentials}
             editingCredential={editingCredential}
             draft={draft}
             dirty={dirty}
@@ -431,9 +262,10 @@ export function VaultWorkspace({
         busy={importBusy}
         error={importError}
         credentials={passphraseCredentials}
+        allowNewPassphrase={editingId === null}
         defaultCredentialId={draft.metadata.passphrase_credential_id}
-        onCancel={() => { clearPendingImport(); setImportError('') }}
-        onInputChange={() => setImportError('')}
+        onCancel={cancelImport}
+        onInputChange={clearImportError}
         onConfirm={(unlock) => {
           if (pendingImport) {
             void inspectImportedKey(pendingImport, unlock)

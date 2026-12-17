@@ -2,6 +2,8 @@ import { workflowPanelLimits, type WorkflowEditorPanels } from '#common/contract
 
 export const editorSeparatorWidth = 8
 export const editorCompactWidth = 860
+// 旧的宽度偏好仍可读取，显示时为缩进和步骤操作保留足够宽度。
+export const editorChainMinWidth = 248
 export type EditorPanel = 'chain' | 'canvas' | 'details'
 export const defaultEditorPanels: WorkflowEditorPanels = { chainWidth: workflowPanelLimits.chain.default, detailsWidth: workflowPanelLimits.details.default }
 
@@ -14,7 +16,7 @@ export function editorLayout(width: number, preferred: WorkflowEditorPanels, cha
   if (compact) return { compact, chainDocked, detailsDocked, available, separatorCount, centerMin: 0,
     chainWidth: chainDocked ? available : 0, detailsWidth: detailsDocked ? available : 0,
     sizes: { chain: chainDocked ? 100 : 0, canvas: selected === 'canvas' ? 100 : 0, details: detailsDocked ? 100 : 0 } }
-  const minimumChain = chainDocked ? workflowPanelLimits.chain.min : 0
+  const minimumChain = chainDocked ? editorChainMinWidth : 0
   const minimumDetails = detailsDocked ? workflowPanelLimits.details.min : 0
   const chain = chainDocked ? Math.min(workflowPanelLimits.chain.max, Math.max(minimumChain, preferred.chainWidth)) : 0
   const details = detailsDocked ? Math.min(workflowPanelLimits.details.max, Math.max(minimumDetails, preferred.detailsWidth)) : 0

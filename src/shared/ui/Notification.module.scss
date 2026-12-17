@@ -1,28 +1,124 @@
+.list:global(.ant-notification-list) {
+  max-height: calc(100dvh - max(var(--notification-top, var(--notification-margin-edge)), var(--notification-bottom, var(--notification-margin-edge))) + var(--notification-margin-edge));
+
+  :global(body[data-termous-main-surface='true']) &,
+  :global(body[data-termous-remote-surface='true']) & {
+    // 主窗口使用壳层的高度，独立远控窗口提供顶栏的实际高度。
+    --notification-top: calc(var(--notification-header-height, var(--topbar-height)) + 12px);
+  }
+
+  > .stack {
+    gap: 8px;
+  }
+}
+
 .notice:global(.ant-notification-notice) {
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--surface-strong) 96%, transparent);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-soft);
-  backdrop-filter: blur(18px);
-}
+  --notice-tone: var(--accent);
 
-.notice :global(.ant-notification-notice-title),
-.notice :global(.ant-notification-notice-message) {
-  color: var(--text-primary);
-  font-weight: 700;
-}
+  :global(.ant-notification) & {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--termous-dropdown-bg);
+    padding: 10px 12px;
+    color: var(--text-primary);
+    box-shadow: var(--shadow-soft);
+    -webkit-app-region: no-drag;
 
-.notice :global(.ant-notification-notice-description) {
-  color: var(--text-secondary);
-}
+    &:global(.ant-notification-notice-closable) {
+      padding-inline-end: 42px;
+    }
+  }
 
-.notice :global(.ant-notification-notice-actions) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
+  &:global(.ant-notification-notice-success) { --notice-tone: var(--success); }
+  &:global(.ant-notification-notice-warning) { --notice-tone: var(--warning); }
+  &:global(.ant-notification-notice-error) { --notice-tone: var(--danger); }
 
-.notice :global(.ant-notification-notice-close) {
-  color: var(--text-secondary);
+  .content {
+    min-width: 0;
+    gap: 9px;
+  }
+
+  .section {
+    gap: 3px;
+  }
+
+  .icon {
+    display: grid;
+    width: 24px;
+    height: 24px;
+    place-items: center;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--notice-tone) 12%, transparent);
+    color: var(--notice-tone);
+    font-size: 14px;
+  }
+
+  .title {
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 650;
+    line-height: 20px;
+  }
+
+  .description {
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .title,
+  .description {
+    padding-inline-end: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .actions {
+    display: flex;
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-block-start: 8px;
+    float: none;
+  }
+
+  .close {
+    top: 10px;
+    inset-inline-end: 8px;
+    width: 26px;
+    height: 26px;
+    color: var(--text-secondary);
+  }
+
+  .progress {
+    &::-webkit-progress-bar {
+      background: transparent;
+    }
+
+    &::-webkit-progress-value {
+      background: color-mix(in srgb, var(--notice-tone) 54%, transparent);
+    }
+  }
+
+  &:has(.title):not(:has(.description)) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+
+    > .content,
+    > .title {
+      min-width: 0;
+      flex: 1 1 128px;
+    }
+
+    .content {
+      align-items: center;
+    }
+
+    .actions {
+      margin-block-start: 0;
+      margin-inline-start: auto;
+    }
+  }
 }

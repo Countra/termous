@@ -1,24 +1,27 @@
-import { isRecord } from './validation.ts'
-import { validOpaqueIdentifier } from './validation.ts'
+import { isRecord, validGeneration, validOpaqueIdentifier } from './validation.ts'
 import { isRuntimeDesktopBinding, type RuntimeDesktopResourceBinding } from './runtimeDesktopBinding.ts'
 
-export interface RuntimeSSHResourceBinding {
+interface RuntimeSSHEnvironment {
+  platform: 'linux' | 'windows'
+  environment_preset_id?: string
+  environment_preset_revision?: number
+}
+
+export interface RuntimeSSHResourceBinding extends RuntimeSSHEnvironment {
   kind: 'ssh_session'
   session_id: string
   host_id: string
   ssh_profile_id: string
   host_name: string
-  platform: 'linux'
   bound_at: string
 }
 
-export interface RuntimeSSHProfileBinding {
+export interface RuntimeSSHProfileBinding extends RuntimeSSHEnvironment {
   kind: 'ssh_profile'
   ssh_profile_id: string
   ssh_profile_name: string
   host_id: string
   host_name: string
-  platform: 'linux'
   bound_at: string
 }
 
@@ -35,8 +38,17 @@ export interface RuntimeFileResourceBinding {
 
 export type RuntimeResourceBinding = RuntimeSSHResourceBinding | RuntimeSSHProfileBinding | RuntimeFileResourceBinding | RuntimeDesktopResourceBinding
 
+function hasSSHKeys(value: Record<string, unknown>, required: readonly string[]) {
+  if (value.platform !== 'linux' && value.platform !== 'windows') return false
+  if (value.environment_preset_id === undefined && value.environment_preset_revision === undefined) {
+    return hasExactKeys(value, required)
+  }
+  return validOpaqueIdentifier(value.environment_preset_id) && validGeneration(value.environment_preset_revision)
+    && hasExactKeys(value, [...required, 'environment_preset_id', 'environment_preset_revision'])
+}
+
 function isRuntimeSSHResourceBinding(value: unknown): value is RuntimeSSHResourceBinding {
-  if (!isRecord(value) || !hasExactKeys(value, [
+  if (!isRecord(value) || !hasSSHKeys(value, [
     'kind',
     'session_id',
     'host_id',
@@ -54,12 +66,11 @@ function isRuntimeSSHResourceBinding(value: unknown): value is RuntimeSSHResourc
     && typeof value.host_name === 'string'
     && value.host_name.trim().length > 0
     && Buffer.byteLength(value.host_name, 'utf8') <= 1024
-    && value.platform === 'linux'
     && validRuntimeTimestamp(value.bound_at)
 }
 
 function isRuntimeSSHProfileBinding(value: unknown): value is RuntimeSSHProfileBinding {
-  if (!isRecord(value) || !hasExactKeys(value, [
+  if (!isRecord(value) || !hasSSHKeys(value, [
     'kind',
     'ssh_profile_id',
     'ssh_profile_name',
@@ -79,7 +90,6 @@ function isRuntimeSSHProfileBinding(value: unknown): value is RuntimeSSHProfileB
     && typeof value.host_name === 'string'
     && value.host_name.trim().length > 0
     && Buffer.byteLength(value.host_name, 'utf8') <= 1024
-    && value.platform === 'linux'
     && validRuntimeTimestamp(value.bound_at)
 }
 
@@ -114,7 +124,8 @@ export function normalizeRuntimeResourceBindings(value: unknown): boolean {
   if (!isRuntimeResourceBindings(bindings)) return false
   if (legacy) {
     const ssh = bindings.find((binding) => binding.kind === 'ssh_session')
-    if (!ssh || Object.keys(legacy).some((key) => Reflect.get(ssh, key) !== Reflect.get(legacy, key))) return false
+    if (!ssh || Object.keys(ssh).length !== Object.keys(legacy).length
+      || Object.keys(legacy).some((key) => Reflect.get(ssh, key) !== Reflect.get(legacy, key))) return false
   }
   // 兼容字段只在入口对账，冻结后的 Worker 会话只有一份规范状态。
   const order: Record<RuntimeResourceBinding['kind'], number> = {

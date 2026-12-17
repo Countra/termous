@@ -6,6 +6,7 @@ import { isMCPToolDetails, type AgentMCPConnection } from '../contracts/mcpTools
 import { isRecord } from '../contracts/validation.ts'
 import type { RuntimeResourceBinding, RuntimeSSHProfileBinding } from '../contracts/resourceBindings.ts'
 import { builtinTool } from '../contracts/toolSources.ts'
+import { withToolDescription } from '../contracts/toolDescriptions.ts'
 
 export function runtimeResourceIdentity(binding: RuntimeResourceBinding) {
   if (binding.kind === 'desktop_session' || binding.kind === 'desktop_profile' || binding.kind === 'desktop_workflow' || binding.kind === 'host_desktop') return runtimeDesktopIdentity(binding)
@@ -30,6 +31,7 @@ interface ProfileSessionState {
 
 function sshSelector(name: string): SSHSelector | undefined {
   if (name === 'termous.commands.dispatch') return { field: 'session_ids' }
+  if (name === 'termous.commands.contexts.create' || name === 'termous.commands.presets.list') return { field: 'session_id' }
   // 任务结果属于创建时的目标，不能将旧 task_id／operation_id 重定向到新连接。
   if (name === 'termous.remoteops.services.operations.get') return undefined
   if (name === 'termous.sessions.get' || name === 'termous.sessions.close' || name.startsWith('termous.remoteops.')) {
@@ -39,10 +41,63 @@ function sshSelector(name: string): SSHSelector | undefined {
   return undefined
 }
 
-export function bindRuntimeResourceTools(mcp: AgentMCPConnection, bindings: RuntimeResourceBinding[] = []): AgentTool[] {
+export function bindRuntimeResourceTools(mcp: AgentMCPConnection, bindings: RuntimeResourceBinding[] = [], independentSSH = false): AgentTool[] {
   const binding = bindings.find((resource) => resource.kind === 'ssh_session' || resource.kind === 'ssh_profile')
+  mcp = restrictCommandEnvironment(mcp, Boolean(binding?.environment_preset_id), independentSSH)
   const tools = !binding ? mcp.tools : binding.kind === 'ssh_profile' ? bindRuntimeSSHProfileTools(mcp, binding) : bindRuntimeSSHSessionTools(mcp, binding)
   return bindRuntimeDesktopTools({ ...mcp, tools }, bindings)
+}
+
+// 预设选择受用户固定版本及本轮可用工具约束，实际授权仍由 Core 逐次校验。
+function restrictCommandEnvironment(mcp: AgentMCPConnection, pinned: boolean, independent: boolean): AgentMCPConnection {
+  const selectable = !pinned && mcp.tools.some(tool => builtinTool(tool) && mcp.originalName(tool.name) === 'termous.commands.presets.list')
+  const tools: AgentTool[] = []
+  let changed = false
+  for (const tool of mcp.tools) {
+    const name = builtinTool(tool) && mcp.originalName(tool.name)
+    const create = name === 'termous.commands.contexts.create'
+    if ((!create || selectable) && !(name === 'termous.commands.dispatch' && (pinned || independent))) {
+      tools.push(tool)
+      continue
+    }
+    changed = true
+    if (create && pinned) continue
+    const blocked = create ? ['preset_id', 'expected_revision']
+      : pinned ? ['execution_mode', 'context_id', 'target_contexts'] : ['execution_mode']
+    const schema = tool.parameters
+    const properties = isRecord(schema) && isRecord(schema.properties) ? schema.properties : {}
+    const validate = (args: unknown) => {
+      if (isRecord(args) && blocked.some(field => field in args)) {
+        throw new ResourceRoutingError({
+          code: 'AGENT_RESOURCE_BINDING_MISMATCH', dispatched: false,
+          message: '当前 SSH 命令执行策略由用户绑定决定，请移除环境预设或执行策略覆盖参数。',
+        })
+      }
+    }
+    // 受管工具及发现目录会重新读取说明元数据，需要与本轮可见参数一起收窄。
+    const description = create
+      ? '为已就绪的 SSH 会话创建临时独立环境，可设绝对目录、普通变量、解释器及搜索路径，不得传入秘密或选择预设。'
+      : pinned
+        ? '向绑定的 SSH 会话发送单行命令，Core 自动应用用户固定的环境和版本。命令仍须遵守审批设置。'
+        : '向指定的 SSH 会话发送单行命令，使用独立通道，不继承交互终端状态。命令仍须遵守审批设置。'
+    tools.push(withToolDescription({
+      ...tool,
+      description,
+      parameters: {
+        ...schema,
+        properties: Object.fromEntries(Object.entries(properties).filter(([key]) => !blocked.includes(key))),
+      },
+      prepareArguments: args => {
+        validate(args)
+        return tool.prepareArguments ? tool.prepareArguments(args) : args
+      },
+      execute: async (id, args, signal, onUpdate) => {
+        validate(args)
+        return tool.execute(id, args, signal, onUpdate)
+      },
+    }, description, 'core'))
+  }
+  return changed ? { ...mcp, tools } : mcp
 }
 
 function bindRuntimeSSHSessionTools(
@@ -317,7 +372,8 @@ function registerProfileSession(
   }
   // 清单和建连结果只登记候选；执行 SSH 操作前必须再以 sessions.get 确认实时就绪状态。
   sessions.delete(value.id)
-  sessions.set(value.id, { ready: readyConfirmed && value.status === 'connected' && value.phase === 'ready' })
+  sessions.set(value.id, { ready: readyConfirmed && value.status === 'connected' && value.phase === 'ready'
+    && (value.runtime_platform === undefined || value.runtime_platform === binding.platform) })
   while (sessions.size > 256) sessions.delete(sessions.keys().next().value!)
   return true
 }

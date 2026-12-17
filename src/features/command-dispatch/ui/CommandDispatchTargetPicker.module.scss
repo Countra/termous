@@ -12,7 +12,7 @@
   cursor: pointer;
   padding: 0 9px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 
   &:hover, &[aria-expanded='true'] {
@@ -27,13 +27,13 @@
   }
 }
 
-@container command-console (width <= 360px) {
+@container command-console (width <= 580px) {
   .target-picker-trigger {
     gap: 4px;
     padding-inline: 7px;
   }
 
-  .target-picker-trigger > span {
+  .target-picker-trigger > svg:first-child {
     display: none;
   }
 }
@@ -41,8 +41,17 @@
 .target-popover {
   display: grid;
   width: min(310px, calc(100vw - 48px));
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   color: var(--text-secondary);
+}
+
+.target-popover[data-compact='true'] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 6px;
+
+  .target-popover-head, .target-popover-hint { display: none; }
 }
 
 .target-popover-head,
@@ -63,7 +72,7 @@
   background: var(--surface-subtle);
   padding: 3px 7px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -152,7 +161,7 @@
 
 .target-option small {
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }
 
@@ -161,13 +170,13 @@
   min-height: 70px;
   place-items: center;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .target-popover-bulk {
   padding-inline: 2px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .target-popover-bulk :global(.ant-checkbox-wrapper) {
@@ -180,6 +189,6 @@
   border-top: 1px solid var(--border);
   padding-top: 10px;
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 16px;
 }

@@ -42,6 +42,20 @@ for (const contract of anchorContracts) {
 }
 
 const featureAnchors = [
+  ['主机执行环境', '../features/hosts/ui/HostCatalog.tsx', 'host-environments'],
+  ['会话状态栏', '../widgets/workbench/ui/WorkbenchTerminalStatusBar.tsx', 'workbench-status'],
+  ['会话命令台', '../widgets/workbench/ui/WorkbenchTerminalStatusBar.tsx', 'command-console'],
+  ['命令执行方式', '../features/command-dispatch/ui/CommandEnvironmentPicker.tsx', 'command-environment'],
+  ['新建挂载', '../features/mounts/ui/MountWorkspace.tsx', 'mounts-create'],
+  ['显示与画质', '../entities/desktop-presentation/ui/DesktopPresentationControls.tsx', 'desktop-presentation'],
+  ['自动化执行链', '../features/desktop-workflows/ui/editor/StepTree.tsx', 'automation-chain'],
+  ['操作回执', '../features/coding-agent/ui/CodingAgentOperationNotices.tsx', 'coding-agent-receipts'],
+  ['登录会话', '../features/cloud-account/ui/AccountSessions.tsx', 'account-sessions'],
+  ['本机连接入口', '../features/remote-control/ui/RemoteAccountAccess.tsx', 'remote-local-connections'],
+  ['远控连接', '../features/remote-control/ui/RemoteConnectionDropdown.tsx', 'remote-connections'],
+  ['设备共享', '../features/device-sharing/ui/DeviceSharingControl.tsx', 'device-sharing'],
+  ['传输目录', '../features/settings/ui/connection/TransferDirectorySettings.tsx', 'transfer-directory'],
+  ['软件更新', '../pages/settings/ui/SettingsWorkspace.tsx', 'settings-updates'],
   ['助手会话扩展', '../features/agent-integrations/ui/IntegrationSourcePicker.tsx', 'agent-extensions'],
   ['会话本地工作区', '../features/agent-local-tools/ui/LocalDirectoryPicker.tsx', 'agent-local-workspace'],
   ['本机桌面权限', '../features/agent-setup/ui/AgentHostDesktopSettings.tsx', 'agent-host-desktop'],

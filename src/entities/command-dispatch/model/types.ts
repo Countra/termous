@@ -1,3 +1,5 @@
+import type { CommandEnvironmentSummary, CommandExecutionMode } from '#common/contracts'
+
 export type CommandDispatchScope = 'current' | 'selected' | 'all'
 
 export type CommandDispatchTaskStatus =
@@ -28,7 +30,56 @@ export type CommandDispatchOutputGapReason =
   | 'buffer_evicted'
   | 'offset_ahead'
 
+export interface CommandEnvironmentValues {
+  cwd?: string
+  shell?: string
+  env?: Record<string, string>
+  path_entries?: string[]
+}
+
+export interface CommandEnvironmentOwnership {
+  source: 'user' | 'external' | 'builtin_agent'
+  creator_name?: string
+  managed_by_user: boolean
+  removed?: boolean
+}
+
+export interface CommandEnvironmentPreset extends CommandEnvironmentSummary {
+  ownership?: CommandEnvironmentOwnership
+  route_confirmation?: string
+  template_id?: string
+  template_revision?: number
+  platforms?: ('linux' | 'windows')[]
+  route_changed?: boolean
+  id: string
+  ssh_profile_id: string
+  name: string
+  revision: number
+}
+
+export interface CommandPresetInput extends CommandEnvironmentValues {
+  keep_manager?: boolean
+  route_confirmation?: string
+  ssh_profile_id: string
+  name: string
+}
+
+export interface CommandContextInput extends CommandEnvironmentValues {
+  client_request_id: string
+  session_id: string
+  preset_id?: string
+  expected_revision?: number
+}
+
+export interface CommandExecutionContext extends CommandEnvironmentSummary {
+  context_id: string
+  session_id: string
+}
+
 export interface CommandDispatchTaskInput {
+  execution_mode?: CommandExecutionMode
+  context_id?: string
+  target_contexts?: { session_id: string; context_id: string }[]
   scope: CommandDispatchScope
   command: string
   target_session_ids: string[]
@@ -51,6 +102,10 @@ export interface CommandDispatchOutputStream {
 }
 
 export interface CommandDispatchTarget {
+  execution_mode?: CommandExecutionMode
+  environment?: CommandEnvironmentSummary
+  preparation_stage?: 'validating' | 'ready' | 'committed' | 'aborted'
+  command_committed?: boolean
   session_id: string
   session_name?: string
   host_id?: string
@@ -70,6 +125,7 @@ export interface CommandDispatchTarget {
 }
 
 export interface CommandDispatchTask {
+  execution_mode?: CommandExecutionMode
   id: string
   client_request_id: string
   revision: number

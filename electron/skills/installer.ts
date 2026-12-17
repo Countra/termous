@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
-import type { SkillInstallation, SkillInstallClient, SkillInstallPlan, SkillInstallPolicy, SkillInstallResult } from '#common/contracts'
+import type { SkillInstallation, SkillInstallClient, SkillInstallPlan, SkillInstallPolicy, SkillInstallRemovalRequest, SkillInstallRemovalResult, SkillInstallResult } from '#common/contracts'
 import type { AgentSkillBundleSourcePort } from '../agent/skills/index.ts'
 import type { AgentSkillBundleSnapshot } from '../agent/contracts/skillBundle.ts'
 import { canonicalBase, checkDirectory, pathsOverlap, prepareTarget, resolveSkillInstallDirectory, SkillInstallFailure, skillInstallError, type SkillLocation } from './installPaths.ts'
-import { installationId, type InstallRecord, type InstallScope, type SkillInstallHistory, type SkillReceipt } from './installHistory.ts'
+import { installationId, type InstallRecord, type InstallScope, type SkillInstallHistory, type SkillPublication, type SkillReceipt } from './installHistory.ts'
 import { inspectInstallation, type PlannedSkill } from './installationPlan.ts'
 import { identity, inspectSkillTree } from './skillInventory.ts'
 import { publishSkill, recoverPublication, verifyLocation } from './publishSkill.ts'
+import { uninstallSkillFiles } from './uninstallSkillFiles.ts'
 
 interface PlanOptions {
   scope: InstallScope
@@ -70,41 +71,42 @@ export class SkillInstaller {
           items: record.skills.map(({ name, version }) => ({ name, version, state: 'unavailable' })), error: skillInstallError(error) })
       }
     }
-    for (const pending of state.pending) {
-      const id = installationId(pending.location.target_directory)
+    const recoveries = new Map<string, SkillPublication[]>()
+    for (const entry of state.pending) {
+      const id = installationId(entry.location.target_directory)
+      const entries = recoveries.get(id)
+      if (entries) entries.push(entry)
+      else recoveries.set(id, [entry])
+    }
+    for (const [id, entries] of recoveries) {
+      const recovery = pendingRecovery(entries)
       const summary = result.find(item => item.id === id)
-      if (summary) Object.assign(summary, { error: 'recovery_failed', recovery_path: pending.stage })
-      else result.push({ ...pending.location, id, items: [], error: 'recovery_failed', recovery_path: pending.stage })
+      if (summary) Object.assign(summary, recovery)
+      else result.push({ ...entries[0].location, id, items: [], ...recovery })
     }
     return result
   }
 
   async prepareHistory(id: string, owner: number) {
-    const state = await this.storage?.read()
-    const record = state?.records.find(item => item.id === id)
-    const pending = state?.pending.find(item => installationId(item.location.target_directory) === id)
-    const location = record ?? pending?.location
-    if (!location) throw new SkillInstallFailure('invalid_directory')
-    return this.prepare(location.base_directory, location.client, owner,
-      { scope: record ? recordedScope(record) : pending!.scope, managed: true }, location.target_directory)
+    const finish = this.beginOperation()
+    try {
+      const state = await this.storage?.read()
+      const record = state?.records.find(item => item.id === id)
+      if (record) {
+        return await this.preparePlan(record.base_directory, record.client, owner,
+          { scope: recordedScope(record), managed: true }, record.target_directory)
+      }
+      const pending = state?.pending.find(item => installationId(item.location.target_directory) === id)
+      if (!pending) throw new SkillInstallFailure('invalid_directory')
+      const { base_directory, client, target_directory } = pending.location
+      return await this.preparePlan(base_directory, client, owner, { scope: pending.scope, managed: true }, target_directory)
+    } finally { finish() }
   }
 
   async prepare(directory: string, client: SkillInstallClient, owner: number, options = manual, expectedTarget?: string): Promise<SkillInstallPlan> {
     const finish = this.beginOperation()
-    this.pending = null
     try {
-      await this.recoverPending()
-      const snapshot = await this.snapshot()
-      const location = await this.location(directory, client, expectedTarget)
-      const base = await checkDirectory(location.base_directory)
-      const target = await checkDirectory(location.target_directory)
-      if (!base) throw new SkillInstallFailure('target_changed')
-      const { output, skills } = await this.inspect(location, snapshot, options.scope, undefined, !options.managed)
-      const plan: SkillInstallPlan = { ...location, id: randomUUID(), installation: output,
-        skills: skills.map(skill => ({ name: skill.item.name, exists: skill.tree !== null })) }
-      this.pending = { ...options, plan, snapshot, skills, owner, expires: Date.now() + expiresAfter,
-        baseIdentity: identity(base), targetIdentity: target ? identity(target) : null }
-      return structuredClone(plan)
+      return await this.preparePlan(directory, client, owner, options, expectedTarget)
     } finally { finish() }
   }
 
@@ -117,25 +119,25 @@ export class SkillInstaller {
       await recheck?.()
       const target = await verifyLocation(location, pending.baseIdentity, pending.targetIdentity ?? undefined)
       if (!pending.targetIdentity && target) throw new SkillInstallFailure('target_changed')
-      const changes = pending.skills.filter(skill => shouldPublish(skill, pending.managed, policy))
       const journal = await this.storage?.read()
-      const items: SkillInstallResult['items'] = pending.skills.filter(skill => !changes.includes(skill)).map(skill => ({
+      const blocked = new Map(journal?.pending.filter(entry => entry.location.target_directory === location.target_directory)
+        .map(entry => [entry.name, entry.stage]))
+      const available = pending.skills.filter(skill => !blocked.has(skill.item.name))
+      const changes = available.filter(skill => shouldPublish(skill, pending.managed, policy))
+      const items: SkillInstallResult['items'] = available.filter(skill => !changes.includes(skill)).map(skill => ({
         name: skill.item.name, status: 'skipped',
       }))
+      for (const [name, stage] of blocked) items.push({ name, status: 'failed', error: 'recovery_failed', recovery_path: stage })
       if (changes.length) {
         await prepareTarget(location.base_directory, location.target_directory, true)
         const destination = await verifyLocation(location, pending.baseIdentity, pending.targetIdentity ?? undefined)
         if (!destination) throw new SkillInstallFailure('target_changed')
         for (const skill of changes) {
-          const blocked = journal?.pending.find(entry => entry.location.target_directory === location.target_directory && entry.name === skill.item.name)
-          if (blocked) {
-            items.push({ name: skill.item.name, status: 'failed', error: 'recovery_failed', recovery_path: blocked.stage })
-            continue
-          }
           items.push(await publishSkill({
             location, scope, baseIdentity: pending.baseIdentity, targetIdentity: identity(destination), name: skill.item.name,
-            before: skill.tree, after: skill.expected ? toReceipt(skill, skill.expected, scope, snapshot.release?.version) : null,
-            snapshot, history: this.storage, recheck,
+            before: skill.tree,
+            after: skill.expected ? { receipt: toReceipt(skill, skill.expected, scope, snapshot.release?.version), snapshot } : null,
+            history: this.storage, recheck,
           }))
         }
       }
@@ -189,6 +191,44 @@ export class SkillInstaller {
     } finally { finish() }
   }
 
+  async remove(request: SkillInstallRemovalRequest): Promise<SkillInstallRemovalResult> {
+    const finish = this.beginOperation()
+    try {
+      const storage = this.storage
+      if (!storage) throw new SkillInstallFailure('invalid_directory')
+      let state = await storage.read()
+      const selected = state.records.find(item => item.id === request.installation_id)
+      if (!selected || selected.recorded_at !== request.recorded_at) throw new SkillInstallFailure('target_changed')
+      const interrupted = state.pending.filter(entry => installationId(entry.location.target_directory) === selected.id)
+      const recovery = pendingRecovery(interrupted)
+      if (recovery && (request.mode === 'keep_files' || !recovery.removal_pending)) throw new SkillInstallFailure('recovery_failed')
+      if (this.pending?.plan.target_directory === selected.target_directory) this.pending = null
+      if (recovery) {
+        // 重试卸载只收尾本目录的删除暂存，避免走安装流程补回已删除的文件。
+        const failures: SkillInstallResult['items'] = []
+        for (const entry of interrupted) {
+          try {
+            await recoverPublication(storage, entry)
+          } catch {
+            failures.push({ name: entry.name, status: 'failed', error: 'recovery_failed', recovery_path: entry.stage })
+          }
+        }
+        if (failures.length) return { target_directory: selected.target_directory, record_removed: false, items: failures }
+        state = await storage.read()
+      }
+      const record = state.records.find(item => item.id === selected.id)
+      if (!record) throw new SkillInstallFailure('target_changed')
+
+      const items = request.mode === 'remove_files'
+        ? await uninstallSkillFiles({ storage, record, scope: recordedScope(record),
+            records: state.records, pending: state.pending, sourceDirectory: this.sourceDirectory })
+        : []
+      const recordRemoved = items.every(item => item.status !== 'failed' && !item.error)
+      if (recordRemoved) await storage.remove(record.id)
+      return { target_directory: record.target_directory, record_removed: recordRemoved, items }
+    } finally { finish() }
+  }
+
   async recover() {
     const finish = this.beginOperation()
     try { await this.recoverPending() } finally { finish() }
@@ -205,10 +245,29 @@ export class SkillInstaller {
     this.suspended = false
   }
 
+  private async preparePlan(directory: string, client: SkillInstallClient, owner: number, options: PlanOptions, expectedTarget?: string) {
+    this.pending = null
+    await this.recoverPending()
+    const snapshot = await this.snapshot()
+    const location = await this.location(directory, client, expectedTarget)
+    const base = await checkDirectory(location.base_directory)
+    const target = await checkDirectory(location.target_directory)
+    if (!base) throw new SkillInstallFailure('target_changed')
+    const { output, skills, pending } = await this.inspect(location, snapshot, options.scope, undefined, !options.managed)
+    if (pending.some(entry => entry.intent === 'uninstall')) throw new SkillInstallFailure('recovery_failed')
+    const plan: SkillInstallPlan = { ...location, id: randomUUID(), installation: output,
+      skills: skills.map(skill => ({ name: skill.item.name, exists: skill.tree !== null })) }
+    this.pending = { ...options, plan, snapshot, skills, owner, expires: Date.now() + expiresAfter,
+      baseIdentity: identity(base), targetIdentity: target ? identity(target) : null }
+    return structuredClone(plan)
+  }
+
   private async recoverPending() {
     if (!this.storage) return
     const state = await this.storage.read()
     for (const entry of state.pending) {
+      // 中断的卸载由用户从安装记录继续，避免普通安装恢复补回卸载中的文件。
+      if (entry.intent === 'uninstall') continue
       try { await recoverPublication(this.storage, entry) } catch { /* 保留未完成记录和备份，设置页可查看恢复路径。 */ }
     }
   }
@@ -232,9 +291,10 @@ export class SkillInstaller {
     const id = installationId(location.target_directory)
     const state = await this.storage?.read()
     const result = await inspectInstallation(location, snapshot, scope, record ?? state?.records.find(item => item.id === id), strict)
-    const blocked = state?.pending.find(entry => entry.location.target_directory === location.target_directory)
-    if (blocked) Object.assign(result.output, { error: 'recovery_failed', recovery_path: blocked.stage })
-    return result
+    const pending = state?.pending.filter(entry => entry.location.target_directory === location.target_directory) ?? []
+    const recovery = pendingRecovery(pending)
+    if (recovery) Object.assign(result.output, recovery)
+    return { ...result, pending }
   }
 
   private async record(id: string) {
@@ -259,6 +319,12 @@ export class SkillInstaller {
       resolve()
     }
   }
+}
+
+function pendingRecovery(entries: SkillPublication[]) {
+  const first = entries[0]
+  if (!first) return undefined
+  return { error: 'recovery_failed' as const, recovery_path: first.stage, removal_pending: entries.every(entry => entry.intent === 'uninstall') }
 }
 
 function recordedScope(record: InstallRecord): InstallScope {

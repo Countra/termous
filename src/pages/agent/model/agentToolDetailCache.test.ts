@@ -3,6 +3,28 @@ import test from 'node:test'
 import type { AgentMessagePart } from '#entities/agent'
 import { AgentToolDetailCache } from './agentToolDetailCache.ts'
 
+test('命令详情仅从可信任务的实际目标提取环境，忽略审批、外部同名及旧版结果', () => {
+  const cache = new AgentToolDetailCache()
+  const targets = [
+    { session_id: 'one', session_name: '开发', environment: { name: '项目', revision: 3, env: { FLAG: 'private' } } },
+    { session_id: 'two', environment: { cwd: '/app', context_id: 'private' } },
+  ]
+  function result(name: string, data: unknown): Extract<AgentMessagePart, { kind: 'tool_result' }> {
+    return { id: 'part', message_id: 'msg', sequence: 1, revision: 1, created_at: '', updated_at: '', kind: 'tool_result',
+      tool_result: { tool_call_id: 'call', tool_name: name, is_error: false, content: [{ type: 'text', text: JSON.stringify(data) }] } }
+  }
+  const command = 'termous.commands.dispatch'
+  const part = result(command, { task: { targets } })
+  const items = cache.commandEnvironments(part)
+  assert.equal(items, cache.commandEnvironments(part))
+  assert.deepEqual(items?.map(({ session, environment }) => [session, environment.revision, environment.cwd]),
+    [['开发', 3, undefined], ['two', undefined, '/app']])
+  assert.doesNotMatch(JSON.stringify(items), /private/u)
+  assert.equal(cache.commandEnvironments(result(command, { approval: { targets } })), undefined)
+  assert.equal(cache.commandEnvironments(result('external::' + command, { task: { targets } })), undefined)
+  assert.equal(cache.commandEnvironments(result(command, { task: { targets: [{ session_id: 'ssh' }] } })), undefined)
+})
+
 test('流式更新复用已完成工具详情，结果变化后重新脱敏且不保留旧正文', () => {
   let reads = 0
   const call: Extract<AgentMessagePart, { kind: 'tool_call' }> = {

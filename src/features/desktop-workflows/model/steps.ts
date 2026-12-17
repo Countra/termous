@@ -1,12 +1,22 @@
 import type { Definition, Step, StepKind } from '#entities/desktop-workflow'
 
+export const maxWorkflowStepDepth = 8
+
 export const newDefinition = (): Definition => ({ schema_version: 2, parameters: [], steps: [] })
 export function newStep(kind: StepKind): Step {
   const action = kind === 'pointer.click' ? { button: 'left', count: 1 } : kind === 'pointer.scroll' ? { delta: 120 } : kind === 'pointer.drag' ? { button: 'left', duration_ms: 500 } : kind === 'keyboard.key' ? { code: 'Enter' } : kind === 'resize' ? { width: 1280, height: 720 } : {}
+  if (kind === 'window.scope') return { id: crypto.randomUUID(), name: '', kind, action, steps: [] }
+  if (kind === 'element.action') {
+    return { id: crypto.randomUUID(), name: '', kind, action, element: { selector: { role: '', name: '' }, action: { kind: 'click' } } }
+  }
+  if (kind === 'element.read') return { id: crypto.randomUUID(), name: '', kind, action, element: { selector: { role: '', name: '' } } }
   return { id: crypto.randomUUID(), name: '', kind, action, ...(kind === 'delay' ? { delay_ms: 1000 } : {}), ...(kind === 'repeat' ? { iterations: 2, steps: [] } : {}), ...(kind === 'if' ? { steps: [], else: [] } : {}) }
 }
 export function findStep(steps: Step[], id?: string): Step | undefined {
   for (const step of steps) { if (step.id === id) return step; const child = findStep(step.steps ?? [], id) ?? findStep(step.else ?? [], id); if (child) return child }
+}
+export function stepTreeDepth(steps: Step[]): number {
+  return steps.reduce((depth, step) => Math.max(depth, 1 + Math.max(stepTreeDepth(step.steps ?? []), stepTreeDepth(step.else ?? []))), 0)
 }
 export function editStep(steps: Step[], id: string, edit: (step: Step) => Step | undefined): Step[] {
   return steps.flatMap((step) => {

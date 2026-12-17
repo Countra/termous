@@ -730,7 +730,7 @@ test('新输入会取消旧请求且迟到结果不能覆盖新候选', async ()
   assert.equal(runtime.getSnapshot('session-1').items[0]?.label, 'git status')
 })
 
-test('候选选择循环且 Enter 只生成追加文本并更新模型', async () => {
+test('候选选择循环且接受时只生成追加文本并更新模型', async () => {
   const scheduler = new ManualScheduler()
   const runtime = new TerminalCompletionRuntime(true, {
     schedule: scheduler.schedule,
@@ -753,7 +753,7 @@ test('候选选择循环且 Enter 只生成追加文本并更新模型', async (
   assert.equal(runtime.acceptSelection('session-1'), null)
 })
 
-test('完整命令与更长候选同时保留并以精确接受标记交给终端执行', async () => {
+test('完整命令与更长候选同时保留，精确接受时生成空文本', async () => {
   const scheduler = new ManualScheduler()
   const runtime = new TerminalCompletionRuntime(true, {
     schedule: scheduler.schedule,

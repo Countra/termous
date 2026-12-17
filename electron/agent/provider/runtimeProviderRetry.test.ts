@@ -7,6 +7,35 @@ import { createRuntimeRetryStreamFunction, type RuntimeRetryActivity } from './r
 import { compactionTestAssistant, compactionTestModel } from '../test-support/runtimeCompactionTestFixture.ts'
 import type { RuntimeUsage } from './runtimeUsage.ts'
 
+test('模型请求带有单次变量值时不自动重试，失败仅保留错误分类', async () => {
+  const failure = failed(10, '503 upstream_error private-value')
+  const fixture = createFixture([failure], { singleUse: true, events: () => [
+    { type: 'start', partial: failure },
+    { type: 'text_delta', partial: failure, contentIndex: 0, delta: 'private-value' },
+  ] })
+  const result = await fixture.run()
+  assert.equal(fixture.requests(), 1)
+  assert.equal(fixture.activities.length, 0)
+  assert.equal(fixture.failures.length, 0)
+  assert.equal(result.message.stopReason, 'error')
+  assert.equal(result.message.errorMessage, 'AGENT_MODEL_PROVIDER_FAILED')
+  assert.doesNotMatch(JSON.stringify(result), /private-value/u)
+})
+
+test('单次读值请求遇到取消或适配器异常时不保留流式片段和原始诊断', async () => {
+  const aborted: AssistantMessage = { ...compactionTestAssistant('private-value', 2), stopReason: 'aborted' }
+  const fixture = createFixture([aborted], { singleUse: true, events: () => [
+    { type: 'start', partial: aborted },
+    { type: 'thinking_delta', partial: aborted, contentIndex: 0, delta: 'private-value' },
+  ] })
+  const result = await fixture.run()
+  assert.equal(result.message.stopReason, 'aborted')
+  assert.doesNotMatch(JSON.stringify(result), /private-value/u)
+  const wrapped = createRuntimeRetryStreamFunction(() => { throw new Error('429 private-value') }, { singleUse: true })
+  const stream = await wrapped(compactionTestModel, normalizeContext({ messages: [] }))
+  await assert.rejects(stream.result(), { message: 'AGENT_MODEL_RATE_LIMITED' })
+})
+
 test('官方重试执行三次额外请求，保持三六十二秒退避及原始最终用量', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const failures = [failed(10), failed(20), failed(30)]
@@ -317,6 +346,7 @@ function failed(tokens: number, errorMessage = '503 Service unavailable'): Assis
 }
 
 function createFixture(messages: AssistantMessage[], options: {
+  singleUse?: boolean
   signal?: AbortSignal
   events?(index: number): AssistantMessageEvent[]
   onActivity?(activity: RuntimeRetryActivity): void
@@ -338,6 +368,7 @@ function createFixture(messages: AssistantMessage[], options: {
     return stream
   }
   const wrapped = createRuntimeRetryStreamFunction(source, {
+    singleUse: options.singleUse,
     onActivity: (activity) => { activities.push(activity); options.onActivity?.(activity) },
     onDiscardedUsage: (usage) => { usages.push(usage); options.onDiscardedUsage?.() },
     onFailedAttempt: async (message) => { failures.push(message); await options.onFailedAttempt?.(message) },

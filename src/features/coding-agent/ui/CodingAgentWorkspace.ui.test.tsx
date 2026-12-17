@@ -98,8 +98,8 @@ test('切换会话保留各自草稿和队列，更多菜单打开会话详情',
     expect(api.history).not.toHaveBeenCalled()
     await user.click(within(home).getByRole('button', { name: 'codingAgent.newSession' }))
     const creation = await screen.findByRole('dialog', { name: 'codingAgent.newSession' })
-    await waitFor(() => expect(within(creation).getByRole('textbox')).toBeVisible())
-    await user.click(within(creation).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(within(creation).getByRole('combobox', { name: 'codingAgent.directory' })).toBeVisible())
+    await user.click(within(creation).getByRole('button', { name: 'codingAgent.cancel' }))
     await waitFor(() => expect(creation).not.toBeInTheDocument())
     await user.click(await screen.findByRole('button', { name: /^Alpha/ }))
     await screen.findByText('Alpha answer')
@@ -136,7 +136,7 @@ test('切换会话保留各自草稿和队列，更多菜单打开会话详情',
     expect(more).toHaveAttribute('aria-expanded', 'true')
     const menu = await screen.findByRole('menu')
     expect(within(menu).getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      'codingAgent.rename', 'codingAgent.fork', 'codingAgent.details', 'codingAgent.sessionSettings', 'codingAgent.archive', 'codingAgent.delete',
+      'codingAgent.rename', 'codingAgent.fork', 'codingAgent.details', 'codingAgent.sessionSettings', 'codingAgent.archive',
     ])
     expect(within(menu).queryByRole('separator')).not.toBeInTheDocument()
     fireEvent.keyDown(menu, { key: 'Escape' })
@@ -164,6 +164,69 @@ test('切换会话保留各自草稿和队列，更多菜单打开会话详情',
     expect(api.discover).not.toHaveBeenCalled()
     expect(errors.mock.calls).toEqual([])
   } finally { errors.mockRestore() }
+})
+
+test('从右键菜单删除未选中的会话，回执丢失时只查询原操作', async () => {
+  const user = userEvent.setup()
+  const scope = { source_id: 'source', generation: 'one' }
+  const sessions = ['Alpha', 'Beta', 'Archived'].map(title => ({
+    id: title, title, preview: '', directory: '/fixture', status: 'notLoaded', loaded: false, created_at: 1, updated_at: 1,
+  }))
+  const completed = (_scope: typeof scope, id: string) => ({
+    ...scope, id, action: 'delete', session_id: 'Beta', state: 'completed', created_at: '2026-01-01T00:00:00Z',
+  })
+  let loseReply!: (reason: unknown) => void
+  const api = {
+    snapshot: vi.fn().mockResolvedValue({ connection: { ...scope, state: 'connected', capabilities: { 'command/delete': { implemented: true, available: true } } },
+      sequence: 1, sessions, interactions: [], closing: false }),
+    settingsContext: vi.fn().mockResolvedValue({ permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }),
+    settings: vi.fn().mockResolvedValue({ revision: 1, value: { installation_id: '', executable: '', recent_directories: [] } }),
+    subscribe: vi.fn(() => () => undefined),
+    sessions: vi.fn(async (_scope, query) => ({ items: sessions.filter(session => (session.id === 'Archived') === query.archived) })),
+    session: vi.fn(async (_scope, id) => sessions.find(session => session.id === id)),
+    history: vi.fn(async (_scope, id) => ({ items: [{ id: 'answer', turn_id: 'turn', kind: 'agentMessage', text: `${id} answer` }], mode: 'items', truncated: false })),
+    models: vi.fn().mockResolvedValue([]), queue: vi.fn().mockResolvedValue({ items: [] }),
+    command: vi.fn(() => new Promise((_resolve, reject) => { loseReply = reject })),
+    operation: vi.fn(completed).mockImplementationOnce((scope, id) => ({ ...completed(scope, id), state: 'uncertain' })),
+  }
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><CodingAgentWorkspace api={api as unknown as CodingAgentGateway} /></App></ConfigProvider>)
+  await user.click(await screen.findByRole('button', { name: /^Alpha/ }))
+  await screen.findByText('Alpha answer')
+
+  const dialogName = 'codingAgent.deleteSessionDialog.title'
+  async function openDelete(title: string) {
+    fireEvent.contextMenu(screen.getByRole('button', { name: new RegExp(`^${title}`) }), { clientX: 40, clientY: 140 })
+    await user.click(await screen.findByRole('menuitem', { name: 'codingAgent.delete' }))
+    const dialog = within(await screen.findByRole('dialog', { name: dialogName }))
+    await waitFor(() => expect(dialog.getByText(title)).toBeVisible())
+    return dialog
+  }
+  let dialog = await openDelete('Beta')
+  expect(dialog.getByText('Beta')).toBeVisible()
+  expect(api.command).not.toHaveBeenCalled()
+  await user.click(dialog.getByRole('button', { name: 'codingAgent.cancel' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: dialogName })).not.toBeInTheDocument())
+  expect(api.command).not.toHaveBeenCalled()
+
+  dialog = await openDelete('Beta')
+  const confirm = dialog.getByRole('button', { name: 'codingAgent.deleteSessionDialog.confirm' })
+  fireEvent.click(confirm)
+  fireEvent.click(confirm)
+  expect(api.command).toHaveBeenCalledExactlyOnceWith('delete', 'Beta', { ...scope, confirmed: true, operation_id: expect.any(String) })
+  await act(async () => loseReply(new TermousApiError('pending', 'CODING_AGENT_UNCERTAIN', 409)))
+  expect(dialog.queryByRole('button', { name: 'codingAgent.deleteSessionDialog.confirm' })).not.toBeInTheDocument()
+  await user.click(await dialog.findByRole('button', { name: 'codingAgent.checkOperation' }))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: dialogName })).not.toBeInTheDocument())
+  expect(api.operation).toHaveBeenCalledTimes(2)
+  expect(api.operation.mock.calls[0][1]).toBe(api.operation.mock.calls[1][1])
+  expect(api.command).toHaveBeenCalledTimes(1)
+  expect(screen.queryByRole('button', { name: /^Beta/ })).not.toBeInTheDocument()
+  expect(screen.getByText('Alpha answer')).toBeVisible()
+
+  await user.click(screen.getByRole('switch', { name: 'codingAgent.archived' }))
+  await screen.findByRole('button', { name: /^Archived/ })
+  expect((await openDelete('Archived')).getByText('Archived')).toBeVisible()
+  expect(api.command).toHaveBeenCalledTimes(1)
 })
 
 test('历史会话显示最新失败原因，不被列表摘要覆盖，也不自动继续执行', async () => {

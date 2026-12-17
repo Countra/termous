@@ -1,6 +1,10 @@
 import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop-workflow'
+import { getTermousBridge } from '#shared/bridge'
 import { isTargetAvailable, type WorkflowTarget } from '../target'
 import { wasRequestRejected } from '../messages'
+import { elementRunRequirements } from '../elements/steps'
+import { hasWindowActivation, requiredWindows } from '../windows'
+import { hostDesktopTargetKey, type HostDesktopTarget } from '#common/contracts'
 import { workflowFailure, type WorkflowEnvironment, type WorkflowExecutionState, type WorkflowLaunch } from './types'
 
 export class WorkflowExecution {
@@ -8,24 +12,30 @@ export class WorkflowExecution {
   private listeners = new Set<() => void>()
   private pending = new Map<string, string>()
   private request?: AbortController
-  private definitionRequest?: { id: string; script: string; version: number }
+  private definitionRequest?: { id: string; script: string; version: number; controller: AbortController }
   private reportID?: string
   private reportActive = false
   private controlling = false
   private launchSerial = 0
+  private recentWindows?: { script: string; version: number; targets: Record<string, HostDesktopTarget> }
   environment: WorkflowEnvironment = { sessions: [], profiles: [] }
   constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void) {}
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   readonly getSnapshot = () => this.state
   private update(patch: Partial<WorkflowExecutionState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener() }
 
-  open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean) {
+  open(script: Script, definition: Definition, target: WorkflowTarget, debug: boolean, legacyWindow?: HostDesktopTarget) {
     this.launchSerial++
+    if (definition.schema_version >= 6) {
+      if (target.mode !== 'host' || target.host?.host.kind !== 'screen') target = { mode: 'host' }
+    } else if (elementRunRequirements(definition.steps).window) target = legacyWindow && definition.schema_version < 5
+      ? { mode: 'host', id: hostDesktopTargetKey(legacyWindow), host: legacyWindow } : { mode: 'host' }
     this.update({ launch: { script, definition, target, debug, takeover: false, keep: true, busy: false,
+      preferredWindows: this.recentWindows?.script === script.id && this.recentWindows.version === script.revision ? this.recentWindows.targets : undefined,
       parameters: Object.fromEntries(definition.parameters.map(parameter => [parameter.id, parameter.sensitive ? '' : parameter.default ?? (parameter.type === 'boolean' ? false : parameter.type === 'number' ? 0 : '')])) } })
   }
   close = () => { if (!this.state.launch?.busy) { this.launchSerial++; this.update({ launch: undefined }) } }
-  change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target'>>) => {
+  change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target' | 'windowTargets'>>) => {
     const launch = this.state.launch
     if (!launch || launch.busy || launch.request) return
     this.update({ launch: { ...launch, ...patch } })
@@ -33,26 +43,48 @@ export class WorkflowExecution {
   start = async () => {
     let launch = this.state.launch
     if (!launch || launch.busy) return
-    if (!launch.request && !isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
+    if (!launch.request) {
+      const requirements = elementRunRequirements(launch.definition.steps)
+      if (launch.definition.schema_version === 5) {
+        const scopes = requiredWindows(launch.definition)
+        const targets = launch.windowTargets ?? []
+        if (!scopes.length || targets.length !== scopes.length || !scopes.every(({ step }) => targets.some(window => window.scope_id === step.id))) return
+      } else if (launch.definition.schema_version >= 6) {
+        if (launch.target.host?.host.kind !== 'screen' || requiredWindows(launch.definition).some(group => !group.step.window_rule) ||
+          !isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
+      } else if (requirements.window) {
+        if (requirements.conflictingStep || launch.target.host?.host.kind !== 'window' || launch.takeover) return
+      } else if (!isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
+    }
     const serial = this.launchSerial
     const { target, script } = launch
     launch = { ...launch, busy: true, error: undefined, request: launch.request ?? {
       script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: launch.takeover,
       keep_connection: launch.keep, debug: launch.debug, request_id: crypto.randomUUID(),
-      ...(target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
+      ...(launch.definition.schema_version === 5 ? { window_targets: launch.windowTargets }
+        : target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
     } }
     this.update({ launch })
     try {
+      if (hasWindowActivation(launch.definition.steps)) await prepareWorkflowForeground()
       const run = await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
+      if (launch.windowTargets) this.recentWindows = {
+        script: script.id, version: script.revision,
+        targets: Object.fromEntries(launch.windowTargets.map(item => [item.scope_id, item.target])),
+      }
       this.update({ launch: undefined }); this.launchSerial++; this.started(run)
     } catch (reason) {
       if (this.launchSerial === serial) this.update({ launch: { ...launch, busy: false, error: workflowFailure(reason), request: wasRequestRejected(reason) ? undefined : launch.request } })
     }
   }
   selectReport(id: string | undefined, active: boolean) {
-    if (this.reportID !== id) {
+    const changed = id !== this.reportID
+    if (changed || (!active && this.state.report.definition?.status === 'loading')) {
+      this.definitionRequest?.controller.abort()
       this.definitionRequest = undefined
+    }
+    if (changed) {
       this.update({ report: { busy: this.controlling, loading: false } })
     }
     this.reportID = id; this.reportActive = active
@@ -60,11 +92,12 @@ export class WorkflowExecution {
   }
   readonly refreshReport = async (retryDefinition = false) => {
     this.request?.abort()
-    const controller = new AbortController(); this.request = controller
     const id = this.reportID
     if (!id || !this.reportActive) {
+      this.request = undefined
       this.update({ report: { ...this.state.report, loading: false, ...(!id ? { value: undefined } : {}) } }); return
     }
+    const controller = new AbortController(); this.request = controller
     this.update({ report: { ...this.state.report, loading: true, error: undefined } })
     try {
       const value = await this.gateway.run(id, controller.signal)
@@ -79,18 +112,18 @@ export class WorkflowExecution {
     const status = this.state.report.definition?.status
     if (previous?.id === run.id && previous.script === run.script_id && previous.version === run.version
       && !(retry && (status === 'failed' || status === 'unavailable'))) return
-    const request = { id: run.id, script: run.script_id, version: run.version }
+    previous?.controller.abort()
+    const request = { id: run.id, script: run.script_id, version: run.version, controller: new AbortController() }
     this.definitionRequest = request
     this.update({ report: { ...this.state.report, definition: { runID: run.id, status: 'loading' } } })
     try {
-      // 历史详情只读取本次执行的固定版本，不能回退到当前草稿或最新版本。
-      const versions = await this.gateway.versions(run.script_id)
-      const definition = versions.find(item => item.script_id === run.script_id && item.number === run.version)?.definition
+      // 通过运行记录读取固定定义，即使该版本已从流程历史移除。
+      const definition = await this.gateway.runDefinition(run.id, request.controller.signal)
       if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report,
         definition: { runID: run.id, status: definition ? 'ready' : 'unavailable', value: definition } } })
-    } catch {
-      // 流程可能已删除，或者版本请求失败；报告与运行控制仍保持可用，允许手动重试。
-      if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status: 'failed' } } })
+    } catch (reason) {
+      const status = workflowFailure(reason).status === 404 ? 'unavailable' : 'failed'
+      if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status } } })
     }
   }
   control = async (action: 'pause' | 'resume' | 'step' | 'cancel') => {
@@ -101,6 +134,8 @@ export class WorkflowExecution {
     this.pending.set(key, requestID); this.controlling = true
     this.update({ report: { ...this.state.report, busy: true, error: undefined } })
     try {
+      const definition = this.state.report.definition?.value
+      if ((action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareWorkflowForeground()
       await this.gateway.control(id, requestID, action); this.pending.delete(key)
       if (this.reportID === id && this.reportActive) await this.refreshReport()
     } catch (reason) {
@@ -109,5 +144,12 @@ export class WorkflowExecution {
     } finally { this.controlling = false; this.update({ report: { ...this.state.report, busy: false } }) }
   }
   reportError(reason: unknown) { this.update({ report: { ...this.state.report, error: workflowFailure(reason) } }) }
-  dispose() { this.request?.abort(); this.definitionRequest = undefined }
+  dispose() { this.request?.abort(); this.definitionRequest?.controller.abort(); this.definitionRequest = undefined }
+}
+
+export async function prepareWorkflowForeground() {
+  const bridge = getTermousBridge()
+  if (bridge?.platform !== 'win32') return
+  try { await bridge.grantWorkflowForeground?.() }
+  catch { /* 旧壳或窗口关闭时，工作流继续使用桌面进程的原生切换。 */ }
 }

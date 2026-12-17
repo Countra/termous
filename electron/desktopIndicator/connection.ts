@@ -25,6 +25,7 @@ export class DesktopIndicatorConnection {
       this.config = config
       const url = new URL('/api/v1/desktop-controls/events', config.apiBaseUrl)
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+      if (process.platform === 'win32') url.searchParams.set('window_indicator', 'true')
       const ws = new WebSocket(url, { headers: { 'X-Termous-Token': config.apiToken }, maxPayload: 1024 * 1024, handshakeTimeout: 10_000, followRedirects: false })
       this.socket = ws
       const disconnect = () => {

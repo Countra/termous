@@ -38,7 +38,7 @@ export type { FeatureSidePanelTab } from './FeatureSidePanel'
 export { FilterPopover, type FilterPopoverProps } from './FilterPopover'
 export { ManagementFilterTabs } from './ManagementFilterTabs'
 export { McpIcon, type McpIconProps } from './McpIcon'
-export { termousNotificationClassName } from './notificationStyles'
+export { termousNotificationClassName, termousNotificationClassNames } from './notificationStyles'
 export { FeedbackMessage, FeedbackMessageScope } from './FeedbackMessage'
 export {
   ProfileEditorField,
@@ -58,6 +58,7 @@ export {
 export { SessionNewTabButton } from './SessionNewTabButton'
 export { SessionTabButton } from './SessionTabButton'
 export { SessionTabStrip } from './SessionTabStrip'
+export { SessionSwitcher, type SessionSwitcherItem } from './SessionSwitcher'
 export { default as sidePanelStyles } from './SidePanelControls.module.scss'
 export { StatusBadge, type StatusBadgeStatus } from './StatusBadge'
 export { TerminalInputControlButton, TerminalInputStatus } from './TerminalInputControls.tsx'

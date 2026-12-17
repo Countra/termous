@@ -168,6 +168,8 @@ test('当前绑定匹配同时校验资源 ID、Profile 与主机身份', () => 
   assert.equal(slashCandidateMatchesBinding({ ...sshSession, host_id: 'host-two' }, binding), false)
   assert.equal(slashCandidateMatchesBinding({ ...sshSession, ssh_profile_id: 'profile-two' }, binding), false)
   assert.equal(slashCandidateMatchesBinding(sshProfile, binding), true)
+  assert.equal(slashCandidateMatchesBinding({ ...sshProfile, platform: 'windows' }, binding), false)
+  assert.equal(sameSlashCandidateIdentity({ ...sshProfile, platform: 'windows' }, { ...sshProfile, platform: 'linux' }), false)
   assert.equal(slashCandidateMatchesBinding(sshProfile, {
     kind: 'ssh_profile',
     ssh_profile_id: 'profile-one',

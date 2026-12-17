@@ -1,12 +1,22 @@
 .confirm-dialog {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
   gap: 14px;
   width: 100%;
-  padding: 18px;
+  padding: 6px 18px 18px;
+}
+
+.dialog-header:global(.ant-modal-header) {
+  position: relative;
+  margin: 0;
+  background: transparent;
+  padding-block-start: 18px;
+  padding-inline: calc(18px + var(--confirm-copy-indent)) 18px;
 }
 
 .dialog-icon {
+  position: absolute;
+  top: 18px;
+  inset-inline-start: 18px;
   display: grid;
   width: 38px;
   height: 38px;
@@ -21,19 +31,18 @@
   color: var(--danger);
 }
 
-.dialog-copy {
-  min-width: 0;
-}
-
-.dialog-copy h2 {
+.dialog-title {
   margin: 0;
   font-size: 16px;
   font-weight: 760;
   letter-spacing: 0;
+  line-height: 1.5;
 }
 
 .dialog-description {
-  margin: 6px 0 0;
+  min-width: 0;
+  min-height: 8px;
+  padding-inline-start: var(--confirm-copy-indent);
   color: var(--text-secondary);
   font-size: 13px;
   line-height: 1.5;
@@ -42,7 +51,6 @@
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
@@ -64,8 +72,18 @@
   justify-content: center;
 }
 
+.dialog-modal:global(.ant-modal) {
+  --confirm-copy-indent: 52px;
+
+  min-width: 0;
+}
+
 .dialog-modal:global(.ant-modal) :global(.ant-modal-container) {
   padding: 0;
+}
+
+.modal-wrap .dialog-modal:global(.ant-modal) {
+  flex: 0 1 auto;
 }
 
 .modal :global(.ant-modal-close) {

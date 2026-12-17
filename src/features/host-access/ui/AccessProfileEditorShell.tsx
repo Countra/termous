@@ -1,6 +1,6 @@
 import { Alert, Button, Tooltip } from 'antd'
 import { ArrowLeft, Plus, RotateCcw, Save, Trash2 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   ConnectionActionButton,
@@ -10,6 +10,7 @@ import {
 import styles from './AccessProfileEditorShell.module.scss'
 
 interface AccessProfileEditorShellProps {
+  embedded?: boolean
   mode: 'create' | 'edit'
   title: string
   subtitle?: string
@@ -29,6 +30,7 @@ interface AccessProfileEditorShellProps {
 }
 
 export function AccessProfileEditorShell({
+  embedded = false,
   mode,
   title,
   subtitle,
@@ -48,10 +50,15 @@ export function AccessProfileEditorShell({
 }: AccessProfileEditorShellProps) {
   const { t } = useTranslation()
   const showSyncState = mode === 'edit' || dirty
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(() => {
+    if (embedded) titleRef.current?.focus({ preventScroll: true })
+  }, [embedded])
 
   return (
     <ManagementPanel
       className={styles.editor}
+      data-embedded={embedded || undefined}
       bodyClassName={styles['editor-body']}
       header={(
         <div className={styles['editor-header']}>
@@ -59,7 +66,7 @@ export function AccessProfileEditorShell({
             type="text"
             className={styles['back-button']}
             icon={<ArrowLeft size={16} />}
-            aria-label={t('hosts.access.backToProfiles')}
+            aria-label={t(embedded ? 'localConnections.backToList' : 'hosts.access.backToProfiles')}
             disabled={busy}
             onClick={onBack}
           />
@@ -68,7 +75,7 @@ export function AccessProfileEditorShell({
             <EditorModeContext
               mode={mode}
               label={t(mode === 'create' ? 'app.add' : 'app.edit')}
-              title={<h2>{title}</h2>}
+              title={<h2 ref={titleRef} tabIndex={embedded ? -1 : undefined} title={embedded ? title : undefined}>{title}</h2>}
               metaTrailing={showSyncState ? (
                 <span
                   className={`${styles['sync-state']} ${dirty ? styles.dirty : ''}`}

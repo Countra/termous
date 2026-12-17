@@ -626,7 +626,7 @@ async function writeCompleteFixture({
   }
   const rdpLicenses = path.join(applicationDirectory, 'licenses', 'rdp')
   await mkdir(rdpLicenses, { recursive: true })
-  for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
+  for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'Opus', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
     await writeFile(path.join(rdpLicenses, `${library}-LICENSE.txt`), 'fixture-license')
   }
   for (const relativePath of packagedThirdPartyFiles) {

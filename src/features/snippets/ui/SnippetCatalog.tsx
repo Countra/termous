@@ -24,6 +24,7 @@ interface SnippetFilterBarProps extends SnippetFilterState {
   totalCount: number
   density: SnippetCatalogDensity
   allowTagFilter?: boolean
+  showCount?: boolean
   groups?: CodeSnippetGroup[]
   selectedGroupId?: string
   onSelectedGroupChange?: (groupId: string) => void
@@ -33,15 +34,18 @@ interface SnippetFilterBarProps extends SnippetFilterState {
   onClear: () => void
 }
 
-interface SnippetListProps {
-  snippets: CodeSnippet[]
+type SnippetListEntry = Pick<CodeSnippet, 'id' | 'name' | 'description' | 'tags' | 'shell' | 'favorite'> &
+  Partial<Pick<CodeSnippet, 'command' | 'use_count'>>
+
+interface SnippetListProps<T extends SnippetListEntry> {
+  snippets: T[]
   totalCount: number
   density: SnippetCatalogDensity
   selectedId?: string | null
   emptyDescription: ReactNode
   noResultsDescription: ReactNode
-  onSelect?: (snippet: CodeSnippet) => void
-  renderActions?: (snippet: CodeSnippet) => ReactNode
+  onSelect?: (snippet: T) => void
+  renderActions?: (snippet: T) => ReactNode
 }
 
 export function SnippetFilterBar({
@@ -53,6 +57,7 @@ export function SnippetFilterBar({
   totalCount,
   density,
   allowTagFilter = true,
+  showCount = true,
   groups = [],
   selectedGroupId = '',
   onSelectedGroupChange,
@@ -148,6 +153,7 @@ export function SnippetFilterBar({
           variant="borderless"
           prefix={<Search size={15} aria-hidden="true" />}
           placeholder={t('snippets.searchPlaceholder')}
+          aria-label={t('snippets.searchPlaceholder')}
           onChange={(event) => onQueryChange(event.target.value)}
         />
         {allowTagFilter ? (
@@ -169,11 +175,11 @@ export function SnippetFilterBar({
         <>
           <div className="snippet-compact-filter-toolbar">
             {scopeControl}
-            <span className="snippet-compact-filter-result">
+            {showCount ? <span className="snippet-compact-filter-result">
               <Code2 size={13} aria-hidden="true" />
               <strong>{filteredCount}</strong>
               <small>/ {totalCount}</small>
-            </span>
+            </span> : null}
           </div>
           {selectedTags.length > 0 ? (
             <div className="snippet-compact-selected-tags">
@@ -195,21 +201,21 @@ export function SnippetFilterBar({
       ) : (
         <>
           {scopeControl}
-          <div className="snippet-catalog-filter-meta">
+          {showCount ? <div className="snippet-catalog-filter-meta">
             <span>{t('snippets.filterResult', { count: filteredCount, total: totalCount })}</span>
             {selectedTags.length > 0 ? (
               <div className="snippet-catalog-active-tags">
                 {selectedTags.map((tag) => <Tag key={tag}>{tag}</Tag>)}
               </div>
             ) : null}
-          </div>
+          </div> : null}
         </>
       )}
     </div>
   )
 }
 
-export function SnippetList({
+export function SnippetList<T extends SnippetListEntry>({
   snippets,
   totalCount,
   density,
@@ -218,7 +224,7 @@ export function SnippetList({
   noResultsDescription,
   onSelect,
   renderActions,
-}: SnippetListProps) {
+}: SnippetListProps<T>) {
   if (snippets.length === 0) {
     return (
       <div className={`snippet-catalog-empty is-${density} ${styles['catalog-root']}`}>
@@ -253,14 +259,14 @@ function SnippetListItem({
   onSelect,
   actions,
 }: {
-  snippet: CodeSnippet
+  snippet: SnippetListEntry
   density: SnippetCatalogDensity
   selected: boolean
   onSelect?: () => void
   actions?: ReactNode
 }) {
   const { t } = useTranslation()
-  const risk = analyzeSnippetRisk(snippet.command)
+  const risk = snippet.command ? analyzeSnippetRisk(snippet.command) : undefined
   const copy = (
     <>
       <span className="snippet-catalog-row-icon">
@@ -272,20 +278,20 @@ function SnippetListItem({
           <Tooltip title={snippet.name} mouseEnterDelay={0.45}>
             <strong>{snippet.name}</strong>
           </Tooltip>
-          {risk.risky ? (
+          {risk?.risky ? (
             <Tooltip title={t('snippets.riskDetected')}>
               <TriangleAlert className="snippet-catalog-risk-icon" size={13} aria-label={t('snippets.riskDetected')} />
             </Tooltip>
           ) : null}
         </span>
-        <Tooltip title={snippet.command} mouseEnterDelay={0.55}>
+        {snippet.command ? <Tooltip title={snippet.command} mouseEnterDelay={0.55}>
           <code>{snippet.command}</code>
-        </Tooltip>
+        </Tooltip> : snippet.description ? <small title={snippet.description}>{snippet.description}</small> : null}
         {density === 'management' ? (
           <span className="snippet-catalog-row-meta">
             <span>{t(`snippets.shell.${snippet.shell || 'any'}`)}</span>
             {snippet.tags?.slice(0, 2).map((tag) => <span key={tag}>#{tag}</span>)}
-            <span>{t('snippets.useCount', { count: snippet.use_count ?? 0 })}</span>
+            {snippet.use_count !== undefined ? <span>{t('snippets.useCount', { count: snippet.use_count })}</span> : null}
           </span>
         ) : null}
       </span>

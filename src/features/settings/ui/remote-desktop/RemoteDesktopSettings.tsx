@@ -7,6 +7,7 @@ import { RdpRetentionSetting } from './RdpRetentionSetting'
 import { SystemClipboardSetting } from './SystemClipboardSetting'
 import { LocalDesktopAccessSettings } from './LocalDesktopAccessSettings'
 import { PresentationDefaultsSettings } from './PresentationDefaultsSettings'
+import { WorkflowHistorySettings } from './WorkflowHistorySettings'
 
 interface RemoteDesktopSettingsProps {
   value: ConnectionSettings
@@ -26,5 +27,6 @@ export function RemoteDesktopSettings({ value, disabled, onChange }: RemoteDeskt
     </SettingsGroup>
     <SystemClipboardSetting disabled={disabled} />
     <LocalDesktopAccessSettings disabled={disabled} />
+    <WorkflowHistorySettings disabled={disabled} />
   </div>
 }

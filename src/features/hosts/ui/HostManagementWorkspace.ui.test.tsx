@@ -5,6 +5,10 @@ import type { HostAccessCatalog, HostAsset } from '#entities/host-asset'
 import type { HostAccessWorkspaceGateway, HostProvisionGateway } from '#features/host-access'
 import { HostManagementWorkspace } from './HostManagementWorkspace.tsx'
 
+vi.mock('#features/command-dispatch', () => ({
+  CommandEnvironmentManager: ({ onClose }: { onClose: () => void }) => <button type="button" onClick={onClose}>关闭执行环境</button>,
+}))
+
 vi.mock('./HostAccessWorkspace', async () => {
   const React = await vi.importActual<typeof import('react')>('react')
   return {
@@ -144,6 +148,32 @@ describe('主机管理工作区', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('目录工具栏仅显示图标，保留各入口的名称与弹窗语义', () => {
+    render(<HostManagementWorkspace {...createProps()} entryIntent={null} />)
+    const catalog = within(screen.getByRole('region', { name: 'hosts.list' }))
+    expect(catalog.getByRole('button', { name: 'hosts.filterTitle' })).toHaveTextContent(/^$/)
+    for (const name of ['commandEnvironmentManager.manage', 'proxies.manage', 'hosts.iconLibrary.manage', 'hosts.manageGroups']) {
+      const button = catalog.getByRole('button', { name })
+      expect(button).toHaveAttribute('aria-haspopup', 'dialog')
+      expect(button).toHaveTextContent(/^$/)
+      expect(button.querySelector('svg')).toBeInTheDocument()
+    }
+  })
+
+  it('从目录打开环境管理时保留主机编辑草稿，关闭后恢复导航', () => {
+    const props = createProps()
+    const onBlocked = vi.fn()
+    render(<HostManagementWorkspace {...props} entryIntent={null} selectedHostId={host.id}
+      data={{ ...props.data, hostAssets: [assetFromHost(host)] }} onNavigationBlockedChange={onBlocked} />)
+    fireEvent.click(screen.getByText('修改访问草稿'))
+    const manage = screen.getByRole('button', { name: 'commandEnvironmentManager.manage' })
+    fireEvent.click(manage)
+    expect(onBlocked).toHaveBeenLastCalledWith(true)
+    fireEvent.click(screen.getByText('关闭执行环境'))
+    expect(onBlocked).toHaveBeenLastCalledWith(false)
+    expect(screen.getByTestId('access-draft')).toHaveTextContent('未保存访问草稿')
   })
 
   it.each(['catalog', 'create'] as const)('已有主机时以 %s 进入意图首帧不加载现有主机目录', async (mode) => {
@@ -381,23 +411,23 @@ describe('主机管理工作区', () => {
 
   it.each(['success', 'failure'] as const)('创建 %s 时同步通知保存锁并在结束后释放', async (outcome) => {
     const props = createProps()
-    const onSavingChange = vi.fn()
+    const onNavigationBlockedChange = vi.fn()
     let resolve!: (catalog: HostAccessCatalog) => void
     let reject!: (cause: Error) => void
     props.accessGateway.provisionHost.mockImplementation(() => {
-      expect(onSavingChange).toHaveBeenLastCalledWith(true)
+      expect(onNavigationBlockedChange).toHaveBeenLastCalledWith(true)
       return new Promise<HostAccessCatalog>((done, fail) => { resolve = done; reject = fail })
     })
-    render(<HostManagementWorkspace {...props} onSavingChange={onSavingChange} />)
+    render(<HostManagementWorkspace {...props} onNavigationBlockedChange={onNavigationBlockedChange} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'hosts.name' }), { target: { value: host.name } })
     fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
     confirmHostOnlySave()
-    expect(onSavingChange.mock.calls).toEqual([[true]])
+    expect(onNavigationBlockedChange.mock.calls).toEqual([[true]])
     await act(async () => {
       if (outcome === 'success') resolve({ host: assetFromHost(host), ssh: [], files: [], remote_desktops: [] })
       else reject(new Error('保存失败'))
     })
-    expect(onSavingChange.mock.calls).toEqual([[true], [false]])
+    expect(onNavigationBlockedChange.mock.calls).toEqual([[true], [false]])
     if (outcome === 'failure') {
       expect(screen.getByRole('textbox', { name: 'hosts.name' })).toHaveValue(host.name)
       expect(screen.getByText('保存失败')).toBeVisible()
@@ -406,19 +436,19 @@ describe('主机管理工作区', () => {
 
   it('卸载时释放保存锁，迟到成功不覆盖新页面选择或再次解除新挂载锁', async () => {
     const props = createProps()
-    const onSavingChange = vi.fn()
+    const onNavigationBlockedChange = vi.fn()
     let resolve!: (catalog: HostAccessCatalog) => void
     props.accessGateway.provisionHost.mockImplementation(() => new Promise<HostAccessCatalog>((done) => { resolve = done }))
-    const view = render(<HostManagementWorkspace {...props} onSavingChange={onSavingChange} />)
+    const view = render(<HostManagementWorkspace {...props} onNavigationBlockedChange={onNavigationBlockedChange} />)
     fireEvent.change(screen.getByRole('textbox', { name: 'hosts.name' }), { target: { value: host.name } })
     fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
     confirmHostOnlySave()
-    expect(onSavingChange).toHaveBeenLastCalledWith(true)
+    expect(onNavigationBlockedChange).toHaveBeenLastCalledWith(true)
     view.unmount()
-    expect(onSavingChange.mock.calls).toEqual([[true], [false]])
+    expect(onNavigationBlockedChange.mock.calls).toEqual([[true], [false]])
     await act(async () => resolve({ host: assetFromHost(host), ssh: [], files: [], remote_desktops: [] }))
     expect(props.onSelectHost).not.toHaveBeenCalled()
-    expect(onSavingChange.mock.calls).toEqual([[true], [false]])
+    expect(onNavigationBlockedChange.mock.calls).toEqual([[true], [false]])
   })
 
   it('已选主机被外部删除且无草稿时，切换到仍存在的主机', () => {

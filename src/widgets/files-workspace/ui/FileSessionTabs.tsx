@@ -1,11 +1,11 @@
 import { App as AntdApp, Input, Modal } from 'antd'
 import { Folder } from 'lucide-react'
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { startTransition, useEffect, useMemo, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentConnectionReferenceProps } from '#entities/agent'
 import type { FileSession, FileSessionConnectInput } from '#entities/file'
 import type { FileAccessProfile } from '#entities/file-access-profile'
-import type { Host } from '#entities/host'
+import { HostAvatar, type Host } from '#entities/host'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import { SessionProfileQuickConnect } from '#features/hosts'
 import {
@@ -13,13 +13,14 @@ import {
   sessionTabStyles,
   sortSessionsForTabs,
 } from '#features/session-tabs'
-import { SessionTabButton, SessionTabStrip, termousNotificationClassName } from '#shared/ui'
+import { SessionSwitcher, SessionTabButton, SessionTabStrip, termousNotificationClassName, type SessionSwitcherItem } from '#shared/ui'
 import { useFilesWorkspaceRuntime } from '../model/useFilesWorkspaceRuntime'
 import { FileSessionTab, type FileSessionTabAction } from './FileSessionTab'
 
 interface Props extends AgentConnectionReferenceProps {
   sessions: FileSession[]
   hosts: Pick<Host, 'id' | 'name' | 'icon_id'>[]
+  localHostId?: string
   profiles?: FileAccessProfile[]
   sshAccessProfiles?: SSHAccessProfile[]
   activeId: string
@@ -35,7 +36,7 @@ interface Props extends AgentConnectionReferenceProps {
 }
 
 export function FileSessionTabs({
-  sessions, hosts, profiles, sshAccessProfiles, activeId, closingIds, getHostIconUrl, getPath,
+  sessions, hosts, localHostId, profiles, sshAccessProfiles, activeId, closingIds, getHostIconUrl, getPath,
   onConnect, onClose, onRestart, onSelect, onAuxClose, onOpenLauncher,
   getAgentConnectionReferenceSnapshot, onReferenceAgentConnection,
 }: Props) {
@@ -45,6 +46,31 @@ export function FileSessionTabs({
   const { preferences, update } = actions
   const [rename, setRename] = useState<{ id: string; title: string } | null>(null)
   const sortedSessions = useMemo(() => sortSessionsForTabs(sessions, preferences), [sessions, preferences])
+
+  const tabEntries = sortedSessions.map((session) => {
+    const host = hosts.find((item) => item.id === session.host_id)
+    const profileName = session.file_access_profile_id
+      ? profiles?.find((item) => item.id === session.file_access_profile_id)?.name
+      : sshAccessProfiles?.find((item) => item.id === session.ssh_profile_id)?.name
+    const preference = preferences[session.id]
+    const closing = closingIds.has(session.id)
+    const status = closing ? 'closing' : session.status
+    const item: SessionSwitcherItem = {
+      id: session.id,
+      title: preference?.title ?? (profileName || host?.name || session.id.slice(0, 8)),
+      icon: <HostAvatar host={host} getIconUrl={getHostIconUrl} size={18} compact fallbackIcon={<Folder size={18} />} />,
+      detail: profileName || t('sessionTabs.profileUnavailable'),
+      context: t(`sessionOrigin.${session.origin}`),
+      status,
+      statusLabel: t(`files.sessionStatus.${status}`),
+      disabled: closing,
+    }
+    return { session, preference, item }
+  })
+
+  function selectSession(id: string) {
+    startTransition(() => onSelect(id))
+  }
 
   useEffect(() => {
     if (rename && (!sessions.some((session) => session.id === rename.id) || closingIds.has(rename.id))) {
@@ -88,6 +114,7 @@ export function FileSessionTabs({
   return (
     <>
       <SessionTabStrip
+        appearance="workspace"
         ariaLabel={t('files.sessions')}
         activeId={activeId}
         contentKey={sortedSessions.map((session) => session.id).join('|')}
@@ -95,7 +122,7 @@ export function FileSessionTabs({
         scrollRightLabel={t('workbench.scrollTabsRight')}
         tabsClassName={`${sessionTabStyles['terminal-tabs']} terminal-tabs`}
         trailing={(
-          <SessionProfileQuickConnect intent="files" hosts={hosts} profiles={profiles ?? []}
+          <SessionProfileQuickConnect intent="files" hosts={hosts} localHostId={localHostId} profiles={profiles ?? []}
             sshAccessProfiles={sshAccessProfiles ?? []} triggerLabel={t('files.openFileSession')}
             getHostIconUrl={getHostIconUrl} onOpenLauncher={onOpenLauncher}
             onConnect={(profileId) => onConnect({ fileAccessProfileId: profileId })}
@@ -104,25 +131,20 @@ export function FileSessionTabs({
       >
         {sortedSessions.length === 0 ? (
           <SessionTabButton empty icon={<Folder size={18} />} label={t('app.noSessions')} />
-        ) : sortedSessions.map((session) => {
-          const host = hosts.find((item) => item.id === session.host_id)
-          const profile = profiles?.find((item) => item.id === session.file_access_profile_id)
-          const preference = preferences[session.id]
-          const title = preference?.title ?? profile?.name ?? host?.name ?? session.id.slice(0, 8)
-          return (
-            <FileSessionTab key={session.id} fileSession={session} host={host}
-              getHostIconUrl={getHostIconUrl} label={title} preference={preference}
-              active={session.id === activeId} closing={closingIds.has(session.id)}
+        ) : tabEntries.map(({ session, preference, item }) => (
+            <FileSessionTab key={session.id} fileSession={session} item={item} preference={preference}
+              active={session.id === activeId}
               busy={actions.pendingIds.has(session.id)}
-              onSelect={onSelect} onAuxClose={onAuxClose} onClose={(id) => { void onClose(id) }}
-              onMenuAction={(action) => { void handleAction(action, session, title) }}
+              onSelect={selectSession} onAuxClose={onAuxClose} onClose={(id) => { void onClose(id) }}
+              onMenuAction={(action) => { void handleAction(action, session, item.title) }}
               onColorChange={(color) => update(session.id, (value) => ({ ...value, color }))}
               getAgentConnectionReferenceSnapshot={getAgentConnectionReferenceSnapshot}
               onReferenceAgentConnection={onReferenceAgentConnection}
             />
-          )
-        })}
+        ))}
       </SessionTabStrip>
+      <SessionSwitcher items={tabEntries.map(({ item }) => item)} label={t('sessionTabs.list')}
+        activeId={activeId} onSelect={selectSession} />
       <Modal open={Boolean(rename)} title={t('terminal.tabMenu.renameTitle')}
         okText={t('app.confirm')} cancelText={t('app.cancel')} centered className="termous-modal"
         onOk={saveRename} onCancel={() => setRename(null)}

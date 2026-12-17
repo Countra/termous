@@ -10,6 +10,7 @@ import { useSystemClipboardOperation, systemClipboardReasonKey } from '#entities
 import {
   compileShortcutIndex,
   formatShortcutChord,
+  getShortcutReservation,
   normalizeShortcutPlatform,
   resolveEffectiveShortcutBindings,
   shortcutChordSignature,
@@ -34,8 +35,14 @@ export function ShortcutRuntimeProvider({
   const publish = useSystemClipboardOperation('publish_files')
   const availability = useMemo(() => ({ 'files.copy_to_system': { visible: publish.visible, available: publish.available, unavailableReasonKey: publish.available ? undefined : systemClipboardReasonKey(publish.reason) } }), [publish.visible, publish.available, publish.reason])
   const platform = useMemo(() => normalizeShortcutPlatform(getTermousBridge()?.platform), [])
+  // 旧配置里的保留键会被运行索引拒绝，展示和绑定签名也应跳过这些键。
   const effectiveBindings = useMemo(
-    () => resolveEffectiveShortcutBindings(settings, platform).filter(binding => binding.actionId !== 'files.copy_to_system' || publish.visible),
+    () => resolveEffectiveShortcutBindings(settings, platform)
+      .filter(binding => binding.actionId !== 'files.copy_to_system' || publish.visible)
+      .map(binding => ({
+        ...binding,
+        bindings: binding.bindings.filter(chord => !getShortcutReservation(binding.actionId, chord, platform)),
+      })),
     [settings, platform, publish.visible],
   )
   const index = useMemo(

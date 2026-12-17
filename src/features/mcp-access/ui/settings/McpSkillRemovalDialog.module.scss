@@ -1,0 +1,54 @@
+.body,
+.options:global(.ant-radio-group) {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+
+.path {
+  display: block;
+  border-radius: 7px;
+  background: var(--surface-subtle);
+  padding: 7px 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.option:global(.ant-radio-wrapper) {
+  min-width: 0;
+  align-items: flex-start;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-subtle);
+  padding: 9px 10px;
+}
+
+.option:global(.ant-radio-wrapper-checked) {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  background: var(--accent-soft);
+}
+
+.option :global(.ant-radio) {
+  margin-block-start: 2px;
+}
+
+.option strong,
+.option small {
+  display: block;
+}
+
+.option strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.option small {
+  margin-block-start: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}

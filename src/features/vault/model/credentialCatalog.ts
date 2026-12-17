@@ -22,6 +22,11 @@ export function validateCredentialInput(
   return errors
 }
 
+export function listVaultPassphrases(credentials: CredentialView[], vaultId: string) {
+  const currentVault = vaultId.trim() || 'local'
+  return credentials.filter((credential) => credential.type === 'private_key_passphrase' && credential.vault_id === currentVault)
+}
+
 export function filterCredentials(
   credentials: CredentialView[],
   query: string,

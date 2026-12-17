@@ -23,7 +23,7 @@ function trimWindows(windows: Presentation['windows'], requests: Map<string, Abo
   }
 }
 function sameScope(a: CodingAgentWorkspaceScope, b: CodingAgentWorkspaceScope) { return codingAgentSourceKey(a) === codingAgentSourceKey(b) && a.generation === b.generation }
-export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undefined, connection: CodingAgentWorkspaceScope, connected: boolean, search: string, archived: boolean, namespace?: string) {
+export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undefined, connection: CodingAgentWorkspaceScope, connected: boolean, search: string, archived: boolean, namespace?: string, deletedSessions?: ReadonlySet<string>) {
   const { engine_id, source_id, generation } = connection
   const scope = useMemo(() => ({ engine_id: codingAgentEngineId({ engine_id }), source_id, generation }), [engine_id, source_id, generation])
   const sourceKey = codingAgentSourceKey(scope)
@@ -124,6 +124,9 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     for (const group of visibleGroups()) void load(group, false, true)
   }, [scope, sourceKey, visibleGroups, load, notify])
   useEffect(() => {
+    if (deletedSessions?.size) invalidate()
+  }, [deletedSessions, invalidate])
+  useEffect(() => {
     current.current.alive = true
     if (!api) return
     presentations.set(api, presentation.current)
@@ -182,6 +185,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
   const known = new Map<string, CodingAgentDirectoryEntry>()
   const projects = new Set(state.projects.map(project => project.id))
   for (const [key, window] of presentation.current.windows) if (key.startsWith(`${sourceKey}\0`)) for (const entry of window.items) {
+    if (deletedSessions?.has(entry.session.id)) continue
     let organization = presentation.current.organizations.get(`${sourceKey}\0${entry.session.id}`) ?? entry.organization
     // 权威项目列表已移除的归属不能被旧分页恢复，原生会话和置顶仍然保留。
     if (organization?.project_id && organization.revision <= state.revision && !projects.has(organization.project_id)) organization = { ...organization, project_id: undefined, revision: state.revision }
@@ -193,7 +197,7 @@ export function useCodingAgentDirectory(api: CodingAgentWorkspaceGateway | undef
     const value = presentation.current.windows.get(key(group)); if (!value) return value
     return { ...value, items: value.items.map(entry => ({ ...entry, organization: known.get(entry.session.id)?.organization ?? entry.organization })).filter(entry => {
       const organization: CodingAgentOrganization | undefined = entry.organization
-      if (organization?.deleted) return false
+      if (organization?.deleted || deletedSessions?.has(entry.session.id)) return false
       if (group === 'search' || group === 'local') return true
       if (group === 'pinned') return !!organization?.pinned_at
       if (group === 'other') return !organization?.pinned_at && !organization?.project_id

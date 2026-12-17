@@ -80,12 +80,13 @@ export async function prepareTarget(base: string, target: string, create: boolea
   }
 }
 
+export function pathIsWithin(parent: string, child: string) {
+  const relative = path.relative(parent, child)
+  return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+}
+
 export function pathsOverlap(first: string, second: string) {
-  const within = (parent: string, child: string) => {
-    const relative = path.relative(parent, child)
-    return relative === '' || (relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
-  }
-  return within(first, second) || within(second, first)
+  return pathIsWithin(first, second) || pathIsWithin(second, first)
 }
 
 export function skillInstallError(error: unknown): SkillInstallError {

@@ -125,6 +125,59 @@
   font-size: 12px;
 }
 
+.auth-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.auth-status > svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.auth-status p,
+.auth-note {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.auth-details {
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.auth-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  list-style: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.auth-details > summary::-webkit-details-marker { display: none; }
+
+.auth-details > summary > small {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-details > summary > svg { margin-inline-start: auto; }
+.auth-details > div { padding-top: 12px; }
+
 .subtitle {
   margin: 0 0 18px;
   color: var(--text-muted);

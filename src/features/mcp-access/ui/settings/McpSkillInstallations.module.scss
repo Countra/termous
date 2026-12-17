@@ -25,7 +25,6 @@
 }
 
 .install-control[data-empty="true"],
-.loading,
 .rows {
   @include settings.panel;
 }
@@ -73,17 +72,6 @@
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent-soft) 68%, var(--surface));
   color: var(--accent);
-}
-
-.loading {
-  display: flex;
-  min-height: 74px;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px 18px;
-  color: var(--text-secondary);
-  font-size: 12px;
 }
 
 .rows {

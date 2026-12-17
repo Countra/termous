@@ -15,6 +15,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse as parseYaml } from 'yaml'
+import { isPythonBytecodeCache } from '#common/agent-skills'
 import { validateAgentSkillsBundleDirectory } from './validate-skills-bundle.mjs'
 import { buildOutputPaths } from '../build/output-paths.mjs'
 import { decodeSkillRelease, skillReleaseFile } from '#common/contracts'
@@ -203,6 +204,7 @@ async function collectResourceFiles(directory, prefix, extension) {
     if (entry.isSymbolicLink()) {
       throw new Error(`Skills 资源禁止符号链接: ${prefix}/${entry.name}`)
     }
+    if (extension === '.py' && isPythonBytecodeCache(entry)) continue
     const relativePath = `${prefix}/${entry.name}`
     if (entry.isDirectory()) {
       files.push(...await collectResourceFiles(path.join(directory, entry.name), relativePath, extension))

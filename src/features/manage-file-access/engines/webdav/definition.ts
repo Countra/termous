@@ -36,7 +36,7 @@ function validEndpoint(value: string) {
 
 export const webdavEditor: FileAccessProfileEditorDefinition = {
   engine: 'webdav', configVersion: 1, label: 'WebDAV', Editor: WebDAVProfileEditor,
-  createDraft: (hostId) => ({ engine: 'webdav', host_id: hostId, name: 'WebDAV', endpoint: 'https://', username: '', password: '', password_configured: false }),
+  createDraft: (hostId, _sshProfiles, defaultAddress = '') => ({ engine: 'webdav', host_id: hostId, name: 'WebDAV', endpoint: `https://${defaultAddress}`, username: '', password: '', password_configured: false }),
   editDraft: (profile) => {
     if (!profile.host_id || profile.engine !== 'webdav' || profile.engine_config_version !== 1 || typeof profile.config.endpoint !== 'string' || typeof profile.config.username !== 'string') return undefined
     return { engine: 'webdav', host_id: profile.host_id, name: profile.name, endpoint: profile.config.endpoint, username: profile.config.username, password: '', password_configured: Boolean(profile.secret_refs?.password) }

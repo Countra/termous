@@ -8,6 +8,7 @@ export interface CodingAgentHostControls {
   create: boolean
   manageProject: (id?: string) => boolean
   createInProject: (id?: string) => boolean
+  createDirectories?: (projectId: string) => string[]
   attachments: boolean
   storageKey: string
   permits: (id: string, action: CodingAgentAction | 'answer' | 'approve') => boolean

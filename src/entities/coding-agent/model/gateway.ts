@@ -17,7 +17,7 @@ export interface CodingAgentGateway extends Partial<CodexMcpGateway> {
   history(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal): Promise<CodingAgentHistoryPage>
   image(scope: CodingAgentScope, session: string, turn: string, item: string, index: number, signal?: AbortSignal): Promise<{ mime: string; data: string }>
   latestPlan?(scope: CodingAgentScope, session: string, signal?: AbortSignal): Promise<CodingAgentDocument | null>
-  models(scope: CodingAgentScope, signal?: AbortSignal): Promise<CodingAgentModel[]>
+  models(scope: CodingAgentScope, signal?: AbortSignal, sessionId?: string): Promise<CodingAgentModel[]>
   catalog(scope: CodingAgentScope, kind: 'skills' | 'mcp', value: string, signal?: AbortSignal, sessionId?: string): Promise<CodingAgentCatalogEntry[]>
   queue(scope: CodingAgentScope, id: string, cursor?: string, signal?: AbortSignal): Promise<CodingAgentQueuePage>
   queueImage(scope: CodingAgentScope, session: string, item: string, cursor: string, signal?: AbortSignal): Promise<{ mime: string; data: string }>

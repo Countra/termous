@@ -154,7 +154,7 @@ const AgentSessionSidebarContent = memo(function AgentSessionSidebarContent(prop
     <aside id={props.id} className={styles['session-sidebar']} data-agent-panel aria-label={t('agent.sessions.title')}>
       <div className={styles['session-sidebar-header']}>
         <div className={styles['session-sidebar-title']}>
-          <strong>{t('agent.sessions.title')}</strong>
+          <h2>{t('agent.sessions.title')}</h2>
           <span>
             {props.onCreateGroup ? <Tooltip title={t('agent.sessions.createGroup')}><Button type="text" disabled={disabled || pending.has('group-create')} aria-label={t('agent.sessions.createGroup')} icon={<FolderPlus size={15} />} onClick={() => setCreatingGroup(true)} /></Tooltip> : null}
             {props.onClose ? <Tooltip title={t('app.close')}><PanelToggleButton side="left" expanded iconSize={16} aria-label={t('app.close')} onClick={props.onClose} /></Tooltip> : null}

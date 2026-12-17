@@ -1,6 +1,6 @@
 import { Button, Empty, Input, Modal, Popconfirm, Tooltip } from 'antd'
 import { Check, ChevronDown, ChevronUp, Folder, FolderCog, GripVertical, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { GroupReorderItem } from '#shared/model'
 import styles from './GroupManagerModal.module.scss'
 
@@ -27,13 +27,14 @@ interface GroupManagerModalProps<T extends GroupManagerItem> {
   reorderLabel: string
   moveUpLabel: string
   moveDownLabel: string
-  itemCounts: Record<string, number>
-  itemCountLabel: (count: number) => string
+  itemCounts?: Record<string, number>
+  itemCountLabel?: (count: number) => string
+  feedback?: ReactNode
   onClose: () => void
   onCreate: (name: string) => Promise<T | undefined>
   onRename: (id: string, name: string) => Promise<T | undefined>
   onDelete: (id: string) => Promise<void>
-  onReorder: (items: GroupReorderItem[]) => Promise<T[] | undefined>
+  onReorder?: (items: GroupReorderItem[]) => Promise<T[] | undefined>
 }
 
 type DropTarget = {
@@ -60,6 +61,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
   moveDownLabel,
   itemCounts,
   itemCountLabel,
+  feedback,
   onClose,
   onCreate,
   onRename,
@@ -120,7 +122,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
   }
 
   const persistOrder = async (nextGroups: T[]) => {
-    if (busy || operationInFlightRef.current || sameGroupOrder(orderedGroups, nextGroups)) return
+    if (!onReorder || busy || operationInFlightRef.current || sameGroupOrder(orderedGroups, nextGroups)) return
     operationInFlightRef.current = true
     const previousGroups = orderedGroups
     const normalizedGroups = nextGroups.map((group, index) => ({ ...group, sort_order: index })) as T[]
@@ -218,6 +220,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
       rootClassName={`group-manager-modal ${styles['group-manager-modal']}`}
       onCancel={onClose}
     >
+      {feedback}
       <div className={`group-manager-create-row ${styles['group-manager-create-row']}`}>
         <Input
           id="group-manager-create-name"
@@ -262,10 +265,11 @@ export function GroupManagerModal<T extends GroupManagerItem>({
                   ].filter(Boolean).join(' ')}
                   data-group-manager-row="true"
                   data-editing={editing ? 'true' : undefined}
-                  onDragOver={(event) => updateDropTarget(event, group.id)}
-                  onDrop={(event) => finishDrop(event, group.id)}
+                  data-reorder={onReorder ? undefined : 'off'}
+                  onDragOver={onReorder ? (event) => updateDropTarget(event, group.id) : undefined}
+                  onDrop={onReorder ? (event) => finishDrop(event, group.id) : undefined}
                 >
-                  <Tooltip title={reorderLabel}>
+                  {onReorder ? <Tooltip title={reorderLabel}>
                     <Button
                       type="text"
                       className={`group-manager-drag-handle ${styles['group-manager-drag-handle']}`}
@@ -277,7 +281,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
                       onDragEnd={() => { setDraggingId(null); setDropTarget(null) }}
                       onKeyDown={(event) => handleOrderKey(event, group.id)}
                     />
-                  </Tooltip>
+                  </Tooltip> : null}
                   <span className={`group-manager-row-icon ${styles['group-manager-row-icon']}`}><Folder size={16} /></span>
                   <span className={`group-manager-row-copy ${styles['group-manager-row-copy']}`}>
                     {editing ? (
@@ -294,7 +298,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
                     ) : (
                       <Tooltip title={group.name}><strong>{group.name}</strong></Tooltip>
                     )}
-                    {!editing ? <small>{itemCountLabel(itemCounts[group.id] ?? 0)}</small> : null}
+                    {!editing && itemCountLabel ? <small>{itemCountLabel(itemCounts?.[group.id] ?? 0)}</small> : null}
                   </span>
                   <div className={`group-manager-row-actions ${styles['group-manager-row-actions']}`}>
                     {editing ? (
@@ -320,7 +324,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
                       </>
                     ) : (
                       <>
-                        <span className={`group-manager-order-actions ${styles['group-manager-order-actions']}`}>
+                        {onReorder ? <span className={`group-manager-order-actions ${styles['group-manager-order-actions']}`}>
                           <Tooltip title={moveUpLabel}>
                             <Button
                               type="text"
@@ -339,7 +343,7 @@ export function GroupManagerModal<T extends GroupManagerItem>({
                               onClick={() => moveGroup(group.id, 1)}
                             />
                           </Tooltip>
-                        </span>
+                        </span> : null}
                         <Tooltip title={editLabel}>
                           <Button
                             type="text"

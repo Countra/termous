@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type {
@@ -95,6 +95,23 @@ function updateBridge() {
 }
 
 describe('独立更新 Surface 合同', () => {
+  it.each([['今日不再提醒', 'today'], ['忽略此版本', 'version']])('选择%s只保存提醒，不触发下载', async (label, choice) => {
+    const { bridge } = updateBridge()
+    testState.bridge = bridge
+    const close = vi.spyOn(bridge, 'close').mockResolvedValue(false)
+    const download = vi.spyOn(bridge, 'download')
+    const view = render(<UpdateWindowRoot />)
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: label }))
+      expect(close).toHaveBeenCalledWith({ choice, generation: 1 })
+      expect(await screen.findByText(/未能保存提醒设置/)).toBeVisible()
+      expect(download).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+      testState.bridge = null
+    }
+  })
+
   it('应用 bootstrap 后展示更新状态，并在卸载时释放全部 Bridge 监听', async () => {
     const subject = updateBridge()
     testState.bridge = subject.bridge
@@ -102,11 +119,11 @@ describe('独立更新 Surface 合同', () => {
 
     expect(await screen.findByRole('heading', { name: '有可用更新' })).toBeVisible()
     const releaseLink = await screen.findByRole('link', {
-      name: '在 GitHub 查看当前版本: v1.0.0',
+      name: '查看版本说明: v1.0.0',
     })
     expect(releaseLink).toHaveAttribute(
       'href',
-      'https://github.com/Countra/termous/releases/tag/v1.0.0',
+      'termous://release/desktop/1.0.0',
     )
     expect(releaseLink).toHaveAttribute('target', '_blank')
     expect(releaseLink).toHaveAttribute('rel', 'noreferrer')

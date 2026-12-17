@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { Folder } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { FileSession } from '#entities/file'
-import type { Host } from '#entities/host'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
@@ -73,7 +73,7 @@ const mcpFileSession: FileSession = {
 
 describe('MCP SFTP 会话标签来源标识', () => {
   it('保留主机自定义图标，并在独立位置显示 Bot 来源标识', () => {
-    renderFileSessionTab(mcpFileSession, 'MCP server', { host: customIconHost })
+    renderFileSessionTab(mcpFileSession, 'MCP server', { icon: <img src="/icons/host-icon-mcp" alt="" /> })
 
     const tab = screen.getByRole('tab', {
       name: 'MCP server · sessionOrigin.mcp · files.sessionStatus.failed',
@@ -108,29 +108,13 @@ describe('MCP SFTP 会话标签来源标识', () => {
     expect(onClose).toHaveBeenCalledWith('files-app')
   })
 
-  it('普通会话同样优先使用主机自定义图标，加载失败后回退 Folder', () => {
-    renderFileSessionTab(appFileSession, 'App server', { host: customIconHost })
-
-    const tab = screen.getByRole('tab', { name: 'App server' })
-    const image = tab.querySelector('img')
-    expect(image).toHaveAttribute('src', '/icons/host-icon-mcp')
-    expect(tab.querySelector('.lucide-bot')).toBeNull()
-
-    fireEvent.error(image!)
-    expect(tab.querySelector('.lucide-folder')).not.toBeNull()
-  })
 })
-
-const customIconHost: Pick<Host, 'icon_id' | 'name'> = {
-  name: 'Custom host',
-  icon_id: 'host-icon-mcp',
-}
 
 function renderFileSessionTab(
   fileSession: FileSession,
   label: string,
   overrides: Partial<{
-    host: Pick<Host, 'icon_id' | 'name'>
+    icon: ReactNode
     onSelect: (fileSessionId: string) => void
     onAuxClose: (event: React.MouseEvent<HTMLElement>, fileSessionId: string) => void
     onClose: (fileSessionId: string) => void
@@ -139,11 +123,9 @@ function renderFileSessionTab(
   return render(
     <FileSessionTab
       fileSession={fileSession}
-      host={overrides.host}
-      getHostIconUrl={(iconId) => `/icons/${iconId}`}
-      label={label}
+      item={{ id: fileSession.id, title: label, detail: label, icon: overrides.icon ?? <Folder size={18} />,
+        status: fileSession.status, context: `sessionOrigin.${fileSession.origin}`, statusLabel: `files.sessionStatus.${fileSession.status}` }}
       active
-      closing={false}
       onSelect={overrides.onSelect ?? vi.fn()}
       onAuxClose={overrides.onAuxClose ?? vi.fn()}
       onClose={overrides.onClose ?? vi.fn()}

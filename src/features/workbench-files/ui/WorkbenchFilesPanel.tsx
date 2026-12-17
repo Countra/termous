@@ -62,6 +62,7 @@ import {
 import {
   advancedRenameSourceLimit,
   buildRemoteFileActionMenu,
+  useDirectoryMount,
   formatRemoteFilePathsForClipboard,
   isAdvancedRenameSourceSessionCurrent,
   loadAdvancedRenameModal,
@@ -81,7 +82,7 @@ import {
 import type { AppTheme as ThemeMode, TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
 import type { FileAccessProfile } from '#entities/file-access-profile'
-import type { Session } from '#entities/session'
+import { supportsSessionTool, type Session } from '#entities/session'
 import type {
   FileBookmark,
   FileBookmarkGroup,
@@ -428,6 +429,7 @@ function WorkbenchFilesPanelContent({
     || !files.connected
     || initialDirectoryPlaceholder
     || directoryChanging
+  const directoryMount = useDirectoryMount(files.fileSession, currentPath, !directoryNavigationLocked && !directoryLoading && !!files.viewState?.listing, t)
   const followingTerminalDirectory = followTerminal
     && Boolean(files.cwdState?.confirmed_path)
     && normalizeRemotePath(files.cwdState?.confirmed_path || '/') === pendingDirectoryPath
@@ -1081,6 +1083,7 @@ function WorkbenchFilesPanelContent({
 
   const menuFor = (entry: RemoteFileEntry): MenuProps => ({
     items: buildRemoteFileActionMenu(entry, t, {
+      mountDirectory: directoryMount.available(entry, files.viewState?.selectedPaths ?? []),
       includeAdvancedRename: false,
       systemCopy: systemClipboard.visible,
       systemCopyUnavailable: systemClipboard.available ? undefined : t(systemClipboardReasonKey(systemClipboard.reason)),
@@ -1162,6 +1165,7 @@ function WorkbenchFilesPanelContent({
         })
       }
       const handlers: RemoteFileActionHandlers = {
+        mountDirectory: directoryMount.mount,
         copyToSystem: () => { if (files.fileSession) void systemClipboard.copy(files.fileSession, actionPaths) },
         openFile: (target) => void openEntry(target),
         download: (target) => void downloadPaths([target.path]),
@@ -1645,7 +1649,7 @@ function WorkbenchFilesPanelContent({
               loading={pastePending}
             />
           </Tooltip>
-          <Tooltip title={followTooltip}>
+          {supportsSessionTool(session?.ssh_runtime, 'directory_follow') && <Tooltip title={followTooltip}>
             <div
               className={controlsClassName('workbench-files-follow')}
               data-state={followVisualState}
@@ -1668,11 +1672,12 @@ function WorkbenchFilesPanelContent({
                 onChange={files.setFollowTerminal}
               />
             </div>
-          </Tooltip>
+          </Tooltip>}
           <Dropdown
             menu={{
               items: [
                 { key: 'upload-folder', icon: <FolderInput size={14} />, label: t('files.uploadFolder'), disabled: directoryNavigationLocked },
+                ...directoryMount.items,
               ],
               onClick: async ({ key }) => {
                 if (key === 'upload-folder') {
@@ -1828,6 +1833,7 @@ function WorkbenchFilesPanelContent({
         pendingPath={pendingDirectoryPath}
         listRef={files.listRef}
         onPaste={() => void paste()}
+        directoryActions={directoryMount.items}
         menuFor={menuFor}
         onSelectPaths={files.setSelectedPaths}
         onOpen={openEntry}

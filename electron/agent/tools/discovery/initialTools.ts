@@ -18,6 +18,9 @@ export function initialTools(entries: readonly InitialToolEntry[], bindings: rea
     .filter(entry => entry.trusted && available(entry.original) && priority(entry, kind) !== undefined)
     .sort((a, b) => priority(a, kind)! - priority(b, kind)! || a.original.localeCompare(b.original)).map(entry => entry.original)
   const names = mergeEntryQueues([...kinds].sort().map(queue), 8)
-  // 默认入口仅补剩余名额；是否提供由合同声明，不针对任务文本或某类工具增加分支。
-  return [...new Set([...names, ...queue('default')])].slice(0, 8)
+  // 默认入口和其他资源的首轮顺序保持不变。未固定的 SSH 环境仅补空位，不触发连接或查询。
+  const initial = [...new Set([...names, ...queue('default')])].slice(0, 8)
+  const ssh = bindings.find(binding => binding.kind === 'ssh_session' || binding.kind === 'ssh_profile')
+  if (initial.length === 8 || !ssh || ssh.environment_preset_id) return initial
+  return [...new Set([...initial, ...queue('ssh_unpinned')])].slice(0, 8)
 }

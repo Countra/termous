@@ -32,6 +32,9 @@ import type {
 import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
 import { settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
 import { createDesktopFileBridge } from './desktopFilesPreload'
+import { createDeviceSharingBridge } from './device-sharing/preload'
+import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 import { createDetachedOwnerBridge } from './detached-windows/preload'
 import { terminalCompletionIPCChannels } from './terminalCompletion/ipc.ts'
 import {
@@ -118,6 +121,7 @@ const bridge = {
   systemClipboard: createSystemClipboardCapabilitiesBridge(),
   detachedWindows: createDetachedOwnerBridge(),
   workflowFiles: createWorkflowFileBridge(),
+  grantWorkflowForeground: () => ipcRenderer.invoke('desktop-workflow:grant-foreground'),
   fileSystemClipboard: {
     importClipboard: (request) => ipcRenderer.invoke('file-system-clipboard:import', request),
     status: () => ipcRenderer.invoke('file-system-clipboard:status'),
@@ -125,7 +129,12 @@ const bridge = {
     revoke: (id) => ipcRenderer.invoke('file-system-clipboard:revoke', id),
   },
   desktopFiles: createDesktopFileBridge(),
+  deviceSharing: createDeviceSharingBridge(),
+  remoteFileTransfer: remoteFileTransferBridge,
   remoteControl: {
+    connectionStatus: subscribeRemoteConnectionStatus,
+    viewConnection: target => ipcRenderer.invoke('remote:view-connection-status', target),
+    stopConnection: target => ipcRenderer.invoke('remote:stop-connection-status', target),
     editPolicy: (generation, editor) => ipcRenderer.invoke('remote:edit-policy', generation, editor),
     closePolicyEditor: editor => ipcRenderer.invoke('remote:close-policy-editor', editor),
     changePolicy: (generation, editor, revision, change) => ipcRenderer.invoke('remote:change-policy', generation, editor, revision, change),
@@ -180,6 +189,7 @@ const bridge = {
       prepare: selection => ipcRenderer.invoke(skillInstallIPCChannels.prepare, selection),
       remember: plan => ipcRenderer.invoke(skillInstallIPCChannels.remember, plan),
       relocate: id => ipcRenderer.invoke(skillInstallIPCChannels.relocate, id),
+      remove: request => ipcRenderer.invoke(skillInstallIPCChannels.remove, request),
     },
   },
   settings: {

@@ -11,11 +11,12 @@ export class RemoteCore {
   readonly config: () => Promise<AppConfig>
   constructor(config: () => Promise<AppConfig>) { this.config = config }
 
-  async request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
+  async request<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', cancel?: AbortSignal): Promise<T> {
     const config = await this.config()
     try {
+      const timeout = AbortSignal.timeout(path === '/remote-control/connections' && cancel ? 60_000 : 35_000)
       const response = await fetch(new URL(`/api/v1${path}`, config.apiBaseUrl), {
-        method, redirect: 'error', signal: AbortSignal.timeout(35_000),
+        method, redirect: 'error', signal: cancel ? AbortSignal.any([cancel, timeout]) : timeout,
         headers: { 'Content-Type': 'application/json', 'X-Termous-Token': config.apiToken },
         body: body === undefined ? undefined : JSON.stringify(body),
       })

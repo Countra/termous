@@ -198,3 +198,9 @@
     width: calc(100% - 40px);
   }
 }
+
+.sign-in-summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

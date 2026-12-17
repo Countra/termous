@@ -18,6 +18,7 @@ interface SessionTabStripProps {
   contentKey: string | number
   scrollLeftLabel: string
   scrollRightLabel: string
+  appearance?: 'workspace'
   className?: string
   tabsClassName?: string
   trailing?: ReactNode
@@ -44,6 +45,7 @@ export function SessionTabStrip({
   contentKey,
   scrollLeftLabel,
   scrollRightLabel,
+  appearance,
   className,
   tabsClassName,
   trailing,
@@ -325,6 +327,7 @@ export function SessionTabStrip({
 
   const classes = [
     styles['session-tabs-shell'],
+    appearance === 'workspace' ? styles['workspace-rail'] : '',
     trailing ? styles['has-trailing'] : '',
     scrollState.hasOverflow ? styles['has-overflow'] : '',
     className,

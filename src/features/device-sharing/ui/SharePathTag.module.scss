@@ -1,0 +1,41 @@
+.tag {
+  --path-tone: var(--text-secondary);
+
+  display: inline-flex;
+  min-height: 21px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border: 1px solid color-mix(in srgb, var(--path-tone) 18%, var(--border));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--path-tone) 8%, var(--surface-subtle));
+  color: var(--path-tone);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
+
+  &[data-path='direct'] {
+    --path-tone: var(--success);
+  }
+
+  &[data-path='relay'] {
+    --path-tone: var(--accent);
+  }
+}
+
+button.tag {
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    border-color: color-mix(in srgb, var(--path-tone) 56%, var(--border));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}

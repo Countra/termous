@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { writeFile } from 'node:fs/promises'
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, Menu } from 'electron'
 import { DetachedWindows } from '../../electron/detached-windows/manager.ts'
 import { checkTransferredLayout, checkWorkflowLayout } from './workflow-layout-acceptance.ts'
 import { checkAnalysisLayout } from './analysis-layout-acceptance.ts'
@@ -14,6 +14,7 @@ async function main() {
   const production = process.argv.includes('--production')
   app.setPath('userData', path.join(output, 'workflow-user-data'))
   await app.whenReady()
+  Menu.setApplicationMenu(null)
   const errors: string[] = []
   app.on('web-contents-created', (_event, contents) => {
     contents.on('console-message', event => { if (event.level === 'error') errors.push(event.message) })
@@ -74,6 +75,25 @@ async function main() {
     await js(host, `window.termous.detachedWindows.open({module:'desktop-workflow',instance:'workspace'})`)
     assert.equal(BrowserWindow.getAllWindows().length, 2)
     await until(() => js(detached, `!!document.querySelector('img[alt="只读桌面截图"]')?.naturalWidth`), '受限二进制截图未显示')
+    const previewImage = `document.querySelector('img[alt="只读桌面截图"]')`
+    const previousFrame = await js(detached, `${previewImage}.src`)
+    detached.focus()
+    await js(detached, `document.querySelector('section[aria-label="画面编排"] header button[aria-label="刷新"]').focus()`)
+    detached.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'R', modifiers: ['control'] })
+    detached.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'R', modifiers: ['control'] })
+    await until(async () => {
+      const currentFrame = await js(detached, `${previewImage}?.naturalWidth ? ${previewImage}.src : ''`)
+      return !!currentFrame && currentFrame !== previousFrame
+    }, '独立窗口 Ctrl+R 未刷新预览截图')
+    await js(detached, `[...document.querySelectorAll('strong')].find(node=>node.textContent==='打开监控面板').click()`)
+    await until(() => js(detached, `!!document.querySelector('button[aria-label="执行步骤"]:enabled')`), '点击步骤的执行入口不可用')
+    const beforeStep = await js(detached, `${previewImage}.src`)
+    await click(detached, '执行步骤')
+    await until(() => js(detached, `[...document.querySelectorAll('.ant-message-notice-success')].some(node=>node.textContent.includes('步骤已执行'))`), '未收到独立窗口执行回执')
+    await until(async () => {
+      const currentFrame = await js(detached, `${previewImage}?.naturalWidth ? ${previewImage}.src : ''`)
+      return !!currentFrame && currentFrame !== beforeStep
+    }, '执行步骤后未自动刷新画面')
     await js(detached, `[...document.querySelectorAll('strong')].find(node=>node.textContent==='读取状态文字').click()`)
     await until(() => js(detached, `!![...document.querySelectorAll('button')].find(node=>node.textContent==='测试 OCR'&&!node.disabled)`), '独立窗口 OCR 配置不可用')
     await click(detached, '测试 OCR')

@@ -1,3 +1,4 @@
+export { subscribeMonitorSocket, type MonitorControl, type MonitorListener, type MonitorSubscription } from './api/monitorSubscription.ts'
 export type {
   LinuxMonitorCPU,
   LinuxMonitorCPUCore,
@@ -7,8 +8,8 @@ export type {
   LinuxMonitorLoadAverage,
   LinuxMonitorMemory,
   LinuxMonitorNetwork,
-  LinuxMonitorSnapshot,
-  LinuxMonitorStatus,
+  MonitorSnapshot,
+  MonitorStatus,
   RemoteProcessDetail,
   RemoteProcessListResult,
   RemoteProcessPort,

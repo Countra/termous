@@ -14,6 +14,7 @@ import type {
   FirewallRuleInput,
   FirewallSnapshot,
 } from '#entities/firewall'
+import { supportsSessionTool } from '#entities/session'
 import type { FirewallGateway, FirewallHostContext, FirewallSessionContext } from '../model/contracts'
 import { FirewallPersistencePanel } from './FirewallPersistencePanel'
 import { FirewallRuleModal } from './FirewallRuleModal'
@@ -67,10 +68,11 @@ export function FirewallPanel({ api, session, host, enabled }: FirewallPanelProp
   const enabledRef = useRef(enabled)
   const riskConfirmRef = useRef<ReturnType<typeof modal.confirm> | null>(null)
 
-  const connectedLinux = Boolean(session?.kind === 'ssh' && session.status === 'connected' && host?.platform === 'linux')
+  const supported = session?.ssh_runtime ? supportsSessionTool(session.ssh_runtime, 'firewall') : host?.platform === 'linux'
+  const connectedLinux = Boolean(session?.kind === 'ssh' && session.status === 'connected' && supported)
   const linuxSessionUnavailable = Boolean(
     session?.kind === 'ssh' &&
-    host?.platform === 'linux' &&
+    supported &&
     (session.status === 'disconnected' || session.status === 'failed'),
   )
   const rules = useMemo(() => (snapshot?.rules ?? []).map(firewallRuleToInput), [snapshot])

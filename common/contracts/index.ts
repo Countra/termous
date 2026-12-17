@@ -1,12 +1,20 @@
+export { decodeCommandEnvironment, decodeCommandExecutionMode, describeCommandEnvironment, type CommandEnvironmentSummary, type CommandExecutionMode } from './command-environment.ts'
 export { defaultExecutionBudget, isExecutionBudget, maxAgentMessageRequestUsage, type ExecutionBudget, type ExecutionLimits } from './agent-execution.ts'
 export { isHostDesktopTarget, hostDesktopTargetKey, type HostDesktopTarget, type HostDesktopSource } from './desktop-target.ts'
+export { windowTitleMatches, type WindowAnchor, type WindowRule, type WindowResolveQuery, type WindowResolution, type WorkflowWindowTarget, type WorkflowWindowSelection } from './workflow-windows.ts'
+export { elementActionKinds, elementScrollDirections, type ElementAction, type ElementActionKind, type ElementSelector, type ElementWrite, type WorkflowElementRequest } from './workflow-elements.ts'
 export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity } from './agent-progress.ts'
-export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge } from './notification.ts'
-export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteResult, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
+export type { NotificationKind, NotificationOutcome, NotificationMessage, NotificationPage, NotificationEvent, NotificationTarget, NotificationActivation, NotificationPreferences, NotificationCapabilities, NotificationBridge, NotificationMutation, TransferCompletionTarget } from './notification.ts'
+export type { RemoteAccessMode, RemoteAgentQuote, RemoteConnection, RemoteDevice, RemotePolicy, RemoteBootstrap, RemoteLauncher, RemoteWindowBridge, RemoteLocalSelection, RemoteLocalTask } from './remote-control'
+export type { RemoteResult } from './remote-result'
+export { remoteFileTransferCapability, remoteFileTransferChannel, type RemoteFileTransferBridge, type RemoteTransferDestination, type RemoteTransferDirectory, type RemoteTransferParent, type RemoteTransferSnapshot, type RemoteTransferTask } from './remote-file-transfer.ts'
 export type { RemoteForwardingSource, RemoteHostConnection, RemoteHostConnectionRef, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource, RemotePolicyReceipt } from './remote-control'
 export { remoteDisconnectChannels, remoteDisconnectLabels, type RemoteDisconnectPromptData, type RemoteDisconnectPromptMessage, type RemoteDisconnectReply } from './remote-disconnect.ts'
 export type { RemoteCodingScopeView, RemoteCodingScopeSelection } from './remote-control'
-export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText } from './notification.ts'
+export type { RemoteSnippetAccess } from './remote-control'
+export { deviceShareChannels, deviceShareTextBytes } from './device-sharing.ts'
+export type { DeviceShareAudience, DeviceShareCatalog, DeviceShareCatalogWatch, DeviceShareConnection, DeviceShareConnectionStatus, DeviceShareFile, DeviceShareFileKind, DeviceShareItem, DeviceSharePeer, DeviceSharePeerRoster, DeviceSharePublish, DeviceShareRates, DeviceShareRef, DeviceShareSelection, DeviceShareTask, DeviceShareTaskAction, DeviceShareText, DeviceShareTextEdit, DeviceShareView, DeviceSharingBridge } from './device-sharing'
+export { notificationIPCChannels, decodeNotification, decodeNotificationPage, decodeNotificationEvent, validateNotificationPreferences, notificationTarget, notificationText, isTransferCompletionOperation, isTransferNoticeScope } from './notification.ts'
 export { textClipboardChannels } from './system-clipboard.ts'
 export type {
   AgentRuntimeCommandResult,
@@ -24,6 +32,7 @@ export type { MountSettings, MountSettingsState, MountCacheState, MountCacheClea
 export { skillInstallIPCChannels } from './skill-install.ts'
 export type { LoginItemState, LoginItemResponse, LoginItemError } from './login-item.ts'
 export type { SkillInstallBridge, SkillInstallClient, SkillInstallPolicy, SkillInstallError, SkillInstallPlan, SkillInstallResult, SkillInstallResponse } from './skill-install.ts'
+export type { SkillInstallRemovalRequest, SkillInstallRemovalResult } from './skill-install.ts'
 export type { InstalledSkillState, InstalledSkill, SkillInstallation, SkillSessionTarget, SkillInstallSelection } from './skill-install.ts'
 export { compareSkillReleaseVersions, decodeSkillRelease, isSkillReleaseVersion, skillReleaseFile, type SkillRelease } from './skill-release.ts'
 export { canonicalizeMcpFileToolName } from './mcp-file-tools.ts'
@@ -45,6 +54,7 @@ export type {
 export type {
   AppBuildInfo,
   AppConfig,
+  RendererConfig,
   AppLanguage,
   AppTheme,
   CoreFatalEvent,
@@ -159,6 +169,7 @@ export * from './cloud.ts'
 export * from './detached-window.ts'
 export * from './agent-detached.ts'
 export * from './workflow-detached.ts'
+export * from './workflow-history.ts'
 export * from './workflow-layout.ts'
 export * from './workflow-ocr.ts'
 export * from './cloud-security.ts'
@@ -170,6 +181,8 @@ export { agentToolImageReference, isAgentToolImageReference, isAgentDisplayImage
 export { isImageResourceReference, isTextResourceReference, type ContentResourceReference, type ImageResourceReference, type TextResourceReference } from './content-resources.ts'
 
 export type { HostDesktopAccess } from './remote-control'
+export { remoteConnectionKey } from './remote-connection-status.ts'
+export type { RemoteAccessLocation, RemoteConnectionCloseReceipt, RemoteConnectionDesktopActivity, RemoteConnectionSelection, RemoteConnectionStatusRow, RemoteConnectionStatusSnapshot, RemoteConnectionStatusState, RemoteDeviceIdentity, RemoteTransferActivity } from './remote-connection-status'
 export * from './desktop-controls.ts'
 
 export type * from './agent-integrations.ts'

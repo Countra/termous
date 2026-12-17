@@ -21,6 +21,7 @@ interface Props {
   error?: string
   onClearError?: () => void
   onViewChange?: () => void
+  trackSignIn?: () => () => void
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
 }
 
@@ -33,7 +34,7 @@ const relatedModes: Record<AccountAuthMode, AccountAuthMode[]> = {
   'password-reset/confirm': ['password-reset/request'],
 }
 
-export function AccountAuth({ api, generation, busy, run, email: savedEmail, reauthenticate = false, error, onClearError, onViewChange }: Props) {
+export function AccountAuth({ api, generation, busy, run, email: savedEmail, reauthenticate = false, error, onClearError, onViewChange, trackSignIn }: Props) {
   const { t } = useTranslation()
   const [mode, setMode] = useState<AccountAuthMode>('login')
   const [loginMethod, setLoginMethod] = useState<'password' | 'qr'>('password')
@@ -45,6 +46,9 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   const [form] = Form.useForm<AccountAuthValues>()
   const [verificationForm] = Form.useForm<{ code: string }>()
   const lifetime = useRef<{ api: CloudGateway; generation: string; active: boolean } | null>(null)
+  useEffect(() => {
+    if (mode === 'login' && loginMethod === 'qr') return trackSignIn?.()
+  }, [mode, loginMethod, trackSignIn])
   useEffect(() => {
     const scope = { api, generation, active: true }
     lifetime.current = scope
@@ -71,6 +75,18 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   }
   const failure = (code: string) => t(`cloud.errors.${code}`, { defaultValue: t('cloud.operationFailed') })
   const motion = useAccountAuthMotion(challenge ? 'challenge' : notice ? `${mode}:notice` : mode === 'login' ? `login:${loginMethod}` : mode, onViewChange)
+  const runSignIn = async (action: () => Promise<void>) => {
+    let release: (() => void) | undefined
+    try {
+      await run(() => {
+        release = trackSignIn?.()
+        return action()
+      })
+    } finally {
+      // 等待账号操作补读当前状态后再结束本次追踪。
+      release?.()
+    }
+  }
 
   if (challenge) return <section ref={motion} className={styles.auth}>
     <AuthIntro title={t('cloud.mfa.loginTitle')} busy={busy} onBack={() => {
@@ -83,7 +99,7 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
     <Form className={styles.form} key="mfa-login" name="cloud-mfa-login" form={verificationForm} clearOnDestroy layout="vertical" scrollToFirstError={{ block: 'nearest', focus: true }} requiredMark={false} disabled={busy || blocked} onValuesChange={onClearError} onFinish={(values) => {
       if (busy || blocked) return
       const scope = lifetime.current
-      void run(async () => {
+      void runSignIn(async () => {
         try {
           const result = await api.verifyLogin(generation, challenge.id, method, values.code)
           if (current(scope)) accept(result)
@@ -102,7 +118,11 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   const methodSwitch = mode === 'login' ? <Segmented className={styles.methods} aria-label={t('cloud.login.method')} block value={loginMethod} disabled={busy} options={[
     { value: 'password', label: <span className={styles['method-label']}><KeyRound size={14} aria-hidden="true" />{t('cloud.qr.password')}</span> },
     { value: 'qr', label: <span className={styles['method-label']}><QrCode size={14} aria-hidden="true" />{t('cloud.qr.login')}</span> },
-  ]} onChange={value => { form.resetFields(['password', 'confirmPassword', 'token']); onClearError?.(); setLoginMethod(value === 'qr' ? 'qr' : 'password') }} /> : null
+  ]} onChange={value => {
+    form.resetFields(['password', 'confirmPassword', 'token'])
+    onClearError?.()
+    setLoginMethod(value === 'qr' ? 'qr' : 'password')
+  }} /> : null
 
   const nextMode = mode === 'register' || mode === 'resend-verification' ? 'verify-email' : mode === 'password-reset/request' ? 'password-reset/confirm' : 'login'
 
@@ -124,7 +144,8 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
       </div> : null}
       <Form hidden={Boolean(notice)} className={styles.form} key="password-auth" name={reauthenticate ? 'cloud-reauth' : 'cloud-auth'} form={form} initialValues={{ email: savedEmail }} layout="vertical" scrollToFirstError={{ block: 'nearest', focus: true }} disabled={busy} requiredMark={false} onValuesChange={onClearError} onFinish={(values) => {
         if (busy) return
-        void run(async () => {
+        const submit = mode === 'login' ? runSignIn : run
+        void submit(async () => {
           const scope = lifetime.current
           if (mode === 'login') {
             const result = await api.login(generation, values.email, values.password)

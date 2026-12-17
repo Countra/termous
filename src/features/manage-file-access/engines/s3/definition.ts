@@ -23,7 +23,7 @@ function toInput(input: FileAccessProfileEditorDraft) {
 
 export const s3Editor: FileAccessProfileEditorDefinition = {
   engine: 's3', configVersion: 1, label: 'S3 / MinIO', Editor: S3ProfileEditor,
-  createDraft: (hostId) => ({ engine: 's3', host_id: hostId, name: 'S3 / MinIO', endpoint: 'https://', bucket: '', prefix: '', region: '', addressing_style: 'path', access_key: '', secret_key: '', session_token: '', configured_slots: [], clear_session_token: false }),
+  createDraft: (hostId, _sshProfiles, defaultAddress = '') => ({ engine: 's3', host_id: hostId, name: 'S3 / MinIO', endpoint: `https://${defaultAddress}`, bucket: '', prefix: '', region: '', addressing_style: 'path', access_key: '', secret_key: '', session_token: '', configured_slots: [], clear_session_token: false }),
   editDraft: (profile) => {
     const config = profile.config
     if (!profile.host_id || profile.engine !== 's3' || profile.engine_config_version !== 1 || typeof config.endpoint !== 'string' || typeof config.bucket !== 'string') return undefined

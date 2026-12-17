@@ -122,6 +122,12 @@
   .copy > span { font-size: 11px; }
 }
 
+@container style(--profile-editor-layout: embedded) {
+  .protocol { padding: 0 0 12px; }
+  .protocols:global(.ant-radio-group) { max-width: none; }
+  .option:global(.ant-radio-wrapper) { padding: 8px 12px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .option:global(.ant-radio-wrapper) { transition: none; }
 }

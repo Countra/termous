@@ -6,8 +6,8 @@ export function stepOCR(step: Step, slot: ImageSlot): OCRQuery | undefined {
   if (slot === 'image') return step.ocr
   const target = step[slot]
   if (target?.kind !== 'ocr' || !target.ocr) return undefined
-  const {text,match,case_sensitive,normalize_whitespace,text_confidence,ocr_max_side,region,reference_width,reference_height} = target.ocr
-  return {text,match,case_sensitive,normalize_whitespace,text_confidence,ocr_max_side,region,reference_width,reference_height}
+  const {window_projection,text,match,case_sensitive,normalize_whitespace,text_confidence,ocr_max_side,region,reference_width,reference_height} = target.ocr
+  return {window_projection,text,match,case_sensitive,normalize_whitespace,text_confidence,ocr_max_side,region,reference_width,reference_height}
 }
 export function setStepOCR(step: Step, slot: ImageSlot, query: OCRQuery): Step {
   if (slot === 'image') return {...step,ocr:query,image:undefined}

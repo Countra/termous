@@ -1,32 +1,69 @@
-import { Segmented, Tooltip } from 'antd'
-import { Monitor, PanelLeft, PanelRight } from 'lucide-react'
+import { theme, Tooltip } from 'antd'
+import { PanelRight } from 'lucide-react'
 import { PanelToggleButton } from '#shared/ui'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Group, Panel, Separator, useGroupRef } from 'react-resizable-panels'
-import { workflowPanelLimits } from '#common/contracts'
-import { defaultEditorPanels, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
+import { Group, Panel, Separator, useGroupRef, type Layout } from 'react-resizable-panels'
+import { workflowPanelLimits, type WorkflowEditorPanels } from '#common/contracts'
+import { defaultEditorPanels, editorChainMinWidth, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
 import type { WorkflowPresentation } from '../../model/workspace/types'
 import styles from './WorkflowEditorLayout.module.scss'
 
 interface Props {
   width: number; busy: boolean; presentation: WorkflowPresentation
   onPresentation: (patch: Partial<WorkflowPresentation>) => void
-  chain: (onCollapse: () => void, onSelected: () => void) => ReactNode
-  properties: ReactNode; children: ReactNode
+  chain: (collapseControl: ReactNode, onSelected: () => void) => ReactNode
+  properties: ReactNode
+  children: (openProperties: () => void, canvas: WorkflowCanvasControls) => ReactNode
 }
+
+export interface WorkflowCanvasControls {
+  start?: ReactNode
+  end?: ReactNode
+  visible: boolean
+}
+
+type SidePanel = 'chain' | 'details'
+type PanelMotion = { width: number; groupWidth: number; chainWidth: number; detailsWidth: number }
+type ResizedLayout = { width: number; preferred: WorkflowEditorPanels; sizes: Layout }
+
+const panelMotionDuration = 220
 
 export function WorkflowEditorLayout({ width, busy, presentation, onPresentation, chain, properties, children }: Props) {
   const { t } = useTranslation()
+  const { token } = theme.useToken()
   const group = useGroupRef()
   const element = useRef<HTMLDivElement>(null)
-  const controls = useRef<HTMLDivElement>(null)
-  const pendingFocus = useRef<'chain' | 'details' | undefined>(undefined)
+  const layoutRoot = useRef<HTMLDivElement>(null)
+  const pendingFocus = useRef<string>(undefined)
+  const previousSizes = useRef<Layout>(undefined)
   const [selected, setSelected] = useState<EditorPanel>('canvas')
+  const [panelMotion, setPanelMotion] = useState<PanelMotion>()
+  const [resized, setResized] = useState<ResizedLayout>()
   const preferred = presentation.editorPanels ?? defaultEditorPanels
   const layout = editorLayout(width, preferred, !!presentation.chainCollapsed, presentation.propertiesVisible, selected)
   const { chainDocked, detailsDocked, compact, centerMin } = layout
-  const { chain: chainSize, canvas: canvasSize, details: detailsSize } = layout.sizes
+  const canvasVisible = !compact || selected === 'canvas'
+  const motion = token.motion && panelMotion?.width === width ? panelMotion : undefined
+  const motionStyle = motion ? {
+    '--workflow-panel-duration': `${panelMotionDuration}ms`,
+    '--workflow-panel-easing': token.motionEaseInOut,
+    '--workflow-group-width': `${motion.groupWidth}px`,
+  } as CSSProperties : undefined
+  // 同一视口中保留松手时的实际分栏。重新按偏好压缩会让未拖动的一侧突然跳变。
+  const useResized = !compact && resized?.width === width &&
+    resized.preferred.chainWidth === preferred.chainWidth && resized.preferred.detailsWidth === preferred.detailsWidth &&
+    (resized.sizes.chain > 0) === chainDocked && (resized.sizes.details > 0) === detailsDocked
+  const sizes = useResized ? resized.sizes : layout.sizes
+  const { chain: chainSize, canvas: canvasSize, details: detailsSize } = sizes
+  const chainWidth = layout.available * chainSize / 100
+  const detailsWidth = layout.available * detailsSize / 100
+  useEffect(() => {
+    if (!panelMotion) return
+    // 留出一帧应用约束，再等宽度过渡结束后卸载已收起的内容。
+    const finish = window.setTimeout(() => setPanelMotion(undefined), panelMotionDuration + 48)
+    return () => window.clearTimeout(finish)
+  }, [panelMotion])
   useEffect(() => {
     // 等待分栏库完成约束更新后恢复尺寸；隐藏画布只改变可见性，不销毁预览租约。
     const frame = requestAnimationFrame(() => {
@@ -38,49 +75,95 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         if (ids.length === 3 && ids.every(id => id in sizes)) current.setLayout(Object.fromEntries(ids.map(id => [id, sizes[id]])))
       }
       if (pendingFocus.current) {
-        controls.current?.querySelector<HTMLButtonElement>(`button[data-panel-toggle="${pendingFocus.current}"]`)?.focus()
+        layoutRoot.current?.querySelector<HTMLElement>(`[data-panel-focus="${pendingFocus.current}"]`)?.focus({ preventScroll: true })
         pendingFocus.current = undefined
       }
     })
     return () => cancelAnimationFrame(frame)
   }, [group, chainSize, canvasSize, detailsSize])
-  const collapse = (side: 'chain' | 'details') => {
-    if (compact) { setSelected('canvas'); return }
-    pendingFocus.current = side
-    onPresentation(side === 'chain' ? { chainCollapsed: true } : { propertiesVisible: false })
+  const startMotion = () => {
+    if (!token.motion || window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return
+    setPanelMotion({
+      width,
+      groupWidth: element.current?.clientWidth || width,
+      chainWidth: chainWidth || motion?.chainWidth || 0,
+      detailsWidth: detailsWidth || motion?.detailsWidth || 0,
+    })
   }
-  const reset = (side: 'chain' | 'details') => onPresentation({ editorPanels: { ...preferred, [`${side}Width`]: workflowPanelLimits[side].default } })
-  const separator = (side: 'chain' | 'details', visible: boolean) => <Separator className={styles.separator} data-hidden={compact || !visible || undefined} disabled={compact || !visible} disableDoubleClick
+  const setPanelOpen = (side: SidePanel, open: boolean) => {
+    startMotion()
+    pendingFocus.current = open ? side : `open-${side}`
+    if (compact) {
+      setSelected(open ? side : 'canvas')
+    } else {
+      onPresentation(side === 'chain' ? { chainCollapsed: !open } : { propertiesVisible: open })
+    }
+  }
+  const selectStep = () => {
+    if (!compact || canvasVisible) return
+    startMotion()
+    pendingFocus.current = 'canvas'
+    setSelected('canvas')
+  }
+  const openProperties = () => { if (!detailsDocked) setPanelOpen('details', true) }
+  const panelToggle = (side: SidePanel, expanded: boolean) => {
+    const label = t(expanded && compact ? 'desktopWorkflow.backToCanvas' : side === 'chain'
+      ? expanded ? 'desktopWorkflow.collapseChain' : 'desktopWorkflow.expandChain'
+      : expanded ? 'desktopWorkflow.collapseProperties' : 'desktopWorkflow.expandProperties')
+    return <Tooltip title={label}>
+      <PanelToggleButton side={side === 'chain' ? 'left' : 'right'} expanded={expanded} iconSize={16}
+        size="small" className={styles.toggle} aria-label={label} aria-controls={side}
+        data-panel-focus={expanded ? undefined : `open-${side}`} onClick={() => setPanelOpen(side, !expanded)} />
+    </Tooltip>
+  }
+  const reset = (side: SidePanel) => {
+    setResized(undefined)
+    onPresentation({ editorPanels: { ...preferred, [`${side}Width`]: workflowPanelLimits[side].default } })
+  }
+  const separator = (side: SidePanel, visible: boolean) => <Separator className={styles.separator} data-hidden={compact || !visible || undefined} disabled={compact || !visible || !!motion} disableDoubleClick
     aria-label={t(side === 'chain' ? 'desktopWorkflow.resizeChain' : 'desktopWorkflow.resizeProperties')} title={t('desktopWorkflow.resizePanelHint')} onDoubleClick={() => reset(side)} />
-  return <div className={styles.layout} inert={busy} data-workflow-editor-layout data-compact={compact || undefined}>
-    <div ref={controls} className={styles.controls}>
-      {compact ? <Segmented block aria-label={t('desktopWorkflow.editorPanels')} value={selected} onChange={setSelected} options={[
-        { value: 'chain', label: t('desktopWorkflow.executionChain'), icon: <PanelLeft size={14} /> },
-        { value: 'canvas', label: t('desktopWorkflow.editorCanvas'), icon: <Monitor size={14} /> },
-        { value: 'details', label: t('desktopWorkflow.properties'), icon: <PanelRight size={14} /> },
-      ]} /> : <>
-        <PanelToggleButton side="left" expanded={chainDocked} iconSize={16} className={styles.toggle} data-panel-toggle="chain" data-active={chainDocked || undefined} aria-label={t('desktopWorkflow.executionChain')} title={t(chainDocked ? 'desktopWorkflow.collapseChain' : 'desktopWorkflow.expandChain')} onClick={() => onPresentation({ chainCollapsed: chainDocked })}>{t('desktopWorkflow.executionChain')}</PanelToggleButton>
-        <PanelToggleButton side="right" expanded={detailsDocked} iconSize={16} className={styles.toggle} data-panel-toggle="details" data-active={detailsDocked || undefined} aria-label={t('desktopWorkflow.properties')} title={t(detailsDocked ? 'desktopWorkflow.collapseProperties' : 'desktopWorkflow.expandProperties')} onClick={() => onPresentation({ propertiesVisible: !detailsDocked })}>{t('desktopWorkflow.properties')}</PanelToggleButton>
-      </>}
-    </div>
-    <Group groupRef={group} elementRef={element} className={styles.group} disabled={busy || compact} resizeTargetMinimumSize={{ fine: 8, coarse: 20 }} onLayoutChanged={(sizes, meta) => {
-      // 窗口适配和标签切换不写回偏好，拖动结束才同步跨窗口状态。
-      if (!meta.isUserInteraction || compact || !element.current) return
+  return <div ref={layoutRoot} className={styles.layout} inert={busy} data-workflow-editor-layout data-compact={compact || undefined}>
+    <Group groupRef={group} elementRef={element} defaultLayout={sizes} className={styles.group} style={motionStyle} data-panel-motion={!!motion || undefined} data-compact={compact || undefined}
+      disabled={busy || compact} resizeTargetMinimumSize={{ fine: 8, coarse: 20 }} onLayoutChanged={(nextSizes, meta) => {
+      const previous = previousSizes.current
+      previousSizes.current = nextSizes
+      if (!meta.isUserInteraction || compact || !element.current || !previous) return
       const available = element.current.getBoundingClientRect().width - editorSeparatorWidth * layout.separatorCount
       if (available <= 0) return
-      const size = (side: 'chain' | 'details') => Math.round(Math.min(workflowPanelLimits[side].max, Math.max(workflowPanelLimits[side].min, sizes[side] / 100 * available)))
-      const next = { chainWidth: chainDocked ? size('chain') : preferred.chainWidth, detailsWidth: detailsDocked ? size('details') : preferred.detailsWidth }
+      const preference = (side: SidePanel) => {
+        const before = Math.round(previous[side] / 100 * available)
+        const after = Math.round(nextSizes[side] / 100 * available)
+        if (before === after || !after) return preferred[`${side}Width`]
+        const minimum = side === 'chain' ? editorChainMinWidth : workflowPanelLimits.details.min
+        return Math.min(workflowPanelLimits[side].max, Math.max(minimum, after))
+      }
+      const next = { chainWidth: preference('chain'), detailsWidth: preference('details') }
+      setResized({ width, preferred: next, sizes: nextSizes })
       if (next.chainWidth !== preferred.chainWidth || next.detailsWidth !== preferred.detailsWidth) onPresentation({ editorPanels: next })
     }}>
-      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.min : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0} defaultSize={layout.chainWidth} className={styles.panel} inert={!chainDocked} aria-hidden={!chainDocked}>
-        {chainDocked && <div className={styles.content}>{chain(() => collapse('chain'), () => { if (compact) setSelected('canvas') })}</div>}
+      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? editorChainMinWidth : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0}
+        className={`${styles.panel} ${styles['side-panel']}`} style={{ overflow: 'clip' }} inert={!chainDocked} aria-hidden={!chainDocked}>
+        {(chainDocked || !!motion?.chainWidth) && <div tabIndex={-1} data-panel-focus="chain" data-panel-anchor="left" className={styles.content}
+          style={motion && { width: compact ? motion.groupWidth : chainWidth || motion.chainWidth }}>
+          {chain(panelToggle('chain', true), selectStep)}
+        </div>}
       </Panel>
       {separator('chain', chainDocked)}
-      <Panel id="canvas" minSize={compact ? selected === 'canvas' ? '100%' : 0 : centerMin} maxSize={compact && selected !== 'canvas' ? 0 : '100%'} className={styles.panel} inert={compact && selected !== 'canvas'} aria-hidden={compact && selected !== 'canvas'}>{children}</Panel>
+      <Panel id="canvas" minSize={compact ? canvasVisible ? '100%' : 0 : centerMin} maxSize={canvasVisible ? '100%' : 0} className={`${styles.panel} ${styles.canvas}`}
+        style={motion && compact ? { overflow: 'clip' } : undefined} inert={!canvasVisible} aria-hidden={!canvasVisible}
+        role="region" aria-label={t('desktopWorkflow.editorCanvas')} tabIndex={-1} data-panel-focus="canvas">
+        {children(openProperties, {
+          start: !chainDocked ? panelToggle('chain', false) : undefined,
+          end: !detailsDocked ? panelToggle('details', false) : undefined,
+          visible: canvasVisible,
+        })}
+      </Panel>
       {separator('details', detailsDocked)}
-      <Panel id="details" minSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.min : 0} maxSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.max : 0} defaultSize={layout.detailsWidth} className={styles.panel} inert={!detailsDocked} aria-hidden={!detailsDocked}>
-        {detailsDocked && <aside className={styles.properties} aria-label={t('desktopWorkflow.properties')}><header className={styles.header}>
-          <PanelRight size={14} /><strong>{t('desktopWorkflow.properties')}</strong><Tooltip title={t(compact ? 'desktopWorkflow.backToCanvas' : 'desktopWorkflow.collapseProperties')}><PanelToggleButton side="right" expanded iconSize={16} size="small" aria-label={t('desktopWorkflow.collapseProperties')} onClick={() => collapse('details')} /></Tooltip>
+      <Panel id="details" minSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.min : 0} maxSize={compact ? detailsDocked ? '100%' : 0 : detailsDocked ? workflowPanelLimits.details.max : 0}
+        className={`${styles.panel} ${styles['side-panel']}`} style={{ overflow: 'clip' }} inert={!detailsDocked} aria-hidden={!detailsDocked}>
+        {(detailsDocked || !!motion?.detailsWidth) && <aside tabIndex={-1} data-panel-focus="details" data-panel-anchor="right" className={styles.properties} aria-label={t('desktopWorkflow.properties')}
+          style={motion && { width: compact ? motion.groupWidth : detailsWidth || motion.detailsWidth }}><header className={styles.header}>
+          <PanelRight size={14} aria-hidden /><strong>{t('desktopWorkflow.properties')}</strong>{panelToggle('details', true)}
         </header><div className={styles['property-content']}>{properties || <p className={styles.hint}>{t('desktopWorkflow.selectStep')}</p>}</div></aside>}
       </Panel>
     </Group>

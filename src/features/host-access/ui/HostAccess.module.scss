@@ -2,6 +2,40 @@
   display: grid;
   min-width: 0;
   align-content: start;
+  container: host-access-catalog / inline-size;
+}
+
+.catalog[data-compact='true'] {
+  .section {
+    padding: 0;
+  }
+
+  .section + .section {
+    margin-top: 16px;
+    border-top: 0;
+  }
+
+  .section-header {
+    min-height: 20px;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 6px;
+  }
+
+  .section-header > h4 {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 620;
+  }
+
+  .rows {
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 0;
+    list-style: none;
+  }
 }
 
 .section {
@@ -171,7 +205,7 @@
   display: grid;
   min-width: 0;
   min-height: 58px;
-  grid-template-columns: 48px minmax(0, 1fr) minmax(184px, 206px);
+  grid-template-columns: 48px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   background: transparent;
@@ -182,7 +216,7 @@
 .row-controls {
   display: grid;
   min-width: 0;
-  grid-template-columns: minmax(88px, 1fr) 88px;
+  grid-template-columns: minmax(0, 1fr) max-content;
   align-items: center;
   gap: 8px;
 }
@@ -345,15 +379,22 @@
   font-weight: 680;
 }
 
+/* 同一类配置预留相同的操作宽度，避免默认项的状态列错位。 */
 .row-actions {
+  --row-action-size: 28px;
+  --row-action-gap: 1px;
+
   display: flex;
-  width: 88px;
-  min-width: 0;
+  min-width: calc(4 * var(--row-action-size) + 3 * var(--row-action-gap));
   align-items: center;
   justify-content: flex-end;
-  gap: 1px;
+  gap: var(--row-action-gap);
   opacity: 0;
   transition: opacity 140ms ease;
+}
+
+.row-actions[data-environments] {
+  min-width: calc(5 * var(--row-action-size) + 4 * var(--row-action-gap));
 }
 
 .row:hover .row-actions,
@@ -363,9 +404,9 @@
 
 .row-actions :global(.ant-btn) {
   display: inline-grid;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
+  width: var(--row-action-size);
+  min-width: var(--row-action-size);
+  height: var(--row-action-size);
   place-items: center;
   padding: 0;
   color: var(--text-secondary);
@@ -384,7 +425,7 @@
   font-size: 10px;
 }
 
-@media (width <= 560px) {
+@container host-access-catalog (inline-size <= 440px) {
   .section {
     padding-inline: 14px;
   }
@@ -394,8 +435,7 @@
   }
 
   .row-controls {
-    grid-column: 2;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-column: 1 / -1;
   }
 
   .row-status,
@@ -404,11 +444,8 @@
   }
 
   .row-actions {
-    width: auto;
-    justify-self: end;
     opacity: 1;
   }
-
 }
 
 @media (hover: none) {

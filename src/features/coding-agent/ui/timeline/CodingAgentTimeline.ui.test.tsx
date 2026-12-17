@@ -24,6 +24,51 @@ function fixture(values = items) {
   return { ...render(view()), props, view }
 }
 
+test('空会话按输入能力显示引导，保留只读和子代理提示，收到消息后恢复正文布局', () => {
+  const f = fixture([])
+  const region = screen.getByRole('region', { name: 'codingAgent.history' })
+  expect(within(region).getByText('codingAgent.empty')).toBeVisible()
+  expect(screen.queryByText('codingAgent.emptyHint')).not.toBeInTheDocument()
+  f.rerender(f.view({ emptyDescription: '子代理暂无记录' }))
+  expect(within(region).getByText('子代理暂无记录')).toBeVisible()
+  f.rerender(f.view({ canCompose: true }))
+  expect(region).toHaveAttribute('data-empty', 'true')
+  expect(within(region).getByText('codingAgent.emptyTitle')).toBeVisible()
+  expect(within(region).getByText('codingAgent.emptyHint')).toBeVisible()
+  f.rerender(f.view({ canCompose: true, history: { ...f.props.history, items: [items[0]] } }))
+  expect(region).not.toHaveAttribute('data-empty')
+  expect(screen.queryByText('codingAgent.emptyHint')).not.toBeInTheDocument()
+  expect(within(region).getByText(items[0].text)).toBeVisible()
+})
+
+test('只有隐藏摘要和空占位时显示中性提示，展示摘要后恢复消息布局', () => {
+  const f = fixture([{ id: 'reason', turn_id: 'turn', kind: 'reasoning', text: 'Summary' },
+    { id: 'answer', turn_id: 'turn', kind: 'agentMessage', text: '' }])
+  f.rerender(f.view({ canCompose: true }))
+  expect(screen.getByText('codingAgent.empty')).toBeVisible()
+  expect(screen.queryByText('codingAgent.emptyHint')).not.toBeInTheDocument()
+  f.rerender(f.view({ canCompose: true, showReasoningSummaries: true }))
+  expect(screen.queryByText('codingAgent.empty')).not.toBeInTheDocument()
+  expect(screen.getByText('Summary')).toBeVisible()
+})
+
+test('尚未确认历史为空、正在执行或仍可翻页时不显示空会话引导', () => {
+  const f = fixture([])
+  for (const state of [{ history: undefined }, { reading: true }, { historyUnavailable: true }, { awaitingTurn: true },
+    { history: { ...f.props.history, next_cursor: 'earlier' } }, { history: { ...f.props.history, latestEvicted: true } }]) {
+    f.rerender(f.view({ canCompose: true, ...state }))
+    expect(screen.queryByText('codingAgent.emptyTitle')).not.toBeInTheDocument()
+  }
+})
+
+test('异步提问仅展示问题与选项，不要求点击作答', () => {
+  fixture([items[0], { id: 'ask', turn_id: 'turn', kind: 'agentMessage', delivery: 'async', text: '',
+    async_questions: [{ title: 'Which color?', options: ['Red', 'Blue'] }] }])
+  expect(screen.getByText('Which color?')).toBeVisible()
+  expect(screen.getByText('Blue')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Blue' })).not.toBeInTheDocument()
+})
+
 test('原生重试在所属轮次就地更新，保留展开状态并在恢复后清除', async () => {
   const user = userEvent.setup()
   const later: CodingAgentItem = { id: 'later', turn_id: 'next', kind: 'userMessage', text: 'Later message' }

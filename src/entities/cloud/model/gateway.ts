@@ -1,5 +1,5 @@
 import type { CloudRecoveryCredential, CloudQRLoginInput, CloudQRLogin } from '#common/contracts'
-import type { CloudAuthAction, CloudConflict, CloudDevice, CloudPreview, CloudRekeyStatus, CloudSession, CloudStatus, CloudLoginResult, CloudMFAMethod, CloudMFAStatus, CloudMFAProof, CloudMFASetup, CloudMFACodes, CloudReauthentication } from '#common/contracts'
+import type { CloudAuthAction, CloudConflict, CloudDevice, CloudPreview, CloudRekeyStatus, CloudSession, CloudSessionPage, CloudStatus, CloudLoginResult, CloudMFAMethod, CloudMFAStatus, CloudMFAProof, CloudMFASetup, CloudMFACodes, CloudReauthentication } from '#common/contracts'
 import type { CloudProfile, CloudProfilePatch, CloudAuthorization, CloudAuthorizationKind, CloudAuthorizationAction, CloudAuthorizationInput, CloudSecurityOverview, CloudRecoveryStatus } from '#common/contracts'
 import type { CloudPersonalRecoveryStatus, CloudPersonalRecoverySetup, CloudPersonalRecoveryOperation, CloudWorkspaceRestart, CloudArchive, CloudArchivePreview } from '#common/contracts'
 import type { CloudAccountChange, CloudEvent } from '#common/contracts'
@@ -59,6 +59,7 @@ export interface CloudGateway {
   managedDevices(generation: string, view: 'current' | 'revoked', after: string, signal?: AbortSignal): Promise<CloudDeviceManagementPage>
   updateDeviceName(generation: string, name: string, expectedRevision: string): Promise<CloudDevice>
   sessions(): Promise<CloudSession[]>
+  sessionPage(generation: string, after: string, signal?: AbortSignal): Promise<CloudSessionPage>
   revokeDevice(generation: string, id: string): Promise<void>
   deleteDevice(generation: string, id: string): Promise<void>
   revokeSession(generation: string, id: string): Promise<void>

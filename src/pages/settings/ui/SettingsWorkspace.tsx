@@ -55,6 +55,8 @@ export interface SettingsWorkspaceProps {
   analysisGateway?: AnalysisGateway
   aiRuntimeGateway?: AIRuntimeGateway
   settingsGateway?: SettingsGateway
+  transferGeneration?: string
+  localConnections?: ReactNode
   codingAgentGateway?: CodingAgentGateway
   onCodingAgentSettingsSaved?: () => void
   onDirtyChange?: (dirty: boolean) => void
@@ -93,6 +95,8 @@ export function SettingsWorkspace({
   integrationsGateway,
   aiRuntimeGateway, analysisGateway,
   settingsGateway,
+  transferGeneration,
+  localConnections,
   codingAgentGateway, onCodingAgentSettingsSaved,
   initialTab = 'general',
   onDirtyChange,
@@ -207,7 +211,7 @@ export function SettingsWorkspace({
     connection: (
       <div className={styles['tab-scroll']} data-tour="settings-connection">
         <LocalNetworkSettings />
-        <RemoteConnectionSettings />
+        <RemoteConnectionSettings transferGeneration={transferGeneration} />
         <ConnectionSettingsPanel
           value={connectionSettings}
           disabled={actionBusy}
@@ -215,6 +219,7 @@ export function SettingsWorkspace({
         />
       </div>
     ),
+    'local-connections': activeTab === 'local-connections' ? localConnections : null,
     'remote-desktop': (
       <div className={styles['tab-scroll']} data-tour="settings-remote-desktop">
         <RemoteDesktopSettings value={connectionSettings} disabled={actionBusy} onChange={onConnectionSettingsChange} />
@@ -242,7 +247,7 @@ export function SettingsWorkspace({
     </div>,
     mcp: (
       <div className={styles['tab-scroll']} data-tour="settings-mcp">
-        <McpSettingsPanel />
+        <McpSettingsPanel active={activeTab === 'mcp'} />
       </div>
     ),
     audit: <div className={styles['tab-scroll']}><AuditSettings gateway={auditSettingsGateway} disabled={actionBusy} /></div>,
@@ -255,7 +260,7 @@ export function SettingsWorkspace({
       </div>
     ),
     updates: (
-      <div className={styles['tab-scroll']}>
+      <div className={styles['tab-scroll']} data-tour="settings-updates">
         <UpdateSettings updateRuntime={updatePreferencesRuntime} />
       </div>
     ),

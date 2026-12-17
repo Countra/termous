@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { copyStep, editStep, findStep, insertStep, moveStep, newStep } from './steps.ts'
+import { copyStep, editStep, findStep, insertStep, moveStep, newDefinition, newStep } from './steps.ts'
 import { imagePoint, imageRegion } from './coordinates.ts'
 import { blankImage, setStepImage, setStepTarget } from './images.ts'
+import { changeElementActionKind, elementRunRequirements, elementStepRequiresText, workflowDefinitionForEdit } from './elements/steps.ts'
+
+test('含禁用控件动作的分支仍保存为 v4，运行只考虑启用步骤', () => {
+  const action = newStep('element.action')
+  assert.equal(action.element?.action?.kind, 'click')
+  const branch = { ...newStep('if'), steps: [newStep('element.read')], else: [{ ...action, disabled: true }] }
+  assert.equal(workflowDefinitionForEdit({ ...newDefinition(), steps: [branch] }).schema_version, 4)
+  assert.deepEqual(elementRunRequirements([branch]), { window: true, writes: false, conflictingStep: undefined })
+  const input = newStep('pointer.click')
+  assert.deepEqual(elementRunRequirements([action, input]), { window: true, writes: true, conflictingStep: input })
+  assert.equal(workflowDefinitionForEdit({ ...newDefinition(), steps: branch.steps }).schema_version, 3)
+})
+
+test('切换到文本动作时清理旧参数和不兼容的控件身份', () => {
+  const step = { ...newStep('element.action'), bindings: { element_option: 'choice' }, element: {
+    selector: { role: 'combobox', name: '级别', native_id: 'level' }, action: { kind: 'select' as const, option: '高' },
+  } }
+  const changed = changeElementActionKind(step, 'clear')
+  assert.deepEqual(changed.element, { selector: { role: 'textfield', name: '' }, action: { kind: 'clear' } })
+  assert.deepEqual(changed.bindings, {})
+  assert.equal(elementStepRequiresText(changed), true)
+})
 
 test('嵌套步骤复制重新分配全部标识，排序和删除保持分支边界', () => {
   const branch = newStep('if'); const a = newStep('delay'); const b = newStep('keyboard.text')

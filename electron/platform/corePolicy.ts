@@ -8,7 +8,7 @@ export function corePolicy(channel: DesktopChannel, environment: NodeJS.ProcessE
     external: development && (Boolean(environment.TERMOUS_API_BASE_URL) || !environment.TERMOUS_CORE_PATH),
     port: development ? 8122 : 8152,
     binary: development
-      ? environment.TERMOUS_CORE_PATH || path.join(root, 'build', 'core', binary)
+      ? environment.TERMOUS_CORE_PATH || path.resolve(root, '../TEMP/core-development', `${platform}-${process.arch}`, binary)
       : path.resolve(path.dirname(executable), platform === 'darwin' ? '..' : '.', binary),
     apiBaseUrl: development ? environment.TERMOUS_API_BASE_URL || 'http://127.0.0.1:8122' : '',
     apiToken: development ? environment.TERMOUS_API_TOKEN || 'dev-token' : '',

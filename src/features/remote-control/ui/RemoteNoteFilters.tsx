@@ -1,13 +1,14 @@
-import { Button, Input, Spin, Tooltip } from 'antd'
-import { Check, FolderClosed, RefreshCw, Search, Tag, type LucideIcon } from 'lucide-react'
+import { Button, Spin } from 'antd'
+import { Check, FolderClosed, Tag, type LucideIcon } from 'lucide-react'
 import { useState } from 'react'
 import type { NoteGroupEntry } from '@termous/remote-protocol'
 import type { RemoteClient } from '#entities/remote-control'
-import { SelectControl, uiStyles } from '#shared/ui'
+import { SelectControl } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import { ungroupedNotes, type NoteFilters } from '../model/remoteNotes'
 import { useRemoteNoteTagOptions } from '../model/useRemoteNoteTagOptions'
-import styles from './RemoteNotes.module.scss'
+import { LibrarySearch } from './RemoteLibraryCatalog'
+import styles from './RemoteLibrary.module.scss'
 
 interface Props {
   client: RemoteClient
@@ -24,8 +25,6 @@ interface Props {
   onRefresh(): void
 }
 
-const searchClass = `${uiStyles['search-input']} ${uiStyles['compact-search-input']} ${styles['note-search']} termous-search-input`
-
 function FilterOption({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return <span className={styles['filter-option']}>
     <Icon size={14} strokeWidth={1.65} aria-hidden="true" />
@@ -38,20 +37,10 @@ export function RemoteNoteFilters({ client, copy, filters, filterRevision, group
   const { groupId, tag } = filters
   const groupLabel = groupId === ungroupedNotes ? copy.ungroupedNotes : groups?.find(group => group.id === groupId)?.name
   return <div className={styles.filters}>
-    <div className={styles['search-row']}>
-      <Input className={searchClass} prefix={<Search size={15} aria-hidden="true" />} value={text} maxLength={128} allowClear
-        placeholder={copy.searchNotes} aria-label={copy.searchNotes} title={copy.noteSearchScope} onChange={event => onTextChange(event.target.value)}
-        onCompositionStart={() => onCompositionChange(true)} onCompositionEnd={event => {
-          onCompositionChange(false)
-          onTextChange(event.currentTarget.value)
-        }}
-        onPressEnter={event => { if (!event.nativeEvent.isComposing) onSearchSubmit() }} />
-      <Tooltip title={copy.reloadNotes} trigger={['hover', 'focus']}>
-        <Button type="text" className={styles['refresh-notes']} aria-label={copy.reloadNotes} icon={<RefreshCw size={14} />} onClick={onRefresh} />
-      </Tooltip>
-    </div>
+    <LibrarySearch label={copy.searchNotes} hint={copy.noteSearchScope} refreshLabel={copy.reloadNotes}
+      value={text} onChange={onTextChange} onCompositionChange={onCompositionChange} onSubmit={onSearchSubmit} onRefresh={onRefresh} />
     {(groups || tagsSupported) && <div className={styles['filter-row']}>
-      {groups && <SelectControl className={groupLabel ? `${styles['note-filter']} ${styles['filter-active']}` : styles['note-filter']}
+      {groups && <SelectControl className={groupLabel ? `${styles['filter-control']} ${styles['filter-active']}` : styles['filter-control']}
         size="small" variant="borderless" aria-label={copy.noteGroup} value={groupLabel ? groupId : ''} title={groupLabel ?? copy.noteGroup}
         allowClear={Boolean(groupLabel)} prefix={<FolderClosed className={styles['filter-icon']} size={14} aria-hidden="true" />}
         popupMatchSelectWidth={232} listHeight={268} showSearch={{ optionFilterProp: 'label' }}
@@ -81,7 +70,7 @@ function RemoteNoteTagFilter({ client, copy, groupId, tag, revision, onChange }:
     <span role="status">{error ? copy.noteTagsUnavailable : state.loading ? <Spin size="small" /> : copy.noNoteTags}</span>
     {error && <Button type="link" size="small" onMouseDown={event => event.preventDefault()} onClick={state.retry}>{copy.retry}</Button>}
   </div>
-  return <SelectControl<string> className={tag ? `${styles['note-filter']} ${styles['filter-active']}` : styles['note-filter']}
+  return <SelectControl<string> className={tag ? `${styles['filter-control']} ${styles['filter-active']}` : styles['filter-control']}
     size="small" variant="borderless" aria-label={copy.noteTag} value={tag} title={tag || copy.noteTag}
     allowClear={Boolean(tag)} prefix={<Tag className={styles['filter-icon']} size={14} aria-hidden="true" />}
     popupMatchSelectWidth={232} listHeight={268} menuItemSelectedIcon={<Check size={14} aria-hidden="true" />}

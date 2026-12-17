@@ -15,12 +15,14 @@ const terminalMock = vi.hoisted(() => ({
   onData: null as ((data: string) => void) | null,
   paste: vi.fn<(text: string) => void>(),
   focus: vi.fn(),
+  onResize: vi.fn(),
 }))
 const clipboardMock = vi.hoisted(() => ({ readText: vi.fn<() => Promise<string>>() }))
 const transportMock = vi.hoisted(() => ({
   onEvent: null as TerminalTransportOptions['onEvent'] | null,
   live: true,
   sendInput: vi.fn<(data: Uint8Array) => boolean>(),
+  sendResize: vi.fn(),
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('../lib/terminalClipboard', () => ({ readClipboardText: clipboardMock.readText, writeClipboardText: vi.fn() }))
@@ -53,7 +55,7 @@ vi.mock('../model/terminalTransport', () => ({ TerminalTransport: class {
   dispose() {}
   isLive() { return transportMock.live }
   sendInput = transportMock.sendInput
-  sendResize() {}
+  sendResize = transportMock.sendResize
 } }))
 
 function Viewport({ runtimeRef, active }: { runtimeRef: RefObject<TerminalRuntimeContextValue | null>; active: boolean }) {
@@ -61,7 +63,10 @@ function Viewport({ runtimeRef, active }: { runtimeRef: RefObject<TerminalRuntim
   const host = useRef<HTMLDivElement>(null)
   const { registerViewport } = runtime
   useEffect(() => { runtimeRef.current = runtime }, [runtime, runtimeRef])
-  useEffect(() => registerViewport({ viewportId: 'p1', sessionId: 's1', host: host.current, active }), [active, registerViewport])
+  useEffect(() => registerViewport({
+    viewportId: 'p1', sessionId: 's1', host: host.current, active,
+    onResize: active ? terminalMock.onResize : undefined,
+  }), [active, registerViewport])
   return <div ref={host} />
 }
 
@@ -99,6 +104,28 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('终端剪贴板事件与生命周期', () => {
+  it('重新激活已测量的分屏时同步本地尺寸，不重复调整远端 PTY', () => {
+    vi.useFakeTimers()
+    terminalMock.onResize.mockClear()
+    transportMock.sendResize.mockClear()
+    const view = setup()
+    try {
+      act(() => vi.advanceTimersByTime(50))
+      expect(terminalMock.onResize).toHaveBeenCalledWith(80, 24)
+      terminalMock.onResize.mockClear()
+      view.setActive(false)
+      act(() => vi.advanceTimersByTime(50))
+      expect(terminalMock.onResize).not.toHaveBeenCalled()
+      view.setActive(true)
+      act(() => vi.advanceTimersByTime(50))
+      expect(terminalMock.onResize).toHaveBeenCalledExactlyOnceWith(80, 24)
+      expect(transportMock.sendResize).toHaveBeenCalledExactlyOnceWith(80, 24)
+    } finally {
+      view.unmount()
+      vi.useRealTimers()
+    }
+  })
+
   it('远控锁定时把 Tab 留给界面导航，解除锁定后交回终端', () => {
     setup()
     const pressTab = (shiftKey = false) => {

@@ -1,19 +1,30 @@
+import { productTourHighlights } from './productTourHighlights.ts'
 import type { ProductTourStepId } from './productTourTypes.ts'
 
-// 专题只编排步骤；定位和页面准备仍由同一套引擎负责。
-export const productTourTopics = [
-  { id: 'basics', version: 7, steps: ['welcome', 'vaultNav', 'hostsNav', 'topbarConnect', 'globalSearch', 'workbench', 'desktop', 'files', 'agent', 'account', 'notifications', 'settings', 'finish'] },
-  { id: 'connections', version: 7, steps: ['vaultNav', 'vaultActions', 'credentialEditor', 'hostsNav', 'hostEditor', 'hostConnections', 'fileProfiles', 'topbarConnect', 'workbench', 'workbenchTools'] },
-  { id: 'files', version: 5, steps: ['fileProfiles', 'files', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers', 'mounts', 'mountsRuntime', 'settingsMount'] },
+export const productTourBasics = {
+  id: 'basics', version: 8,
+  steps: ['welcome', 'vaultNav', 'hostsNav', 'topbarConnect', 'globalSearch', 'workbench', 'desktop', 'files', 'agent', 'account', 'notifications', 'settings', 'finish'],
+} as const
+
+export const productTourFeatureTopics = [
+  { id: 'connections', version: 8, steps: ['vaultNav', 'vaultActions', 'credentialEditor', 'hostsNav', 'hostEditor', 'hostConnections', 'fileProfiles', 'topbarConnect', 'workbench', 'workbenchStatus', 'workbenchTools'] },
+  { id: 'commands', version: 1, steps: ['hostEnvironments', 'commandConsole', 'commandEnvironment', 'snippets', 'agentEnvironment'] },
+  { id: 'files', version: 6, steps: ['fileProfiles', 'files', 'filesMountDirectory', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers', 'mounts', 'mountDevelopment', 'mountsRuntime', 'settingsMount'] },
   { id: 'notes', version: 1, steps: ['notesLibrary', 'noteEditing', 'noteForwarding', 'globalSearch'] },
-  { id: 'desktop', version: 7, steps: ['desktop', 'desktopConnect', 'desktopTools', 'desktopFiles', 'desktopQuality', 'settingsDesktop', 'automationEntry'] },
-  { id: 'automation', version: 6, steps: ['automationEntry', 'automationLibrary', 'automationEditor', 'automationPreview', 'automationAnalysis', 'automationExchange', 'automationHistory', 'automationWindow'] },
-  { id: 'agent', version: 6, steps: ['settingsModels', 'settingsAgent', 'agentHostDesktop', 'agent', 'agentContext', 'agentWorkspace', 'agentExtensions', 'agentApproval', 'agentWindow', 'audit'] },
-  { id: 'codingAgent', version: 1, steps: ['codingAgent', 'codingAgentSessions', 'codingAgentMessages', 'codingAgentCrossDevice'] },
-  { id: 'extensions', version: 6, steps: ['extensionsMcp', 'extensionsInstallation', 'extensionsSkills', 'extensionsSearch', 'settingsNetwork', 'agentExtensions'] },
-  { id: 'cloud', version: 6, steps: ['account', 'cloudSync', 'cloudDeviceName', 'cloudSecurity', 'settingsData'] },
-  { id: 'remote', version: 7, steps: ['account', 'remoteDevices', 'remotePermissions', 'notifications'] },
-  { id: 'tools', version: 7, steps: ['workbenchTools', 'forwards', 'snippets', 'settingsTerminal', 'settingsMcp', 'settingsSkills', 'audit'] },
+  { id: 'desktop', version: 8, steps: ['desktop', 'desktopConnect', 'desktopTools', 'desktopFiles', 'desktopPresentation', 'desktopQuality', 'settingsDesktop', 'automationEntry'] },
+  { id: 'automation', version: 7, steps: ['automationEntry', 'automationLibrary', 'automationEditor', 'automationChain', 'automationPreview', 'automationAnalysis', 'automationExchange', 'automationVersions', 'automationHistory', 'automationWindow'] },
+  { id: 'agent', version: 7, steps: ['settingsModels', 'settingsAgent', 'agentHostDesktop', 'agent', 'agentContext', 'agentEnvironment', 'agentWorkspace', 'agentExtensions', 'agentApproval', 'agentWindow', 'audit'] },
+  { id: 'codingAgent', version: 2, steps: ['codingAgent', 'codingAgentSessions', 'codingAgentMessages', 'codingAgentReceipts', 'codingAgentCrossDevice'] },
+  { id: 'extensions', version: 7, steps: ['extensionsMcp', 'extensionsInstallation', 'extensionsSkills', 'extensionsSearch', 'settingsNetwork', 'agentExtensions'] },
+  { id: 'cloud', version: 7, steps: ['account', 'cloudSync', 'cloudDeviceName', 'cloudSecurity', 'cloudSessions', 'settingsData'] },
+  { id: 'remote', version: 8, steps: ['account', 'remotePermissions', 'localConnections', 'remoteDevices', 'remoteConnections', 'notifications'] },
+  { id: 'sharing', version: 1, steps: ['deviceSharing', 'fileDelivery', 'notifications', 'transferDirectory'] },
+  { id: 'tools', version: 8, steps: ['workbenchTools', 'forwards', 'snippets', 'settingsTerminal', 'settingsMcp', 'settingsSkills', 'settingsUpdates', 'audit'] },
+] as const
+
+// 入口分开展示，步骤定位、页面准备和进度记录仍共用同一个专题目录。
+export const productTourTopics = [
+  productTourBasics, productTourHighlights, ...productTourFeatureTopics,
 ] as const satisfies readonly { id: string; version: number; steps: readonly ProductTourStepId[] }[]
 
 export type ProductTourTopicId = typeof productTourTopics[number]['id']

@@ -66,11 +66,15 @@ test('预编译索引同步匹配活动作用域，并让补全瞬态优先', ()
   assert.equal(
     matchShortcutAction(
       index,
-      keyboardEvent('Enter', 'Enter'),
+      keyboardEvent('Tab', 'Tab'),
       ['terminal.completion.visible', 'terminal.active'],
     ),
     'terminal.completion.accept',
   )
+  const terminalScopes = ['terminal.completion.visible', 'terminal.active'] as const
+  assert.equal(matchShortcutAction(index, keyboardEvent('Enter', 'Enter'), terminalScopes), null)
+  assert.equal(matchShortcutAction(index, keyboardEvent('Tab', 'Tab', { shiftKey: true }), terminalScopes), null)
+  assert.equal(matchShortcutAction(index, keyboardEvent('Tab', 'Tab'), ['terminal.active']), null)
   assert.equal(
     matchShortcutAction(index, keyboardEvent('Enter', 'Enter'), ['files.list']),
     'files.open_focused',
@@ -78,24 +82,35 @@ test('预编译索引同步匹配活动作用域，并让补全瞬态优先', ()
   assert.equal(
     matchShortcutAction(
       index,
-      keyboardEvent('Enter', 'Enter', { isComposing: true }),
+      keyboardEvent('Tab', 'Tab', { isComposing: true }),
       ['terminal.completion.visible'],
     ),
     null,
   )
 
   const conflicting = setShortcutBindingOverride(
-    {},
+    setShortcutBindingOverride({}, 'terminal.completion.accept', [createShortcutChord('F6', 'F6')]),
     'terminal.search.open',
-    [createShortcutChord('Enter', 'Enter')],
+    [createShortcutChord('F6', 'F6')],
   )
   const conflictIndex = compileShortcutIndex(conflicting, 'win32')
   assert.equal(
     matchShortcutAction(
       conflictIndex,
-      keyboardEvent('Enter', 'Enter'),
+      keyboardEvent('F6', 'F6'),
       ['terminal.active', 'terminal.completion.visible'],
     ),
     'terminal.completion.accept',
   )
+})
+
+test('保留显式配置的回车补全绑定，默认 Tab 由自定义绑定覆盖', () => {
+  const customized = setShortcutBindingOverride({}, 'terminal.completion.accept', [
+    createShortcutChord('Enter', 'Enter'),
+    createShortcutChord('F6', 'F6'),
+  ])
+  const index = compileShortcutIndex(customized, 'win32')
+  const scopes = ['terminal.completion.visible'] as const
+  assert.equal(matchShortcutAction(index, keyboardEvent('Enter', 'Enter'), scopes), 'terminal.completion.accept')
+  assert.equal(matchShortcutAction(index, keyboardEvent('Tab', 'Tab'), scopes), null)
 })

@@ -81,6 +81,7 @@ export interface AgentSlashFileSessionCandidate extends AgentSlashConnectionCand
 
 export interface AgentSlashSSHProfileCandidate extends AgentSlashConnectionCandidateBase {
   kind: 'ssh_profile'
+  platform?: 'linux' | 'windows'
   resource_kind: 'ssh'
   ssh_profile_id: string
   sort_order: number

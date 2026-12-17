@@ -64,7 +64,7 @@ test('候选按键通过统一运行时解析并保持原生 Tab 与 Escape 语�
   assert.doesNotMatch(providerSource, /acceptance\.text[\s\S]{0,80}ensureTerminalEnter/)
   assert.match(
     providerSource,
-    /event\.key === 'Tab'[\s\S]*?completionRuntime\.closeSuggestions\(sessionId\)[\s\S]*?return true/,
+    /const result = shortcutRuntime\.dispatch\([\s\S]*?result\.result === 'blocked'[\s\S]*?event\.key === 'Tab'[\s\S]*?completionRuntime\.closeSuggestions\(sessionId\)[\s\S]*?return true/,
   )
   assert.match(
     providerSource,

@@ -26,6 +26,7 @@ export const SHORTCUT_ACTION_IDS = [
   'files.delete_selection',
   'files.editor.save',
   'notes.editor.save',
+  'workflow.preview.refresh',
 ] as const
 
 export type ShortcutActionId = typeof SHORTCUT_ACTION_IDS[number]
@@ -41,12 +42,13 @@ export const SHORTCUT_SCOPES = [
   'files.list',
   'files.editor',
   'notes.editor',
+  'workflow.preview',
 ] as const
 
 export type ShortcutScope = typeof SHORTCUT_SCOPES[number]
 export type ShortcutPlatform = 'darwin' | 'win32' | 'linux'
 export type ShortcutBindingSource = 'default' | 'override'
-export type ShortcutActionGroup = 'global' | 'terminal' | 'completion' | 'files' | 'editor'
+export type ShortcutActionGroup = 'global' | 'terminal' | 'completion' | 'files' | 'editor' | 'workflow'
 export type ShortcutConflictDomain = 'application' | 'terminal' | 'files' | 'editor'
 
 export interface ShortcutActionDefinition {

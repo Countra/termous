@@ -113,7 +113,5 @@
 .actions :global(.ant-btn):not(:disabled):is(:hover, :focus-visible) { color: var(--text-primary); }
 
 .footer { padding: 3px 6px 0; }
-.notice { margin: 4px 8px; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.footer .notice { flex: 1; }
 
 @media (prefers-reduced-motion: reduce) { .row { transition: none; } }

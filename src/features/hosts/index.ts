@@ -1,4 +1,5 @@
 export type { HostKeyGateway } from './api/hostKeyGateway.ts'
+export { formatSSHProfileEndpoint } from './model/hostDirectory.ts'
 export {
   hostLauncherActionPlan,
   type HostLauncherActionId,
@@ -33,5 +34,6 @@ export {
 } from './ui/HostIconManagerModal.tsx'
 export { HostLauncherModal, type HostLauncherModalProps } from './ui/HostLauncherModal.tsx'
 export { HostKeyCoordinator, type HostKeyCoordinatorProps } from './ui/HostKeyCoordinator.tsx'
-export { SessionQuickConnect, type SessionQuickConnectProps } from './ui/SessionQuickConnect.tsx'
 export { SessionProfileQuickConnect, type SessionProfileQuickConnectProps } from './ui/SessionProfileQuickConnect.tsx'
+export { LocalConnectionsSettings } from './ui/LocalConnectionsSettings'
+export type { LocalConnectionsGateway, LocalConnectionsState, LocalServiceCandidate } from './model/localConnections'

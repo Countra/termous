@@ -4,6 +4,7 @@ import { ServerCog, ShieldCheck, ShieldX } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { modalSurfaceStyles, termousNotificationClassName } from '#shared/ui'
 import { useMcpAccessRuntime } from '../runtime/mcpAccessContext'
+import { environmentDecisionFeedback } from '../model/environmentDecision'
 import { McpApprovalDetails } from './approval/McpApprovalDetails'
 import { McpApprovalExpiry } from './approval/McpApprovalExpiry'
 import styles from './McpApprovalCoordinator.module.scss'
@@ -73,8 +74,16 @@ export function McpApprovalCoordinator({ blocked = false, preferredApprovalId }:
 
   const decide = (decision: 'approve' | 'reject') => {
     if (!approval || expired) return
-    void decideApproval(approval.id, decision, decision==='approve' && canRemember && rememberFor===approval.id).catch(() => notification.error({
-      title: t('settings.mcp.operationFailed'),
+    if (decision === 'approve' && approval.kind === 'environment' && !approval.operation.environment) return
+    const pending = approval.kind === 'environment'
+      ? decideApproval(approval.id, decision, false, approval.revision)
+      : decideApproval(approval.id, decision, decision === 'approve' && canRemember && rememberFor === approval.id)
+    void pending.then(result => {
+      if (approval.kind !== 'environment') return
+      const feedback = environmentDecisionFeedback(approval, result)
+      notification[feedback.type]({ title: t(feedback.title), duration: 4, className: termousNotificationClassName })
+    }).catch(() => notification.error({
+      title: t(approval.kind === 'environment' ? 'settings.mcp.approval.environment.unknown' : 'settings.mcp.operationFailed'),
       duration: 4,
       className: termousNotificationClassName,
     }))
@@ -112,7 +121,8 @@ export function McpApprovalCoordinator({ blocked = false, preferredApprovalId }:
             <div className={styles.client}>
               <ServerCog size={17} aria-hidden="true" />
               <span>{t('settings.mcp.approval.client')}</span>
-              <strong>{approvalClientName}</strong>
+              <strong>{approvalClientName}{approval.kind === 'environment' && approval.agent_session_id &&
+                <> · <bdi>{approval.agent_session_id}</bdi></>}</strong>
             </div>
 
             <McpApprovalDetails key={approval.id} approval={approval} readFileReview={readFileReview} />
@@ -135,7 +145,7 @@ export function McpApprovalCoordinator({ blocked = false, preferredApprovalId }:
                 type="primary"
                 icon={<ShieldCheck size={16} aria-hidden="true" />}
                 loading={approvalBusy}
-                disabled={mutationBusy || expired}
+                disabled={mutationBusy || expired || approval.kind === 'environment' && !approval.operation.environment}
                 onClick={() => decide('approve')}
               >
                 {t('settings.mcp.approval.allowOnce')}

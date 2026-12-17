@@ -10,6 +10,7 @@ import type { Session } from '#entities/session'
 import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 
 interface HostConfigurationData {
+  localHostId?: string
   groups: HostGroup[]
   proxies: ConnectionProxy[]
   credentials: CredentialView[]

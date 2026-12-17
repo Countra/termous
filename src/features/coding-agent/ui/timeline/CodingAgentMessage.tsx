@@ -25,6 +25,13 @@ export function CodingAgentMessage({ item, api, scope, session, directory, final
     <CodingAgentAttachments {...context} files={display.files} />
     {display.inlineFiles?.map((file,index)=><InlineTextFile key={index} file={file}/>)}
     {display.text.trim() && (item.kind === 'plan' ? <CodingAgentPlan text={item.text}>{body}</CodingAgentPlan> : body)}
+    {item.delivery === 'async' && !!item.async_questions?.length && <section className={styles['async-questions']}>
+      <small>{t('codingAgent.asyncQuestions')}</small>
+      {item.async_questions.map(({ title, options }, index) => <div key={index}>
+        <strong>{title}</strong>
+        {!!options?.length && <ul>{options.map((option, idx) => <li key={idx}>{option}</li>)}</ul>}
+      </div>)}
+    </section>}
     {item.truncated && <small className={styles.notice}>{t('codingAgent.trimmed')}</small>}
     {(user || finalAnswer) && (completed || !!display.text.trim()) && <div className={styles['message-actions']}>
       {completed && <time dateTime={completed.toISOString()}>{completed.toLocaleString(i18n?.language, { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}</time>}

@@ -18,7 +18,7 @@ const bridge = {
   prepareInstall: () => ipcRenderer.invoke('app-update:prepare-install'),
   install: (confirmationToken) => ipcRenderer.invoke('app-update:install', confirmationToken),
   minimize: () => ipcRenderer.invoke('app-update:window-minimize'),
-  close: () => ipcRenderer.invoke('app-update:window-close'),
+  close: (reminder) => ipcRenderer.invoke('app-update:window-close', reminder),
   onInstallSummaryChanged: (callback) => {
     const listener = (
       _event: IpcRendererEvent,

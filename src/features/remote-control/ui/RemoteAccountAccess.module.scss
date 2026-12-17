@@ -1,6 +1,6 @@
 .settings {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
@@ -11,31 +11,45 @@
   padding: 20px;
 }
 
-.settings h2 {
+.heading {
   display: flex;
-  align-items: center;
+  min-width: 0;
+  align-items: flex-start;
   gap: 10px;
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+
+  > div {
+    min-width: 0;
+  }
+
+  h2 {
+    display: flex;
+    min-height: 32px;
+    align-items: center;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 22px;
+  }
+
+  p {
+    max-width: 65ch;
+    margin: 4px 0 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.6;
+  }
 }
 
-.settings h2 svg {
-  box-sizing: content-box;
+.icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
+  place-items: center;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface-subtle);
-  padding: 6px;
   color: var(--text-secondary);
-}
-
-.settings p {
-  max-width: 65ch;
-  margin: 4px 0 0 42px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .status:global(.ant-tag) {

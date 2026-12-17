@@ -5,6 +5,7 @@ import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
 import { isTransientRemoteReadError, type RemoteClient } from '#entities/remote-control'
 import type { SharedProject } from '#common/coding-workbench'
 import { CodingAgentWorkspace } from '../../ui/CodingAgentWorkspace'
+import { CodingAgentOperationStore } from '../../model/operation'
 import { CodingAgentHost, type CodingAgentHostControls, type CodingAgentHostPick } from '../../ui/hostControls'
 import { CodingAgentLocalFiles } from '../../ui/timeline/messageContext'
 import { RemoteFilePreview } from '../RemoteFilePreview'
@@ -25,37 +26,55 @@ export function ManagedCodingWorkspace({ client, accountScope }: { client: Remot
   if (!value.full && !grant) return <div className={styles.empty}>{i18n.language.startsWith('zh') ? '暂无共享项目' : 'No shared projects'}</div>
   const accessKey = JSON.stringify([accountScope, client.connection.scope?.host_id, client.connection.scope?.controller_id,
     value.full, value.grants.map(g => [g.grant_id, g.project_id, g.role, g.execute, g.approve]).sort()])
-  const key = JSON.stringify([client.connection.id, accessKey, grant?.grant_id, value.snapshot.connection.source_id, value.snapshot.connection.generation])
+  const key = JSON.stringify([client.connection.id, accessKey, grant?.grant_id])
   return <div className={styles.workspace}>
     {error && <Alert type="warning" title={error} action={<Button size="small" onClick={refresh}>{t('codingAgent.retry')}</Button>} />}
-    <BoundWorkspace key={key} client={client} accessKey={accessKey} envelope={value} grant={grant} />
+    <AuthorizedWorkspace key={key} client={client} accessKey={accessKey} envelope={value} grant={grant} />
   </div>
 }
 
-function BoundWorkspace({ client, envelope, grant, accessKey }: { client: RemoteClient; accessKey: string; envelope: ReturnType<typeof managementSnapshot>; grant?: SharedProject }) {
+interface WorkspaceBinding {
+  client: RemoteClient
+  accessKey: string
+  envelope: ReturnType<typeof managementSnapshot>
+  grant?: SharedProject
+}
+
+function AuthorizedWorkspace(props: WorkspaceBinding) {
+  // 主机引擎换代会重建网关，原操作回执仍属于当前远控授权。
+  const [operationStore] = useState(() => new CodingAgentOperationStore())
+  const { engine_id, source_id, generation } = props.envelope.snapshot.connection
+  return <BoundWorkspace key={JSON.stringify([engine_id, source_id, generation])} {...props} operationStore={operationStore} />
+}
+
+function BoundWorkspace({ client, envelope, grant, accessKey, operationStore }: WorkspaceBinding & { operationStore: CodingAgentOperationStore }) {
   const [gateways] = useState(() => createManagementGateways(client, grant, envelope))
   const [settingsVersion, setSettingsVersion] = useState(0)
   const [sessionId, select] = useState('')
+  const generation = envelope.snapshot.connection.generation
+  // 同一项目可同时授权给多个引擎。主机只为匹配当前引擎和来源的授权填充连接代次。
+  const executable = useMemo(() => envelope.grants.filter(g => g.execute && generation && g.generation === generation),
+    [envelope.grants, generation])
   const [picker, setPicker] = useState<ReturnType<typeof hostPickerTarget>>()
   const resolver = useRef<((result: string[]) => void) | undefined>(undefined)
   const finish = useCallback((paths: string[]) => { resolver.current?.(paths); resolver.current = undefined; setPicker(undefined) }, [])
   const pick = useCallback((request: CodingAgentHostPick = {}) => new Promise<string[]>(resolve => {
-    const target = hostPickerTarget(request, envelope.grants, envelope.full)
+    const target = hostPickerTarget(request, request.projectId ? executable : envelope.grants, envelope.full)
     resolver.current?.([]); resolver.current = resolve
     setPicker(target)
-  }), [envelope.grants, envelope.full])
+  }), [envelope.grants, envelope.full, executable])
   useEffect(() => () => resolver.current?.([]), [])
   useEffect(() => {
     if (picker?.sessionId && picker.sessionId !== sessionId) finish([])
   }, [picker, sessionId, finish])
   useEffect(() => { gateways.synchronize(envelope.snapshot, envelope.preferences) }, [gateways, envelope])
   useEffect(() => { setSettingsVersion(n => n + 1) }, [envelope.preferences.reasoning, envelope.preferences.fullAccess])
-  const generation = envelope.snapshot.connection.generation
   const binding = useMemo(() => ({ grantId: '', generation, sessionId, management: {} }), [generation, sessionId])
   const controls = useMemo<CodingAgentHostControls>(() => ({
-    full: envelope.full, create: envelope.full || envelope.grants.some(g => g.execute),
+    full: envelope.full, create: envelope.full || executable.length > 0,
     manageProject: id => envelope.full || envelope.grants.some(g => g.project_id === id && g.role === 'manage'),
-    createInProject: id => envelope.full || envelope.grants.some(g => g.project_id === id && g.execute),
+    createInProject: id => envelope.full || executable.some(g => g.project_id === id),
+    createDirectories: envelope.full ? undefined : id => executable.filter(g => g.project_id === id).map(g => g.directory),
     storageKey: accessKey,
     attachments: client.connection.capabilities?.includes('coding_attachments_v1') ?? false,
     permits(id, action) {
@@ -65,9 +84,9 @@ function BoundWorkspace({ client, envelope, grant, accessKey }: { client: Remote
       return !!rules?.actions.has(action)
     },
     pick, select
-  }), [client, gateways, envelope.full, envelope.grants, pick, accessKey])
+  }), [client, gateways, envelope.full, envelope.grants, executable, pick, accessKey])
   return <CodingAgentHost.Provider value={controls}><CodingAgentLocalFiles.Provider value={false}><RemoteFilePreview client={client} binding={binding}>
-    <CodingAgentWorkspace settingsVersion={settingsVersion} api={gateways.api} workspaceApi={gateways.workspaceApi} />
+    <CodingAgentWorkspace settingsVersion={settingsVersion} api={gateways.api} workspaceApi={gateways.workspaceApi} operationStore={operationStore} />
     {picker && <HostFilePicker call={gateways.call} {...picker} generation={generation} finish={finish} />}
   </RemoteFilePreview></CodingAgentLocalFiles.Provider></CodingAgentHost.Provider>
 }

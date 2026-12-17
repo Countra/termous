@@ -1,0 +1,198 @@
+.system-info-loading {
+  display: grid;
+  min-height: 180px;
+  align-content: center;
+  justify-items: stretch;
+  gap: 9px;
+  border: 1px dashed color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--surface-subtle) 76%, transparent);
+  color: var(--text-secondary);
+  padding: 20px 14px;
+  text-align: left;
+}
+
+.system-info-loading strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.system-info-loading > div {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.system-info-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.system-info-summary {
+  display: grid;
+  gap: 7px;
+  border-bottom: 1px solid var(--border);
+  padding: 2px 0 13px;
+}
+
+.system-info-summary strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-info-summary > span:last-child {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.system-info-platform {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-soft) 34%, transparent);
+  color: var(--accent);
+  padding: 3px 9px;
+  font-size: 11px;
+  font-weight: 760;
+}
+
+.system-info-tree {
+  display: grid;
+  gap: 0;
+}
+
+.system-info-tree-node {
+  display: grid;
+}
+
+.system-info-tree-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(86px, 0.72fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  padding: 11px 0;
+  cursor: default;
+  font: inherit;
+  text-align: left;
+}
+
+.system-info-tree-row.is-expandable {
+  cursor: pointer;
+}
+
+.system-info-tree-node:first-child > .system-info-tree-row {
+  padding-top: 2px;
+}
+
+.system-info-tree-node:last-child > .system-info-tree-row {
+  border-bottom: 0;
+}
+
+.system-info-tree-row.is-expandable:hover {
+  background: color-mix(in srgb, var(--surface-subtle) 46%, transparent);
+}
+
+.system-info-tree-row.is-expandable:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  outline-offset: -1px;
+  background: color-mix(in srgb, var(--accent-soft) 20%, transparent);
+}
+
+.system-info-tree-label {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 720;
+}
+
+.system-info-tree-label > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-info-tree-toggle {
+  display: inline-grid;
+  width: 14px;
+  min-width: 14px;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+.system-info-tree-icon {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.system-info-tree-value {
+  min-width: 0;
+  user-select: text;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 680;
+  line-height: 1.35;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-info-tree-children {
+  display: grid;
+  padding-left: 21px;
+}
+
+.system-info-tree-node.level-1 .system-info-tree-row {
+  grid-template-columns: minmax(72px, 0.64fr) minmax(0, 1fr);
+  padding: 8px 0;
+}
+
+.system-info-tree-node.level-1 .system-info-tree-label,
+.system-info-tree-node.level-1 .system-info-tree-value {
+  font-size: 11px;
+}
+
+.system-info-tree-node.level-1 .system-info-tree-label {
+  font-weight: 650;
+}
+
+.system-info-tree-node.level-1:last-child > .system-info-tree-row {
+  border-bottom: 1px solid color-mix(in srgb, var(--border) 84%, transparent);
+}
+
+.system-info-tree-node.level-1 > .system-info-tree-children {
+  padding-left: 14px;
+}
+
+.system-info-tree-node.level-2 .system-info-tree-row {
+  grid-template-columns: minmax(48px, 0.42fr) minmax(0, 1fr);
+  gap: 8px;
+  padding: 7px 0;
+}
+
+.system-info-tree-node.level-2 .system-info-tree-label,
+.system-info-tree-node.level-2 .system-info-tree-value {
+  font-size: 11px;
+  font-weight: 620;
+}
+
+.system-info-tree-node.level-2 .system-info-tree-toggle {
+  width: 8px;
+  min-width: 8px;
+}

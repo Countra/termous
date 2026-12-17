@@ -349,6 +349,9 @@ function parseAction(value: unknown): DevelopmentUpdateSimulationAction | null {
     return null
   }
   const patch: UpdatePreferencesPatch = {}
+  if (value.patch.release_channel === 'stable' || value.patch.release_channel === 'beta') {
+    patch.release_channel = value.patch.release_channel
+  }
   if (typeof value.patch.automatic_check === 'boolean') {
     patch.automatic_check = value.patch.automatic_check
   }

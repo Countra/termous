@@ -77,3 +77,30 @@
 .content > :global(.ant-alert) {
   margin-top: 12px;
 }
+
+.windows {
+  display: grid;
+  max-height: min(42vh, 390px);
+  gap: 10px;
+  overflow: auto;
+
+  > button { justify-self: start; }
+}
+
+.window {
+  display: grid;
+  gap: 5px;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+
+  > div:first-child {
+    display: flex;
+    min-width: 0;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  small { color: var(--text-secondary); }
+}

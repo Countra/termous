@@ -27,6 +27,7 @@ export type CommandDispatchTaskViewAction =
   | { type: 'recover-error'; errorCode: string; errorMessage: string }
   | { type: 'task-lost'; errorCode: string; errorMessage: string }
   | { type: 'start-start' }
+  | { type: 'start-success' }
   | { type: 'start-error'; errorCode: string; errorMessage: string }
   | { type: 'snapshot'; task: CommandDispatchTask }
   | { type: 'interrupt-task-start' }
@@ -101,8 +102,14 @@ export function reconcileCommandDispatchTask(
 export function commandDispatchTaskMatchesInput(
   task: CommandDispatchTask,
   input: CommandDispatchTaskInput,
+  source: 'collection' | 'receipt' = 'collection',
 ) {
+  const bound = !!(input.context_id || input.target_contexts?.length)
+  if (bound && source !== 'receipt') return false
   return task.client_request_id === input.client_request_id
+    && task.execution_mode === (bound ? 'isolated' : input.execution_mode)
+    && task.targets.length === input.target_session_ids.length
+    && task.targets.every((target, index) => target.session_id === input.target_session_ids[index] && !!target.environment === bound)
     && task.scope === input.scope
     && task.command === input.command
     && equalStringArrays(task.target_session_ids, input.target_session_ids)
@@ -116,6 +123,8 @@ export function commandDispatchTaskReducer(
   state: CommandDispatchTaskViewState,
   action: CommandDispatchTaskViewAction,
 ): CommandDispatchTaskViewState {
+  // 后台快照可能来自其他窗口，不能替当前创建请求解除门禁或判定提交结果。
+  const receiptUnknown = state.errorCode === 'COMMAND_DISPATCH_RESULT_UNKNOWN'
   switch (action.type) {
     case 'recover-start':
       return { ...state, recovering: true, errorCode: '', errorMessage: '' }
@@ -124,29 +133,27 @@ export function commandDispatchTaskReducer(
         ...state,
         task: action.task,
         recovering: false,
-        starting: false,
         interruptingTask: false,
         interruptingSessionIds: new Set(),
-        errorCode: '',
-        errorMessage: '',
+        errorCode: receiptUnknown ? state.errorCode : '',
+        errorMessage: receiptUnknown ? state.errorMessage : '',
       }
     case 'recover-error':
       return {
         ...state,
         recovering: false,
-        errorCode: action.errorCode,
-        errorMessage: action.errorMessage,
+        errorCode: receiptUnknown ? state.errorCode : action.errorCode,
+        errorMessage: receiptUnknown ? state.errorMessage : action.errorMessage,
       }
     case 'task-lost':
       return {
         ...state,
         task: null,
         recovering: false,
-        starting: false,
         interruptingTask: false,
         interruptingSessionIds: new Set(),
-        errorCode: action.errorCode,
-        errorMessage: action.errorMessage,
+        errorCode: receiptUnknown ? state.errorCode : action.errorCode,
+        errorMessage: receiptUnknown ? state.errorMessage : action.errorMessage,
       }
     case 'start-start':
       return {
@@ -156,6 +163,8 @@ export function commandDispatchTaskReducer(
         errorCode: '',
         errorMessage: '',
       }
+    case 'start-success':
+      return { ...state, starting: false, errorCode: '', errorMessage: '' }
     case 'start-error':
       return {
         ...state,
@@ -174,13 +183,12 @@ export function commandDispatchTaskReducer(
         ...state,
         task,
         recovering: false,
-        starting: false,
         interruptingTask: state.interruptingTask && !isCommandDispatchTaskTerminal(task.status),
         interruptingSessionIds: new Set(
           [...state.interruptingSessionIds].filter((sessionId) => activeSessionIds.has(sessionId)),
         ),
-        errorCode: '',
-        errorMessage: '',
+        errorCode: receiptUnknown ? state.errorCode : '',
+        errorMessage: receiptUnknown ? state.errorMessage : '',
       }
     }
     case 'interrupt-task-start':

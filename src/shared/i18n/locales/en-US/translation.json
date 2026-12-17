@@ -1,10 +1,107 @@
 {
+  "localConnections": {
+    "title": "Local connections",
+    "saved": "Saved connections",
+    "empty": "No saved connections",
+    "services": "Available to add",
+    "detect": "Detect services",
+    "add": "Add connection",
+    "backToList": "Back to connections",
+    "configure": "Configure",
+    "quickAdd": "Add",
+    "configureService": "Configure {{protocol}} {{endpoint}}",
+    "addService": "Add {{protocol}} {{endpoint}}",
+    "profileActions": "More actions for {{name}}",
+    "added": "Added",
+    "alreadyConfigured": "This endpoint is already configured",
+    "loadFailed": "Could not load local connections",
+    "detectFailed": "Scan failed. Try again.",
+    "loading": "Loading connections…",
+    "refreshFailed": "Could not refresh connections.",
+    "noServices": "No services to add",
+    "manage": "Manage local connections",
+    "keptOnDevice": "Kept on this device"
+  },
+  "remoteConnections": {
+    "title": "Remote connections",
+    "current": "Current connections",
+    "devices": "Online devices",
+    "devicesPanel": {
+      "checkingAccount": "Checking account status…",
+      "signIn": "Sign in to connect",
+      "signInHint": "Use the same Termous account on your devices.",
+      "login": "Sign in",
+      "pending": "This device is awaiting authorization",
+      "revoked": "This device’s authorization was revoked",
+      "loading": "Finding online devices…",
+      "readFailed": "Could not load online devices",
+      "refreshFailed": "Could not refresh device status",
+      "empty": "No devices available",
+      "emptyHint": "Keep the device online and turn on remote control there.",
+      "manage": "Manage devices",
+      "refresh": "Refresh online devices",
+      "count_one": "{{count}} device available",
+      "count_other": "{{count}} devices available",
+      "connect": "Connect",
+      "openWindow": "Open window",
+      "opening": "Opening…"
+    },
+    "trigger": "Remote connections, {{count}} connected",
+    "connectedCount": "{{count}} connected",
+    "pendingCount": "{{count}} connecting or recovering",
+    "inbound": "To this device",
+    "outbound": "From this device",
+    "empty": "No remote connections",
+    "signIn": "Sign in and authorize this device to see connections",
+    "syncing": "Syncing connection status",
+    "unavailable": "Remote control is unavailable",
+    "signalingOffline": "Signaling is offline. Established connections still work.",
+    "connecting": "Connecting",
+    "connected": "Connected",
+    "recovering": "Recovering",
+    "closing": "Disconnecting",
+    "canceling": "Canceling",
+    "viewing": "Viewing desktop",
+    "controlling": "Controlling desktop",
+    "showWindow": "Go to remote window",
+    "viewAccess": "View desktop access",
+    "locateDevice": "Find device",
+    "unknownDevice": "Unnamed device",
+    "detailsFor": "Device details · {{name}}",
+    "deviceId": "Device ID",
+    "copyDeviceId": "Copy device ID",
+    "copied": "Copied",
+    "copyFailed": "Copy failed. Select the ID to copy it.",
+    "disconnect": "Disconnect",
+    "cancelConnection": "Cancel connection",
+    "confirmDisconnect": "Disconnect {{name}}?",
+    "confirmText": "Remote access and transfers on this connection will stop.",
+    "feedback": {
+      "canceled": "Canceled the connection to {{name}}",
+      "disconnected": "Disconnected from {{name}}",
+      "peerUnconfirmed": "Disconnected from {{name}} locally. Remote status is unconfirmed.",
+      "cancelUncertain": "Cancellation of the connection to {{name}} is unconfirmed",
+      "disconnectUncertain": "Disconnection from {{name}} is unconfirmed",
+      "cancelFailed": "Could not cancel the connection to {{name}}",
+      "disconnectFailed": "Could not disconnect from {{name}}",
+      "viewFailed": "Could not open the remote connection to {{name}}"
+    },
+    "platforms": { "windows": "Windows", "darwin": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS" }
+  },
   "hostDesktop": {
     "approvalTitle": "Local desktop control",
+    "windowApprovalTitle": "Local window control",
+    "targetApprovalTitle": "Local control",
     "targetType": "Target type",
     "sourceID": "Source ID",
     "controlApproval": "Allow mouse and keyboard input on this computer",
+    "windowControlApproval": "Allow window management and targeted input for the selected window",
+    "targetControlApproval": "Allow control of the selected local target",
+    "windowTakeoverApproval": "Allow takeover of the selected window",
+    "targetTakeoverApproval": "Allow takeover of the selected local target",
     "controlHint": "Keyboard input affects the currently focused application. Selecting a display does not isolate applications. You can reclaim control at any time.",
+    "windowControlHint": "Window management and targeted input apply to the selected window. Bringing it to the foreground may change system focus. You can reclaim control at any time.",
+    "targetControlHint": "Control applies to the selected local target. On a display, keyboard input affects the currently focused application. You can reclaim control at any time.",
     "activeAccesses": "Active access",
     "accessFailed": "Could not confirm access or cleanup. Refresh and retry.",
     "noAccesses": "No devices are accessing this desktop",
@@ -13,6 +110,8 @@
     "observing": "Viewing",
     "stopAccess": "Stop access",
     "localDesktop": "Local desktop",
+    "localWindow": "Local window",
+    "localTarget": "Local target",
     "inputHint": "Keyboard input affects the focused app. Selecting a display does not isolate apps."
   },
   "analysisCenter": {
@@ -422,9 +521,18 @@
     "email": "Email",
     "password": "Password",
     "passwordRequired": "Enter your password",
-    "passwordRule": "Use 12–256 UTF-8 bytes",
+    "passwordRule": "Use {{min}}–{{max}} bytes. A and 1 take 1 byte each. Common Chinese characters take 3 bytes each.",
+    "passwordTooShort": "The password must be at least {{min}} bytes.",
+    "passwordTooLong": "The password must be at most {{max}} bytes.",
+    "loginSuccess": "Signed in",
+    "loginWelcome": "Welcome to Termous.",
+    "loginWelcomeAccount": "Welcome, {{email}}",
+    "reauthSuccess": "Account verified",
+    "reauthWelcome": "You can continue using Termous cloud services.",
     "verificationCode": "Email verification token",
     "logout": "Sign out",
+    "logoutTitle": "Sign out of this account?",
+    "logoutDescription": "Sign in again to use cloud sync and account-based remote access on this device.",
     "connectionUnavailable": "Can't connect to the cloud",
     "connectionRetryHint": "Reconnecting. You can keep using local features.",
     "reconnectAccount": "Sign in again",
@@ -567,6 +675,10 @@
       "mfa_invalid_code": "The verification or backup code is invalid. Check it and try again.",
       "mfa_code_reused": "This code was already used. Wait for the next authenticator code.",
       "mfa_challenge_expired": "The sign-in challenge expired. Sign in again.",
+      "password_challenge_invalid": "This submission expired. Try again.",
+      "password_encryption_unavailable": "Could not submit your password securely. Try again later.",
+      "password_submission_invalid": "Unable to submit the password. Check your input and try again.",
+      "password_policy": "The password does not meet the length requirements.",
       "mfa_challenge_exhausted": "Too many attempts. Sign in again.",
       "mfa_setup_expired": "Authenticator setup expired. Start again.",
       "mfa_setup_exhausted": "Too many attempts. Start authenticator setup again.",
@@ -594,6 +706,7 @@
       "configuration_invalid": "The cloud address configuration is invalid. Check the local configuration file.",
       "local_keys_unavailable": "Local keys are unavailable. Restore access to your keyring and try again.",
       "session_revoke_unconfirmed": "Signed out locally. Remote session revocation could not be confirmed.",
+      "session_state_changed": "This session is currently unavailable for revocation. Refresh the list to try again.",
       "reauthentication_required": "Your identity verification expired. Verify again to continue.",
       "conflicts_pending": "Resolve conflicts in the sync preview.",
       "preview_required": "Local data was restored. Preview and confirm sync again.",
@@ -606,11 +719,30 @@
       "protocol_unsupported": "Cloud protocol mismatch. Update the app or service.",
       "revision_conflict": "Cloud data changed. Sync again and resolve any conflicts."
     },
-    "deviceList": "Registered devices",
+    "deviceList": "Device list",
+    "deviceFilter": "Device list scope",
+    "deviceViews": { "registered": "Registered", "revoked": "Revoked" },
     "unknownPlatform": "Unknown system",
-    "revokedDevices": "Revoked devices",
     "deleteDevice": "Delete device",
-    "deleteDeviceHint": "The device will lose cloud access immediately. The web account keeps the deletion record. Data already downloaded remains on the device.",
+    "deviceActions": {
+      "revoke": {
+        "title": "Revoke device access",
+        "hint": "This device’s cloud access and sign-in sessions will end. Its entry moves to the Revoked list. Data stored on the device is kept.",
+        "confirm": "Confirm revocation",
+        "verify": "Verify and revoke"
+      },
+      "delete": {
+        "hint": "This device will be removed from the list and its cloud access and sign-in sessions will end. The web account center keeps the deletion record. Data stored on the device is kept.",
+        "revokedHint": "This device will be removed from the Revoked list. The web account center keeps the deletion record. Data stored on the device is kept.",
+        "confirm": "Confirm deletion",
+        "verify": "Verify and delete"
+      }
+    },
+    "stepUp": {
+      "loading": "Checking verification method…",
+      "unavailable": "Could not determine the verification method.",
+      "verified": "Identity verified recently"
+    },
     "devicePrevious": "Previous",
     "deviceNext": "Next",
     "deviceColumns": {
@@ -618,9 +750,8 @@
       "name": "Device name",
       "authorization": "Authorization",
       "created": "Registered",
-      "actions": "Remote access & management"
+      "actions": "Actions"
     },
-    "deviceListHint": "Manage devices with access to your cloud configuration.",
     "deviceName": {
       "edit": "Edit name",
       "title": "Rename device",
@@ -632,22 +763,43 @@
     },
     "devicesLoadFailed": "Could not load devices. Refresh to try again.",
     "authorizeDevice": "Authorize this device",
-    "noDevices": "No registered devices",
+    "noDevices": "No devices",
+    "noRevokedDevices": "No revoked devices",
+    "noDevicesOnPage": "No devices on this page",
+    "localDevice": "This device",
     "currentDevice": "This device",
     "currentSession": "Current sign-in",
     "revoke": "Revoke",
     "copy": "Copy",
-    "revokeHint": "Revocation removes this device from the list and ends its cloud authorization and associated sessions. Downloaded data is kept. Sign in again on that device to request authorization through the same flow as a first sign-in. Recent identity verification is required.",
     "reauthenticateHint": "Use your authenticator or a backup code for sensitive actions, or your password if 2FA is off. Some actions can reuse verification for 5 minutes; device approval and recovery always verify separately.",
     "securityVerification": "Verify sensitive actions",
     "verified": "Identity verified",
     "sessions": "Sign-in sessions",
-    "sessionsHint": "Review sign-ins and revoke sessions you no longer use.",
+    "sessionsHint": "Review recent sign-ins. Revoked and expired sessions are kept for up to 7 days.",
     "noSessions": "No sign-in sessions",
     "sessionsLoadFailed": "Could not load sign-in sessions. Refresh to try again.",
     "refreshSessions": "Refresh sessions",
-    "sessionCreated": "Signed in {{date}}",
     "unboundSession": "Sign-in without a bound device",
+    "sessionList": {
+      "records": "Sign-in records",
+      "browser": "Web sign-in",
+      "currentBadge": "Current",
+      "signedInAt": "Signed in",
+      "ip": "Sign-in IP",
+      "clientVersion": "Version v{{version}}",
+      "noIP": "Unavailable",
+      "pagination": "Sign-in session pages",
+      "page": "Page {{page}}",
+      "unavailable": "Sign-in session pages are unavailable on this cloud service version.",
+      "revoked": "Sign-in session revoked",
+      "verifyToRevoke": "Verify and revoke",
+      "states": {
+        "active": "Active",
+        "revoked": "Revoked",
+        "expired": "Expired",
+        "verifying": "Pending refresh"
+      }
+    },
     "revokeSession": "Revoke this sign-in session?",
     "revokeSessionHint": "This session will be signed out. Data already downloaded by the device will remain.",
     "keySafetyHint": "Keep at least one trusted device, and back up your personal recovery key or enable cloud recovery in advance. If all trusted devices and recovery methods become unavailable, cloud data cannot be decrypted. Resetting your password cannot restore it.",
@@ -670,6 +822,7 @@
     "deletion": "Deletions",
     "conflictHint": "Both copies changed. Choose which version to keep.",
     "deleteConflict": "Includes a deletion",
+    "deviceConnectionDependency": "A local connection still uses this item. Remove the reference to accept the deletion, or keep the local item to restore it in the cloud.",
     "rekeyTitle": "Rotate data keys",
     "rekeyLoadFailed": "Could not load key rotation status. Refresh to try again.",
     "refreshRekey": "Refresh status",
@@ -711,8 +864,8 @@
       "ssh_access_profiles": "SSH profiles",
       "file_access_profiles": "File profiles",
       "terminal_fonts": "Terminal fonts",
-      "code_snippet_groups": "Snippet groups",
-      "code_snippets": "Snippets",
+      "code_snippet_groups": "Command snippet groups",
+      "code_snippets": "Command snippets",
       "notes": "Notes",
       "note_groups": "Note groups",
       "file_bookmark_groups": "Bookmark groups",
@@ -849,8 +1002,9 @@
       "desktop_workflows": "Desktop scripts",
       "files": "Files",
       "commands": "Commands",
+      "environments": "Execution environments",
       "forwarding": "Port forwarding",
-      "snippets": "Snippets",
+      "snippets": "Command snippets",
       "remoteops": "Remote operations",
       "skills": "Skills",
       "agent": "AI assistant",
@@ -862,6 +1016,22 @@
       "termous_commands_get": "Inspect command task",
       "termous_commands_interrupt": "Interrupt commands",
       "termous_commands_read_output": "Read command output",
+      "termous_commands_presets_list": "List available environments",
+      "termous_commands_contexts_create": "Create execution context",
+      "termous_commands_contexts_get": "View execution context",
+      "termous_commands_contexts_close": "Close execution context",
+      "termous_environments_list": "List execution environments",
+      "termous_environments_get": "View execution environment",
+      "termous_environments_targets_check": "Check SSH targets",
+      "termous_environments_values_read": "Read environment variables",
+      "termous_environments_presets_create": "Create profile preset",
+      "termous_environments_presets_update": "Update profile preset",
+      "termous_environments_presets_delete": "Delete profile preset",
+      "termous_environments_templates_create": "Create environment template",
+      "termous_environments_templates_update": "Update environment template",
+      "termous_environments_templates_delete": "Delete environment template",
+      "termous_environments_templates_bindings_list": "View template bindings",
+      "termous_environments_templates_bindings_update": "Update template bindings",
       "termous_files_batch_rename_cancel": "Cancel batch rename",
       "termous_files_batch_rename_get": "Inspect rename task",
       "termous_files_batch_rename_presets_get": "Inspect rename preset",
@@ -951,11 +1121,12 @@
       "termous_snippets_list": "List snippets",
       "termous_snippets_update": "Update snippet",
       "commands_approval": "Command approval",
+      "environments_approval": "Execution environment approval",
       "files_approval": "File operation approval",
       "remoteops_approval": "Remote operation approval",
       "forwarding_approval": "Port forwarding approval",
-      "snippets_approval": "Snippet approval",
-      "snippet_approval": "Snippet approval",
+      "snippets_approval": "Command snippet approval",
+      "snippet_approval": "Command snippet approval",
       "commands_dispatch_finished": "Command task finished",
       "files_connect": "File connection result",
       "sessions_connect_finished": "SSH connection result",
@@ -977,6 +1148,7 @@
     "apiOnline": "Local API ready",
     "reload": "Refresh",
     "connect": "Connect",
+    "connectionOptions": "Connection options",
     "disconnect": "Disconnect",
     "save": "Save",
     "create": "Create",
@@ -1039,7 +1211,12 @@
     "yes": "Yes",
     "no": "No"
   },
+  "sessionTabs": {
+    "list": "Session list",
+    "profileUnavailable": "Connection profile unavailable"
+  },
   "sessionOrigin": {
+    "app": "Created in Termous",
     "mcp": "Created by MCP",
     "remote": "Created by remote control"
   },
@@ -1073,7 +1250,7 @@
     "files": "Files",
     "forwards": "Port Forwarding",
     "mounts": "File mounts",
-    "snippets": "Snippets",
+    "snippets": "Command snippets",
     "settings": "Settings"
   },
   "agent": {
@@ -1502,6 +1679,16 @@
       "profile": "SSH profile",
       "session": "Session ID",
       "boundAt": "Referenced at",
+      "execution": "Commands",
+      "isolated": "Isolated execution",
+      "legacy": "Original session settings",
+      "environment": "SSH command environment",
+      "noEnvironment": "No pinned preset",
+      "environmentChoiceHint": "The agent can choose an environment based on the task and its permissions.",
+      "environmentUnauthorized": "The agent does not have permission to use saved environments.",
+      "applyEnvironment": "Apply environment",
+      "staleEnvironment": "The pinned version is unavailable. Choose another version or clear the preset.",
+      "loadEnvironmentFailed": "Could not load presets. Reopen the connection details to try again.",
       "status": {
         "checking": "Checking connection",
         "ready": "Connection ready",
@@ -2281,6 +2468,8 @@
       "ready": "Preparing viewer",
       "streaming": "Connected",
       "reattach_wait": "Waiting to reattach",
+      "credentials_required": "Waiting for credentials",
+      "verifying_server": "Waiting for server verification",
       "reconnecting": "Recovering connection",
       "stopping": "Disconnecting",
       "failed": "Connection failed"
@@ -2391,10 +2580,9 @@
     "detailsShort": "Details",
     "terminal": "Terminal",
     "currentConnection": "Current connection",
-    "sessionCount": "Sessions",
+    "sessionCount": "Session position",
     "hostCount": "Host configs",
     "credentialState": "Credential state",
-    "noHost": "Select a host",
     "selectHost": "Select host",
     "saveAndConnect": "Save and connect",
     "terminalReady": "Terminal ready",
@@ -2425,10 +2613,12 @@
     "sessionState": "Session state",
     "noSession": "No session",
     "target": "Target",
+    "sshProfile": "SSH profile",
     "startedAt": "Started",
+    "endedAt": "Ended",
     "connectedAt": "Connected",
     "duration": "Duration",
-    "terminalSize": "Size",
+    "terminalSize": "Terminal size",
     "sessionId": "Session ID",
     "scrollTabsLeft": "Scroll session tabs left",
     "scrollTabsRight": "Scroll session tabs right",
@@ -2540,18 +2730,13 @@
     },
     "quickConnect": {
       "trigger": "New session",
-      "title": "Quick connect",
-      "search": "Search hosts",
-      "hostList": "Quick connect host list",
-      "empty": "No hosts available",
-      "noResults": "No matching hosts",
-      "count": "{{count}} hosts",
       "moreConnections": "More connections",
       "details": {
         "host": "Host",
         "standalone": "Standalone file connection"
       },
       "profiles": {
+        "terminal": "Quick SSH connection",
         "files": "Quick file connection",
         "remoteDesktop": "Quick desktop connection",
         "search": "Search profiles, hosts or addresses",
@@ -2573,7 +2758,7 @@
       "firewall": "Firewall",
       "forwards": "Port forwarding",
       "aliases": "Aliases",
-      "snippets": "Snippets",
+      "snippets": "Command snippets",
       "files": "Files"
     },
     "crontab": {
@@ -2937,8 +3122,12 @@
       "transferMetricsAria": "{{progress}}% complete, {{done}} transferred of {{total}} at {{speed}}"
     },
     "systemInfo": {
+      "runtimeUnknown": "The SSH runtime could not be identified. Try detecting it again.",
+      "osVersion": "OS version",
+      "logicalProcessors": "Logical processors",
+      "bootedAt": "Boot time",
       "emptyTitle": "No system info",
-      "emptyHint": "Connect to a Linux host to show background-collected details here.",
+      "emptyHint": "Connect an SSH session to view system information.",
       "loadingTitle": "Reading system info",
       "loadingHint": "The backend is collecting this in the background without touching the terminal.",
       "failedTitle": "System info failed",
@@ -2947,7 +3136,7 @@
       "retry": "Try again",
       "retrying": "Retrying",
       "unsupportedTitle": "Background collection unavailable",
-      "unknownOS": "Linux host",
+      "unknownOS": "Unknown system",
       "collectedAt": "Updated at {{time}}",
       "hostname": "Hostname",
       "kernel": "Kernel",
@@ -2957,8 +3146,15 @@
       "cpuFrequency": "Frequency",
       "memory": "Memory",
       "network": "Network",
+      "refresh": "Refresh system information",
+      "networkState": "Connection status",
+      "networkUp": "Connected",
+      "networkDown": "Disconnected",
+      "networkUnknown": "Unknown",
+      "macAddress": "MAC address",
+      "mtu": "MTU",
       "networkSummary": "{{interfaces}} interfaces · {{addresses}} addresses",
-      "networkSummaryPartial": "{{interfaces}} interfaces · {{addresses}} addresses (basic)",
+      "networkSummaryPartial": "{{interfaces}} interfaces · {{addresses}} addresses (partial)",
       "networkUnavailable": "Network interfaces unavailable",
       "networkFailed": "Network interface parsing failed",
       "networkNoInterfaces": "No network interfaces found",
@@ -2974,21 +3170,28 @@
       "uptimeMinutes": "{{minutes}}m"
     },
     "systemMonitor": {
-      "emptyTitle": "No system monitor",
-      "emptyHint": "Connect to a Linux SSH session to view live resource usage here.",
-      "warmingTitle": "Preparing monitor sampling",
-      "connected": "Monitor channel connected",
-      "connecting": "Connecting monitor channel",
-      "updatedAt": "Updated at {{time}}",
-      "pause": "Pause",
-      "resume": "Resume",
+      "cpuUnavailable": "CPU data is unavailable",
+      "title": "Performance",
+      "emptyTitle": "Waiting for SSH",
+      "emptyHint": "Sampling starts automatically for supported SSH sessions.",
+      "unsupportedTitle": "Monitoring unavailable",
+      "unsupportedHint": "This session does not support performance monitoring.",
+      "updatedAt": "Last sample at {{time}}",
+      "interval": "Sampling interval",
+      "intervalSeconds": "{{seconds}} sec",
+      "pause": "Pause sampling",
+      "resume": "Resume sampling",
+      "retry": "Reconnect monitor",
+      "baseline": "Waiting for the next sample to calculate rates",
       "cpu": "CPU usage",
       "cpuOverall": "Total",
       "cpuCores": "Cores",
       "cpuViewMode": "CPU view",
-      "cpuCoresWarming": "Establishing per-core sampling baselines",
+      "cpuCoreCount_one": "{{count}} core",
+      "cpuCoreCount_other": "{{count}} cores",
       "cpuCoresUnavailable": "Per-core usage data is unavailable",
-      "loadAverage": "Current load",
+      "partial": "Some metrics were omitted because the sample was too large.",
+      "loadAverage": "Load average",
       "loadOneMinute": "1 min",
       "loadFiveMinutes": "5 min",
       "loadFifteenMinutes": "15 min",
@@ -2996,43 +3199,62 @@
       "available": "Available",
       "swap": "Swap",
       "network": "Network",
+      "networkDevice": "Network interface",
+      "chooseNetwork": "Select",
+      "onlyLoopback": "Only loopback interfaces are available. Select one to view traffic.",
+      "noNetworks": "No network interface data",
       "download": "Download",
       "upload": "Upload",
-      "networkTotal": "Total {{value}}",
+      "networkTotal": "Session total {{value}}",
       "diskIO": "Disk I/O",
       "diskDevice": "Disk device",
       "diskRead": "Read",
       "diskWrite": "Write",
       "diskIOPS": "IOPS",
       "diskIOPSValue": "R {{read}} · W {{write}}",
-      "diskLatency": "Average wait",
-      "diskLatencyValue": "R {{read}} ms · W {{write}} ms",
+      "diskLatency": "Average wait (ms)",
+      "diskLatencyValue": "R {{read}} · W {{write}}",
       "diskBusy": "Busy",
       "diskBusyHint": "Share of the sample interval with active I/O. It is not an absolute saturation measure for parallel storage devices.",
       "diskInFlight": "In flight",
-      "diskIOWarming": "Establishing the disk sampling baseline",
       "diskIOUnsupported": "No monitorable disk device detected",
       "disk": "Disk space",
-      "partitionCount": "{{count}} partitions",
-      "peakUsage": "Peak {{percent}}%",
+      "partitionCount_one": "{{count}} partition",
+      "partitionCount_other": "{{count}} partitions",
       "diskTotal": "Total",
       "diskUsed": "Used",
       "diskAvailable": "Available",
       "noPartitions": "No disk space data",
       "status": {
+        "connecting": "Connecting",
+        "reconnecting": "Reconnecting",
+        "closed": "Disconnected",
         "warming": "Sampling",
-        "ready": "Monitoring",
+        "ready": "Live",
         "paused": "Paused",
         "failed": "Collection failed",
         "unsupported": "Unsupported"
+      },
+      "hint": {
+        "connecting": "Opening the sampling channel.",
+        "reconnecting": "The sampling channel is recovering.",
+        "closed": "Reconnect the monitor to continue sampling.",
+        "warming": "Reading the first set of resource metrics.",
+        "ready": "Waiting for resource metrics.",
+        "paused": "Resume sampling to update resource metrics.",
+        "failed": "Metrics are unavailable. Sampling will retry on the next interval."
       }
     },
     "processes": {
       "emptyTitle": "No process manager",
-      "emptyHint": "Connect a Linux SSH session to inspect and manage remote processes here.",
+      "emptyHint": "Connect an SSH session to view remote processes.",
       "unsupportedTitle": "Process management unavailable",
-      "unsupportedHint": "The first version supports connected Linux SSH sessions only.",
+      "unsupportedHint": "This session does not support process queries.",
       "searchPlaceholder": "Search name or command line",
+      "searchNameOrPID": "Search by name or PID",
+      "portsPartial": "Port data is incomplete. Some matches may be missing.",
+      "portsUnavailable": "Port data is currently unavailable.",
+      "workingSet": "Working set",
       "pidPlaceholder": "PID",
       "portPlaceholder": "Port",
       "refresh": "Refresh processes",
@@ -3055,7 +3277,6 @@
         "name": "Name",
         "runtime": "Runtime"
       },
-      "total": "{{count}} processes",
       "filtered": "{{count}} / {{total}} matched",
       "collectedAt": "Updated at {{time}}",
       "updatedNever": "Not refreshed",
@@ -3063,9 +3284,7 @@
       "loadFailed": "Failed to read processes",
       "processList": "Process list",
       "noResults": "No matching processes",
-      "emptyListHint": "Refresh to show active processes in this session.",
       "details": "Process details",
-      "noSelection": "Select a process to inspect details",
       "detailLoading": "Reading details",
       "commandLine": "Command line",
       "workingDirectory": "Working directory",
@@ -3088,7 +3307,7 @@
       "terminateSuccess": "Terminate request sent",
       "terminateFailed": "Failed to terminate process",
       "portsShort": "{{count}} ports",
-      "noPorts": "No listening ports",
+      "noPorts": "No listening TCP or bound UDP ports",
       "stateTooltipTitle": "Process state {{state}}",
       "stateTooltipHint": "Linux ps STAT indicator.",
       "stateEmptyHint": "This process did not return a state indicator.",
@@ -3598,7 +3817,7 @@
       "sources": {
         "native": "Bash",
         "alias": "Alias",
-        "snippet": "Snippet",
+        "snippet": "Command snippet",
         "history": "History",
         "directory": "Directory",
         "other": "Other"
@@ -3682,8 +3901,44 @@
       "colorValue": "Select color {{color}}"
     }
   },
+  "remoteSnippets": {
+    "permission": "Command snippet access",
+    "permissionHint": "Choose what trusted devices can do with command snippets on this computer.",
+    "accessOff": "Off",
+    "accessOffDescription": "Connected devices cannot access command snippets.",
+    "accessRead": "View only",
+    "accessReadDescription": "Browse and copy snippets. SSH input control is required to use them in a terminal.",
+    "accessManage": "View and manage",
+    "accessManageDescription": "Includes read access and lets devices create, edit, and delete snippets and groups.",
+    "accessInherited": "Full control grants access to view and manage snippets.",
+    "search": "Search snippets",
+    "backToList": "Back to snippets",
+    "loadMore": "Load more",
+    "detail": "Command snippet details",
+    "choose": "Select a command snippet",
+    "preview": "Preview command",
+    "missingVariable": "Enter a value for each variable to preview the command.",
+    "copy": "Copy",
+    "copied": "Command copied",
+    "copyFailed": "Could not copy the command.",
+    "insert": "Insert into terminal",
+    "execute": "Run command",
+    "confirmTitle": "Run this command?",
+    "confirmTarget": "SSH session · {{name}}",
+    "executeBoundary": "The terminal must be at an empty shell prompt.",
+    "terminalNotReady": "An empty shell prompt could not be verified. Insert the command and press Enter when ready.",
+    "pasteUnavailable": "This shell is not ready for multiline paste. Copy the command to use it later.",
+    "tooLong": "This command is too long for a single terminal input. You can copy it.",
+    "takeControl": "Take terminal control to send a command.",
+    "targetChanged": "The terminal or input lease changed. Select the command again.",
+    "inactive": "The terminal is no longer accepting input.",
+    "busy": "Wait for the terminal to confirm the previous input.",
+    "rejected": "The terminal rejected this input.",
+    "unconfirmed": "Input not confirmed. Refresh the input status before trying again.",
+    "sent": "Sent to terminal"
+  },
   "snippets": {
-    "title": "Snippets",
+    "title": "Command snippets",
     "subtitle": "Manage reusable commands and send them to SSH sessions",
     "add": "Add snippet",
     "filter": "Filter snippets",
@@ -4034,8 +4289,8 @@
         "subtitle": "Connect to a VNC service through an SSH tunnel or target IP",
         "sshRoute": "SSH route",
         "deleteBlockedTitle": "This remote desktop profile is still in use",
-        "deleteBlocked": "Close the {{sessions}} remote desktop session(s) using this profile before deleting it. Sessions retained after a failure must also be closed.",
-        "deleteDescription": "This deletes the VNC access profile. Termous rechecks remote desktop sessions that have not been closed before deletion."
+        "deleteBlocked": "Close the {{sessions}} {{protocol}} session(s) using “{{name}}” before deleting it.",
+        "deleteDescription": "The {{protocol}} connection “{{name}}” will be deleted."
       },
       "errors": {
         "required": "This field is required",
@@ -4057,7 +4312,6 @@
   },
   "proxies": {
     "manage": "Manage proxies",
-    "shortLabel": "Proxies",
     "list": "Proxy list",
     "add": "Add proxy",
     "new": "New proxy",
@@ -4136,6 +4390,33 @@
     "noFilterResults": "No matching credentials",
     "noFilterResultsHint": "Adjust the search or choose another credential type.",
     "newCredential": "New credential",
+    "sshCreation": {
+      "trigger": "New credential",
+      "title": {
+        "password": "SSH password credential",
+        "private_key": "SSH private key credential"
+      },
+      "field": {
+        "password": "SSH password",
+        "privateKey": "Private key"
+      },
+      "placeholder": {
+        "name": "For example, Operations account",
+        "password": "Enter password",
+        "privateKey": "Paste an OpenSSH private key or drop the file here"
+      },
+      "required": {
+        "password": "Enter the SSH password",
+        "private_key": "Enter or import a private key"
+      },
+      "importFile": "Import file",
+      "saveAndUse": "Save and select",
+      "saveFailed": "Could not save the credential.",
+      "unconfirmed": "Save result unconfirmed",
+      "unconfirmedHint": "Refresh to check and select the credential.",
+      "refresh": "Refresh credentials",
+      "refreshFailed": "Could not refresh the list. Try again."
+    },
     "editCredential": "Edit credential",
     "unsaved": "Unsaved",
     "saved": "Synced",
@@ -4162,12 +4443,10 @@
     },
     "sshKey": {
       "generatorTitle": "Generate SSH key",
-      "configureTitle": "Configure key parameters",
-      "resultTitle": "Key generated",
-      "resultHint": "Review the public key and fingerprint, then save the files or apply them to a new credential draft.",
+      "resultTitle": "SSH key generated",
       "credentialName": "Credential name",
       "defaultName": "SSH key",
-      "namePlaceholder": "For example: Production server key",
+      "namePlaceholder": "For example, Production server key",
       "algorithmLabel": "Key algorithm",
       "algorithm": {
         "ed25519": "Ed25519",
@@ -4178,19 +4457,18 @@
       "ecdsaCurve": "ECDSA curve",
       "comment": "Public-key comment",
       "commentPlaceholder": "Optional, for example user@termous",
-      "protectWithPassphrase": "Protect the private key with a passphrase",
+      "protectWithPassphrase": "Encrypt the private key with a passphrase",
       "passphrase": "Key passphrase",
       "confirmPassphrase": "Confirm passphrase",
       "generate": "Generate key",
-      "generated": "Generated",
       "backToConfigure": "Reconfigure",
-      "applyToCredential": "Apply to new credential",
+      "applyToCredential": "Fill in form",
       "fingerprint": "SHA256 fingerprint",
       "protection": "Private-key protection",
       "passphraseProtected": "Encrypted with a passphrase",
-      "unencrypted": "No passphrase",
+      "unencrypted": "Unencrypted",
       "publicKey": "OpenSSH public key",
-      "publicKeyHint": "This can be added to the remote host's authorized_keys file.",
+      "publicKeyHint": "Add the public key to the remote host's authorized_keys file.",
       "copyPublicKey": "Copy public key",
       "savePublicKey": "Save public key",
       "saveKeyPair": "Save key pair",
@@ -4201,17 +4479,16 @@
       "pendingPassphrase": "Create on save: {{name}}",
       "generatedPassphraseName": "{{name}} passphrase",
       "dropActive": "Drop to import private key",
-      "importPassphraseTitle": "Unlock encrypted private key",
-        "encryptedKeyHint": "This key is encrypted. Select a saved passphrase or enter a new one.",
-        "unlockMethod": "Unlock method",
-        "savedPassphrase": "Saved passphrase",
-        "newPassphrase": "Enter new passphrase",
-        "savedPassphrasePlaceholder": "Select a private-key passphrase credential",
-        "savedPassphraseHint": "After verification, the private key will reference this passphrase credential.",
-        "newPassphraseHint": "After verification, saving the private key will also create a passphrase credential.",
-        "noSavedPassphrases": "No private-key passphrase credentials are available",
-        "importPassphrasePlaceholder": "Enter the private-key passphrase",
-      "verifyAndImport": "Verify and import",
+      "importPassphraseTitle": "Unlock private key",
+      "unlockMethod": "Unlock method",
+      "savedPassphrase": "Saved passphrase",
+      "newPassphrase": "Enter passphrase",
+      "savedPassphrasePlaceholder": "Select a passphrase",
+      "savedPassphraseHint": "The key will link to the selected passphrase.",
+      "savedPassphraseRequired": "Save the key passphrase in the vault first.",
+      "newPassphraseHint": "Saved with the private key.",
+      "importPassphrasePlaceholder": "Enter key passphrase",
+      "verifyAndImport": "Unlock and import",
       "errors": {
         "name_required": "Enter a credential name",
         "passphrase_empty": "Enter a private-key passphrase",
@@ -5343,6 +5620,30 @@
     "namePlaceholder": "For example: Termous - Project files",
     "nameRequired": "Enter a name of 1–80 characters",
     "profileUnavailable": "This mount configuration no longer exists. Choose another one.",
+    "sourceDirectory": "Remote directory",
+    "previousDirectory": "Previous directory",
+    "localLocation": "Local location",
+    "browse": "Browse",
+    "confirmSourceDirectory": "Choose a directory for the new connection or enter / for the root.",
+    "sourceHint": "Leave blank or enter / to mount the root directory.",
+    "mountDirectory": "Mount this directory",
+    "browseDirectory": "Choose remote directory",
+    "chooseCurrent": "Select this directory",
+    "root": "Root directory",
+    "parent": "Parent directory",
+    "loadDirectory": "Go to directory",
+    "refreshDirectory": "Refresh directory",
+    "loadingDirectory": "Loading directory…",
+    "noDirectories": "No subdirectories",
+    "previousFolders": "Previous page",
+    "moreFolders": "Next page",
+    "savedSessionChanged": "Configuration saved. The connection changed. Start it from Mounts.",
+    "alsoSave": "Also save configuration",
+    "viewMounts": "View mounts",
+    "nextSource": "On next start",
+    "sessionChanged": "Connection or file profile changed. Select the directory again.",
+    "directoryReady": "Directory mounted",
+    "notReady": "Mount not ready",
     "sourceSection": "File source",
     "locationSection": "Local mount",
     "detailsSection": "Configuration details",
@@ -5368,6 +5669,14 @@
     "volumeDefault": "Use the configuration name",
     "caseSensitive": "Case sensitive",
     "refreshInterval": "File attribute check interval",
+    "developmentMode": "Development mode",
+    "developmentHint": "Detect remote changes sooner when working on code.",
+    "developmentActive": "Refresh more often when idle and prioritize file operations when busy.",
+    "saveUnknown": "Could not confirm whether the file was saved.",
+    "readChanged": "The file changed. Reopen it to read the latest version.",
+    "writeConflict": "The remote file changed. Local edits have not synced.",
+    "writeDenied": "You do not have permission to write to this file.",
+    "writeDisconnected": "Connection lost. The file has not synced.",
     "directoryCache": "Directory cache duration",
     "directoryCacheHint": "Refresh on the next access after expiry. Shorter values reveal external changes sooner; longer values reduce requests.",
     "directoryCacheRange": "Enter 1–3600 seconds",
@@ -5396,7 +5705,7 @@
     "filterActive": "Active",
     "filterIssues": "Issues",
     "running": "{{count}} mounted",
-    "searchPlaceholder": "Search configurations, locations or file connections",
+    "searchPlaceholder": "Search configurations, directories or file connections",
     "noResults": "No matching mount configurations",
     "noActiveProfiles": "No active configurations",
     "noIssues": "No configurations with issues",
@@ -5453,7 +5762,7 @@
     "download": "Visit the official {{name}} download page",
     "cacheNotice": "Disk capacity represents the local write cache budget shared by Core, not remote capacity. For file management and ordinary editing; databases, VM disks and writable memory mapping are not supported.",
     "empty": "No saved mount configurations",
-    "platformMismatch": "Location belongs to another platform; edit to continue",
+    "platformMismatch": "Choose a mount point for this OS.",
     "deleteTitle": "Delete this mount configuration?",
     "deleteHint": "Only the configuration is removed. Remote files are preserved.",
     "forceTitle": "Discard unsynced changes and unmount?",
@@ -5463,6 +5772,15 @@
     "detachedHint": "The system mount has ended, but unsynced data is retained. Reconnect and sync, or explicitly discard it to release the cache.",
     "detachedCleanHint": "The system mount has ended, but its cache is still retained. Try unmounting normally; if that fails, force unmount to release the cache.",
     "states": {
+      "checking_source": "Checking remote directory",
+      "source_invalid": "Use an absolute path such as /home/data",
+      "source_missing": "Remote directory not found",
+      "source_denied": "Remote directory access denied",
+      "source_link": "Choose a directory without symbolic links in its path",
+      "source_not_directory": "Remote path is not a directory",
+      "source_changed": "File source changed",
+      "source_too_large": "Directory too large. Enter a subdirectory path.",
+      "source_unavailable": "Cannot read remote directory. Try again.",
       "starting": "Mounting",
       "running": "Mounted",
       "failed": "Mount failed",
@@ -5472,6 +5790,7 @@
       "waiting_host_trust": "Awaiting host key confirmation",
       "mounting": "Starting driver",
       "ready": "Mounted",
+      "connectionLost": "Mounted · reconnect needed",
       "syncing": "Syncing",
       "unmounting": "Unmounting",
       "restarting": "Restarting",
@@ -5731,6 +6050,7 @@
       "shortcuts": "Customize shortcuts for common actions.",
       "terminal": "Terminal appearance and command completion.",
       "connection": "Network proxy, SSH keepalive, and background forward reconnection.",
+      "local-connections": "Manage connections for this computer.",
       "remote-desktop": "Default viewing quality, RDP desktop effects and connection settings.",
       "mount": "Mount cache location and disk usage.",
       "agent": "Default model, runtime behavior and task limits.",
@@ -5902,7 +6222,7 @@
     "completionTitle": "Smart completion",
     "completionEnabled": "Enable smart completion",
     "completionAiEnabled": "Enable AI command completion",
-    "completionHint": "Suggest commands using Bash completion, aliases, snippets, remote history, and the current directory.",
+    "completionHint": "Suggest commands using Bash completion, aliases, command snippets, remote history, and the current directory.",
     "completionProviders": "Completion sources",
     "completionProvidersHint": "Choose which data sources can generate suggestions.",
     "completionProvidersEnabled": "{{count}}/{{total}} enabled",
@@ -5917,7 +6237,7 @@
         "description": "Use enabled Termous aliases for the current shell."
       },
       "snippet": {
-        "name": "Code snippets",
+        "name": "Command snippets",
         "description": "Use snippets that can be inserted safely on one line."
       },
       "history": {
@@ -5944,7 +6264,8 @@
         "terminal": "Terminal",
         "completion": "Completion",
         "files": "Files",
-        "editor": "Editor"
+        "editor": "Editor",
+        "workflow": "Desktop workflows"
       },
       "actions": {
         "app_search_open": {
@@ -6026,6 +6347,10 @@
         "notes_editor_save": {
           "name": "Save note",
           "description": "Saves the note being edited in the notes library or workbench."
+        },
+        "workflow_preview_refresh": {
+          "name": "Refresh preview",
+          "description": "Refreshes the current workflow canvas and reanalyzes window controls for control steps."
         }
       },
       "scopes": {
@@ -6038,7 +6363,8 @@
         "files_standalone": "Standalone file list",
         "files_list": "File list",
         "files_editor": "Remote text editor",
-        "notes_editor": "Note editor"
+        "notes_editor": "Note editor",
+        "workflow_preview": "Workflow preview"
       },
       "status": {
         "default": "Default",
@@ -6127,10 +6453,18 @@
     "update": {
       "title": "Update settings",
       "automaticCheck": "Automatically check for updates",
-      "automaticCheckHint": "Check for new versions in the background at the selected interval without interrupting your work.",
-      "checkInterval": "Check interval",
-      "checkIntervalHint": "Applies only when automatic update checks are enabled.",
-      "intervalStartup": "Every startup",
+      "automaticCheckHint": "Check on startup and open About when an update is available. You can always check manually.",
+      "checkInterval": "Repeat checks",
+      "channel": "Join the preview",
+      "channelHint": "Get early access to new features. Enable to receive only preview updates. Disable to return to stable updates.",
+      "joinTitle": "Join the preview?",
+      "joinHint": "You’ll receive only preview updates. Some features may be unstable.",
+      "join": "Join preview",
+      "leaveTitle": "Leave the preview?",
+      "leave": "Switch to stable",
+      "discardHint": "Switching clears your pending update without downgrading your installed version.",
+      "checkIntervalHint": "How often to check again while Termous stays open.",
+      "intervalStartup": "Startup only",
       "intervalDaily": "Daily",
       "intervalWeekly": "Weekly",
       "automaticDownload": "Automatically download updates",
@@ -6154,6 +6488,8 @@
         "control": "Mouse and keyboard",
         "controlHint": "Allow clicks, key presses and text input.",
         "secureCapture": "View secure desktops",
+        "elements": "Window controls",
+        "elementsHint": "Read controls and values in a local window. Background actions also require local control permission.",
         "secureCaptureHint": "Allow viewing lock, sign-in and UAC screens. Off by default.",
         "secureControl": "Control secure desktops",
         "secureControlHint": "Allow secure desktop and elevated window input with a valid control grant.",
@@ -6546,12 +6882,23 @@
         "replace": "Replace {{count}} existing skills",
         "replaceHint": "Replaces each matching skill folder, including local changes inside it. Other skills are unaffected.",
         "skipHint": "Existing skills are kept by default. Only missing skills will be installed.",
+        "directoryFailed": "Could not read the skill installation directory",
         "failed": "Could not install skills",
-        "partial": "Some items need attention",
-        "finished": "Installation complete",
-        "summary": "Installed {{installed}}, skipped {{skipped}}, failed {{failed}}.",
-        "recovery": "Retained files: ",
-        "afterInstall": "Reload skills in your client; restart the client if they do not appear. Configure MCP connectivity and permissions separately.",
+        "partial": "Some skills need attention",
+        "finished": "Skill installation complete",
+        "checkFailed": "Could not check project skills",
+        "summary": {
+          "installed": "{{count}} installed",
+          "changed": "{{count}} changed",
+          "removed": "{{count}} uninstalled",
+          "retained": "{{count}} kept",
+          "skipped": "{{count}} skipped",
+          "attention": "{{count}} to review"
+        },
+        "issueDetails": "Skills that need attention",
+        "resultDetails": "Installation details",
+        "recovery": "Retained file path",
+        "afterInstall": "Reload skills in your client.",
         "status": {
           "installed": "Installed",
           "removed": "Removed",
@@ -6569,8 +6916,8 @@
           "plan_expired": "The preview expired. Start the operation again.",
           "busy": "Another skills operation is in progress. Try again shortly.",
           "io_error": "The file operation could not be completed. Check the directory and disk, then try again.",
-          "cleanup_failed": "Temporary files could not be removed. Check the retained path below.",
-          "recovery_failed": "The original skill could not be restored automatically. Check the backup at the retained path below before deciding whether to retry.",
+          "cleanup_failed": "Temporary files could not be removed. Check the retained files.",
+          "recovery_failed": "The original skill could not be restored automatically. Check the retained backup.",
           "unsupported_engine": "This engine does not support project skill installation yet.",
           "non_local_core": "Project skill installation requires a local Core connection."
         },
@@ -6592,6 +6939,25 @@
           "recover": "Check and recover",
           "remember": "Register existing installation",
           "remembered": "Installation registered",
+          "relocated": "Installation directory updated",
+          "remove": "Remove",
+          "removal": {
+            "title": "Remove installation record",
+            "mode": "Removal option",
+            "keep": "Remove record only",
+            "keepHint": "Keep the skill files.",
+            "uninstall": "Uninstall skills",
+            "uninstallHint": "Remove only unchanged skill files managed by Termous.",
+            "confirmKeep": "Remove record",
+            "confirmUninstall": "Uninstall",
+            "done": "Installation record removed",
+            "uninstalled": "Skills uninstalled",
+            "retry": "Retry uninstall",
+            "pendingHint": "Uninstall is still pending.",
+            "retryInSettings": "Retry the uninstall from the Skills installation records in MCP settings.",
+            "failed": "Could not remove installation record",
+            "incomplete": "Uninstall incomplete. Installation record kept."
+          },
           "unknownVersion": "unknown",
           "installedVersion": "Installed version {{version}}",
           "availableVersion": "Bundled version {{version}}",
@@ -6601,10 +6967,13 @@
           "summaryReview": "Files need review",
           "summaryDirectory": "Directory unavailable",
           "summaryRecovery": "Recovery needed",
+          "summaryUninstall": "Uninstall pending",
           "conflictHint": "Replacing these skill folders will overwrite their local changes.",
           "keepConflicts": "Keep local copies and continue",
           "replaceConflicts": "Replace listed folders",
-          "result": "Applied {{changed}}, skipped {{skipped}}, to review {{failed}}.",
+          "finished": "Skill changes complete",
+          "noChanges": "No skill changes",
+          "operationFailed": "Could not complete the skill operation",
           "state": {
             "missing": "Missing",
             "current": "Installed",
@@ -6653,6 +7022,7 @@
         "host-desktop_read": "Discover local sources",
         "host-desktop_capture": "Read local desktop",
         "host-desktop_control": "Control local desktop",
+        "host-desktop_elements": "Window controls",
         "host-desktop_secure-capture": "View secure desktops",
         "host-desktop_secure-control": "Control secure desktops",
         "screen_analyses_read": "Read screen analyses",
@@ -6674,6 +7044,9 @@
         "sessions_connect": "Connect SSH sessions",
         "sessions_close": "Close SSH sessions",
         "commands_execute": "Execute commands",
+        "environments_use": "Use execution environments",
+        "environments_read": "View execution environments",
+        "environments_manage": "Manage execution environments",
         "commands_read": "Read command results",
         "commands_interrupt": "Interrupt commands",
         "files_read": "Read files",
@@ -6702,13 +7075,16 @@
         "crontab_write": "Modify scheduled tasks",
         "forwarding_read": "Read port forwarding",
         "forwarding_manage": "Manage port forwarding",
-        "snippets_read": "Read code snippets",
-        "snippets_write": "Manage code snippets"
+        "mounts_read": "View file mounts",
+        "mounts_manage": "Manage file mounts",
+        "snippets_read": "Read command snippets",
+        "snippets_write": "Manage command snippets"
       },
       "scopeDescription": {
         "host-desktop_read": "List displays and windows without reading pixels.",
         "host-desktop_capture": "Read this device’s desktop independently of protocol desktop permissions.",
         "host-desktop_control": "Requires capture permission. Input follows system focus; display selection does not isolate apps.",
+        "host-desktop_elements": "Read controls and values in a local window. Enable Control local desktop to perform background actions.",
         "host-desktop_secure-capture": "View lock, sign-in and UAC screens; requires ordinary capture.",
         "host-desktop_secure-control": "Control secure desktops and elevated windows; requires control and secure capture.",
         "screen_analyses_read": "Read local analysis history, detected regions, recognized text and result images.",
@@ -6735,7 +7111,10 @@
         "sessions_read": "View current SSH sessions, connection states, and phases.",
         "sessions_connect": "Create new SSH sessions from saved hosts.",
         "sessions_close": "Directly close any current SSH session without another confirmation.",
-        "commands_execute": "Send commands to SSH sessions; by default, every request requires approval in Termous.",
+        "commands_execute": "Run SSH commands and create temporary environments. Commands require approval by default.",
+        "environments_use": "Select presets and linked templates available in the current SSH session. Running commands requires separate permission.",
+        "environments_read": "View settings and read values in environments you manage. Reading other values requires approval by default.",
+        "environments_manage": "Create and maintain your own presets, templates and links. Includes viewing. Changes require approval by default.",
         "commands_read": "Read tasks, output, and exit codes created by this client.",
         "commands_interrupt": "Request interruption of command tasks created by this client.",
         "files_read": "List directories, inspect files, and read size-limited text content.",
@@ -6758,8 +7137,10 @@
         "crontab_write": "Create, update, or delete Crontab jobs for the current SSH user; by default, every request requires approval.",
         "forwarding_read": "View port-forwarding profiles and current runtime state.",
         "forwarding_manage": "Start or stop port-forwarding instances; by default, every request requires approval.",
-        "snippets_read": "View code snippet groups and snippet contents.",
-        "snippets_write": "Create, update, delete, or reorder code snippets and groups; by default, every request requires approval."
+        "mounts_read": "View the local mount environment, file sources, profiles, and runtime status.",
+        "mounts_manage": "Save profiles and start, sync, reconnect, or unmount file mounts. Each action requires approval by default.",
+        "snippets_read": "View command snippet groups and snippet contents.",
+        "snippets_write": "Create, update, delete, or reorder command snippets and groups; by default, every request requires approval."
       },
       "permissionGroup": {
         "host_desktop": "Local desktop",
@@ -6769,6 +7150,7 @@
         "hosts": "Hosts and discovery",
         "sessions": "SSH sessions",
         "commands": "Session command console",
+        "environments": "Execution environments",
         "files": "File management",
         "system": "System information",
         "processes": "Process management",
@@ -6776,7 +7158,8 @@
         "docker": "Docker",
         "crontab": "Scheduled tasks",
         "forwarding": "Port forwarding",
-        "snippets": "Code snippets"
+        "snippets": "Command snippets",
+        "mounts": "File mounts"
       },
       "permissionGroupHint": {
         "host_desktop": "Local desktop",
@@ -6786,6 +7169,7 @@
         "hosts": "View saved hosts and network reachability",
         "sessions": "View or control SSH connections in Termous",
         "commands": "Run commands and read their results",
+        "environments": "Use and manage SSH command presets and templates",
         "files": "Connect to remote filesystems and perform controlled file operations",
         "system": "Read Linux system, hardware, and network summaries",
         "processes": "Inspect processes and perform controlled termination",
@@ -6793,7 +7177,8 @@
         "docker": "View and manage containers, images, volumes, and networks",
         "crontab": "Inspect and manage scheduled tasks for the current user",
         "forwarding": "Inspect and manage SSH port forwarding",
-        "snippets": "View and maintain shared code snippets"
+        "mounts": "Use system mounts on the device running Core",
+        "snippets": "View and maintain shared command snippets"
       },
       "lastUsed": "Last used {{time}}",
       "neverUsed": "Never used",
@@ -6819,12 +7204,14 @@
       "groupPermissionsToggleLabel": "Toggle all permissions for {{group}}",
       "defaultPermission": "Default",
       "approvalRequired": "Approval each time",
+      "approvalForOtherValues": "Conditional approval",
+      "environmentBypassHint": "Environment variable values within the authorized scope can be read without approval.",
       "approvalBypassed": "No approval",
       "highRisk": "High risk",
       "approvalBypass": "Skip approvals",
-      "approvalBypassHint": "Skip per-operation confirmation for sensitive command, file-management, remote-operation, port-forwarding, and snippet changes; access remains limited to the scopes granted above, and Host Key confirmation is never skipped.",
+      "approvalBypassHint": "Skip confirmation for authorized operations. Host key confirmation is still required.",
       "approvalBypassTitle": "This client will run sensitive operations directly",
-      "approvalBypassDescription": "Approved command execution, file writes, file transfers, remote operations, port forwarding, and snippet changes will no longer show a confirmation. This option grants no additional scopes, and Host Key confirmation still appears; enable it only for fully trusted clients.",
+      "approvalBypassDescription": "Enable only for trusted clients. Authorized actions such as running commands, managing environments and changing files will skip approval.",
       "permissionsEmpty": "Select at least one permission.",
       "closeScopeTitle": "This permission can close SSH sessions",
       "closeScopeDescription": "The client can directly close any current SSH session without another confirmation. Grant this only to trusted clients.",
@@ -6872,6 +7259,7 @@
             "selected": "Selected path",
             "path": "System PATH",
             "windows-app": "Windows app",
+            "codex-config": "Codex configuration",
             "standard": "Local installation",
             "connected": "Connected"
           },
@@ -6964,6 +7352,57 @@
           "delete": "Delete",
           "other": "Run operation"
         },
+        "environment": {
+          "action": "Environment action",
+          "actions": {
+            "values_read": "Read variable values",
+            "presets_create": "Create a preset",
+            "presets_update": "Edit a preset",
+            "presets_delete": "Delete a preset",
+            "templates_create": "Create a global template",
+            "templates_update": "Edit a global template",
+            "templates_delete": "Delete the template and remove all links",
+            "templates_bindings_update": "Change template links"
+          },
+          "id": "Configuration ID and version",
+          "fields": "Fields to change",
+          "field": {
+            "name": "Name",
+            "cwd": "Working directory",
+            "shell": "Shell",
+            "path_entries": "Extra search paths",
+            "ssh_route": "Reconfirm SSH target"
+          },
+          "set": "Variables to add or change",
+          "unset": "Variables to remove",
+          "read": "Requested values",
+          "affected": "Affected SSH profiles ({{count}})",
+          "link": "Link · {{name}}",
+          "unlink": "Unlink · {{name}}",
+          "disclosure": "If approved, the caller will receive these values and may send them to the model provider.",
+          "invalid": "This request cannot be approved because the summary is incomplete.",
+          "conflict": "The operation could not be completed. Check the environment and permissions.",
+          "allowed": "Read approved for this request",
+          "completed": "Execution environment updated",
+          "rejected": "Request rejected",
+          "expired": "The request expired or was cancelled.",
+          "unknown": "The outcome is unknown. Refresh to verify it."
+        },
+        "mount": {
+          "action": "Action",
+          "location": "Local mount location",
+          "mode": "Access mode",
+          "enabled": "On",
+          "disabled": "Off",
+          "actions": {
+            "profile_create": "Create mount profile",
+            "profile_update": "Update mount profile",
+            "start": "Start mount",
+            "sync": "Sync changes",
+            "reconnect": "Reconnect file source",
+            "stop": "Unmount or cancel startup"
+          }
+        },
         "forwardingAction": {
           "start": "Start port forwarding",
           "stop": "Stop port forwarding",
@@ -6974,10 +7413,10 @@
           "groupUpdate": "Update snippet group",
           "groupDelete": "Delete snippet group",
           "groupsReorder": "Reorder snippet groups",
-          "create": "Create code snippet",
-          "update": "Update code snippet",
-          "delete": "Delete code snippet",
-          "other": "Manage code snippets"
+          "create": "Create command snippet",
+          "update": "Update command snippet",
+          "delete": "Delete command snippet",
+          "other": "Manage command snippets"
         },
         "forwardingProfile": "Forwarding profile",
         "host": "Host",
@@ -7003,7 +7442,7 @@
         },
         "bindAddress": "Bind address",
         "targetAddress": "Target address",
-        "snippet": "Code snippet",
+        "snippet": "Command snippet",
         "snippetGroup": "Snippet group",
         "currentSnippetGroup": "Current group",
         "newSnippetGroupName": "New group name",
@@ -7176,10 +7615,10 @@
         "hosts": "Hosts",
         "host_key_trust_records": "Host fingerprints",
         "terminal_fonts": "Terminal fonts",
-        "code_snippet_groups": "Snippet groups",
+        "code_snippet_groups": "Command snippet groups",
         "notes": "Notes",
         "note_groups": "Note groups",
-        "code_snippets": "Code snippets",
+        "code_snippets": "Command snippets",
         "file_bookmark_groups": "Bookmark groups",
         "file_bookmarks": "File bookmarks",
         "local_path_mappings": "Local folder mappings",
@@ -7190,22 +7629,202 @@
       }
     }
   },
+  "commandEnvironmentManager": {
+    "source": "Created by",
+    "sources": {
+      "user": "Manual",
+      "external": "MCP",
+      "builtin_agent": "Agent"
+    },
+    "manager": "Managed by",
+    "managers": {
+      "user": "Me",
+      "external": "MCP client",
+      "builtin_agent": "Agent conversation",
+      "removed": "Former manager removed"
+    },
+    "takeOver": "Take ownership",
+    "takeOverTitle": "Take ownership of “{{name}}”?",
+    "takeOverImpact": "This affects {{count}} SSH profiles. The previous manager will lose edit access and follow approval settings to read values. Agents pinned to this environment must select it again.",
+    "manageOnSave": "Take ownership on save",
+    "keepManagerWarning": "The original manager can still edit this configuration and read updated variable values directly.",
+    "draftConflict": "The environment or its bindings changed. Your draft is preserved. Review the changes and reopen the editor.",
+    "title": "Environments",
+    "manage": "Manage execution environments",
+    "kind": "Environment type",
+    "template": "Templates",
+    "preset": "Presets",
+    "all": "All",
+    "host": "Host",
+    "profile": "SSH profile",
+    "platform": "Platform",
+    "binding": "Link status",
+    "bound": "Linked",
+    "unbound": "Unlinked",
+    "changed": "Connection changed",
+    "access": "SSH profiles",
+    "newTemplate": "New global template",
+    "newPreset": "New profile preset",
+    "search": "Search environments",
+    "empty": "No environments",
+    "noMatch": "No matches",
+    "startHint": "Reuse a working directory, shell and variables when running commands.",
+    "unboundHint": "Link an SSH profile to use this template in the command console.",
+    "loading": "Loading environments…",
+    "loadFailed": "Could not load environments",
+    "refreshFailed": "Refresh failed. List may be stale.",
+    "missingProfile": "SSH profile unavailable",
+    "unverified": "The platform is checked when a host connects.",
+    "mismatch": "Incompatible with this session",
+    "bindingCount": "SSH profiles · {{count}}",
+    "total": "Total · {{count}}",
+    "previous": "Previous page",
+    "next": "Next page",
+    "name": "Name",
+    "duplicate": "Duplicate",
+    "copyName": "{{name}} copy",
+    "saveTemplate": "Save as template",
+    "savePreset": "Save as preset",
+    "manageBindings": "Manage links",
+    "linkedProfiles": "Linked SSH profiles ({{count}})",
+    "addProfiles": "Link SSH profiles",
+    "chooseProfiles": "Search by host, profile or address",
+    "newBindingsHint": "You can link profiles later. Changes apply to all linked profiles.",
+    "unlink": "Unlink",
+    "undoRemove": "Undo",
+    "unlinkTitle": "Unlink selected profiles?",
+    "unlinkHint": "The selected SSH profiles will no longer be able to use this template.",
+    "changeLinkHint": "Connection changed. Check the target, then unlink and relink this profile.",
+    "changedPreset": "Connection changed. Edit the preset to confirm the new target.",
+    "relinkTitle": "Change the connection target?",
+    "relinkSave": "Confirm and save",
+    "relinkHint": "Check the address and account for “{{name}}” before saving.",
+    "discard": "Unsaved changes to this environment will be lost.",
+    "deletePreset": "Delete this preset?",
+    "deleteTemplate": "Delete “{{name}}”?",
+    "deleteImpact": "This unlinks {{count}} SSH profiles. Agents using this template will need a new environment selection.",
+    "updateTemplate": "Update “{{name}}”?",
+    "updateImpact": "Affected SSH profiles · {{count}}. Existing contexts will expire. Select the new version for affected Agents.",
+    "stale": "The environment or its links changed. Refresh and try again.",
+    "failed": "Could not confirm the operation. Refresh to check the current state.",
+    "local": "Stored locally",
+    "create": "New",
+    "more": "More actions",
+    "filter": "Filter environments",
+    "clearOne": "Remove filter “{{name}}”",
+    "universal": "Cross-platform",
+    "templateLabel": "Global template",
+    "presetLabel": "Profile preset",
+    "none": "Not set",
+    "noProfiles": "Add an SSH profile on the Hosts page first.",
+    "templateHint": "Share one setup across multiple SSH profiles.",
+    "presetHint": "Keep a separate setup for one SSH profile."
+  },
   "commandDispatch": {
+    "environment": {
+      "title": "Command environment",
+      "mode": "Mode",
+      "auto": "Session default",
+      "autoLabel": "Auto · {{mode}}",
+      "interactive": "Interactive",
+      "isolated": "Isolated",
+      "configured": "Custom",
+      "defaultMode": {
+        "interactive": "Currently uses the interactive terminal",
+        "isolated": "Currently runs in a separate channel"
+      },
+      "hint": {
+        "auto": "Use each session’s default mode",
+        "interactive": "Use the terminal’s environment and lock input while running",
+        "isolated": "Use server defaults and keep the terminal free",
+        "configured": "Set a directory, shell and variables for each target"
+      },
+      "unavailable": "Unavailable for the selected targets",
+      "pending": "Setup required",
+      "presets": "Presets",
+      "manage": "Manage environments",
+      "global": "Global template",
+      "personal": "Profile preset",
+      "saveType": "Save as",
+      "templates": "Global templates",
+      "linkTemplate": "Link global template",
+      "linkApply": "Link and apply",
+      "linked": "{{count}}/{{total}} linked",
+      "confirmLink": "Link this template to the following SSH profiles and apply it to the selected sessions.",
+      "noTemplates": "No templates available to link",
+      "catalogFailed": "Could not load templates",
+      "linkedNotApplied": "Links saved. Your selection is unchanged. Try applying again.",
+      "linkFailed": "Could not confirm the links. Refresh and try again.",
+      "incompatible": "Incompatible",
+      "routeChanged": "Route changed",
+      "newTemplateHint": "This template will be linked to the current SSH profile. Link more profiles in Manage environments.",
+      "loading": "Loading presets…",
+      "empty": "No presets yet. Save your temporary environment to reuse it.",
+      "search": "Search presets, paths or shells",
+      "noMatch": "No matching presets",
+      "switchFailed": "Could not switch. Your selection is unchanged. Try again.",
+      "target": "Target session",
+      "coverage": "{{count}} of {{total}} configured",
+      "apply": "Apply",
+      "next": "Apply and continue",
+      "applied": "Active",
+      "close": "Close environment",
+      "confirmClose": "Close this environment? This cancels any uncommitted batch that uses it.",
+      "preset": "Environment preset",
+      "temporary": "Temporary environment",
+      "settings": "Run settings",
+      "temporaryHint": "For this session only. Expires on disconnect or after 30 minutes of inactivity.",
+      "recent": "Last used",
+      "name": "Preset name",
+      "invalidName": "Enter a valid preset name of up to 128 bytes.",
+      "cwd": "Remote working directory",
+      "defaultShell": "Server default",
+      "paths": "Additional PATH directories",
+      "pathsHint": "One absolute path per line",
+      "variables": "Environment variables",
+      "add": "Add variable",
+      "key": "Variable name",
+      "missingVariableName": "Name (required)",
+      "value": "Value",
+      "saveAs": "Save as preset",
+      "scopeHint": "MCP clients with command access can read variable values. Never store passwords or tokens.",
+      "confirm": "Delete “{{name}}”? Environments using it will become invalid.",
+      "failed": "Check the directory, variables and permissions. Your entries are still here.",
+      "changed": "The preset or connection has changed. Reopen this dialog and select an environment again.",
+      "checkFailed": "Could not verify some environments. Your selections are unchanged for those targets.",
+      "closeFailed": "Could not confirm closure. The environment will expire after inactivity.",
+      "loadFailed": "Could not load presets. Temporary environments are still available.",
+      "rememberFailed": "Could not remember the last preset.",
+      "incomplete": "Apply a valid environment to each target or change the mode.",
+      "unsupported": "Some targets do not support this mode. Change the targets or mode.",
+      "invalidCwd": "Use an absolute remote directory up to 1024 bytes.",
+      "invalidShell": "The target does not support this shell.",
+      "invalidPaths": "Use up to 16 absolute directories, one per line with no path list separators.",
+      "invalidVariable": "Use unique names of up to 64 letters, digits or underscores. Start with a letter or underscore. Set PATH above.",
+      "reservedVariable": "“{{variable}}” is reserved by the system. Choose another variable name.",
+      "invalidValue": "Values must fit in 4096 bytes with no newlines or null characters.",
+      "tooLarge": "The environment exceeds 16 KiB.",
+      "notCommitted": "Command not submitted",
+      "stage": { "validating": "Validating", "ready": "Ready to run", "committed": "Command submitted", "aborted": "Preparation aborted" }
+    },
     "editor": "Command editor",
-    "enterToSend": "Press Enter to execute",
-    "execute": "Execute",
-    "noTargets": "No available sessions",
-    "searchHistory": "Search command history",
+    "enterToSend": "Enter to run",
+    "execute": "Run",
+    "noTargets": "No connected SSH session",
+    "searchHistory": "Search commands, sessions or presets",
     "noHistoryMatches": "No matching commands",
-    "reuseCommand": "Use in editor",
+    "reuseCommand": "Use command",
     "scrollResultsLeft": "Browse results to the left",
     "scrollResultsRight": "Browse results to the right",
-    "ready": "Ready to execute",
+    "ready": "Ready to run",
     "resultNotConfirmed": "Execution status unconfirmed",
     "resultUnknown": "Command submission result is unknown. Check the task list before deciding whether to run it again.",
-    "taskList": "Task history",
+    "taskList": "Run history",
     "status": {"queued": "Queued", "validating": "Validating", "running": "Running", "interrupting": "Interrupting", "completed": "Completed", "failed": "Failed", "interrupted": "Interrupted", "partial_failed": "Partially failed"},
-    "title": "Session command console",
+    "title": "Command console",
+    "expandDock": "Expand command console",
+    "collapseDock": "Collapse command console",
+    "activeTasks": "{{count}} active tasks",
     "resizeDock": "Resize command console",
     "scope": "Command target scope",
     "scopeValue": {
@@ -7221,12 +7840,13 @@
     "searchTargets": "Search session, host, or endpoint",
     "noMatchingTargets": "No connected SSH sessions match",
     "selectedCount": "{{count}} selected",
+    "interrupt": "Interrupt",
     "selectAll": "Select all",
     "interruptAll": "Interrupt all",
     "interrupting": "Interrupting",
     "interruptTarget": "Interrupt command on {{name}}",
     "commandInput": "Shell command to send",
-    "commandPlaceholder": "Enter a single-line command; press Enter to run",
+    "commandPlaceholder": "Enter a one-line command",
     "sending": "Sending",
     "sendToCount": "Send to {{count}} sessions",
     "sendToCount_one": "Send to 1 session",
@@ -7235,7 +7855,7 @@
     "progress": "{{completed}} of {{total}} sessions completed",
     "recovering": "Recovering command tasks…",
     "recoveryHint": "Syncing the latest execution state. Please wait.",
-    "noResults": "Choose sessions and enter a command to view results and output.",
+    "noResults": "Run a command to see output by session",
     "ptyOutput": "Original terminal output",
     "openOriginalTerminal": "Open original terminal",
     "waitingOutput": "Waiting for output",
@@ -7244,8 +7864,10 @@
     "exitCode": "Exit {{code}}",
     "exitCodeUnavailable": "Exit code unavailable",
     "startFailed": "Could not create the command task",
-    "multilineRejected": "Only single-line commands are supported; line breaks were rejected",
+    "multilineRejected": "Remove line breaks to run a single command",
     "commandTooLarge": "Commands cannot exceed {{max}} KiB",
+    "probing": "Detecting the SSH runtime",
+    "unsupported": "This session does not support command dispatch",
     "tooManyTargets": "Select no more than {{max}} sessions (currently {{count}})",
     "interruptFailed": "Could not interrupt the command",
     "terminalInputLocked": "Terminal input is temporarily locked while the command runs",
@@ -7281,16 +7903,16 @@
         "description": "Use terminals, remote desktops, files and the AI assistant in one app. Explore the main entry points, then choose a topic for details."
       },
       "vaultNav": {
-        "title": "Manage credentials",
-        "description": "Add a password or SSH key to the vault, then select it in a host's connection profile. Multiple connections can share the same credential."
+        "title": "Reuse credentials",
+        "description": "Save passwords or SSH private keys in the vault for multiple connections. You can also create credentials while setting up an SSH profile."
       },
       "vaultActions": {
         "title": "Choose how to create a credential",
         "description": "Generate a new SSH key, add a password credential, or import an existing private key based on the server's authentication method."
       },
       "credentialEditor": {
-        "title": "Enter credential details",
-        "description": "Choose the credential type, then enter a recognizable name and its secret. Termous stores sensitive content securely on this device so it can be selected in connection profiles."
+        "title": "Add a credential",
+        "description": "Choose a type, give the credential a recognizable name and enter a password or provide a private key. Select the saved credential in a connection profile."
       },
       "hostsNav": {
         "title": "Create a host asset",
@@ -7301,28 +7923,51 @@
         "description": "Set a name, group, tags and icon, then add SSH, desktop or file profiles as needed. A host can provide desktop or file access without an SSH profile."
       },
       "hostConnections": {
-        "title": "Manage connection profiles",
-        "description": "Manage SSH, desktop and file profiles in the Connections tab. SSH profiles support credentials and proxies and include an SFTP profile; other protocols use their own options."
+        "title": "Set up connection profiles",
+        "description": "Add an SSH or remote desktop profile. For SSH, choose or create a credential. Termous sets up SFTP automatically. Save the host before adding a separate file profile."
+      },
+      "hostEnvironments": {
+        "title": "Manage execution environments",
+        "description": "Save a preset for one SSH profile or link a global template to several. Presets stay on this device, but variables are sent to the host at execution time. Keep secrets out of them.",
+        "fallbackDescription": "Open Manage execution environments in the host list toolbar to filter presets by host or platform and link a template to multiple SSH profiles."
       },
       "fileProfiles": {
-        "title": "Set up file access for a host",
-        "description": "After saving a host, add SFTP, S3, WebDAV, FTP, or SMB profiles under file access on its Connections tab. SFTP uses an existing SSH connection; other engines provide their own connection options. Reuse saved profiles in Files, AI resource references, and mounts."
+        "title": "Choose a file protocol",
+        "description": "Add a file profile to a saved host. Link SFTP to an SSH profile or enter connection details for S3, WebDAV, FTP or SMB. Use the profile to browse or mount files."
       },
       "topbarConnect": {
-        "title": "Connect in context",
-        "description": "The top Connect button opens desktop or file connections in those workspaces, and SSH elsewhere. Use the session ＋ menu for saved profiles or More connections for the full list. The connection shortcut follows the same rule."
+        "title": "Connect from your workspace",
+        "description": "Connect opens desktop or file connections in the corresponding workspace and SSH elsewhere. Use + on the session bar to pick a saved profile or choose More connections for the full list."
       },
       "workbench": {
-        "title": "Work in the workbench",
-        "description": "Use session tabs to switch between local terminals and SSH sessions, then read output, enter commands, and handle daily remote work in the central terminal."
+        "title": "Switch terminal sessions",
+        "description": "Switch between local terminals and SSH sessions with the tabs. Type in the terminal or open the Command console at the bottom right to see results by target."
+      },
+      "workbenchStatus": {
+        "title": "Check session status",
+        "description": "Once connected, the status bar shows the target, connection duration and terminal size. Select the session on the left for connection details, including any metrics hidden in a narrow window."
+      },
+      "commandConsole": {
+        "title": "Run commands across SSH sessions",
+        "description": "Once connected, open the Command console and choose the current session, selected sessions or all connected SSH sessions. Check targets before running, then review output by session and revisit command history."
+      },
+      "commandEnvironment": {
+        "title": "Choose how commands run",
+        "description": "Available modes depend on the selected sessions. Session default uses each target’s default. Interactive inherits the terminal’s directory and variables. Isolated keeps the terminal free. Custom lets you apply a preset or set a directory, shell and variables.",
+        "fallbackDescription": "Select SSH targets to see the available modes below the command editor. With multiple targets, only modes supported by all of them are available."
       },
       "workbenchTools": {
-        "title": "Session tools",
-        "description": "In an SSH session, use the right sidebar for files, monitoring, related notes, port forwarding, aliases and snippets. You can also send selected terminal text and its SSH connection as context to the AI assistant."
+        "title": "Inspect an SSH host",
+        "description": "After connecting, use the right panel to check IP addresses, CPU, disk and network activity. Sort processes by CPU or filter by port where the remote system supports it."
       },
       "files": {
         "title": "Manage remote files",
         "description": "Open independent sessions from file profiles to browse folders, edit text, and preview files. Storage engines share this workspace for uploads, downloads, and copying between sessions. Available operations depend on the connection's capabilities."
+      },
+      "filesMountDirectory": {
+        "title": "Mount just one directory",
+        "description": "Right-click a folder or the empty area of the file list and choose Mount this directory. The mount is temporary by default. Save the configuration to reuse it later.",
+        "fallbackDescription": "Open a file connection that supports mounting. Right-click a folder or the empty area of its file list and choose Mount this directory. Use it temporarily or save the configuration."
       },
       "filesBookmarks": {
         "title": "Bookmark remote paths",
@@ -7337,8 +7982,13 @@
         "description": "Track uploads, downloads, and copies between file sessions, or filter to the current session. Cancel or retry eligible tasks and clear history here. Uploads through a system mount are tracked on the Mounts page."
       },
       "mounts": {
-        "title": "Mount remote folders on your system",
-        "description": "Check that mounting is available, then choose a file profile, drive letter or mount directory, and read-only or writable access. Save the setup or start a temporary mount. A file profile allows multiple read-only instances and at most one writable instance."
+        "title": "Mount remote files locally",
+        "description": "Choose a file profile and a local mount point. Leave the remote directory blank for the root or select a subdirectory. Each profile supports multiple read-only mounts and one writable mount at a time."
+      },
+      "mountDevelopment": {
+        "title": "Use development mode for code",
+        "description": "Enable Development mode in the advanced mount options to detect remote changes to recent files sooner. Bulk reads and writes take priority. Changes to saved configurations apply on the next mount.",
+        "fallbackDescription": "When mounting is available, enable Development mode in the advanced options of a new or saved configuration. It checks recently used files sooner and reduces extra checks under load."
       },
       "mountsRuntime": {
         "title": "Track mounts and upload progress",
@@ -7350,7 +8000,7 @@
       },
       "snippets": {
         "title": "Reuse common commands",
-        "description": "Organize commands and variables in Snippets, then find them by group or tag. Insert or run them in a terminal, with risk checks before execution."
+        "description": "Organize commands and variables in Command snippets, then find them by group or tag. Insert or run them in a terminal, with risk checks before execution."
       },
       "audit": {
         "title": "Review action audit",
@@ -7361,20 +8011,20 @@
         "description": "Manage connections, the AI assistant and external extensions in Settings. Pages that require saving show Save changes at the bottom."
       },
       "settingsTerminal": {
-        "title": "Terminal preferences",
-        "description": "Adjust fonts, cursor, scrollback and completion sources. AI command suggestions require an available model in Model providers."
+        "title": "Set up terminal preferences",
+        "description": "Adjust the font, cursor and scrollback. Command suggestions are available in supported shells. Set up a model under Model services to use AI suggestions."
       },
       "settingsMount": {
         "title": "Manage the local mount cache",
         "description": "Set the cache directory, capacity limit, and reserved free space, and inspect clean, private reserved, and reclaimable usage. Clear unused cache skips content in use. Directory changes apply after Core restarts; the old directory is not moved or deleted automatically."
       },
       "settingsMcp": {
-        "title": "Connect external AI clients",
-        "description": "Configure the Termous MCP endpoint and an access token in your AI client. Set tool permissions and approval rules for each client."
+        "title": "Configure external AI access",
+        "description": "Set tool permissions and approvals per MCP client. Managing environments includes viewing them. Grant use separately. Clients can edit only configurations they manage."
       },
       "settingsSkills": {
-        "title": "Install client Skills",
-        "description": "Choose a client or directory from Install Skills, then reload Skills in your client. Configure MCP access and permissions separately."
+        "title": "Manage client Skills",
+        "description": "Choose a client or directory in Install Skills, then reload the client. Reinstall or remove Skills from the installation history. Configure the MCP connection and permissions separately."
       },
       "settingsAgent": {
         "title": "Assistant preferences",
@@ -7383,6 +8033,10 @@
       "settingsData": {
         "title": "Back up your workspace",
         "description": "Export hosts, credentials, settings, and local resources as an encrypted backup. Preview an import before choosing replacement, merge, or selective restore, then restart after applying it."
+      },
+      "settingsUpdates": {
+        "title": "Choose when to check for updates",
+        "description": "Enable automatic checks to see new releases at startup. You can skip a version or mute reminders for the day and still check manually in About. Join the preview to receive preview releases only."
       },
       "finish": {
         "title": "Get started",
@@ -7397,14 +8051,19 @@
         "description": "Connect opens the desktop connection page; the session bar’s + lists saved profiles. Switch between session tabs to change desktops."
       },
       "desktopTools": {
-        "title": "Desktop tools",
-        "description": "Open file exchange, retained sessions or desktop automation from Desktop tools. Available actions depend on the protocol and connection state.",
-        "fallbackDescription": "Open a remote desktop session to use file exchange and session actions in Desktop tools. Desktop automation is available from the same menu."
+        "title": "Find desktop tools and retained sessions",
+        "description": "Open File manager or automation from Desktop tools. Use the separate retained sessions control on the toolbar to resume an earlier RDP session.",
+        "fallbackDescription": "Look for Desktop tools in Remote desktop to open automation. Session tools such as file management depend on the protocol and connection state."
       },
       "desktopFiles": {
-        "title": "File exchange",
-        "description": "After connecting through RDP, open file exchange from Desktop tools. The bottom entry shows transfer progress and speed.",
-        "fallbackDescription": "File exchange requires a connected RDP session. Open it from Desktop tools and check transfer progress at the bottom."
+        "title": "Transfer files over RDP",
+        "description": "Use Desktop tools → File manager to transfer files between this device and the RDP desktop. Check progress and speed under Files at the bottom.",
+        "fallbackDescription": "After connecting to an RDP desktop, open Desktop tools → File manager to transfer files. Track progress under Files at the bottom."
+      },
+      "desktopPresentation": {
+        "title": "Adjust the current desktop",
+        "description": "Choose Fit to window to see the whole desktop or Actual size to inspect details. Adjust quality and resolution where supported. These changes apply to this session only.",
+        "fallbackDescription": "After connecting, open Display and quality on the toolbar to change scaling. Quality and resolution options depend on connection capabilities and control permissions."
       },
       "automationEntry": {
         "title": "Open desktop automation",
@@ -7421,9 +8080,14 @@
         "description": "Add and arrange steps, configure parameters, then save the workflow. Confirm the target and run parameters before execution.",
         "fallbackDescription": "Open or create a workflow in the Workbench to edit steps. The tour preserves existing drafts and does not create a sample workflow."
       },
+      "automationChain": {
+        "title": "Organize the execution chain",
+        "description": "Arrange steps in the execution chain. For actions on a specific window, select it in a window group before configuring its controls.",
+        "fallbackDescription": "Open a workflow and expand the execution chain to arrange its steps. Select a target window in a window group before using window controls."
+      },
       "automationPreview": {
-        "title": "Select points and regions",
-        "description": "Choose an available desktop and refresh its screenshot to set coordinates, templates or regions. Zooming does not change image coordinates.",
+        "title": "Set parameters from the screen",
+        "description": "Refresh the screenshot and pick a point or region to set coordinates, templates and areas. Zoom preserves the original coordinates. Run step acts on the desktop, so verify the target first.",
         "fallbackDescription": "Open a workflow and select an available desktop to capture its screen and choose points or regions."
       },
       "automationHistory": {
@@ -7448,6 +8112,11 @@
         "title": "Resources and attachments",
         "description": "Link SSH, file or desktop resources and add attachments in the composer. It also accepts text referenced from a terminal.",
         "fallbackDescription": "Once the assistant is ready, link resources and add attachments in the session composer. Complete the setup shown on the page first if needed."
+      },
+      "agentEnvironment": {
+        "title": "Pin an SSH environment",
+        "description": "Open the SSH resource chip and choose a preset under SSH command environment. The conversation uses that revision. Select it again after edits. Without a pin, the assistant can choose an environment within its permissions.",
+        "fallbackDescription": "Attach an SSH resource to a conversation, then open its chip to choose a permitted preset. Pin a revision to reuse the same directory and variables across tasks."
       },
       "agentApproval": {
         "title": "Action approvals",
@@ -7484,13 +8153,18 @@
       },
       "codingAgentSessions": {
         "title": "Organize sessions by project",
-        "description": "Browse project sessions in the left sidebar. Choose a working directory when creating a session. You can search and archive existing sessions.",
+        "description": "Choose a project directory when starting a session. Search, archive or delete sessions from the sidebar. Archive sessions you plan to revisit.",
         "fallbackDescription": "On this device’s workbench, connect a coding engine and expand the sidebar to browse projects and sessions. Choose the working directory when starting a session."
       },
       "codingAgentMessages": {
         "title": "Send, queue and stop",
-        "description": "Press Enter to send or Ctrl+Enter to queue a message. While a turn is running, use Stop at the right of the composer.",
-        "fallbackDescription": "Open a session on this device’s workbench. Press Enter in the composer to send or Ctrl+Enter to queue a message. Use the composer to stop the current turn."
+        "description": "Press Enter to send. During a task, send a follow-up directly or click the icon to the left of Send to queue it (Ctrl+Enter). With an empty composer, click the square to stop.",
+        "fallbackDescription": "Open a session on this device’s workbench and press Enter to send. During a task, send a follow-up or press Ctrl+Enter to queue it. Stop appears when the composer is empty."
+      },
+      "codingAgentReceipts": {
+        "title": "Check operation receipts",
+        "description": "Open Operation receipts to see how requests were handled. If an outcome is unconfirmed, check the session before submitting again.",
+        "fallbackDescription": "Operation receipts appear when available. If a request is interrupted or its outcome is unclear, check the receipt and session before retrying."
       },
       "codingAgentCrossDevice": {
         "title": "Device workbench",
@@ -7498,37 +8172,64 @@
         "fallbackDescription": "Sign in and establish trust for this device to see Device workbench at the top right. Full control gives trusted devices access to every project. With custom access, the sharing device selects which devices and projects to include."
       },
       "account": {
-        "title": "Account & devices",
-        "description": "Use Account at the bottom of the sidebar for cloud sync and devices. Sign in to access sync, device and security settings. Local terminal, file and desktop features also work offline."
+        "title": "Manage your devices",
+        "description": "Open your account at the bottom of the sidebar. After signing in, check this device’s trust status in Devices before using cloud sync, sharing or remote control."
       },
       "cloudSync": {
-        "title": "Choose encrypted sync data",
-        "description": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything.",
-        "fallbackDescription": "After signing in and establishing device trust, choose data in Sync and review its status and conflicts. Sensitive data is end-to-end encrypted. The guide does not enable sync or upload anything."
+        "title": "Choose what to sync",
+        "description": "Use Cloud sync to choose data, check progress and resolve conflicts. Enable sync after this device is trusted. Sensitive data is encrypted end to end.",
+        "fallbackDescription": "After signing in and trusting this device, open Cloud sync to choose data, check progress and resolve conflicts. This guide does not enable sync or upload data."
       },
       "cloudDeviceName": {
-        "title": "Identify trusted devices",
-        "description": "After this device is trusted, Termous replaces an old default name with the system name when available. Use this device’s menu in the device list to change its display name.",
-        "fallbackDescription": "Sign in and establish trust in Devices to see the device name. Use this device’s menu to change its display name."
+        "title": "Identify your devices",
+        "description": "Use the edit icon next to this device’s name to rename it. Once this device is trusted, switch between Registered and Revoked to review device access.",
+        "fallbackDescription": "Sign in and open Devices to check this device’s status and edit its name. Trust this device to manage other devices."
       },
       "cloudSecurity": {
-        "title": "Manage account security",
-        "description": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it.",
-        "fallbackDescription": "After signing in, use Security for two-factor authentication, recovery and device trust. Each security operation has its own confirmation flow. Keep recovery information safe; the guide does not read or change it."
+        "title": "Protect your account",
+        "description": "Manage two-step verification and recovery in Security. Store backup codes safely. Use Devices to manage device trust.",
+        "fallbackDescription": "After signing in, set up two-step verification and recovery in Security. Manage device trust separately in Devices."
+      },
+      "cloudSessions": {
+        "title": "Review sign-in sessions",
+        "description": "Check sign-in times, IP addresses and devices. Revoke unfamiliar sessions. If you no longer use a device, review its trust status in Devices too.",
+        "fallbackDescription": "After signing in, open Security → Sign-in sessions to review recent sign-ins and revoke other sessions if needed."
       },
       "remoteDevices": {
-        "title": "Open the remote workbench",
-        "description": "In the desktop app, select Remote connect for a trusted online device with remote control enabled. Use the remote workbench to switch between authorized features such as terminals, files, notes and port forwarding.",
-        "fallbackDescription": "Sign in and establish trust in the desktop app. Under Devices, connect to a trusted online device with remote control enabled. Its access scope determines the available features."
+        "title": "Monitor SSH sessions remotely",
+        "description": "Once this device is trusted, select Remote connect for an online device with remote control enabled under Registered. Open an authorized SSH session to view system information, performance and processes on the right without taking keyboard control.",
+        "fallbackDescription": "Sign in, trust this device and connect to an online device with remote control enabled. The right panel of an authorized SSH session shows system information, monitoring and processes."
       },
       "remotePermissions": {
-        "title": "Remote access scope",
-        "description": "On the controlled device, enable remote control and select full or custom access. Custom access lets you select host connections, desktops and port forwarding separately. Editing a connection profile preserves its existing grants.",
-        "fallbackDescription": "Sign in and establish trust on the controlled device. Open Devices → Manage access to enable remote control and choose full or custom access for its resources."
+        "title": "Choose what others can access",
+        "description": "Enable remote control on the device you want to reach. Use custom access to allow selected SSH, file, desktop or forwarding resources. Review the scope before granting full control.",
+        "fallbackDescription": "Sign in and trust this device, then enable remote control under Devices. Choose full control or allow selected resources."
+      },
+      "localConnections": {
+        "title": "Manage local connections",
+        "description": "Use Manage local connections to configure services on this device. Check the remote access scope separately. Adding a connection does not grant custom access to it.",
+        "fallbackDescription": "Once trusted, open Manage local connections in Devices to configure services on this device and review remote permissions."
+      },
+      "remoteConnections": {
+        "title": "Connect from the top bar",
+        "description": "Open Remote connections and choose an online device under Online devices. Switch to Current connections to return to an open remote workspace or disconnect."
+      },
+      "deviceSharing": {
+        "title": "Share text or files",
+        "description": "In Sharing, choose New share, select trusted devices and set an expiry. Recipients can collect files under Received while the sender is online. Stop sharing under My shares."
+      },
+      "fileDelivery": {
+        "title": "Send files directly",
+        "description": "When both devices support File delivery, open it in the remote workspace or select the device’s delivery icon under Remote connections → Current connections. Either side can send files. They save automatically in the receiver’s transfer folder."
+      },
+      "transferDirectory": {
+        "title": "Choose where files arrive",
+        "description": "Change the transfer folder in Connection → File delivery for new incoming transfers on this device. The delivery panel also shows the other device’s destination so you can check it before sending.",
+        "fallbackDescription": "Once this device is trusted, choose a transfer folder under Settings → Connection → File delivery. Only new transfers use it. Existing files stay where they are."
       },
       "notifications": {
-        "title": "Find results & approvals",
-        "description": "The message center collects task results, file transfers and pending approvals. Open a message to visit its content. Enabled system notifications appear only when the entire app is unfocused, not when switching between Termous windows."
+        "title": "Follow tasks in the message center",
+        "description": "Check completed transfers from Sharing and File delivery, task results and pending approvals. When system notifications are enabled, alerts appear only while the entire app is out of focus."
       },
       "desktopQuality": {
         "title": "Connection status",
@@ -7536,18 +8237,23 @@
         "fallbackDescription": "Connection status and transfer metrics appear at the bottom after a desktop connects."
       },
       "settingsDesktop": {
-        "title": "Desktop display settings",
-        "description": "Adjust display, scaling and interaction preferences in Desktop & remote control settings. Some connection options apply to new connections."
+        "title": "Set desktop defaults",
+        "description": "Choose display and quality defaults in Desktop & remote control. Adjust RDP session retention and clipboard options as needed. Some changes take effect on the next connection."
       },
       "automationAnalysis": {
-        "title": "Screen analysis",
-        "description": "Use Screen analysis to identify desktop content and apply results to step coordinates, templates or regions. Configure an analysis service first.",
+        "title": "Inspect the screen and window controls",
+        "description": "Use screen analysis to locate targets or recognize text. Configure an OCR service for text recognition. On supported desktops, switch to Window controls to inspect individual elements.",
         "fallbackDescription": "Open Screen analysis at the top of Desktop automation. If the workspace is detached, use its separate window."
       },
       "automationExchange": {
         "title": "Import and export",
-        "description": "Import or export workflows from Actions. Use ZIP or a folder to preserve image assets.",
-        "fallbackDescription": "Import a workflow from the Workbench overview. After opening a saved workflow, use Actions to import or export."
+        "description": "Import a workflow from the overview, or open a workflow and choose Actions to import or export. Use ZIP or a folder to include images.",
+        "fallbackDescription": "Import a workflow from the overview, or open a saved workflow and export it from Actions. If you moved workflows to a separate window, use that window."
+      },
+      "automationVersions": {
+        "title": "Review and restore workflow versions",
+        "description": "After saving a workflow, open Actions → Version history to preview earlier revisions. Restoring creates a new revision and replaces the current draft. Save any edits you want to keep first.",
+        "fallbackDescription": "Open a saved workflow and choose Actions → Version history to preview or restore a revision. Restoring replaces the current draft. Use run history to review execution results."
       },
       "agentHostDesktop": {
         "title": "Host desktop permissions",
@@ -7565,8 +8271,8 @@
         "fallbackDescription": "Once the assistant and session are ready, use the composer’s extensions icon to choose MCPs and Skills. Manage sources in Extensions."
       },
       "extensionsMcp": {
-        "title": "Add an MCP",
-        "description": "Add a configuration or import JSON. Recognized single-package npx commands support managed installation; other commands use the local environment.",
+        "title": "Connect MCP extensions",
+        "description": "Add a configuration or import JSON. Complete OAuth if required, enable the source and select it in an assistant conversation. Recognized single-package npx commands support managed installation.",
         "fallbackDescription": "Add a configuration or import JSON under Extensions → MCP in Settings. Managed installation supports recognized single-package npx commands."
       },
       "extensionsInstallation": {
@@ -7601,13 +8307,21 @@
         "title": "Getting started",
         "description": "Explore workspaces, connections and everyday tools"
       },
+      "highlights": {
+        "title": "What’s new",
+        "description": "SSH presets, file delivery, mounts and workflows"
+      },
       "connections": {
         "title": "Hosts & connections",
-        "description": "Credentials, profiles and quick connections"
+        "description": "Credentials, quick connect and SSH status"
+      },
+      "commands": {
+        "title": "Commands & presets",
+        "description": "Batch runs and reusable SSH environments"
       },
       "files": {
         "title": "Files & mounts",
-        "description": "File profiles, bookmarks, transfers and mounts"
+        "description": "Transfers, folder mounts and development mode"
       },
       "notes": {
         "title": "Notes & search",
@@ -7615,31 +8329,35 @@
       },
       "desktop": {
         "title": "Remote desktop",
-        "description": "Desktop connections, file exchange and display settings"
+        "description": "Connections, file transfers, display and quality"
       },
       "automation": {
         "title": "Desktop automation",
-        "description": "Workflow editing, analysis, import, export and history"
+        "description": "Execution chains, screen analysis, versions and runs"
       },
       "agent": {
         "title": "AI assistant",
-        "description": "Models, session resources, workspaces and approvals"
+        "description": "Resources, SSH environments, workspaces and approvals"
       },
       "codingAgent": {
         "title": "Coding Agent",
-        "description": "Project sessions, message queues and the device workbench"
+        "description": "Sessions, queues, receipts and cross-device work"
       },
       "cloud": {
-        "title": "Sync & backup",
-        "description": "Encrypted sync, device trust and local backups"
+        "title": "Account & sync",
+        "description": "Device trust, sign-in sessions, encrypted sync and backups"
       },
       "remote": {
         "title": "Device remote control",
-        "description": "Device access, permissions and remote work"
+        "description": "Access, local services and SSH monitoring"
+      },
+      "sharing": {
+        "title": "Sharing & file delivery",
+        "description": "Share items, send files and set a destination"
       },
       "tools": {
         "title": "Tools & integrations",
-        "description": "Terminal tools, port forwarding and external AI clients"
+        "description": "Terminal tools, forwarding, MCP, updates and audit logs"
       },
       "extensions": {
         "title": "Extensions & search",

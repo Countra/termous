@@ -6,10 +6,11 @@ import type { CodingAgentSession } from '#common/coding-agent'
 import { CodingAgentSessionRow } from './CodingAgentSessionRow'
 import styles from './CodingAgentSessions.module.scss'
 
-export function CodingAgentSessionList({ sessions, selected, archived, next, query, showSearch = true, select, search, setArchived, more, create, rename, properties }: {
+export function CodingAgentSessionList({ sessions, selected, archived, next, query, showSearch = true, select, search, setArchived, more, create, rename, properties, deleteAction }: {
   sessions: CodingAgentSession[]; selected: string; archived: boolean; next?: string; query: string; showSearch?: boolean
   select: (id: string) => void; search: (value: string) => void; setArchived: (value: boolean) => void; more: () => Promise<void>; create: () => void
   rename: (session: CodingAgentSession) => void; properties: (session: CodingAgentSession) => void
+  deleteAction?: (session: CodingAgentSession) => (() => void) | undefined
 }) {
   const { t, i18n } = useTranslation(), id = useId()
   const [draftQuery, setDraftQuery] = useState(query)
@@ -21,7 +22,8 @@ export function CodingAgentSessionList({ sessions, selected, archived, next, que
     <div className={styles.archive}><Archive size={13} /><label htmlFor={id}>{t('codingAgent.archived')}</label><Switch id={id} size="small" checked={archived} onChange={setArchived} /></div>
     <div className={styles.sessions}>
       {sessions.map(session => <CodingAgentSessionRow key={session.id} session={session} selected={session.id === selected} formatter={formatter}
-        select={() => select(session.id)} rename={() => rename(session)} properties={() => properties(session)} />)}
+        select={() => select(session.id)} rename={() => rename(session)} properties={() => properties(session)}
+        deleteSession={deleteAction?.(session)} />)}
       {!sessions.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('codingAgent.noSessions')} />}
       {next && <Button block type="text" className={styles['load-more']} onClick={() => void more()}>{t('codingAgent.more')}</Button>}
     </div>

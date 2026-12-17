@@ -20,7 +20,7 @@ interface Props {
   onValidate: () => void
   onRun: (debug: boolean) => void
   onParameters: () => void
-  onHistory: () => void
+  onHistory: (source: 'menu' | 'settings') => void
   onImport?: () => void
   onExport?: () => void
   exchangeBusy?: boolean
@@ -38,13 +38,13 @@ export function WorkflowEditorToolbar(props: Props) {
         <div className={styles.revision}><span>{props.revision ? `v${props.revision}` : t('desktopWorkflow.draft')}</span><span className={styles['save-state']} data-dirty={props.dirty || undefined} role="status">{t(props.dirty ? 'desktopWorkflow.unsaved' : 'desktopWorkflow.saved')}</span></div>
       </div>
       <div className={styles.actions}>
-        <Button icon={<Settings2 size={15} />} disabled={props.busy} aria-haspopup="dialog" aria-expanded={settings} onClick={() => setSettings(true)}>{t('desktopWorkflow.workflowSettings')}</Button>
-        <WorkflowActionsMenu {...props} />
+        <Button icon={<Settings2 size={15} />} disabled={props.busy} data-history-trigger="settings" aria-haspopup="dialog" aria-expanded={settings} onClick={() => setSettings(true)}>{t('desktopWorkflow.workflowSettings')}</Button>
+        <WorkflowActionsMenu {...props} onHistory={() => props.onHistory('menu')} />
         <span className={styles.separator} />
         <Button icon={<Save size={15} />} disabled={!props.dirty || props.busy || !props.name.trim()} loading={props.busy} onClick={props.onSave}>{t('desktopWorkflow.save')}</Button>
         <Button type="primary" icon={<Play size={15} />} disabled={props.dirty || props.busy || !props.revision} onClick={() => props.onRun(false)}>{t('desktopWorkflow.run')}</Button>
       </div>
     </header>
-    <WorkflowSettingsDrawer {...props} open={settings} onClose={() => setSettings(false)} />
+    <WorkflowSettingsDrawer {...props} open={settings} onClose={() => setSettings(false)} onHistory={() => props.onHistory('settings')} />
   </>
 }

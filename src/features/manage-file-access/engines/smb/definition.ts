@@ -37,7 +37,7 @@ function toInput(input: FileAccessProfileEditorDraft): FileAccessProfileCreateIn
 
 export const smbEditor: FileAccessProfileEditorDefinition = {
   engine: 'smb', configVersion: 1, label: 'SMB', Editor: SMBProfileEditor,
-  createDraft: (hostId) => ({ engine: 'smb', host_id: hostId, name: 'SMB', host: '', port: 445, share: '', username: '', domain: '', password: '', password_configured: false, root_path: '/' }),
+  createDraft: (hostId, _sshProfiles, defaultAddress = '') => ({ engine: 'smb', host_id: hostId, name: 'SMB', host: defaultAddress, port: 445, share: '', username: '', domain: '', password: '', password_configured: false, root_path: '/' }),
   editDraft: (profile) => {
     const config = profile.config
     if (!profile.host_id || profile.engine !== 'smb' || profile.engine_config_version !== 1 || typeof config.host !== 'string' || typeof config.username !== 'string'

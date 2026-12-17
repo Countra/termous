@@ -19,8 +19,12 @@ const shortcutRuntimeContext = createContext<ShortcutRuntimeContextValue | null>
 
 export const ShortcutRuntimeContextProvider = shortcutRuntimeContext.Provider
 
+export function useOptionalShortcutRuntime() {
+  return useContext(shortcutRuntimeContext)
+}
+
 export function useShortcutRuntime() {
-  const context = useContext(shortcutRuntimeContext)
+  const context = useOptionalShortcutRuntime()
   if (!context) {
     throw new Error('useShortcutRuntime must be used within ShortcutRuntimeProvider')
   }

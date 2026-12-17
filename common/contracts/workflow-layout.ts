@@ -1,5 +1,12 @@
 export interface WorkflowEditorPanels { chainWidth: number; detailsWidth: number }
 
+export const workflowCatalogWidthLimits = { min: 220, max: 420, default: 248 } as const
+
+export function isWorkflowCatalogWidth(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value)
+    && value >= workflowCatalogWidthLimits.min && value <= workflowCatalogWidthLimits.max
+}
+
 export const workflowPanelLimits = {
   chain: { min: 220, max: 420, default: 268 },
   details: { min: 260, max: 480, default: 300 },

@@ -7,13 +7,16 @@ import type {
   McpApprovalSnapshot,
   McpApprovalState,
 } from '#entities/mcp-access'
+import { decodeCommandEnvironment, decodeCommandExecutionMode, elementActionKinds } from '#common/contracts'
 import { decodeWorkflowExchangeApproval } from './workflowExchangeApproval.ts'
 import { decodeLocalApproval } from './localApproval.ts'
+import { environmentApprovalOperation } from './environmentApproval.ts'
 import {
   McpAccessProtocolError,
   optionalArray,
   optionalBoolean,
   optionalNonNegativeInteger,
+  optionalRecord,
   optionalString,
   optionalStringArray,
   requireArray,
@@ -43,9 +46,11 @@ const approvalKinds = new Set<McpApprovalKind>([
   'screen_analysis',
   'desktop',
   'command',
+  'environment',
   'files',
   'remoteops',
   'forwarding',
+  'mount',
   'snippet',
 ])
 const overwritePolicies = new Set<McpApprovalOperation['overwrite_policy']>([
@@ -93,9 +98,9 @@ export function decodeMcpApproval(value: unknown): McpApproval {
     throw new McpAccessProtocolError('MCP 审批请求类型无效')
   }
   const normalizedKind = kind as McpApprovalKind
-  const operation = approval.operation === undefined
-    ? undefined
-    : decodeMcpApprovalOperation(approval.operation, normalizedKind, state as McpApprovalState)
+  const operation = normalizedKind === 'environment'
+    ? environmentApprovalOperation(approval.operation)
+    : approval.operation === undefined ? undefined : decodeMcpApprovalOperation(approval.operation, normalizedKind, state as McpApprovalState)
   if (normalizedKind !== 'command' && !operation) {
     throw new McpAccessProtocolError(approvalOperationMissingMessage[normalizedKind])
   }
@@ -114,7 +119,11 @@ export function decodeMcpApproval(value: unknown): McpApproval {
       ? requireArray(approval.targets, 'MCP 审批目标列表无效')
       : optionalArray(approval.targets, 'MCP 审批目标列表无效')).map((targetValue) => {
       const target = requireRecord(targetValue, 'MCP 审批目标无效')
+      const execution_mode = decodeCommandExecutionMode(target.execution_mode)
+      const environment = decodeCommandEnvironment(target.environment)
+      if (environment && execution_mode !== 'isolated') throw new McpAccessProtocolError('命令环境与审批执行方式不匹配')
       return {
+        execution_mode, environment,
         id: requireString(target.id, 'MCP 审批目标 ID 缺失'),
         host_id: requireString(target.host_id, 'MCP 审批目标主机 ID 缺失'),
         host_name: optionalString(target.host_name),
@@ -164,6 +173,11 @@ export function decodeMcpApproval(value: unknown): McpApproval {
     }
   }
   if (normalizedKind === 'desktop') return { ...common, kind: 'desktop', command: '', operation: operation! }
+  if (normalizedKind === 'mount') return { ...common, kind: 'mount', command: '', operation: operation! }
+  if (normalizedKind === 'environment') {
+    return { ...common, kind: 'environment', agent_session_id: optionalString(approval.agent_session_id),
+      command: '', operation: operation!, error_message: undefined, targets: [], session_ids: [] }
+  }
   if (normalizedKind === 'external_tool') return { ...common, kind: 'external_tool', command: '', operation: operation! }
   if (normalizedKind === 'local_tool') return { ...common, kind: 'local_tool', command: '', operation: operation! }
   if (normalizedKind === 'desktop_workflow') return { ...common, kind: 'desktop_workflow', command: '', operation: operation! }
@@ -174,6 +188,13 @@ export function decodeMcpApproval(value: unknown): McpApproval {
       kind: 'snippet',
       command: optionalString(approval.command) ?? '',
       operation: operation!,
+    }
+  }
+  if (common.targets.some(target => target.environment)) {
+    const ids = new Set(common.session_ids)
+    if (ids.size !== common.session_ids.length || common.targets.length !== ids.size
+      || common.targets.some(target => !target.environment || !ids.delete(target.id))) {
+      throw new McpAccessProtocolError('命令环境摘要未完整对应审批目标')
     }
   }
   return {
@@ -190,6 +211,7 @@ function decodeMcpApprovalOperation(
 ): McpApprovalOperation {
   const operation = requireRecord(value, 'MCP 审批操作无效')
   const action = requireString(operation.action, 'MCP 审批操作类型缺失')
+  const windows = decodeWorkflowWindows(operation.workflow_windows, kind, action)
   if (kind === 'local_tool') {
     if (action !== 'local_tool') throw new McpAccessProtocolError('本地操作审批动作无效')
     return { action, local: decodeLocalApproval(operation.local), remote_paths: [], local_paths: [], rename_mappings: [] }
@@ -206,11 +228,17 @@ function decodeMcpApprovalOperation(
   if (resourceKind && !(['desktop', 'desktop_workflow'].includes(kind) ? ['rdp', 'vnc', 'host_desktop'] : ['images', 'volumes', 'networks']).includes(resourceKind)) {
     throw new McpAccessProtocolError('MCP 审批资源类型无效')
   }
+  const hostKind = resourceKind === 'host_desktop' ? optionalRecord(operation.host_source)?.kind : undefined
   if (kind === 'desktop') {
     requireString(operation.resource_id, 'MCP 桌面审批目标缺失')
-    if (!resourceKind || action !== 'control.acquire' || !['observe_to_control', 'takeover'].includes(String(operation.mode)) || operation.timeout_seconds !== 1800) {
+    const elementWrite = elementActionKinds.some(kind => action === `elements.${kind}`) && resourceKind === 'host_desktop' &&
+      operation.mode === 'window_write' && operation.timeout_seconds === undefined
+    const inputControl = action === 'control.acquire' && !!resourceKind &&
+      ['observe_to_control', 'takeover'].includes(String(operation.mode)) && operation.timeout_seconds === 1800
+    if (!elementWrite && !inputControl) {
       throw new McpAccessProtocolError('MCP 桌面审批范围无效')
     }
+    if (elementWrite) requireString(operation.target_resource_name, 'MCP 控件审批目标缺失')
   }
   const internal = optionalBoolean(operation.internal, 'MCP Docker 内部网络标识无效')
   if (kind === 'screen_analysis') {
@@ -227,10 +255,17 @@ function decodeMcpApprovalOperation(
     }
     if (action === 'run') {
       requireString(operation.run_id, 'MCP 脚本审批运行缺失')
-      requireString(operation.resource_id, 'MCP 脚本审批连接缺失')
+      if (!windows) requireString(operation.resource_id, 'MCP 脚本审批连接缺失')
       // 本机只管理观察绑定，不借用 RDP/VNC 的连接关闭策略。
       const lifecycles = resourceKind === 'host_desktop' ? ['binding_only'] : ['keep_connection', 'close_owned', 'existing_connection']
-      if (!resourceKind || operation.timeout_seconds !== 1800 || !['observe_to_control', 'takeover'].includes(String(operation.mode)) || !lifecycles.includes(String(operation.lifecycle))) {
+      const windowRun = resourceKind === 'host_desktop' && operation.timeout_seconds === undefined &&
+        ['window_read', 'window_write'].includes(String(operation.mode))
+      const mixedRun = resourceKind === 'host_desktop' && operation.mode === 'mixed_desktop' && operation.timeout_seconds === undefined &&
+        typeof operation.resource_id === 'string' && !!operation.resource_id && (!windows || windows.every(window => !!window.application_id && !!window.title_match))
+      const inputControl = !!resourceKind && operation.timeout_seconds === 1800 &&
+        ['observe_to_control', 'takeover'].includes(String(operation.mode))
+      if ((!windowRun && !mixedRun && !inputControl) || !lifecycles.includes(String(operation.lifecycle)) ||
+        windows && !mixedRun && (!windowRun || (operation.mode === 'window_write') !== windows.some(window => window.mode === 'window_write'))) {
         throw new McpAccessProtocolError('MCP 脚本运行授权范围无效')
       }
     }
@@ -251,6 +286,15 @@ function decodeMcpApprovalOperation(
     }
   }
   const overwritePolicy = optionalString(operation.overwrite_policy)
+  if (kind === 'mount') {
+    if (operation.domain !== 'mounts' || !['profile_create', 'profile_update', 'start', 'stop', 'sync', 'reconnect'].includes(action)
+      || !['read_only', 'read_write'].includes(String(operation.mode))) {
+      throw new McpAccessProtocolError('MCP 挂载审批范围无效')
+    }
+    requireString(operation.local_target, 'MCP 挂载位置缺失')
+    requireString(operation.target_resource_id, 'MCP 挂载文件来源缺失')
+    requireString(operation.resource_name, 'MCP 挂载名称缺失')
+  }
   if (overwritePolicy && !overwritePolicies.has(overwritePolicy as McpApprovalOperation['overwrite_policy'])) {
     throw new McpAccessProtocolError('MCP 文件管理审批冲突策略无效')
   }
@@ -291,6 +335,7 @@ function decodeMcpApprovalOperation(
   }
   return {
     action,
+    workflow_windows: windows,
     script_id: optionalString(operation.script_id),
     script_version: optionalNonNegativeInteger(operation.script_version, 'MCP 脚本审批版本无效'),
     run_id: optionalString(operation.run_id),
@@ -300,6 +345,7 @@ function decodeMcpApprovalOperation(
     resource_id: optionalString(operation.resource_id),
     resource_name: optionalString(operation.resource_name),
     resource_kind: resourceKind as McpApprovalOperation['resource_kind'],
+    ...(hostKind === 'screen' || hostKind === 'window' ? { host_source: { kind: hostKind } } : {}),
     target_resource_id: optionalString(operation.target_resource_id),
     target_resource_name: optionalString(operation.target_resource_name),
     image_tag: optionalString(operation.image_tag),
@@ -341,6 +387,26 @@ function decodeMcpApprovalOperation(
   }
 }
 
+function decodeWorkflowWindows(value: unknown, kind: McpApprovalKind, action: string): McpApprovalOperation['workflow_windows'] {
+  if (value === undefined) return undefined
+  if (kind !== 'desktop_workflow' || action !== 'run' || !Array.isArray(value) || !value.length || value.length > 256) {
+    throw new McpAccessProtocolError('MCP 窗口分组无效')
+  }
+  const ids = new Set<string>()
+  return value.map(item => {
+    const window = requireRecord(item, 'MCP 窗口分组无效')
+    const scope_id = requireString(window.scope_id, 'MCP 窗口分组标识缺失')
+    const mode = window.mode
+    if (ids.has(scope_id) || typeof window.title !== 'string' ||
+      mode !== 'window_observe' && mode !== 'window_read' && mode !== 'window_write' && mode !== 'window_control' ||
+      window.title_match !== undefined && !['exact', 'contains', 'regex', 'any'].includes(String(window.title_match))) {
+      throw new McpAccessProtocolError('MCP 窗口分组范围无效')
+    }
+    ids.add(scope_id)
+    return { scope_id, scope_name: optionalString(window.scope_name), title: window.title, mode,
+      application_id: optionalString(window.application_id), title_match: optionalString(window.title_match) }
+  })
+}
 function validateDeleteApproval(operation: Pick<McpApprovalOperation,
   'recursive' | 'top_level_count' | 'file_count' | 'directory_count' | 'symlink_count' | 'item_count' | 'total_bytes' | 'remote_paths'
 >) {
@@ -374,5 +440,7 @@ const approvalOperationMissingMessage: Record<Exclude<McpApprovalKind, 'command'
   files: 'MCP 文件管理审批操作缺失',
   remoteops: 'MCP 远程运维审批操作缺失',
   forwarding: 'MCP 端口转发审批操作缺失',
+  mount: 'MCP 挂载审批操作缺失',
+  environment: 'MCP 执行环境审批操作缺失',
   snippet: 'MCP 代码片段审批操作缺失',
 }

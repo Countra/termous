@@ -229,6 +229,21 @@ test('缓存出现冲突也不能把网络失败误判为冲突结果', async ()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
+test('本机连接仍在引用共享配置时提示解除引用并禁用采用云端删除', async () => {
+  const f = setup({ ...status, confirmed: true })
+  vi.mocked(f.api.preview).mockResolvedValue({ ...preview, blocked: true })
+  vi.mocked(f.api.conflicts).mockResolvedValue([{
+    id: 'dependency', dataset: 'credentials', object_id: 'shared', name: '共享凭据',
+    local_deleted: false, remote_deleted: true, reason: 'device_connection_dependency',
+  }])
+  render(f.view())
+  const dialog = await openPreview()
+  await waitFor(() => expect(dialog.getByText(/该配置仍被本机连接使用/)).toBeVisible())
+  expect(dialog.getByRole('button', { name: '保留本地' })).toBeEnabled()
+  expect(dialog.getByRole('button', { name: '采用云端' })).toBeDisabled()
+  expect(dialog.getByRole('button', { name: '确认同步' })).toBeDisabled()
+})
+
 test('确认失败后必须重新预览，不能重复提交失效的预览', async () => {
   const f = setup()
   vi.mocked(f.api.confirm).mockRejectedValueOnce(new TermousApiError('预览已变化', 'CLOUD_STALE', 409))

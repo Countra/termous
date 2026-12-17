@@ -34,7 +34,7 @@ function toInput(input: FileAccessProfileEditorDraft): FileAccessProfileCreateIn
 
 export const ftpEditor: FileAccessProfileEditorDefinition = {
   engine: 'ftp', configVersion: 1, label: 'FTP', Editor: FTPProfileEditor,
-  createDraft: (hostId) => ({ engine: 'ftp', host_id: hostId, name: 'FTP', host: '', port: 21, security: 'explicit_tls', username: '', password: '', password_configured: false, root_path: '/' }),
+  createDraft: (hostId, _sshProfiles, defaultAddress = '') => ({ engine: 'ftp', host_id: hostId, name: 'FTP', host: defaultAddress, port: 21, security: 'explicit_tls', username: '', password: '', password_configured: false, root_path: '/' }),
   editDraft: (profile) => {
     const config = profile.config
     if (!profile.host_id || profile.engine !== 'ftp' || profile.engine_config_version !== 1 || typeof config.host !== 'string' || typeof config.username !== 'string'

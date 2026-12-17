@@ -69,9 +69,10 @@ it('独立出去后的占位页可返回远程桌面，保留会话和独立窗�
     expect(bridge.open).toHaveBeenCalledOnce()
     fireEvent.click(within(placeholder).getByRole('button', { name: 'desktopWorkflow.backToDesktop' }))
     fireEvent.click(within(child.container).getByRole('button', { name: 'desktopWorkflow.window.return' }))
-    await waitFor(() => expect(bridge.close).toHaveBeenCalledOnce())
+    await waitFor(() => expect(detached).toHaveBeenLastCalledWith(false))
+    expect(bridge.close).toHaveBeenCalledOnce()
+    expect(placeholder).not.toBeInTheDocument()
     expect(within(host.container).getByRole('button', { name: 'desktopWorkflow.editName' })).toHaveTextContent('桌面继续使用时的草稿')
     expect(desktop).not.toBeVisible()
-    expect(detached).toHaveBeenLastCalledWith(false)
   } finally { child.unmount(); host.unmount(); client.dispose() }
 })

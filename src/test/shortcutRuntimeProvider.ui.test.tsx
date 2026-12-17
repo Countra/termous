@@ -3,6 +3,8 @@ import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { ShortcutRuntimeProvider } from '#app/shortcut-runtime'
 import {
+  createShortcutChord,
+  setShortcutBindingOverride,
   useShortcutRuntime,
   type ShortcutSettings,
   type ShortcutRuntimeContextValue,
@@ -64,6 +66,7 @@ describe('快捷键运行时 Provider 合同', () => {
       expect(initial).toBeDefined()
       expect(initial?.platform).toBe('darwin')
       expect(initial?.labels.get('app.host_launcher.open')).toEqual(['⌃⇧H'])
+      expect(initial?.labels.get('terminal.completion.accept')).toEqual(['Tab'])
       expect(initial?.bindingSignatures.get('app.host_launcher.open')).toBe(
         'control+shift|KeyH',
       )
@@ -110,6 +113,22 @@ describe('快捷键运行时 Provider 合同', () => {
           key: 'j',
           metaKey: true,
         }).actionId).toBe('app.host_launcher.open')
+
+        const importedSettings = {
+          ...customizedSettings,
+          overrides: setShortcutBindingOverride(customizedSettings, 'app.host_launcher.open', [
+            createShortcutChord('Tab', 'Tab'),
+            createShortcutChord('KeyJ', 'j', ['primary']),
+          ]),
+        }
+        rerender(tree(importedSettings))
+        const imported = snapshots[snapshots.length - 1]
+        expect(imported?.labels.get('app.host_launcher.open')).toEqual(['⌘J'])
+        expect(imported?.bindingSignatures.get('app.host_launcher.open')).toBe('meta|KeyJ')
+        expect(runtime.dispatch({ type: 'keydown', code: 'Tab', key: 'Tab' })).toEqual({
+          result: 'fallthrough',
+          reason: 'guarded',
+        })
       } finally {
         disposeHandler()
         disposeContext()

@@ -364,6 +364,9 @@ function normalizePreferencesPatch(patch: UpdatePreferencesPatch) {
   if (typeof patch.automatic_download === 'boolean') {
     normalized.automatic_download = patch.automatic_download
   }
+  if (patch.release_channel === 'stable' || patch.release_channel === 'beta') {
+    normalized.release_channel = patch.release_channel
+  }
   if (
     patch.check_interval === 'startup'
     || patch.check_interval === 'daily'

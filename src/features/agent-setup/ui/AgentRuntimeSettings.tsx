@@ -2,6 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { AgentHostDesktopSettings } from './AgentHostDesktopSettings'
+import { AgentEnvironmentSettings, AgentMountSettings } from './AgentResourcePermissions'
 import { useSettingsEditor } from '#entities/settings'
 import { ConfirmDialog, SettingsSaveBar } from '#shared/ui'
 import type { AgentSetupController } from '../model/useAgentSetupController'
@@ -37,6 +38,8 @@ export function AgentRuntimeSettings({ runtime, onErrorVisibilityChange }: { run
       models={runtime.models} busy={editor.busy} onChange={editor.change} />
     <AgentBehaviorSettings editor={editor} policyAvailable={Boolean(runtime.readiness?.mcp_policy)} />
     <AgentHostDesktopSettings editor={editor} available={Boolean(runtime.readiness?.mcp_policy?.host_desktop)} />
+    {runtime.readiness?.mcp_policy?.mounts && <AgentMountSettings editor={editor} />}
+    {runtime.readiness?.mcp_policy?.environments && <AgentEnvironmentSettings editor={editor} />}
     <AgentExecutionBudgetSettings editor={editor} />
     {editor.conflict && <Alert type="warning" showIcon title={t('settings.agent.conflict.title')}
       description={<>{t('settings.agent.conflict.defaultsDescription')}

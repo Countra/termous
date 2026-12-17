@@ -5,12 +5,14 @@ import { useTranslation } from 'react-i18next'
 import type { CodingAgentAction, CodingAgentCommand } from '#common/coding-agent'
 import { TermousApiError } from '#shared/api'
 import { ConfirmDialog, contextActionMenuPopupClassName } from '#shared/ui'
+import { codingAgentFeedback, type CodingAgentFeedback } from '../../../model/feedback'
 import { CodingAgentPendingOperation } from '../../../model/operation'
 import type { useCodingAgentQueue } from '../../../model/useCodingAgentQueue'
 import { projectUserMessage } from '../../../model/userMessage'
 import { CodingAgentAttachmentImage } from '../../attachments/CodingAgentAttachmentImage'
 import { CodingAgentPathAttachment } from '../../attachments/CodingAgentPathAttachment'
 import { InlineTextFile } from '../../attachments/InlineTextFile'
+import { CodingAgentFeedbackNotice } from '../../primitives/CodingAgentFeedbackNotice'
 import styles from './CodingAgentQueue.module.scss'
 
 type Target = { id: string; edge: 'before' | 'after' }
@@ -33,7 +35,7 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
 }) {
   const { t } = useTranslation()
   const [confirmStart, setConfirmStart] = useState(false)
-  const [failure, setFailure] = useState('')
+  const [failure, setFailure] = useState<CodingAgentFeedback>()
   const [operation, setOperation] = useState<QueueAction>()
   const submitting = useRef(false)
   const dragId = useRef<string | undefined>(undefined)
@@ -51,12 +53,12 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
     if (!send || !permits(action) || locked || submitting.current) return
     submitting.current = true
     setOperation(action)
-    setFailure('')
+    setFailure(undefined)
     try {
       await send(action, body)
     } catch (cause) {
       // 待确认操作统一从工作区对账。
-      if (!(cause instanceof CodingAgentPendingOperation)) setFailure(cause instanceof Error ? cause.message : String(cause))
+      if (!(cause instanceof CodingAgentPendingOperation)) setFailure(codingAgentFeedback(cause, action))
       if (action === 'queue-delete' && cause instanceof TermousApiError && cause.code === 'CODING_AGENT_CONFLICT') {
         queue.retry()
       }
@@ -90,10 +92,15 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
     return { id, edge: event.clientY < rect.top + rect.height / 2 ? 'before' : 'after' }
   }
 
-  const hasReadError = !!queue.error
-  if (!items.length && !queue.page?.next_cursor && !failure && !hasReadError) return null
+  const notices = <>
+    {failure && <CodingAgentFeedbackNotice feedback={failure} dismiss={() => setFailure(undefined)} />}
+    {queue.error && <CodingAgentFeedbackNotice type="warning" feedback={{ operation: 'queue_read', message: queue.error }}
+      action={<Button size="small" disabled={queue.loading} onClick={queue.retry}>{t('codingAgent.diagnostic.retryRead')}</Button>} />}
+  </>
+  if (!items.length && !queue.page?.next_cursor) return notices
 
   return <section className={styles.queue} aria-label={t('codingAgent.queueTitle')} aria-busy={!!operation || undefined}>
+    {notices}
     {canStart && <header className={styles['resume-bar']}>
       <span className={styles['resume-status']}><Pause size={13} aria-hidden="true" />{t('codingAgent.queueWaiting')}</span>
       <Button className={styles['resume-action']} size="small" type="text" icon={<Play size={12} aria-hidden="true" />}
@@ -145,7 +152,7 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
               {permits('queue-update') && <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: contextActionMenuPopupClassName }}
                 menu={{ items: menu, onClick: () => {
                   if (locked || !editable) return
-                  setFailure('')
+                  setFailure(undefined)
                   onEdit?.(item)
                 } }}>
                 <Button type="text" size="small" disabled={locked} aria-label={t('codingAgent.queueActions')}
@@ -161,11 +168,6 @@ export function CodingAgentQueue({ queue, disabled, pending, running, editingId,
         </li>
       })}
     </ol>
-    {failure && <p className={styles.notice} role="alert">{failure}</p>}
-    {hasReadError && <div className={styles.footer}>
-      <span className={styles.notice} role="status">{queue.error}</span>
-      <Button size="small" type="text" onClick={queue.retry}>{t('codingAgent.retry')}</Button>
-    </div>}
     {queue.page?.next_cursor && <div className={styles.footer}>
       <Button size="small" type="text" loading={queue.loading} disabled={!!queue.error}
         onClick={() => void queue.more()}>{t('codingAgent.more')}</Button>

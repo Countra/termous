@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
-import { screenAnalysisDefaults, type AnalysisRecord } from '#common/contracts'
+import { screenAnalysisDefaults, type AnalysisRecord, type HostDesktopTarget } from '#common/contracts'
 import type { Definition, Run, Script, WorkflowGateway } from '#entities/desktop-workflow'
 import type { RemoteDesktopAccessProfile, RemoteDesktopSession } from '#entities/remote-desktop'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -13,6 +13,7 @@ import { WorkflowExecution } from '../model/workspace/WorkflowExecution'
 import type { WorkflowProfile, WorkflowSession } from '../model/workspace/types'
 import { ParameterDialog } from './editor/ParameterDialog'
 import { ScreenshotEditor } from './editor/ScreenshotEditor'
+import { StepProperties } from './editor/StepProperties'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 class SocketFixture {
@@ -22,7 +23,7 @@ class SocketFixture {
   close() {}
 }
 function gateway(): WorkflowGateway {
-  return { list: vi.fn().mockResolvedValue([]), listRuns: vi.fn().mockResolvedValue([]), get: vi.fn(), save: vi.fn(), remove: vi.fn(), versions: vi.fn(), restore: vi.fn(), validate: vi.fn().mockResolvedValue([]), upload: vi.fn(), asset: vi.fn(), ocrDefaults: vi.fn().mockResolvedValue({text_confidence:.5,ocr_max_side:1600}), previewOCR: vi.fn(), ocrReport: vi.fn(), openPreview: vi.fn(), closePreview: vi.fn(), capture: vi.fn(), match: vi.fn(), validateAnalysisAction: vi.fn(), analysisFull: vi.fn(), renderAnalysisImage: vi.fn(), submitAnalysis: vi.fn(), getAnalysis: vi.fn(), listAnalyses: vi.fn(), cancelAnalysis: vi.fn(), clearAnalyses: vi.fn(), analysisElements: vi.fn(), analysisElement: vi.fn(), analysisSpans: vi.fn(), analysisSpan: vi.fn(), analysisGeometry: vi.fn(), analysisDiagnostics: vi.fn(), exportAnalysis: vi.fn(), analysisStorage: vi.fn(), analysisImage: vi.fn(), deleteAnalysis: vi.fn().mockResolvedValue(undefined), run: vi.fn(), start: vi.fn(), control: vi.fn(), eventsURL: () => 'ws://127.0.0.1/events' }
+  return { list: vi.fn().mockResolvedValue([]), listRuns: vi.fn().mockResolvedValue([]), get: vi.fn(), save: vi.fn(), remove: vi.fn(), versionHistory: vi.fn(), version: vi.fn(), deleteVersions: vi.fn(), runDefinition: vi.fn(), restore: vi.fn(), validate: vi.fn().mockResolvedValue([]), upload: vi.fn(), asset: vi.fn(), ocrDefaults: vi.fn().mockResolvedValue({text_confidence:.5,ocr_max_side:1600}), previewOCR: vi.fn(), ocrReport: vi.fn(), openPreview: vi.fn(), closePreview: vi.fn(), capture: vi.fn(), match: vi.fn(), validateAnalysisAction: vi.fn(), analysisFull: vi.fn(), renderAnalysisImage: vi.fn(), submitAnalysis: vi.fn(), getAnalysis: vi.fn(), listAnalyses: vi.fn(), cancelAnalysis: vi.fn(), clearAnalyses: vi.fn(), analysisElements: vi.fn(), analysisElement: vi.fn(), analysisSpans: vi.fn(), analysisSpan: vi.fn(), analysisGeometry: vi.fn(), analysisDiagnostics: vi.fn(), exportAnalysis: vi.fn(), analysisStorage: vi.fn(), analysisImage: vi.fn(), deleteAnalysis: vi.fn().mockResolvedValue(undefined), run: vi.fn(), start: vi.fn(), control: vi.fn(), eventsURL: () => 'ws://127.0.0.1/events' }
 }
 const wrapper = ({ children }: { children: React.ReactNode }) => <ConfigProvider theme={{ token: { motion: false } }}><App>{children}</App></ConfigProvider>
 
@@ -54,6 +55,175 @@ function RunReport({ gateway, id, revision, active = true, onView }: { gateway: 
 }
 
 describe('桌面脚本手动管理', () => {
+  it('切换流程只标记目标条目，保留当前内容并忽略被替换的请求', async () => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    const scripts: Script[] = ['巡检流程', '对账流程', '归档流程'].map((name, index) => ({
+      id: String(index), name, description: '', tags: [], revision: 1, created_at: '', updated_at: '',
+    }))
+    const detail = (script: Script): Awaited<ReturnType<WorkflowGateway['get']>> => ({
+      script, version: { script_id: script.id, number: 1, created_at: '', definition: { schema_version: 1, parameters: [], steps: [] } },
+    })
+    let finishSecond!: () => void
+    let finishThird!: () => void
+    const second = new Promise<ReturnType<typeof detail>>(resolve => { finishSecond = () => resolve(detail(scripts[1])) })
+    const third = new Promise<ReturnType<typeof detail>>(resolve => { finishThird = () => resolve(detail(scripts[2])) })
+    vi.mocked(api.list).mockResolvedValue(scripts)
+    vi.mocked(api.get).mockResolvedValueOnce(detail(scripts[0])).mockReturnValueOnce(second).mockReturnValueOnce(third)
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      const firstRow = await screen.findByRole('button', { name: '巡检流程' })
+      fireEvent.click(firstRow)
+      const previousTitle = await screen.findByRole('heading', { name: '巡检流程' })
+      fireEvent.click(firstRow)
+      expect(api.get).toHaveBeenCalledTimes(1)
+      const save = screen.getByRole('button', { name: 'desktopWorkflow.save' })
+      const secondRow = screen.getByRole('button', { name: '对账流程' })
+      const thirdRow = screen.getByRole('button', { name: '归档流程' })
+      fireEvent.click(secondRow)
+      expect(secondRow).toHaveAttribute('aria-busy', 'true')
+      expect(firstRow).toHaveAttribute('aria-current', 'true')
+      expect(thirdRow).toBeEnabled()
+      expect(save.classList.contains('ant-btn-loading')).toBe(false)
+      fireEvent.click(secondRow)
+      expect(api.get).toHaveBeenCalledTimes(2)
+
+      fireEvent.click(thirdRow)
+      expect(vi.mocked(api.get).mock.calls[1][1]?.aborted).toBe(true)
+      expect(thirdRow).toHaveAttribute('aria-busy', 'true')
+      await act(async () => finishSecond())
+      expect(previousTitle).toBeInTheDocument()
+      expect(thirdRow).toHaveAttribute('aria-busy', 'true')
+
+      await act(async () => finishThird())
+      expect(await screen.findByRole('heading', { name: '归档流程' })).toBeInTheDocument()
+      expect(thirdRow).toHaveAttribute('aria-current', 'true')
+      expect(thirdRow).not.toHaveAttribute('aria-busy')
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
+  it.each([1, 4] as const)('Schema v%i 只提供兼容的窗口分组升级', async schemaVersion => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    api.elements = {
+      sources: vi.fn().mockResolvedValue([]), open: vi.fn(), close: vi.fn(), capture: vi.fn(), inspect: vi.fn(),
+      resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+    }
+    const step: Definition['steps'][number] = schemaVersion === 1
+      ? { id: 'input', kind: 'keyboard.key', name: '按键', action: { code: 'Enter' } }
+      : { id: 'element', kind: 'element.action', name: '后台点击', action: {},
+        element: { selector: { role: 'button', name: '确定' }, action: { kind: 'click' } } }
+    const script: Script = { id: 'window-upgrade', name: '原有工作流', description: '', tags: [], revision: 1, created_at: '', updated_at: '' }
+    vi.mocked(api.list).mockResolvedValue([script])
+    vi.mocked(api.get).mockResolvedValue({ script, version: { script_id: script.id, number: 1, created_at: '',
+      definition: { schema_version: schemaVersion, parameters: [], steps: [step] } } })
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /原有工作流/ }))
+      const chain = await screen.findByRole('region', { name: 'desktopWorkflow.steps' })
+      fireEvent.click(within(chain).getByRole('button', { name: 'desktopWorkflow.addStep' }))
+      const menu = await screen.findByRole('menu')
+      const windowItem = 'desktopWorkflow.kinds.window_scope'
+      if (schemaVersion === 1) {
+        expect(within(menu).getByRole('menuitem', { name: 'desktopWorkflow.kinds.keyboard_key' })).not.toHaveAttribute('aria-disabled', 'true')
+        expect(within(menu).queryByRole('menuitem', { name: windowItem })).not.toBeInTheDocument()
+        return
+      }
+      fireEvent.click(within(menu).getByRole('menuitem', { name: windowItem }))
+      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.moreActions' }))
+      fireEvent.click(await screen.findByText('desktopWorkflow.validate'))
+      await waitFor(() => expect(api.validate).toHaveBeenCalledWith(expect.objectContaining({
+        schema_version: 5,
+        steps: [expect.objectContaining({ kind: 'window.scope', steps: [step] }),
+          expect.objectContaining({ kind: 'window.scope', steps: [] })],
+      })))
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
+  it('普通窗口步骤默认显示目标截图，选中控件步骤才自动分析', async () => {
+    vi.stubGlobal('WebSocket', SocketFixture)
+    const api = gateway()
+    const target: HostDesktopTarget = { kind: 'host_desktop', instance_id: 'core', host: { id: 'window', kind: 'window', generation: 1, title: '目标文档' } }
+    const script: Script = { id: 'window-preview', name: '窗口预览流程', description: '', tags: [], revision: 1, created_at: '', updated_at: '' }
+    const definition: Definition = { schema_version: 6, parameters: [], steps: [{
+      id: 'group', kind: 'window.scope', name: '目标窗口组', action: {}, window_rule: { application_id: 'editor', title_match: 'any' },
+      steps: [
+        { id: 'activate', kind: 'window.activate', name: '聚焦目标', action: {} },
+        { id: 'wait', kind: 'delay', name: '等待目标', action: {}, delay_ms: 100 },
+        { id: 'read', kind: 'element.read', name: '读取目标控件', action: {}, element: { selector: { role: 'button', name: '保存' } } },
+      ],
+    }] }
+    vi.mocked(api.list).mockResolvedValue([script])
+    vi.mocked(api.get).mockResolvedValue({ script, version: { script_id: script.id, number: 1, created_at: '', definition } })
+    vi.mocked(api.openPreview).mockResolvedValue({ id: 'screenshot-preview', state: 'ready' })
+    vi.mocked(api.closePreview).mockResolvedValue(undefined)
+    vi.mocked(api.capture).mockResolvedValue({
+      blob: new Blob(['截图'], { type: 'image/png' }),
+      metadata: { width: 800, height: 600, desktop_width: 800, desktop_height: 600, connection_generation: 1, display_epoch: 1,
+        frame_sequence: 1, region: { x: 0, y: 0, width: 800, height: 600 }, captured_at: '' },
+    })
+    const open = vi.fn(async () => ({ id: 'element-preview', state: 'ready' }))
+    const inspect = vi.fn(async () => ({ nodes: [], truncated: false }))
+    api.elements = {
+      sources: vi.fn().mockResolvedValue([{ target, name: '目标文档', read_only: false }]),
+      resolveWindows: vi.fn().mockResolvedValue([{ scope_id: 'group', state: 'matched', selected: { target } }]),
+      open, inspect, close: vi.fn().mockResolvedValue(undefined), capture: vi.fn().mockRejectedValue(new Error('无图像')),
+      resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+    }
+    const view = render(<WorkflowWorkspace gateway={api} sessions={[]} profiles={[]} onDirtyChange={vi.fn()} onViewDesktop={vi.fn()} />, { wrapper })
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /窗口预览流程/ }))
+      fireEvent.click(await screen.findByRole('button', { name: /^目标窗口组/ }))
+      const frame = await screen.findByRole('img', { name: 'desktopWorkflow.readonlyScreen' })
+      for (const name of [/^聚焦目标/, /^等待目标/]) {
+        fireEvent.click(screen.getByRole('button', { name }))
+        expect(screen.getByRole('img', { name: 'desktopWorkflow.readonlyScreen' })).toHaveAttribute('src', frame.getAttribute('src'))
+      }
+      expect(api.openPreview).toHaveBeenCalledExactlyOnceWith('', 0, target)
+      expect(api.capture).toHaveBeenCalledExactlyOnceWith('screenshot-preview', expect.any(AbortSignal))
+      expect(screen.getByRole('button', { name: 'desktopWorkflow.windows.analyzeControls' })).toBeEnabled()
+      expect(open).not.toHaveBeenCalled()
+      expect(inspect).not.toHaveBeenCalled()
+
+      fireEvent.click(screen.getByRole('button', { name: /^读取目标控件/ }))
+      await waitFor(() => expect(inspect).toHaveBeenCalledOnce())
+      expect(open).toHaveBeenCalledExactlyOnceWith(target)
+      expect(api.closePreview).toHaveBeenCalledExactlyOnceWith('screenshot-preview')
+    } finally { view.unmount(); vi.unstubAllGlobals() }
+  })
+
+  it('控件设值只接受字符串参数绑定', async () => {
+    const onChange = vi.fn()
+    render(<StepProperties step={{ id: 'write-text', name: '', kind: 'element.action', action: {},
+      element: { selector: { role: 'textfield', name: '编辑器' }, action: { kind: 'set_value', value: '默认值' } } }}
+      parameters={[{ id: 'text', name: '字符串参数', type: 'string' }, { id: 'count', name: '数字参数', type: 'number' }]}
+      onChange={onChange} />, { wrapper })
+    fireEvent.click(screen.getByRole('button', { name: /desktopWorkflow.bindings/ }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'desktopWorkflow.fields.element_value' }))
+    fireEvent.click(await screen.findByText('字符串参数'))
+    expect(screen.queryByText('数字参数')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
+      bindings: { element_value: 'text' },
+      element: { selector: { role: 'textfield', name: '编辑器' }, action: { kind: 'set_value', value: undefined } },
+    }))
+  })
+
+  it('后台选择选项可绑定字符串，绑定后清除旧字面量', async () => {
+    const onChange = vi.fn()
+    render(<StepProperties step={{ id: 'choose', name: '', kind: 'element.action', action: {}, element: {
+      selector: { role: 'combobox', name: '语言' }, action: { kind: 'select', option: '默认语言' },
+    } }} parameters={[{ id: 'chosen', name: '语言参数', type: 'string' }, { id: 'number', name: '数字参数', type: 'number' }]}
+      onChange={onChange} />, { wrapper })
+    expect(screen.getByRole('textbox', { name: 'desktopWorkflow.elements.option' })).toHaveValue('默认语言')
+    fireEvent.click(screen.getByRole('button', { name: /desktopWorkflow.bindings/ }))
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'desktopWorkflow.fields.element_option' }))
+    fireEvent.click(await screen.findByText('语言参数'))
+    expect(screen.queryByText('数字参数')).not.toBeInTheDocument()
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ bindings: { element_option: 'chosen' }, element: {
+      selector: { role: 'combobox', name: '语言' }, action: { kind: 'select', option: undefined },
+    } }))
+  })
+
   it('从工作区进入分析记录，无桌面连接也能通过控制器加载列表和详情', async () => {
     vi.stubGlobal('WebSocket', SocketFixture)
     const api = gateway()
@@ -163,7 +333,7 @@ describe('桌面脚本手动管理', () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' }), { target: { value: '新步骤名称' } })
       fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseProperties' }))
       expect(screen.queryByRole('textbox', { name: 'desktopWorkflow.stepName' })).not.toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.properties' }))
+      fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
       expect(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' })).toHaveValue('新步骤名称')
       expect(api.get).toHaveBeenCalledTimes(1)
     } finally { view.unmount(); vi.unstubAllGlobals() }

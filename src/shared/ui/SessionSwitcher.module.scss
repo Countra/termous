@@ -1,0 +1,96 @@
+.menu :global(.ant-dropdown-menu) {
+  width: min(320px, calc(100vw - 24px));
+}
+
+.item {
+  display: grid;
+  min-width: 0;
+  min-height: 36px;
+  grid-template-areas:
+    'icon name status check'
+    'icon detail detail detail';
+  grid-template-columns: 22px minmax(0, 1fr) fit-content(42%) 14px;
+  align-items: center;
+  gap: 1px 8px;
+}
+
+.icon {
+  display: grid;
+  grid-area: icon;
+  place-items: center;
+  color: color-mix(in srgb, var(--text-secondary) 88%, var(--text-muted));
+}
+
+.name,
+.profile,
+.context {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  grid-area: name;
+  font-weight: 600;
+  line-height: 18px;
+}
+
+.detail {
+  display: flex;
+  min-width: 0;
+  grid-area: detail;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.context {
+  max-width: 55%;
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.status {
+  --session-state-tone: var(--text-secondary);
+
+  display: inline-flex;
+  min-width: 0;
+  grid-area: status;
+  justify-self: end;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--session-state-tone) 11%, transparent);
+  color: var(--session-state-tone);
+  padding: 3px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+
+  &::before {
+    width: 5px;
+    height: 5px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: currentcolor;
+    content: '';
+  }
+
+  &[data-status='connected'] { --session-state-tone: var(--success); }
+  &[data-status='failed'] { --session-state-tone: var(--danger); }
+
+  &[data-status='connecting'],
+  &[data-status='reconnecting'],
+  &[data-status='waiting_trust'],
+  &[data-status='waiting_host_trust'] { --session-state-tone: var(--warning); }
+}
+
+.check {
+  grid-area: check;
+  color: var(--accent);
+}

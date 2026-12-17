@@ -12,6 +12,7 @@ import type {
 
 interface FileAccessProfileEditorProps {
   mode: 'create' | 'edit'
+  defaultAddress?: string
   draft: FileAccessProfileEditorDraft
   sshProfiles: SSHAccessProfile[]
   errors?: FileAccessProfileEditorErrors
@@ -21,6 +22,7 @@ interface FileAccessProfileEditorProps {
 
 export function FileAccessProfileEditor({
   mode,
+  defaultAddress,
   draft,
   sshProfiles,
   errors,
@@ -43,7 +45,7 @@ export function FileAccessProfileEditor({
       }))}
       onChange={(engine) => {
         const nextDefinition = getFileAccessProfileEditor(engine)
-        const next = nextDefinition?.createDraft(draft.host_id, sshProfiles)
+        const next = nextDefinition?.createDraft(draft.host_id, sshProfiles, defaultAddress)
         const defaultName = definition.createDraft(draft.host_id, sshProfiles).name
         if (next) onChange({ ...next, name: draft.name === defaultName ? next.name : draft.name })
       }}

@@ -107,7 +107,6 @@
 }
 .global-link { color: var(--text-secondary); }
 .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; min-width: 0; gap: 8px; margin-inline-start: auto; }
-.feedback { flex: 0 0 100%; max-height: min(80px, 20dvh); overflow: auto; overflow-wrap: anywhere; }
 
 @media (width <= 640px) {
   .header:global(.ant-modal-header) { padding: 16px 48px 16px 16px; }

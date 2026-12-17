@@ -265,6 +265,22 @@
   }
 }
 
+@container style(--profile-editor-layout: embedded) {
+  .form { padding: 0; }
+
+  .sections,
+  .identity {
+    max-width: none;
+    grid-template-columns: minmax(0, 1fr);
+    margin-inline: 0;
+  }
+
+  .identity { gap: 0; }
+  .identity > .section-heading { margin-bottom: 14px; padding-top: 0; }
+  .identity-grid { grid-template-columns: minmax(0, 1fr); }
+  .viewer-section { grid-area: auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .field :global(.ant-input),
   .field :global(.ant-input-number),

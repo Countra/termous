@@ -82,7 +82,7 @@ export function agentResourceBindingKey(binding: AgentResourceBinding | null | u
   }
   return JSON.stringify([
     binding.kind, resourceReferenceId(resourceReference(binding)), binding.host_id, binding.ssh_profile_id,
-    binding.platform, binding.bound_at,
+    binding.platform, binding.bound_at, binding.environment_preset_id, binding.environment_preset_revision,
   ])
 }
 

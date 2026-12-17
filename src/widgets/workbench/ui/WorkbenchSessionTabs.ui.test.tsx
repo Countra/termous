@@ -47,7 +47,7 @@ vi.mock('antd', async (importOriginal) => ({
   Popover: ({ children }: { children?: ReactNode }) => <>{children}</>,
 }))
 
-vi.mock('#features/hosts', () => ({ SessionQuickConnect: () => null }))
+vi.mock('#features/hosts', () => ({ SessionProfileQuickConnect: () => null }))
 
 vi.mock('#shared/ui', async (importOriginal) => ({
   ...await importOriginal<typeof import('#shared/ui')>(),
@@ -205,19 +205,18 @@ function createTabs(
     <WorkbenchSessionTabs
       sessions={sessions}
       hosts={overrides.hosts ?? []}
+      hostAssets={[]}
+      sshAccessProfiles={[]}
+      active
       activeSessionId={sessions[0]?.id}
       actionBusy={overrides.actionBusy ?? false}
       preferences={{}}
       closingSessionIds={new Set()}
       colorSessionId={null}
       draggingSessionId={null}
-      quickConnectOpen={false}
-      quickConnectQuery=""
       suppressNextClickRef={{ current: false }}
       getHostIconUrl={(iconId) => `/icons/${iconId}`}
       resolveTitle={(session) => session.id}
-      onQuickConnectOpenChange={vi.fn()}
-      onQuickConnectQueryChange={vi.fn()}
       onQuickConnect={vi.fn(async () => undefined)}
       onOpenConnectionLauncher={vi.fn()}
       onMenuAction={overrides.onMenuAction ?? vi.fn<(action: SessionTabMenuAction, session: Session) => void>()}

@@ -13,6 +13,9 @@ export function revisionRecovery(name: string, args: Arguments): ToolRecovery {
   if (name.startsWith('termous.snippets.') && typeof args.snippet_id === 'string') return {
     kind: 'reread', tool: 'termous.snippets.get', arguments: { snippet_id: args.snippet_id },
   }
+  if (name === 'termous.mounts.profiles.update' && typeof args.profile_id === 'string') return {
+    kind: 'reread', tool: 'termous.mounts.profiles.get', arguments: { profile_id: args.profile_id },
+  }
   if (name.startsWith('termous.remoteops.crontab.')) return {
     kind: 'reread', tool: 'termous.remoteops.crontab.get', arguments: typeof args.session_id === 'string' ? { session_id: args.session_id } : {},
   }
@@ -30,7 +33,8 @@ export function revisionConflictNavigation(name: string, code: unknown, input: u
   if (!isRecord(input)) return undefined
   let recovery: ToolRecovery | undefined
   if (code === 'desktop_workflow_revision_conflict' && name.startsWith('termous.desktop_workflows.')
-    || code === 'CRONTAB_CONFLICT' && name.startsWith('termous.remoteops.crontab.')) recovery = revisionRecovery(name, input)
+    || code === 'CRONTAB_CONFLICT' && name.startsWith('termous.remoteops.crontab.')
+    || code === 'MCP_REVISION_CONFLICT' && name === 'termous.mounts.profiles.update') recovery = revisionRecovery(name, input)
   if (code === 'SFTP_TEXT_CONFLICT' && name === 'termous.files.save_text') recovery = {
     kind: 'reread', tool: 'termous.files.read_text', arguments: { file_session_id: input.file_session_id, path: input.path },
   }

@@ -9,6 +9,7 @@ import {
 } from 'electron'
 import type { AppExitCoordinator } from './appExitCoordinator'
 import { AutomaticUpdateRetryPolicy } from './updateAutomaticCheckPolicy'
+import { localUpdateDay, reminderChoice, updateReminderKey } from './updateReminder'
 import {
   UpdateManager,
   UpdateOperationError,
@@ -76,7 +77,11 @@ export class ApplicationUpdateRuntime {
   private installSummaryExpiryTimer: NodeJS.Timeout | null = null
   private automaticCheckAttempted = false
   private automaticCheckInFlight = false
+  private reminderArmed = false
+  private pendingReminder: string | null = null
+  private lastReminder: string | null = null
   private manualCheckInFlight = false
+  private switchingChannel = false
   private manualCheckPromise: Promise<UpdateSnapshot> | null = null
   private readonly automaticCheckRetry = new AutomaticUpdateRetryPolicy()
   private mainSummaryWindow: BrowserWindow | null = null
@@ -165,6 +170,8 @@ export class ApplicationUpdateRuntime {
   }
 
   openWindow() {
+    this.reminderArmed = false
+    this.pendingReminder = null
     void this.requestFreshInstallSummary().catch(() => {
       // 主窗口尚未完成初始化时仍允许打开关于窗口，由界面展示摘要未就绪状态。
     })
@@ -216,7 +223,11 @@ export class ApplicationUpdateRuntime {
         invalidate()
       }
     }
+    const onFocus = () => {
+      if (isCurrentBinding()) this.showPendingReminder()
+    }
     const disposeBinding = () => {
+      target.removeListener('focus', onFocus)
       contents.removeListener('did-start-navigation', handleNavigationStart)
       contents.removeListener('did-finish-load', activate)
       contents.removeListener('render-process-gone', invalidate)
@@ -242,6 +253,7 @@ export class ApplicationUpdateRuntime {
     contents.on('unresponsive', invalidate)
     contents.on('responsive', activate)
     contents.once('destroyed', disposeBinding)
+    target.on('focus', onFocus)
     target.once('closed', disposeBinding)
     this.mainSummaryWindowCleanup = disposeBinding
   }
@@ -277,14 +289,40 @@ export class ApplicationUpdateRuntime {
 
   async updatePreferences(patch: unknown) {
     const previous = this.manager.getSnapshot().preferences
-    const preferences = await this.preferencesStore.update(patch)
-    const snapshot = this.manager.setPreferences(preferences)
-    if (preferences.automatic_check !== previous.automatic_check || preferences.check_interval !== previous.check_interval) {
-      this.automaticCheckAttempted = false
-      this.automaticCheckRetry.reset()
+    const changing = !!patch && typeof patch === 'object' && 'release_channel' in patch
+      && patch.release_channel !== (previous.release_channel ?? 'stable')
+    if (this.switchingChannel || (changing && (this.manualCheckInFlight || this.automaticCheckInFlight ||
+      ['downloading', 'checking', 'preparing_install', 'installing'].includes(this.manager.getSnapshot().phase)))) {
+      throw new Error('SETTINGS_BUSY')
     }
-    this.scheduleAutomaticCheck()
-    return snapshot.preferences
+    if (changing) {
+      this.switchingChannel = true
+      this.clearAutomaticCheckTimer()
+    }
+    try {
+      const preferences = await this.preferencesStore.update(patch)
+      const snapshot = this.manager.setPreferences(preferences)
+      if (changing) {
+        try {
+          await this.options.engine.discardPendingUpdate?.()
+        } catch {
+          this.options.logger?.error('update_channel_cache_cleanup_failed')
+        }
+      }
+      // 调整运行期间的复查频率不等同于重新启动，保留当前检查和失败退避。
+      if (preferences.automatic_check !== previous.automatic_check || changing) {
+        this.automaticCheckAttempted = false
+        this.automaticCheckRetry.reset()
+      }
+      if (changing && !this.disposed) {
+        this.switchingChannel = false
+        void this.requestManualCheck().catch(() => this.options.logger?.error('update_channel_check_failed'))
+      }
+      return snapshot.preferences
+    } finally {
+      if (changing) this.switchingChannel = false
+      this.scheduleAutomaticCheck()
+    }
   }
 
   private registerIPC() {
@@ -377,6 +415,7 @@ export class ApplicationUpdateRuntime {
     })
     ipcMain.handle('app-update:download', (event) => {
       this.assertSender(event, ['update'])
+      if (this.switchingChannel) throw new Error('SETTINGS_BUSY')
       return this.manager.download()
     })
     ipcMain.handle('app-update:cancel-download', (event) => {
@@ -395,8 +434,21 @@ export class ApplicationUpdateRuntime {
       this.assertSender(event, ['update'])
       return this.windowController.minimize()
     })
-    ipcMain.handle('app-update:window-close', (event) => {
+    ipcMain.handle('app-update:window-close', async (event, input?: unknown) => {
       this.assertSender(event, ['update'])
+      if (input !== undefined) {
+        const { snapshot, bootstrap_seq: sequence } = this.windowController.getBootstrap()
+        const choice = reminderChoice(input, snapshot)
+        const key = updateReminderKey(snapshot, this.options.engine.pendingOrigin)
+        if (!key || !choice || this.switchingChannel) return false
+        await this.preferencesStore.dismissReminder(key, choice)
+        // 提醒已经保存。重新打开「关于」会复用原窗口，旧操作不能关闭新界面。
+        const current = this.windowController.getBootstrap()
+        if (event.sender.isDestroyed() || !this.windowController.ownsWebContents(event.sender.id)
+          || current.bootstrap_seq !== sequence
+          || current.snapshot.operation_generation !== snapshot.operation_generation
+          || updateReminderKey(current.snapshot, this.options.engine.pendingOrigin) !== key) return true
+      }
       return this.windowController.close()
     })
   }
@@ -438,6 +490,32 @@ export class ApplicationUpdateRuntime {
       sender.send('app-update:state-changed', snapshot)
     }
     this.scheduleAutomaticCheck()
+    if (!snapshot.preferences.automatic_check || (!snapshot.available_version && snapshot.phase !== 'checking')) {
+      this.pendingReminder = null
+      this.reminderArmed = false
+    } else if (this.reminderArmed && snapshot.phase === 'available') {
+      // 在自动下载开始前接收一次成功结果，进度、重试及手动查询都不会重复弹窗。
+      this.reminderArmed = false
+      this.pendingReminder = updateReminderKey(snapshot, this.options.engine.pendingOrigin)
+      this.showPendingReminder()
+    }
+  }
+
+  private showPendingReminder() {
+    const key = this.pendingReminder
+    if (!key || this.disposed || this.switchingChannel || this.options.exitCoordinator.isApplicationExiting()) return
+    const snapshot = this.manager.getSnapshot()
+    const now = new Date()
+    const token = localUpdateDay(now) + '/' + key
+    if (this.lastReminder === token || this.windowController.getWindow()
+      || !snapshot.preferences.automatic_check || !this.preferencesStore.shouldRemind(key, now)
+      || updateReminderKey(snapshot, this.options.engine.pendingOrigin) !== key) {
+      this.pendingReminder = null
+      return
+    }
+    const main = this.options.getMainWindow()
+    if (!main || main.isDestroyed() || !main.isVisible() || main.isMinimized() || !main.isFocused()) return
+    if (this.openWindow()) this.lastReminder = token
   }
 
   private notifyInstallSummaryChanged(state: UpdateInstallSummaryState) {
@@ -460,7 +538,7 @@ export class ApplicationUpdateRuntime {
   }
 
   private installWithConfirmation(value: unknown) {
-    if (this.activeInstallConfirmation) {
+    if (this.switchingChannel || this.activeInstallConfirmation) {
       return Promise.reject(new Error('update_install_confirmation_invalid'))
     }
     const confirmation = this.consumeInstallConfirmation(value)
@@ -516,6 +594,9 @@ export class ApplicationUpdateRuntime {
   }
 
   private requestManualCheck(): Promise<UpdateSnapshot> {
+    this.reminderArmed = false
+    this.pendingReminder = null
+    if (this.switchingChannel) return Promise.resolve(this.manager.getSnapshot())
     if (this.manualCheckPromise) {
       return this.manualCheckPromise
     }
@@ -567,6 +648,7 @@ export class ApplicationUpdateRuntime {
       || this.disposed
       || this.automaticCheckInFlight
       || this.manualCheckInFlight
+      || this.switchingChannel
     ) {
       return
     }
@@ -601,6 +683,8 @@ export class ApplicationUpdateRuntime {
       this.automaticCheckTimer = null
       this.automaticCheckAttempted = true
       this.automaticCheckInFlight = true
+      this.pendingReminder = null
+      this.reminderArmed = !this.windowController.getWindow()
       const previousCheckedAt = this.manager.getSnapshot().checked_at
       void this.manager.check('automatic')
         .then((result) => {
@@ -614,6 +698,7 @@ export class ApplicationUpdateRuntime {
         })
         .finally(() => {
           this.automaticCheckInFlight = false
+          this.reminderArmed = false
           this.scheduleAutomaticCheck()
         })
     }, Math.min(delay, automaticCheckMaximumTimerMs))

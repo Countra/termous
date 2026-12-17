@@ -127,6 +127,10 @@
   transition: background-color 140ms ease, opacity 140ms ease;
 }
 
+.group-manager-row[data-reorder='off'] {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
 .group-manager-row:last-child {
   border-bottom: 0;
 }

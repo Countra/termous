@@ -1,8 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button, Spin } from 'antd'
+import { Button, Spin } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { codingAgentEngineId, type CodingAgentConnection, type CodingAgentSettingsPatch } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
+import { FeedbackMessage } from '#shared/ui'
 import { useCodingAgentSettingsContext } from '../../model/useSettingsContext'
 import { CodexSettingsForm } from './CodexSettingsForm'
 import { resolveInstallation, useCodingAgentInstallations } from '../../model/useCodingAgentInstallations'
@@ -67,8 +68,8 @@ export function CodexSettingsPanel({ api, selector, onSaved }: { api: CodingAgen
         <span aria-hidden="true" />{t(`codingAgent.${availabilityLabel[availability]}`)}
       </span>
     </div>
-    {error ? <div className={styles.feedback}><Alert type="error" showIcon title={error}
-      action={<Button size="small" onClick={() => setRevision(value => value + 1)}>{t('codingAgent.retry')}</Button>} /></div>
+    {error ? <FeedbackMessage type="error" title={t('codingAgent.diagnostic.operations.settings_read')} description={error}
+      action={<Button size="small" onClick={() => setRevision(value => value + 1)}>{t('codingAgent.diagnostic.retryRead')}</Button>} />
       : saved ? <CodexSettingsForm api={api} saved={saved.value} connection={connection} detection={detection} context={configuration.data}
         contextError={configuration.error} loading={configuration.loading} retry={configuration.refresh} save={save} />
         : <div className={styles.feedback}><Spin size="small" aria-label={t('codingAgent.loading')} /></div>}

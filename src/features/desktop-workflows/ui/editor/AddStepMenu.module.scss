@@ -1,0 +1,65 @@
+@use '../../../../shared/styles/dropdown-surface' as dropdown;
+
+.menu[class] {
+  @include dropdown.surface;
+
+  box-sizing: border-box;
+  width: min(252px, calc(100dvw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--termous-scrollbar-thumb) transparent;
+  scrollbar-width: thin;
+}
+
+.menu :global(.ant-dropdown-menu-item-group + .ant-dropdown-menu-item-group) {
+  margin-block-start: 4px;
+  padding-block-start: 4px;
+  border-block-start: 1px solid var(--border);
+}
+
+.menu :global(.ant-dropdown-menu-item-group-title) {
+  padding: 5px 9px 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.menu :global(.ant-dropdown-menu-item) {
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.menu :global(.ant-dropdown-menu-item-icon) {
+  flex: 0 0 auto;
+  margin-inline-end: 0;
+  color: var(--text-muted);
+}
+
+.menu :global(.ant-dropdown-menu-title-content) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu :global(.ant-dropdown-menu-item:hover),
+.menu :global(.ant-dropdown-menu-item-active) {
+  color: var(--text-primary);
+  background: var(--row-hover-bg);
+}
+
+.menu :global(.ant-dropdown-menu-item:focus-visible) {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.trigger[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}

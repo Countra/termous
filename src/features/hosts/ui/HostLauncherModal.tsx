@@ -113,8 +113,8 @@ export function HostLauncherModal({
   const autoRefreshOpenRef = useRef(false)
   const filterAnchorRef = useRef<HTMLDivElement>(null)
   const directoryItems = useMemo(
-    () => buildHostDirectoryItems(data.hostAssets, data.sshAccessProfiles),
-    [data.hostAssets, data.sshAccessProfiles],
+    () => buildHostDirectoryItems(data.hostAssets, data.sshAccessProfiles, data.localHostId),
+    [data.hostAssets, data.sshAccessProfiles, data.localHostId],
   )
   const groupsById = useMemo(() => new Map(data.groups.map((group) => [group.id, group.name])), [data.groups])
   const hostIds = useMemo(

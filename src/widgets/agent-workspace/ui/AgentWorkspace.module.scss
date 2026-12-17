@@ -50,7 +50,7 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: 48px minmax(0, 1fr) auto;
+  grid-template-rows: sidebar.$header-height minmax(0, 1fr) auto;
   background: color-mix(in srgb, var(--surface) 97%, var(--app-bg));
 }
 

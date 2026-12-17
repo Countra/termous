@@ -9,7 +9,7 @@ import type {
 } from './agent-runtime'
 import type {
   AppBuildInfo,
-  AppConfig,
+  RendererConfig,
   AppTheme,
   CoreFatalEvent,
   CoreStatus,
@@ -59,16 +59,19 @@ export interface TermousBridge {
     pathForFile: (file: File) => string
   }
   workflowFiles?: import('./workflow-exchange').WorkflowFileBridge
+  grantWorkflowForeground?: () => Promise<boolean>
   debugMode?: boolean
   systemClipboard?: import('./system-clipboard').SystemClipboardCapabilitiesBridge
   detachedWindows?: import('./detached-window').DetachedOwnerBridge
   fileSystemClipboard?: import("./file-system-clipboard").FileSystemClipboardBridge
   desktopFiles?: import('./desktop-files').DesktopFileBridge
   remoteControl?: import('./remote-control').RemoteLauncher
+  deviceSharing?: import('./device-sharing').DeviceSharingBridge
+  remoteFileTransfer?: import('./remote-file-transfer').RemoteFileTransferBridge
   notifications?: import('./notification').NotificationBridge
   settings?: DesktopSettingsBridge
   skillInstall?: SkillInstallBridge
-  getConfig: () => Promise<Partial<AppConfig>>
+  getConfig: () => Promise<Partial<RendererConfig>>
   getBuildInfo: () => Promise<AppBuildInfo>
   platform: string
   core?: {
@@ -176,7 +179,7 @@ export interface TermousBridge {
 export interface TermousUpdateWindowBridge {
   cancelDownload(): Promise<UpdateSnapshot>
   check(): Promise<UpdateSnapshot>
-  close(): Promise<boolean>
+  close(reminder?: { choice: 'today' | 'version'; generation: number }): Promise<boolean>
   download(): Promise<UpdateSnapshot>
   getApplicationInfo(): Promise<UpdateApplicationInfo>
   getBootstrap(): Promise<UpdateWindowBootstrap<UpdateSnapshot>>

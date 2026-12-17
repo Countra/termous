@@ -1,5 +1,6 @@
 import { useSettingsSubscription } from './model/useSettingsSubscription'
 import { loadCloudCatalog, mergeCloudCatalog } from './model/cloudCatalog'
+import { createCredentialCatalog } from './model/credentialCatalogState'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TermousApiError } from '#shared/api'
 import {
@@ -11,7 +12,7 @@ import type {
   ForwardEvent,
   ForwardInstance,
 } from '#entities/forward'
-import type { SessionSnapshotEvent } from '#entities/session'
+import { mergeSessionSnapshot, sessionInventorySignature, type SessionSnapshotEvent } from '#entities/session'
 import { sortCodeSnippetGroups } from '#entities/snippet'
 import { sortHostAssets } from '#entities/host-asset'
 import { changeLanguage } from '#shared/i18n'
@@ -27,10 +28,7 @@ import {
   filterFileSessionsByActiveSources,
   reconcileFileSessionSnapshotList,
 } from '#entities/file'
-import {
-  mergeSessionReloadSnapshot,
-  sessionChangedSince,
-} from './model/sessionInventoryState'
+import { mergeSessionReloadSnapshot } from './model/sessionInventoryState'
 import {
   affectedSessionIds,
   decideSessionSnapshot,
@@ -56,7 +54,6 @@ import {
   indexHostReachability,
   initialData,
   reconcileActiveSession,
-  sessionInventorySignature,
   sortConnectionProxies,
   sortFileBookmarkGroups,
   sortFileBookmarks,
@@ -88,17 +85,29 @@ export function useTermousData() {
   const [gateways, setGateways] = useState(() => createRuntimeGatewaysFromConfig())
   const [runtimeConfigReady, setRuntimeConfigReady] = useState(false)
   const [data, setData] = useState<AppData>(initialData)
+  const [credentialCatalog] = useState(() => createCredentialCatalog(gateways.credentials, setData))
   const cloudDataRef = useRef(data)
   cloudDataRef.current = data
   const reloadCloudDatasets = useCallback(async (datasets: string[], current: () => boolean) => {
     const before = cloudDataRef.current
-    const patch = await loadCloudCatalog(gateways.snapshot, datasets)
+    const credentialRead = datasets.includes('credentials') ? credentialCatalog.beginRead(gateways.credentials) : null
+    const { credentials, ...patch } = await loadCloudCatalog(gateways.snapshot, datasets)
     if (!current() || Object.keys(patch).some((key) => cloudDataRef.current[key as keyof AppData] !== before[key as keyof AppData])) {
       throw new Error('cloud_refresh_deferred')
     }
-    setData((value) => current() ? mergeCloudCatalog(value, before, patch) : value)
+    if (credentialRead && (!credentialCatalog.isReadCurrent(credentialRead) || !Array.isArray(credentials))) {
+      throw new Error('cloud_refresh_deferred')
+    }
+    const freshCredentials = credentialRead && credentials && credentialCatalog.acceptRead(credentialRead)
+    setData((value) => {
+      if (!current()) return value
+      const merged = mergeCloudCatalog(value, before, patch)
+      return freshCredentials && JSON.stringify(merged.credentials) !== JSON.stringify(credentials)
+        ? { ...merged, credentials }
+        : merged
+    })
     if (datasets.includes('file_rename_presets')) gateways.invalidateFileRenamePresets()
-  }, [gateways])
+  }, [credentialCatalog, gateways])
   const [initializing, setInitializing] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [apiReady, setApiReady] = useState(false)
@@ -137,13 +146,25 @@ export function useTermousData() {
     new Map<string, ForwardStartCompletionWaiter>(),
   )
   const loadRevisionRef = useRef(0)
-  sessionSnapshotSessionsRef.current = data.sessions
   fileSessionSnapshotSessionsRef.current = data.fileSessions
-  data.sessions.forEach((session) => {
-    if (!inventoryStateSignaturesRef.current.has(session.id)) {
-      inventoryStateSignaturesRef.current.set(session.id, sessionInventorySignature(session))
+  // 同一批 React 更新中可能连续收到不同来源的快照，统一按最后一次已接收的状态合并。
+  const acceptSessions = useCallback((next: Session[]) => {
+    const remaining = new Set(next.map((session) => session.id))
+    for (const session of sessionSnapshotSessionsRef.current) {
+      if (remaining.has(session.id)) continue
+      inventoryRequestRevisionsRef.current.delete(session.id)
+      inventoryEventRevisionsRef.current.delete(session.id)
+      inventoryStateSignaturesRef.current.delete(session.id)
     }
-  })
+    for (const session of next) {
+      const signature = sessionInventorySignature(session)
+      if (inventoryStateSignaturesRef.current.get(session.id) !== signature) {
+        inventoryStateSignaturesRef.current.set(session.id, signature)
+        bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
+      }
+    }
+    sessionSnapshotSessionsRef.current = next
+  }, [])
 
   useEffect(() => {
     let language = gateways.settings.currentSettings().language
@@ -251,6 +272,7 @@ export function useTermousData() {
       for (const [fileSessionId, originalSessionId] of suppressedFileSessionIdsRef.current) {
         scheduleSuppressedFileSessionCleanup(runtimeGateways, fileSessionId, originalSessionId)
       }
+      const credentialRead = credentialCatalog.beginRead(runtimeGateways.credentials)
       const [
         ,
         terminalFonts,
@@ -278,34 +300,21 @@ export function useTermousData() {
       if (loadRevision !== loadRevisionRef.current) {
         return
       }
+      const freshCredentials = Array.isArray(credentials) && credentialCatalog.acceptRead(credentialRead)
       reconcileForwardStartCompletions(
         forwardStartCompletionWaitersRef.current,
         forwardEventSnapshotsRef.current,
         forwardEventRevisionsRef.current,
         forwards ?? [],
       )
-      const reloadedSessions = sessions ?? []
-      reloadedSessions.forEach((session) => {
-        if (!sessionChangedSince(
-          session.id,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )) {
-          const signature = sessionInventorySignature(session)
-          const previous = inventoryStateSignaturesRef.current.get(session.id)
-          inventoryStateSignaturesRef.current.set(session.id, signature)
-          if (previous !== undefined && previous !== signature) {
-            bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
-          }
-        }
-      })
+      const nextSessions = mergeSessionReloadSnapshot(
+        sessionSnapshotSessionsRef.current,
+        sessions ?? [],
+        sessionRevisionBaseline,
+        sessionEventRevisionsRef.current,
+      )
+      acceptSessions(nextSessions)
       setData((current) => {
-        const nextSessions = mergeSessionReloadSnapshot(
-          current.sessions,
-          reloadedSessions,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )
         const activeSourceSessionIds = new Set(nextSessions.map((session) => session.id))
         const canApplyReloadedSnippets = !snippetStateChangedSince(
           snippetRuntimeCursorRef.current,
@@ -324,7 +333,7 @@ export function useTermousData() {
           proxies: sortConnectionProxies(proxies ?? []),
           hosts: recentHosts.hosts,
           hostAssets: recentHosts.hostAssets,
-          credentials: credentials ?? [],
+          credentials: freshCredentials ? credentials : current.credentials,
           sessions: nextSessions,
           fileSessions: filterFileSessionsByActiveSources(
             reconcileFileSessionSnapshotList(
@@ -359,16 +368,7 @@ export function useTermousData() {
           hostReachability: indexHostReachability(hostReachability ?? []),
         }
       })
-      setActiveSession((current) => {
-        if (current && sessionChangedSince(
-          current.id,
-          sessionRevisionBaseline,
-          sessionEventRevisionsRef.current,
-        )) {
-          return current
-        }
-        return reconcileActiveSession(current, reloadedSessions, mode)
-      })
+      setActiveSession((current) => reconcileActiveSession(current, nextSessions, mode))
       setApiReady(true)
       setLastUpdatedAt(new Date().toISOString())
       await changeLanguage(runtimeGateways.settings.currentSettings().language)
@@ -384,7 +384,7 @@ export function useTermousData() {
         setRefreshing(false)
       }
     }
-  }, [scheduleSuppressedFileSessionCleanup])
+  }, [acceptSessions, credentialCatalog, scheduleSuppressedFileSessionCleanup])
 
   const load = useCallback(
     (mode: LoadMode = 'background') => loadWithGateways(gateways, mode),
@@ -489,6 +489,7 @@ export function useTermousData() {
     event: SessionSnapshotEvent,
     generation: number,
   ) => {
+    const previousInstance = sessionSnapshotCursorRef.current.instanceId
     const decision = decideSessionSnapshot(
       sessionSnapshotCursorRef.current,
       event,
@@ -500,25 +501,21 @@ export function useTermousData() {
     }
 
     const previousSessions = sessionSnapshotSessionsRef.current
-    const nextSessions = event.sessions
+    const reset = previousInstance !== null && previousInstance !== event.instance_id
+    if (reset) {
+      inventoryRequestRevisionsRef.current.clear()
+      inventoryEventRevisionsRef.current.clear()
+      inventoryStateSignaturesRef.current.clear()
+    }
+    const byId = new Map(previousSessions.map((session) => [session.id, session]))
+    const nextSessions = reset ? event.sessions : event.sessions.map((session) =>
+      mergeSessionSnapshot(byId.get(session.id), session))
     const nextSessionIds = new Set(nextSessions.map((session) => session.id))
     affectedSessionIds(previousSessions, nextSessions).forEach((sessionId) => {
       bumpSessionRevision(sessionEventRevisionsRef.current, sessionId)
-      if (!nextSessionIds.has(sessionId)) {
-        inventoryRequestRevisionsRef.current.delete(sessionId)
-        inventoryEventRevisionsRef.current.delete(sessionId)
-        inventoryStateSignaturesRef.current.delete(sessionId)
-      }
-    })
-    nextSessions.forEach((session) => {
-      const signature = sessionInventorySignature(session)
-      if (inventoryStateSignaturesRef.current.get(session.id) !== signature) {
-        inventoryStateSignaturesRef.current.set(session.id, signature)
-        bumpSessionRevision(inventoryEventRevisionsRef.current, session.id)
-      }
     })
 
-    sessionSnapshotSessionsRef.current = nextSessions
+    acceptSessions(nextSessions)
     setData((current) => ({
       ...current,
       sessions: nextSessions,
@@ -529,7 +526,7 @@ export function useTermousData() {
     }))
     setActiveSession((current) => reconcileActiveSession(current, nextSessions, 'initial'))
     return true
-  }, [])
+  }, [acceptSessions])
 
   const applyFileSessionSnapshot = useCallback((
     event: FileSessionSnapshotEvent,
@@ -628,6 +625,7 @@ export function useTermousData() {
         if (disposed) {
           return
         }
+        credentialCatalog.setGateway(runtimeGateways.credentials)
         setGateways(runtimeGateways)
         setRuntimeConfigReady(true)
         void loadWithGateways(runtimeGateways, 'initial')
@@ -642,14 +640,16 @@ export function useTermousData() {
       })
     return () => {
       disposed = true
+      credentialCatalog.setGateway(null)
     }
-  }, [loadWithGateways])
+  }, [credentialCatalog, loadWithGateways])
 
   const actions = useMemo(
     () => ({
       reload: () => load('background'),
       reloadSilent: () => load('silent'),
       reloadCloudDatasets,
+      refreshCredentials: () => credentialCatalog.refresh(gateways.credentials, { fresh: true }),
       reloadForwardsSilent: () => reloadForwards(),
       reloadSnippetsSilent: (eventRevision?: number) => reloadSnippets(eventRevision),
       resetSnippetEventCursor,
@@ -679,10 +679,17 @@ export function useTermousData() {
         forwardEventSnapshots: forwardEventSnapshotsRef.current,
       }),
       ...createHostCommands({ api: gateways.hosts, hostAssets: data.hostAssets, load, setData }),
-      ...createCredentialCommands(gateways.credentials, load),
+      ...createCredentialCommands(gateways.credentials, load, (credential, passphrase) => {
+        if (!credentialCatalog.acceptCreated(gateways.credentials, credential, passphrase)) return false
+        void credentialCatalog.refresh(gateways.credentials).catch(() => {
+          // 写入已确认，保留回执，下一次目录刷新可补回最新引用数。
+          console.warn('凭据目录回读失败，已保留创建结果')
+        })
+        return true
+      }, () => credentialCatalog.markWrite(gateways.credentials)),
       ...createSessionCommands({
         sessionApi: gateways.sessions,
-        sessions: data.sessions,
+        sessionSnapshot: sessionSnapshotSessionsRef,
         fileSessions: data.fileSessions,
         setData,
         setActiveSession,
@@ -718,6 +725,7 @@ export function useTermousData() {
     }),
     [
       gateways,
+      credentialCatalog,
       reloadCloudDatasets,
       applySessionSnapshot,
       applyFileSessionSnapshot,
@@ -725,7 +733,6 @@ export function useTermousData() {
       data.forwards,
       data.hostAssets,
       data.remoteDesktopProfiles,
-      data.sessions,
       load,
       releaseFileSessionRecoveryEpoch,
       reloadForwards,

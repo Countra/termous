@@ -1,8 +1,8 @@
-import { isWorkflowEditorPanels } from '#common/contracts'
+import { isWorkflowCatalogWidth, isWorkflowEditorPanels } from '#common/contracts'
 import type { WorkflowPresentation } from './types'
 
 export const workflowLayoutStorageKey = 'termous.ui.desktopWorkflow.layout.v1'
-type LayoutPreferences = Pick<WorkflowPresentation, 'catalogCollapsed' | 'chainCollapsed' | 'editorPanels' | 'propertiesVisible'>
+type LayoutPreferences = Pick<WorkflowPresentation, 'catalogCollapsed' | 'catalogWidth' | 'chainCollapsed' | 'editorPanels' | 'propertiesVisible'>
 
 function layoutPreferences(value: unknown): Partial<LayoutPreferences> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
@@ -11,6 +11,7 @@ function layoutPreferences(value: unknown): Partial<LayoutPreferences> {
   for (const key of ['catalogCollapsed', 'chainCollapsed', 'propertiesVisible'] as const) {
     if (typeof input[key] === 'boolean') result[key] = input[key]
   }
+  if (isWorkflowCatalogWidth(input.catalogWidth)) result.catalogWidth = input.catalogWidth
   if (isWorkflowEditorPanels(input.editorPanels)) result.editorPanels = { ...input.editorPanels }
   return result
 }
@@ -28,7 +29,7 @@ export function readWorkflowLayoutPreferences(): Partial<LayoutPreferences> {
 
 export function saveWorkflowLayoutPreferences(previous: WorkflowPresentation, next: WorkflowPresentation) {
   if (previous.catalogCollapsed === next.catalogCollapsed && previous.chainCollapsed === next.chainCollapsed
-    && previous.propertiesVisible === next.propertiesVisible
+    && previous.catalogWidth === next.catalogWidth && previous.propertiesVisible === next.propertiesVisible
     && previous.editorPanels?.chainWidth === next.editorPanels?.chainWidth
     && previous.editorPanels?.detailsWidth === next.editorPanels?.detailsWidth) return
   if (typeof window === 'undefined') return

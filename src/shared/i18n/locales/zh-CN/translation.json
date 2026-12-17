@@ -1,10 +1,106 @@
 {
+  "localConnections": {
+    "title": "本机连接",
+    "saved": "已配置",
+    "empty": "还没有连接",
+    "services": "可添加服务",
+    "detect": "检测服务",
+    "add": "添加连接",
+    "backToList": "返回连接列表",
+    "configure": "配置",
+    "quickAdd": "添加",
+    "configureService": "配置 {{protocol}} {{endpoint}}",
+    "addService": "添加 {{protocol}} {{endpoint}}",
+    "profileActions": "{{name}} 的更多操作",
+    "added": "已添加",
+    "alreadyConfigured": "已配置此端点",
+    "loadFailed": "无法读取本机连接",
+    "detectFailed": "检测失败，请重试",
+    "loading": "正在读取连接…",
+    "refreshFailed": "连接列表刷新失败",
+    "noServices": "暂无可添加服务",
+    "manage": "管理本机连接",
+    "keptOnDevice": "保留在此设备"
+  },
+  "remoteConnections": {
+    "title": "远控连接",
+    "current": "当前连接",
+    "devices": "在线设备",
+    "devicesPanel": {
+      "checkingAccount": "正在读取账号状态…",
+      "signIn": "登录后可连接设备",
+      "signInHint": "使用同一 Termous 账号连接你的设备。",
+      "login": "登录",
+      "pending": "本机等待授权",
+      "revoked": "本机授权已撤销",
+      "loading": "正在查询在线设备…",
+      "readFailed": "无法读取在线设备",
+      "refreshFailed": "在线状态更新失败",
+      "empty": "暂无可远控设备",
+      "emptyHint": "在要连接的设备上开启远程控制，并保持设备在线。",
+      "manage": "管理设备",
+      "refresh": "刷新在线设备",
+      "count": "{{count}} 台可连接",
+      "connect": "连接",
+      "openWindow": "打开窗口",
+      "opening": "正在打开…"
+    },
+    "trigger": "远控连接，已连接 {{count}} 条",
+    "connectedCount": "已连接 {{count}} 条",
+    "pendingCount": "{{count}} 条连接或恢复中",
+    "inbound": "接入本机",
+    "outbound": "本机发起",
+    "empty": "暂无远控连接",
+    "signIn": "登录并授权本机后可查看连接",
+    "syncing": "正在同步连接状态",
+    "unavailable": "远控服务暂不可用",
+    "signalingOffline": "信令暂时离线，已建立的连接仍可使用",
+    "connecting": "连接中",
+    "connected": "已连接",
+    "recovering": "正在恢复",
+    "closing": "正在断开",
+    "canceling": "正在取消",
+    "viewing": "正在观看",
+    "controlling": "正在控制",
+    "showWindow": "转到远控窗口",
+    "viewAccess": "查看桌面访问",
+    "locateDevice": "定位设备",
+    "unknownDevice": "未命名设备",
+    "detailsFor": "设备详情 · {{name}}",
+    "deviceId": "设备 ID",
+    "copyDeviceId": "复制设备 ID",
+    "copied": "已复制",
+    "copyFailed": "复制失败，可选中 ID 手动复制",
+    "disconnect": "断开连接",
+    "cancelConnection": "取消连接",
+    "confirmDisconnect": "断开「{{name}}」？",
+    "confirmText": "此连接上的远控访问和传输将中止。",
+    "feedback": {
+      "canceled": "已取消连接「{{name}}」",
+      "disconnected": "已断开与「{{name}}」的连接",
+      "peerUnconfirmed": "本机已断开与「{{name}}」的连接，远端状态待确认",
+      "cancelUncertain": "取消连接「{{name}}」的结果待确认",
+      "disconnectUncertain": "断开与「{{name}}」的连接结果待确认",
+      "cancelFailed": "无法取消连接「{{name}}」",
+      "disconnectFailed": "无法断开与「{{name}}」的连接",
+      "viewFailed": "无法查看「{{name}}」的远控连接"
+    },
+    "platforms": { "windows": "Windows", "darwin": "macOS", "linux": "Linux", "android": "Android", "ios": "iOS" }
+  },
   "hostDesktop": {
     "approvalTitle": "本机桌面控制",
+    "windowApprovalTitle": "本机窗口控制",
+    "targetApprovalTitle": "本机控制",
     "targetType": "目标类型",
     "sourceID": "来源标识",
     "controlApproval": "允许在本机桌面执行鼠标和键盘操作",
+    "windowControlApproval": "允许管理选定窗口和发送定向键鼠输入",
+    "targetControlApproval": "允许控制选定的本机目标",
+    "windowTakeoverApproval": "允许接管选定窗口的控制权",
+    "targetTakeoverApproval": "允许接管选定本机目标的控制权",
     "controlHint": "键盘输入影响当前系统焦点；选择显示器不会隔离应用。你可以随时收回控制。",
+    "windowControlHint": "定向键鼠和窗口管理操作作用于选定窗口。切到前台可能改变系统焦点。你可以随时收回控制。",
+    "targetControlHint": "控制范围以选定的本机目标为准。控制显示器时，键盘输入影响当前系统焦点。你可以随时收回控制。",
     "activeAccesses": "正在访问",
     "accessFailed": "无法确认访问状态或清理结果，请刷新后重试。",
     "noAccesses": "当前没有设备访问本机桌面",
@@ -13,6 +109,8 @@
     "observing": "正在观看",
     "stopAccess": "停止本次访问",
     "localDesktop": "本机桌面",
+    "localWindow": "本机窗口",
+    "localTarget": "本机目标",
     "inputHint": "键盘输入影响当前焦点应用，选择显示器不会隔离应用。"
   },
   "analysisCenter": {
@@ -422,9 +520,18 @@
     "email": "邮箱",
     "password": "密码",
     "passwordRequired": "请输入密码",
-    "passwordRule": "密码需要 12～256 个 UTF-8 字节",
+    "passwordRule": "密码长度须为 {{min}}–{{max}} 字节。例如，A 和 1 各占 1 字节，“中”占 3 字节。",
+    "passwordTooShort": "密码长度不得少于 {{min}} 字节。",
+    "passwordTooLong": "密码长度不得超过 {{max}} 字节。",
+    "loginSuccess": "登录成功",
+    "loginWelcome": "欢迎使用 Termous。",
+    "loginWelcomeAccount": "欢迎你，{{email}}",
+    "reauthSuccess": "账号已验证",
+    "reauthWelcome": "可以继续使用 Termous 云服务。",
     "verificationCode": "邮件验证串",
     "logout": "退出登录",
+    "logoutTitle": "退出当前账号？",
+    "logoutDescription": "退出后，需重新登录才能使用本机的云同步和账号远控功能。",
     "connectionUnavailable": "暂时无法连接云服务",
     "connectionRetryHint": "正在重连，可继续使用本地功能。",
     "reconnectAccount": "重新登录",
@@ -567,6 +674,10 @@
       "mfa_invalid_code": "验证码或备用码不正确，请检查后重试。",
       "mfa_code_reused": "此验证码已使用，请等待验证器生成下一枚验证码。",
       "mfa_challenge_expired": "登录验证已过期，请重新登录。",
+      "password_challenge_invalid": "提交已失效，请重试。",
+      "password_encryption_unavailable": "暂时无法安全提交密码，请稍后重试。",
+      "password_submission_invalid": "无法提交密码，请核对输入后重试。",
+      "password_policy": "密码长度不符合要求。",
       "mfa_challenge_exhausted": "尝试次数过多，请重新登录。",
       "mfa_setup_expired": "绑定申请已过期，请重新开始。",
       "mfa_setup_exhausted": "尝试次数过多，请重新申请绑定验证器。",
@@ -594,6 +705,7 @@
       "configuration_invalid": "云服务地址配置无效，请检查本机配置文件。",
       "local_keys_unavailable": "无法读取本机密钥，请恢复密钥库访问后重试。",
       "session_revoke_unconfirmed": "已在本机退出，但未能确认远端会话已撤销。",
+      "session_state_changed": "当前无法撤销此会话。请刷新列表后重试。",
       "reauthentication_required": "本次身份验证已过期，请重新验证后继续。",
       "conflicts_pending": "存在同步冲突，请打开预览选择保留的版本。",
       "preview_required": "本地数据已恢复，请重新预览并确认同步。",
@@ -606,21 +718,39 @@
       "protocol_unsupported": "云服务协议不兼容，请更新客户端或服务。",
       "revision_conflict": "云端出现新修改，请重新同步并处理冲突。"
     },
-    "deviceList": "已登记设备",
+    "deviceList": "设备列表",
+    "deviceFilter": "设备列表范围",
+    "deviceViews": { "registered": "已登记", "revoked": "已撤销" },
     "unknownPlatform": "未知系统",
-    "revokedDevices": "已撤销设备",
     "deleteDevice": "删除设备",
-    "deleteDeviceHint": "设备将立即失去云端访问权限。删除记录会保留在网页版用户中心，设备上已下载的数据仍会保留。",
+    "deviceActions": {
+      "revoke": {
+        "title": "撤销设备授权",
+        "hint": "设备的云端访问权限和登录会话将失效，记录会移到「已撤销」。设备上的本地数据会保留。",
+        "confirm": "确认撤销",
+        "verify": "验证并撤销"
+      },
+      "delete": {
+        "hint": "设备将从列表移除，现有云端访问权限和登录会话将失效。删除记录可在网页版用户中心查看，设备上的本地数据会保留。",
+        "revokedHint": "设备将从「已撤销」列表移除。删除记录可在网页版用户中心查看，设备上的本地数据会保留。",
+        "confirm": "确认删除",
+        "verify": "验证并删除"
+      }
+    },
+    "stepUp": {
+      "loading": "正在读取身份验证方式…",
+      "unavailable": "暂时无法确认身份验证方式。",
+      "verified": "近期已验证身份"
+    },
     "devicePrevious": "上一页",
     "deviceNext": "下一页",
     "deviceColumns": {
-      "lastActive": "最后活跃",
+      "lastActive": "最近活跃",
       "name": "设备名称",
       "authorization": "授权状态",
       "created": "登记时间",
-      "actions": "远控与管理"
+      "actions": "操作"
     },
-    "deviceListHint": "管理可访问云端配置的设备。",
     "deviceName": {
       "edit": "编辑名称",
       "title": "重命名设备",
@@ -632,22 +762,43 @@
     },
     "devicesLoadFailed": "设备列表加载失败，请刷新重试。",
     "authorizeDevice": "授权当前设备",
-    "noDevices": "暂无已登记设备",
+    "noDevices": "暂无设备",
+    "noRevokedDevices": "暂无已撤销设备",
+    "noDevicesOnPage": "当前页暂无设备",
+    "localDevice": "本机",
     "currentDevice": "当前设备",
     "currentSession": "当前登录",
     "revoke": "撤销",
     "copy": "复制",
-    "revokeHint": "撤销后该设备将从列表移除，云端授权和关联登录会话失效，已下载的数据保留。在该设备重新登录后，可按首次登录流程申请可信授权。此操作需要近期身份验证。",
     "reauthenticateHint": "敏感操作使用验证器或备用码验证；未开启二步验证时使用密码。部分操作可复用 5 分钟内的身份验证，设备批准和恢复每次单独验证。",
     "securityVerification": "敏感操作验证",
     "verified": "身份已验证",
     "sessions": "登录会话",
-    "sessionsHint": "查看登录记录，撤销不再使用的会话。",
+    "sessionsHint": "查看近期登录。已撤销或失效的会话最多保留 7 天。",
     "noSessions": "暂无登录会话",
     "sessionsLoadFailed": "登录会话加载失败，请刷新重试。",
     "refreshSessions": "刷新会话",
-    "sessionCreated": "登录于 {{date}}",
     "unboundSession": "未绑定设备的登录",
+    "sessionList": {
+      "records": "登录记录",
+      "browser": "网页登录",
+      "currentBadge": "当前登录",
+      "clientVersion": "版本 v{{version}}",
+      "signedInAt": "登录时间",
+      "ip": "登录 IP",
+      "noIP": "未记录",
+      "pagination": "登录会话分页",
+      "page": "第 {{page}} 页",
+      "unavailable": "当前云服务版本尚未提供登录会话分页。",
+      "revoked": "登录会话已撤销",
+      "verifyToRevoke": "验证并撤销",
+      "states": {
+        "active": "有效",
+        "revoked": "已撤销",
+        "expired": "已失效",
+        "verifying": "待确认"
+      }
+    },
     "revokeSession": "撤销此登录会话？",
     "revokeSessionHint": "该会话将退出账号。设备已下载的数据不会被删除。",
     "keySafetyHint": "请保留至少一台可信设备，并备份个人恢复密钥或提前开启云端恢复。若所有可信设备和恢复方式均不可用，云数据将无法解密；重置账号密码也无法恢复。",
@@ -670,6 +821,7 @@
     "deletion": "其中删除",
     "conflictHint": "两端均有修改，请选择要保留的版本。",
     "deleteConflict": "包含删除变更",
+    "deviceConnectionDependency": "该配置仍被本机连接使用。解除引用后即可采用云端删除，保留本地将恢复云端配置。",
     "rekeyTitle": "数据密钥轮换",
     "rekeyLoadFailed": "密钥轮换状态加载失败，请刷新重试。",
     "refreshRekey": "刷新状态",
@@ -711,8 +863,8 @@
       "ssh_access_profiles": "SSH 访问配置",
       "file_access_profiles": "文件访问配置",
       "terminal_fonts": "终端字体",
-      "code_snippet_groups": "代码片段分组",
-      "code_snippets": "代码片段",
+      "code_snippet_groups": "命令片段分组",
+      "code_snippets": "命令片段",
       "notes": "笔记",
       "note_groups": "笔记分组",
       "file_bookmark_groups": "文件书签分组",
@@ -849,8 +1001,9 @@
       "desktop_workflows": "桌面脚本",
       "files": "文件管理",
       "commands": "命令执行",
+      "environments": "执行环境",
       "forwarding": "端口转发",
-      "snippets": "代码片段",
+      "snippets": "命令片段",
       "remoteops": "远程运维",
       "skills": "Skills",
       "agent": "AI 助手",
@@ -862,6 +1015,22 @@
       "termous_commands_get": "查看命令任务",
       "termous_commands_interrupt": "中断命令",
       "termous_commands_read_output": "读取命令输出",
+      "termous_commands_presets_list": "列出可用执行环境",
+      "termous_commands_contexts_create": "创建临时执行环境",
+      "termous_commands_contexts_get": "查看临时执行环境",
+      "termous_commands_contexts_close": "关闭临时执行环境",
+      "termous_environments_list": "查询执行环境",
+      "termous_environments_get": "查看执行环境",
+      "termous_environments_targets_check": "检查 SSH 连接目标",
+      "termous_environments_values_read": "读取环境变量",
+      "termous_environments_presets_create": "创建专属预设",
+      "termous_environments_presets_update": "修改专属预设",
+      "termous_environments_presets_delete": "删除专属预设",
+      "termous_environments_templates_create": "创建环境模板",
+      "termous_environments_templates_update": "修改环境模板",
+      "termous_environments_templates_delete": "删除环境模板",
+      "termous_environments_templates_bindings_list": "查看模板关联",
+      "termous_environments_templates_bindings_update": "修改模板关联",
       "termous_files_batch_rename_cancel": "取消批量重命名",
       "termous_files_batch_rename_get": "查看重命名任务",
       "termous_files_batch_rename_presets_get": "查看重命名预设",
@@ -939,23 +1108,24 @@
       "termous_sessions_connect": "连接 SSH 会话",
       "termous_sessions_get": "查看 SSH 会话",
       "termous_sessions_list": "列出 SSH 会话",
-      "termous_snippets_create": "创建代码片段",
-      "termous_snippets_delete": "删除代码片段",
-      "termous_snippets_get": "查看代码片段",
+      "termous_snippets_create": "创建命令片段",
+      "termous_snippets_delete": "删除命令片段",
+      "termous_snippets_get": "查看命令片段",
       "termous_snippets_groups_create": "创建片段分组",
       "termous_snippets_groups_delete": "删除片段分组",
       "termous_snippets_groups_get": "查看片段分组",
       "termous_snippets_groups_list": "列出片段分组",
       "termous_snippets_groups_reorder": "调整片段分组顺序",
       "termous_snippets_groups_update": "更新片段分组",
-      "termous_snippets_list": "列出代码片段",
-      "termous_snippets_update": "更新代码片段",
+      "termous_snippets_list": "列出命令片段",
+      "termous_snippets_update": "更新命令片段",
       "commands_approval": "命令执行审批",
+      "environments_approval": "执行环境审批",
       "files_approval": "文件操作审批",
       "remoteops_approval": "远程运维审批",
       "forwarding_approval": "端口转发审批",
-      "snippets_approval": "代码片段审批",
-      "snippet_approval": "代码片段审批",
+      "snippets_approval": "命令片段审批",
+      "snippet_approval": "命令片段审批",
       "commands_dispatch_finished": "命令任务结束",
       "files_connect": "文件连接结果",
       "sessions_connect_finished": "SSH 连接结果",
@@ -977,6 +1147,7 @@
     "apiOnline": "本地 API 可用",
     "reload": "刷新",
     "connect": "连接",
+    "connectionOptions": "连接选项",
     "disconnect": "断开",
     "save": "保存",
     "create": "新建",
@@ -1037,7 +1208,12 @@
     "yes": "是",
     "no": "否"
   },
+  "sessionTabs": {
+    "list": "会话列表",
+    "profileUnavailable": "连接配置不可用"
+  },
   "sessionOrigin": {
+    "app": "本机创建",
     "mcp": "MCP 创建的会话",
     "remote": "远控创建的会话"
   },
@@ -1071,7 +1247,7 @@
     "files": "文件",
     "forwards": "端口转发",
     "mounts": "文件挂载",
-    "snippets": "代码片段",
+    "snippets": "命令片段",
     "settings": "设置"
   },
   "agent": {
@@ -1499,6 +1675,16 @@
       "profile": "SSH 配置",
       "session": "会话标识",
       "boundAt": "引用时间",
+      "execution": "命令执行",
+      "isolated": "独立执行",
+      "legacy": "沿用原会话设置",
+      "environment": "SSH 命令环境",
+      "noEnvironment": "不固定预设",
+      "environmentChoiceHint": "AI 助手可根据任务和权限选择执行环境。",
+      "environmentUnauthorized": "当前未授权使用已保存的执行环境。",
+      "applyEnvironment": "应用环境",
+      "staleEnvironment": "已固定的版本不可用。请重新选择或清除预设。",
+      "loadEnvironmentFailed": "无法加载环境预设，请重新打开引用详情。",
       "status": {
         "checking": "正在确认连接",
         "ready": "连接可用",
@@ -2277,6 +2463,8 @@
       "ready": "准备查看器",
       "streaming": "已连接",
       "reattach_wait": "等待重新接入",
+      "credentials_required": "等待输入凭据",
+      "verifying_server": "等待确认服务器身份",
       "reconnecting": "正在恢复连接",
       "stopping": "正在断开",
       "failed": "连接失败"
@@ -2387,10 +2575,9 @@
     "detailsShort": "详情",
     "terminal": "终端",
     "currentConnection": "当前连接",
-    "sessionCount": "会话",
+    "sessionCount": "会话位置",
     "hostCount": "主机配置",
     "credentialState": "凭据状态",
-    "noHost": "请选择一台主机",
     "selectHost": "选择主机",
     "saveAndConnect": "保存并连接",
     "terminalReady": "终端已准备连接",
@@ -2421,10 +2608,12 @@
     "sessionState": "会话状态",
     "noSession": "暂无会话",
     "target": "目标",
-    "startedAt": "开始",
+    "sshProfile": "SSH 配置",
+    "startedAt": "开始时间",
+    "endedAt": "结束时间",
     "connectedAt": "连通",
     "duration": "连接时长",
-    "terminalSize": "尺寸",
+    "terminalSize": "终端尺寸",
     "sessionId": "会话 ID",
     "scrollTabsLeft": "向左滚动会话标签",
     "scrollTabsRight": "向右滚动会话标签",
@@ -2535,18 +2724,13 @@
     },
     "quickConnect": {
       "trigger": "新建会话",
-      "title": "快速连接",
-      "search": "搜索主机",
-      "hostList": "快速连接主机列表",
-      "empty": "暂无可连接主机",
-      "noResults": "没有匹配的主机",
-      "count": "{{count}} 台主机",
       "moreConnections": "更多连接",
       "details": {
         "host": "所属主机",
         "standalone": "独立文件连接"
       },
       "profiles": {
+        "terminal": "SSH 快捷连接",
         "files": "文件快捷连接",
         "remoteDesktop": "桌面快捷连接",
         "search": "搜索配置、主机或地址",
@@ -2568,7 +2752,7 @@
       "firewall": "防火墙",
       "forwards": "端口转发",
       "aliases": "命令别名",
-      "snippets": "代码片段",
+      "snippets": "命令片段",
       "files": "文件"
     },
     "crontab": {
@@ -2932,8 +3116,12 @@
       "transferMetricsAria": "进度 {{progress}}%，已传输 {{done}}，总大小 {{total}}，速度 {{speed}}"
     },
     "systemInfo": {
+      "runtimeUnknown": "无法识别 SSH 运行环境，请重试检测。",
+      "osVersion": "系统版本",
+      "logicalProcessors": "逻辑处理器",
+      "bootedAt": "启动时间",
       "emptyTitle": "暂无系统信息",
-      "emptyHint": "连接 Linux 主机后会在这里显示后台采集结果。",
+      "emptyHint": "连接 SSH 会话后可查看主机的系统信息。",
       "loadingTitle": "正在读取系统信息",
       "loadingHint": "后端正在后台采集，不会影响当前终端。",
       "failedTitle": "系统信息采集失败",
@@ -2942,7 +3130,7 @@
       "retry": "重新采集",
       "retrying": "正在重试",
       "unsupportedTitle": "暂不支持后台采集",
-      "unknownOS": "Linux 主机",
+      "unknownOS": "未知系统",
       "collectedAt": "更新于 {{time}}",
       "hostname": "主机名",
       "kernel": "内核",
@@ -2952,8 +3140,15 @@
       "cpuFrequency": "频率",
       "memory": "内存",
       "network": "网络",
+      "refresh": "刷新系统信息",
+      "networkState": "连接状态",
+      "networkUp": "已连接",
+      "networkDown": "未连接",
+      "networkUnknown": "未知",
+      "macAddress": "MAC 地址",
+      "mtu": "MTU",
       "networkSummary": "{{interfaces}} 个网卡 · {{addresses}} 个地址",
-      "networkSummaryPartial": "{{interfaces}} 个网卡 · {{addresses}} 个地址（基础信息）",
+      "networkSummaryPartial": "{{interfaces}} 个网卡 · {{addresses}} 个地址（部分信息）",
       "networkUnavailable": "当前环境无法读取网卡信息",
       "networkFailed": "网卡信息解析失败",
       "networkNoInterfaces": "未发现网卡",
@@ -2969,21 +3164,27 @@
       "uptimeMinutes": "{{minutes}} 分钟"
     },
     "systemMonitor": {
-      "emptyTitle": "暂无系统监控",
-      "emptyHint": "连接 Linux SSH 会话后，可在这里查看实时资源状态。",
-      "warmingTitle": "正在建立监控采样",
-      "connected": "监控通道已连接",
-      "connecting": "正在连接监控通道",
-      "updatedAt": "更新于 {{time}}",
-      "pause": "暂停",
-      "resume": "继续",
+      "cpuUnavailable": "CPU 数据暂不可用",
+      "title": "性能监控",
+      "emptyTitle": "等待 SSH 连接",
+      "emptyHint": "连接支持监控的 SSH 会话后自动开始采样。",
+      "unsupportedTitle": "当前会话无法监控",
+      "unsupportedHint": "当前会话不支持性能监控。",
+      "updatedAt": "最后采样 {{time}}",
+      "interval": "采样间隔",
+      "intervalSeconds": "{{seconds}} 秒",
+      "pause": "暂停采样",
+      "resume": "继续采样",
+      "retry": "重连监控",
+      "baseline": "等待下一次采样计算变化率",
       "cpu": "CPU 使用率",
       "cpuOverall": "总体",
       "cpuCores": "核心",
       "cpuViewMode": "CPU 展示方式",
-      "cpuCoresWarming": "正在建立各核心采样基线",
+      "cpuCoreCount": "{{count}} 核",
       "cpuCoresUnavailable": "暂无各核心使用率数据",
-      "loadAverage": "当前负载",
+      "partial": "采集数据量较大，仅显示部分指标。",
+      "loadAverage": "平均负载",
       "loadOneMinute": "1 分钟",
       "loadFiveMinutes": "5 分钟",
       "loadFifteenMinutes": "15 分钟",
@@ -2991,43 +3192,61 @@
       "available": "可用",
       "swap": "交换分区",
       "network": "网络",
+      "networkDevice": "网卡",
+      "chooseNetwork": "选择网卡",
+      "onlyLoopback": "仅检测到回环网卡，选择后可查看流量。",
+      "noNetworks": "暂无网卡数据",
       "download": "下载",
       "upload": "上传",
-      "networkTotal": "累计 {{value}}",
+      "networkTotal": "本次累计 {{value}}",
       "diskIO": "磁盘 I/O",
       "diskDevice": "磁盘设备",
       "diskRead": "读取",
       "diskWrite": "写入",
       "diskIOPS": "每秒请求",
       "diskIOPSValue": "读 {{read}} · 写 {{write}}",
-      "diskLatency": "平均等待",
-      "diskLatencyValue": "读 {{read}} ms · 写 {{write}} ms",
+      "diskLatency": "平均等待 (ms)",
+      "diskLatencyValue": "读 {{read}} · 写 {{write}}",
       "diskBusy": "忙碌率",
       "diskBusyHint": "采样区间内设备存在 I/O 请求的时间比例，不代表并行存储设备的绝对性能上限。",
       "diskInFlight": "进行中",
-      "diskIOWarming": "正在建立磁盘采样基线",
       "diskIOUnsupported": "未检测到可监控的磁盘设备",
       "disk": "磁盘空间",
       "partitionCount": "{{count}} 个分区",
-      "peakUsage": "最高 {{percent}}%",
       "diskTotal": "总量",
       "diskUsed": "已用",
       "diskAvailable": "可用",
       "noPartitions": "暂无磁盘空间数据",
       "status": {
-        "warming": "采集中",
-        "ready": "监控中",
+        "connecting": "连接中",
+        "reconnecting": "正在重连",
+        "closed": "监控已断开",
+        "warming": "正在采样",
+        "ready": "实时采样",
         "paused": "已暂停",
         "failed": "采集失败",
         "unsupported": "不支持"
+      },
+      "hint": {
+        "connecting": "正在连接采样通道。",
+        "reconnecting": "采样通道已中断，正在尝试恢复。",
+        "closed": "点击重连监控重新建立采样通道。",
+        "warming": "正在读取第一份资源数据。",
+        "ready": "正在等待资源数据。",
+        "paused": "继续采样以更新资源数据。",
+        "failed": "暂未取得资源数据，将在下一次采样时重试。"
       }
     },
     "processes": {
       "emptyTitle": "暂无进程管理",
-      "emptyHint": "连接 Linux SSH 会话后，可在这里查看和管理远端进程。",
+      "emptyHint": "连接 SSH 会话后可查看远端进程。",
       "unsupportedTitle": "暂不支持进程管理",
-      "unsupportedHint": "第一版仅支持已连接的 Linux SSH 会话。",
+      "unsupportedHint": "当前会话不支持进程查询。",
       "searchPlaceholder": "搜索名称或命令行",
+      "searchNameOrPID": "搜索名称或 PID",
+      "portsPartial": "端口信息不完整，筛选结果可能有遗漏。",
+      "portsUnavailable": "暂时无法获取端口信息。",
+      "workingSet": "工作集内存",
       "pidPlaceholder": "PID",
       "portPlaceholder": "端口",
       "refresh": "刷新进程",
@@ -3050,7 +3269,6 @@
         "name": "名称",
         "runtime": "运行时长"
       },
-      "total": "{{count}} 个进程",
       "filtered": "匹配 {{count}} / {{total}}",
       "collectedAt": "更新于 {{time}}",
       "updatedNever": "尚未刷新",
@@ -3058,9 +3276,7 @@
       "loadFailed": "进程读取失败",
       "processList": "进程列表",
       "noResults": "没有匹配进程",
-      "emptyListHint": "刷新后会显示当前会话中的活动进程。",
       "details": "进程详情",
-      "noSelection": "选择一个进程查看详情",
       "detailLoading": "正在读取详情",
       "commandLine": "命令行",
       "workingDirectory": "工作目录",
@@ -3083,7 +3299,7 @@
       "terminateSuccess": "终止请求已发送",
       "terminateFailed": "终止进程失败",
       "portsShort": "{{count}} 个端口",
-      "noPorts": "暂无监听端口",
+      "noPorts": "暂无 TCP 监听或 UDP 绑定端口",
       "stateTooltipTitle": "进程状态 {{state}}",
       "stateTooltipHint": "来自 Linux ps 的 STAT 标识。",
       "stateEmptyHint": "当前进程没有返回状态标识。",
@@ -3593,7 +3809,7 @@
       "sources": {
         "native": "Bash",
         "alias": "别名",
-        "snippet": "代码片段",
+        "snippet": "命令片段",
         "history": "历史",
         "directory": "目录",
         "other": "其他"
@@ -3677,11 +3893,47 @@
       "colorValue": "选择颜色 {{color}}"
     }
   },
+  "remoteSnippets": {
+    "permission": "命令片段权限",
+    "permissionHint": "设置可信设备连接本机后可使用的命令片段功能。",
+    "accessOff": "关闭",
+    "accessOffDescription": "连接后无法访问命令片段。",
+    "accessRead": "仅查看",
+    "accessReadDescription": "可浏览和复制片段。取得 SSH 输入权后可在终端使用。",
+    "accessManage": "查看和管理",
+    "accessManageDescription": "包含仅查看权限，可新建、编辑和删除片段及分组。",
+    "accessInherited": "完全控制模式已授予查看和管理权限。",
+    "search": "搜索片段",
+    "backToList": "返回列表",
+    "loadMore": "加载更多",
+    "detail": "命令片段详情",
+    "choose": "请选择命令片段",
+    "preview": "预览命令",
+    "missingVariable": "请填写每个变量的值，再预览命令。",
+    "copy": "复制",
+    "copied": "命令已复制",
+    "copyFailed": "无法复制命令。",
+    "insert": "插入终端",
+    "execute": "执行命令",
+    "confirmTitle": "执行此命令？",
+    "confirmTarget": "SSH 会话 · {{name}}",
+    "executeBoundary": "终端处于空提示符时才能执行。",
+    "terminalNotReady": "无法确认终端处于空提示符。可先插入命令，确认后按回车执行。",
+    "pasteUnavailable": "当前终端无法粘贴多行，仍可复制命令。",
+    "tooLong": "命令长度超过单次终端输入上限，仍可复制。",
+    "takeControl": "取得终端控制权后即可发送。",
+    "targetChanged": "终端或输入权限已变化，请重新选择命令。",
+    "inactive": "终端当前无法接收输入。",
+    "busy": "请等待终端确认上一笔输入。",
+    "rejected": "终端拒绝了此次输入。",
+    "unconfirmed": "此次输入尚未确认，请先刷新输入状态。",
+    "sent": "已发送到终端"
+  },
   "snippets": {
-    "title": "代码片段",
+    "title": "命令片段",
     "subtitle": "管理可复用命令并发送到 SSH 会话",
     "add": "新增片段",
-    "filter": "筛选代码片段",
+    "filter": "筛选命令片段",
     "noTags": "暂无可筛选标签",
     "group": "分组",
     "allGroups": "全部分组",
@@ -3691,22 +3943,22 @@
     "groupNamePlaceholder": "输入分组名称",
     "noGroups": "暂无分组",
     "groupItemCount": "{{count}} 个片段",
-    "groupCreated": "代码片段分组已创建",
-    "groupUpdated": "代码片段分组已更新",
-    "groupDeleted": "代码片段分组已删除",
+    "groupCreated": "命令片段分组已创建",
+    "groupUpdated": "命令片段分组已更新",
+    "groupDeleted": "命令片段分组已删除",
     "deleteGroupTitle": "删除这个分组？",
-    "deleteGroupHint": "分组中的代码片段会移至未分组，不会被删除。",
+    "deleteGroupHint": "分组中的命令片段会移至未分组，不会被删除。",
     "libraryCount": "{{count}} 个片段",
     "all": "全部",
     "favorites": "收藏",
     "list": "片段列表",
     "listHint": "选择片段后在右侧编辑",
     "editor": "片段编辑器",
-    "newSnippet": "新建代码片段",
+    "newSnippet": "新建命令片段",
     "backToList": "返回片段库",
     "unsaved": "未保存",
     "discardTitle": "放弃未保存的修改？",
-    "discardDescription": "当前代码片段还有未保存的修改，继续后这些修改将丢失。",
+    "discardDescription": "当前命令片段还有未保存的修改，继续后这些修改将丢失。",
     "discard": "放弃修改",
     "basic": "基础信息",
     "basicHint": "用于识别和检索这条命令",
@@ -3741,14 +3993,14 @@
     "variablesTitle": "填写片段变量",
     "variablesHint": "变量会按原文替换到命令中，请确认输入内容可信。",
     "noCommand": "暂无命令",
-    "empty": "暂无代码片段",
+    "empty": "暂无命令片段",
     "emptyHint": "新增常用命令后，可在工作站右侧快速发送。",
-    "deleteHint": "只删除代码片段，不影响任何主机或会话。",
+    "deleteHint": "只删除命令片段，不影响任何主机或会话。",
     "searchPlaceholder": "搜索名称、命令、标签",
     "filterResult": "显示 {{count}} / {{total}} 个片段",
-    "noFilterResults": "没有匹配的代码片段",
+    "noFilterResults": "没有匹配的命令片段",
     "useCount": "使用 {{count}} 次",
-    "sendPanelTitle": "发送代码片段",
+    "sendPanelTitle": "发送命令片段",
     "sendPanelHint": "查找常用命令，插入终端或直接发送",
     "noActiveSession": "需要一个已连接的 SSH 会话",
     "inserted": "已插入终端",
@@ -4022,8 +4274,8 @@
         "subtitle": "通过 SSH 隧道或目标 IP 连接 VNC 服务",
         "sshRoute": "SSH 路由",
         "deleteBlockedTitle": "当前远程桌面配置仍在使用",
-        "deleteBlocked": "请先关闭使用此配置的 {{sessions}} 个远程桌面会话，再执行删除。失败后保留的会话也需要先关闭。",
-        "deleteDescription": "将删除此 VNC 访问配置。执行前系统会再次校验尚未关闭的远程桌面会话。"
+        "deleteBlocked": "请先关闭「{{name}}」的 {{sessions}} 个 {{protocol}} 会话。",
+        "deleteDescription": "将删除 {{protocol}} 连接「{{name}}」。"
       },
       "errors": {
         "required": "此项为必填项",
@@ -4045,7 +4297,6 @@
   },
   "proxies": {
     "manage": "管理代理",
-    "shortLabel": "代理",
     "list": "代理列表",
     "add": "新增代理",
     "new": "新增代理",
@@ -4122,6 +4373,33 @@
     "noFilterResults": "没有匹配的凭据",
     "noFilterResultsHint": "调整搜索词或切换凭据类型后再试。",
     "newCredential": "新增凭据",
+    "sshCreation": {
+      "trigger": "新建凭据",
+      "title": {
+        "password": "SSH 密码凭据",
+        "private_key": "SSH 私钥凭据"
+      },
+      "field": {
+        "password": "SSH 登录密码",
+        "privateKey": "私钥"
+      },
+      "placeholder": {
+        "name": "例如运维账号",
+        "password": "输入密码",
+        "privateKey": "粘贴 OpenSSH 私钥或拖入文件"
+      },
+      "required": {
+        "password": "请输入 SSH 登录密码",
+        "private_key": "请填写或导入私钥"
+      },
+      "importFile": "导入文件",
+      "saveAndUse": "保存并选用",
+      "saveFailed": "凭据保存失败。",
+      "unconfirmed": "保存结果待确认",
+      "unconfirmedHint": "刷新后可核对并选用。",
+      "refresh": "刷新凭据",
+      "refreshFailed": "刷新失败，请重试。"
+    },
     "editCredential": "编辑凭据",
     "unsaved": "未保存",
     "saved": "已同步",
@@ -4148,12 +4426,10 @@
     },
     "sshKey": {
       "generatorTitle": "生成 SSH 密钥",
-      "configureTitle": "配置密钥参数",
-      "resultTitle": "密钥已生成",
-      "resultHint": "确认公钥和指纹后，可保存文件或应用到新的私钥凭据草稿。",
+      "resultTitle": "SSH 密钥已生成",
       "credentialName": "凭据名称",
       "defaultName": "SSH 密钥",
-      "namePlaceholder": "例如：生产服务器密钥",
+      "namePlaceholder": "例如生产服务器密钥",
       "algorithmLabel": "密钥算法",
       "algorithm": {
         "ed25519": "Ed25519",
@@ -4163,20 +4439,19 @@
       "rsaBits": "RSA 位数",
       "ecdsaCurve": "ECDSA 曲线",
       "comment": "公钥注释",
-      "commentPlaceholder": "可选，例如 user@termous",
-      "protectWithPassphrase": "使用口令保护私钥",
+      "commentPlaceholder": "选填，例如 user@termous",
+      "protectWithPassphrase": "用口令加密私钥",
       "passphrase": "私钥口令",
       "confirmPassphrase": "确认私钥口令",
       "generate": "生成密钥",
-      "generated": "生成完成",
       "backToConfigure": "重新配置",
-      "applyToCredential": "应用到新凭据",
+      "applyToCredential": "填入表单",
       "fingerprint": "SHA256 指纹",
       "protection": "私钥保护",
-      "passphraseProtected": "已使用口令加密",
-      "unencrypted": "未设置口令",
+      "passphraseProtected": "已用口令加密",
+      "unencrypted": "未加密",
       "publicKey": "OpenSSH 公钥",
-      "publicKeyHint": "可复制到远程主机的 authorized_keys。",
+      "publicKeyHint": "将公钥添加到远程主机的 authorized_keys 文件。",
       "copyPublicKey": "复制公钥",
       "savePublicKey": "保存公钥",
       "saveKeyPair": "保存公私钥",
@@ -4187,17 +4462,16 @@
       "pendingPassphrase": "保存时创建：{{name}}",
       "generatedPassphraseName": "{{name}} 口令",
       "dropActive": "松开以导入私钥",
-      "importPassphraseTitle": "解锁加密私钥",
-        "encryptedKeyHint": "此私钥已加密，请选择已保存的口令或输入新口令。",
-        "unlockMethod": "解锁方式",
-        "savedPassphrase": "已有口令",
-        "newPassphrase": "输入新口令",
-        "savedPassphrasePlaceholder": "选择私钥口令凭据",
-        "savedPassphraseHint": "校验成功后，私钥会直接关联此口令凭据。",
-        "newPassphraseHint": "校验成功后，保存私钥时会同时创建口令凭据。",
-        "noSavedPassphrases": "暂无可用的私钥口令凭据",
-        "importPassphrasePlaceholder": "输入私钥口令",
-      "verifyAndImport": "校验并导入",
+      "importPassphraseTitle": "解锁私钥",
+      "unlockMethod": "解锁方式",
+      "savedPassphrase": "已保存的口令",
+      "newPassphrase": "输入口令",
+      "savedPassphrasePlaceholder": "选择口令",
+      "savedPassphraseHint": "保存时关联所选口令。",
+      "savedPassphraseRequired": "请先在凭据库中保存私钥口令。",
+      "newPassphraseHint": "口令随私钥一起保存。",
+      "importPassphrasePlaceholder": "输入私钥口令",
+      "verifyAndImport": "解锁并导入",
       "errors": {
         "name_required": "请输入凭据名称",
         "passphrase_empty": "请输入私钥口令",
@@ -5315,6 +5589,30 @@
     "namePlaceholder": "例如：Termous - 项目文件",
     "nameRequired": "请输入 1～80 个字符的名称",
     "profileUnavailable": "挂载配置已不存在，请重新选择。",
+    "sourceDirectory": "远程目录",
+    "previousDirectory": "原目录",
+    "localLocation": "本机位置",
+    "browse": "浏览",
+    "confirmSourceDirectory": "请为新连接指定目录，挂载根目录请填写 /",
+    "sourceHint": "留空或填写 / 时挂载根目录。",
+    "mountDirectory": "挂载此目录",
+    "browseDirectory": "选择远程目录",
+    "chooseCurrent": "选择当前目录",
+    "root": "根目录",
+    "parent": "上级目录",
+    "loadDirectory": "前往目录",
+    "refreshDirectory": "刷新目录",
+    "loadingDirectory": "正在读取目录…",
+    "noDirectories": "没有子目录",
+    "previousFolders": "上一页",
+    "moreFolders": "下一页",
+    "savedSessionChanged": "配置已保存，连接已变化，请在挂载页重新启动。",
+    "alsoSave": "同时保存配置",
+    "viewMounts": "查看挂载",
+    "nextSource": "下次启动",
+    "sessionChanged": "连接或文件配置已变化，请重新选择目录",
+    "directoryReady": "挂载成功",
+    "notReady": "挂载未就绪",
     "sourceSection": "文件来源",
     "locationSection": "本机挂载",
     "detailsSection": "配置详情",
@@ -5340,6 +5638,14 @@
     "volumeDefault": "默认使用配置名称",
     "caseSensitive": "区分大小写",
     "refreshInterval": "文件属性校验间隔",
+    "developmentMode": "开发模式",
+    "developmentHint": "更快发现远程文件变化，适合代码开发。",
+    "developmentActive": "空闲时缩短刷新间隔，繁忙时优先保障读写性能。",
+    "saveUnknown": "暂时无法确认文件是否已保存",
+    "readChanged": "文件已更新，请重新打开",
+    "writeConflict": "远程文件已修改，本地更改尚未同步",
+    "writeDenied": "没有写入此文件的权限",
+    "writeDisconnected": "连接中断，文件尚未同步",
     "directoryCache": "目录缓存时间",
     "directoryCacheHint": "到期后再次访问才刷新；较短更快发现外部更改，较长减少查询。",
     "directoryCacheRange": "请输入 1～3600 秒",
@@ -5368,7 +5674,7 @@
     "filterActive": "活动中",
     "filterIssues": "异常",
     "running": "已挂载 {{count}} 项",
-    "searchPlaceholder": "搜索配置、盘符或文件连接",
+    "searchPlaceholder": "搜索配置、目录或文件连接",
     "noResults": "没有匹配的挂载配置",
     "noActiveProfiles": "当前没有活动中的配置",
     "noIssues": "当前没有异常配置",
@@ -5425,7 +5731,7 @@
     "download": "前往 {{name}} 官方下载",
     "cacheNotice": "磁盘容量显示的是 Core 共享的本地写缓存预算，并非远端容量。适用于文件管理和普通编辑，不支持数据库、虚拟机磁盘或可写内存映射。",
     "empty": "尚未保存挂载配置",
-    "platformMismatch": "位置属于其他平台，请编辑配置",
+    "platformMismatch": "请为当前系统重新选择挂载位置",
     "deleteTitle": "删除此挂载配置？",
     "deleteHint": "仅删除配置，不会删除远端文件。",
     "forceTitle": "放弃未同步修改并卸载？",
@@ -5435,6 +5741,15 @@
     "detachedHint": "系统挂载已结束，未同步数据仍保留。可重连并同步，或明确放弃后释放缓存。",
     "detachedCleanHint": "系统挂载已结束，缓存仍保留。可尝试正常卸载；若失败，再强制卸载释放缓存。",
     "states": {
+      "checking_source": "正在检查远程目录",
+      "source_invalid": "请输入规范的绝对路径，例如 /home/data",
+      "source_missing": "远程目录不存在",
+      "source_denied": "无权访问远程目录",
+      "source_link": "请选择实际目录，路径中不能包含符号链接",
+      "source_not_directory": "远程路径不是目录",
+      "source_changed": "文件来源已变化",
+      "source_too_large": "目录过大，请直接输入子目录路径",
+      "source_unavailable": "无法读取远程目录，请重试",
       "starting": "正在挂载",
       "running": "已挂载",
       "failed": "挂载失败",
@@ -5444,6 +5759,7 @@
       "waiting_host_trust": "等待主机指纹确认",
       "mounting": "启动驱动",
       "ready": "已挂载",
+      "connectionLost": "已挂载 · 需重连",
       "syncing": "正在同步",
       "unmounting": "正在卸载",
       "restarting": "正在重启",
@@ -5703,6 +6019,7 @@
       "shortcuts": "为常用操作设置快捷键。",
       "terminal": "调整终端显示与命令补全。",
       "connection": "网络代理、SSH 保活与后台转发重连。",
+      "local-connections": "管理这台电脑的连接。",
       "remote-desktop": "默认观看画质、RDP 桌面效果与连接会话设置。",
       "mount": "管理挂载缓存的位置与磁盘用量。",
       "agent": "统一配置默认模型、运行行为与任务限制。",
@@ -5871,7 +6188,7 @@
     "completionTitle": "智能补全",
     "completionEnabled": "启用智能补全",
     "completionAiEnabled": "启用 AI 命令补全",
-    "completionHint": "使用 Bash 补全、命令别名、代码片段、远端历史和当前目录提供建议。",
+    "completionHint": "使用 Bash 补全、命令别名、命令片段、远端历史和当前目录提供建议。",
     "completionProviders": "补全来源",
     "completionProvidersHint": "按需选择参与候选生成的数据来源。",
     "completionProvidersEnabled": "已启用 {{count}}/{{total}}",
@@ -5886,8 +6203,8 @@
         "description": "使用当前 Shell 中已启用的 Termous 别名。"
       },
       "snippet": {
-        "name": "代码片段",
-        "description": "使用可安全单行插入的代码片段。"
+        "name": "命令片段",
+        "description": "使用可安全单行插入的命令片段。"
       },
       "history": {
         "name": "远端历史",
@@ -5913,7 +6230,8 @@
         "terminal": "终端",
         "completion": "智能补全",
         "files": "文件",
-        "editor": "编辑器"
+        "editor": "编辑器",
+        "workflow": "桌面工作流"
       },
       "actions": {
         "app_search_open": {
@@ -5995,6 +6313,10 @@
         "notes_editor_save": {
           "name": "保存笔记",
           "description": "保存独立笔记页或工作台中正在编辑的笔记。"
+        },
+        "workflow_preview_refresh": {
+          "name": "刷新预览画面",
+          "description": "刷新当前工作流画布。控件步骤同时重新分析窗口控件。"
         }
       },
       "scopes": {
@@ -6007,7 +6329,8 @@
         "files_standalone": "独立文件列表",
         "files_list": "文件列表",
         "files_editor": "远程文本编辑器",
-        "notes_editor": "笔记编辑器"
+        "notes_editor": "笔记编辑器",
+        "workflow_preview": "工作流预览"
       },
       "status": {
         "default": "默认",
@@ -6096,10 +6419,18 @@
     "update": {
       "title": "更新设置",
       "automaticCheck": "自动检查更新",
-      "automaticCheckHint": "按所选频率在后台检查新版本，不会打断当前操作。",
-      "checkInterval": "检查频率",
-      "checkIntervalHint": "仅在自动检查更新开启时生效。",
-      "intervalStartup": "每次启动",
+      "automaticCheckHint": "启动时检查更新，发现新版本时打开「关于」窗口。关闭后仍可手动检查。",
+      "checkInterval": "运行期间复查",
+      "channel": "加入预览体验",
+      "channelHint": "提前体验新功能。开启后仅接收预览版更新，关闭后恢复稳定版更新。",
+      "joinTitle": "加入预览体验？",
+      "joinHint": "开启后将仅接收预览版更新，部分功能可能尚不稳定。",
+      "join": "加入预览",
+      "leaveTitle": "退出预览体验？",
+      "leave": "切换至稳定版",
+      "discardHint": "切换后将清除当前下载的更新任务，不会降低已安装的版本。",
+      "checkIntervalHint": "设置软件持续运行时再次检查更新的频率。",
+      "intervalStartup": "仅启动时",
       "intervalDaily": "每天",
       "intervalWeekly": "每周",
       "automaticDownload": "自动下载更新",
@@ -6123,6 +6454,8 @@
         "control": "鼠标与键盘",
         "controlHint": "允许点击、按键和文本输入。",
         "secureCapture": "观看安全桌面",
+        "elements": "窗口控件",
+        "elementsHint": "读取本机窗口控件和值。执行后台动作还需本机控制权限。",
         "secureCaptureHint": "允许观看锁屏、登录页和 UAC。默认关闭。",
         "secureControl": "控制安全桌面",
         "secureControlHint": "允许操作安全桌面和提升权限的窗口；仍需有效控制授权。",
@@ -6515,12 +6848,23 @@
         "replace": "替换 {{count}} 个同名 Skill",
         "replaceHint": "将替换这些 Skill 的整个文件夹，其中的本地修改也会被替换。其他 Skill 不受影响。",
         "skipHint": "默认保留同名 Skill，仅安装缺少的项。",
+        "directoryFailed": "无法读取 Skills 安装目录",
         "failed": "无法安装 Skills",
-        "partial": "部分项目需要处理",
-        "finished": "安装处理完成",
-        "summary": "已安装 {{installed}} 个，已跳过 {{skipped}} 个，失败 {{failed}} 个。",
-        "recovery": "保留文件位于：",
-        "afterInstall": "在客户端中重新加载 Skills；若未显示，请重启客户端。MCP 连接和授权需单独配置。",
+        "partial": "部分 Skills 需要处理",
+        "finished": "Skills 安装完成",
+        "checkFailed": "无法检查项目 Skills",
+        "summary": {
+          "installed": "已安装 {{count}} 项",
+          "changed": "已变更 {{count}} 项",
+          "removed": "已卸载 {{count}} 项",
+          "retained": "保留 {{count}} 项",
+          "skipped": "跳过 {{count}} 项",
+          "attention": "{{count}} 项需处理"
+        },
+        "issueDetails": "需处理的 Skills",
+        "resultDetails": "安装明细",
+        "recovery": "保留文件路径",
+        "afterInstall": "请在客户端重新加载 Skills。",
         "status": {
           "installed": "已安装",
           "removed": "已移除",
@@ -6538,8 +6882,8 @@
           "plan_expired": "本次操作的预览已过期，请重新发起。",
           "busy": "已有 Skills 操作正在进行，请稍后再试。",
           "io_error": "无法完成文件操作，请检查目录和磁盘后重试。",
-          "cleanup_failed": "暂存文件清理失败，请检查下方保留路径。",
-          "recovery_failed": "原 Skill 未能自动恢复。请先检查下方保留路径中的备份，再决定是否重试。",
+          "cleanup_failed": "暂存文件清理失败，请检查保留的文件。",
+          "recovery_failed": "原 Skill 未能自动恢复，请先检查保留的备份。",
           "unsupported_engine": "当前引擎暂不支持项目级 Skills 安装。",
           "non_local_core": "项目 Skills 安装需要连接本机 Core。"
         },
@@ -6561,6 +6905,25 @@
           "recover": "检查并恢复",
           "remember": "登记已有安装",
           "remembered": "已登记安装",
+          "relocated": "已更新安装目录",
+          "remove": "移除",
+          "removal": {
+            "title": "移除安装记录",
+            "mode": "移除方式",
+            "keep": "仅移除记录",
+            "keepHint": "保留 Skills 文件。",
+            "uninstall": "卸载 Skills",
+            "uninstallHint": "仅删除 Termous 管理且未修改的文件。",
+            "confirmKeep": "移除记录",
+            "confirmUninstall": "卸载",
+            "done": "安装记录已移除",
+            "uninstalled": "Skills 已卸载",
+            "retry": "重试卸载",
+            "pendingHint": "卸载尚未完成。",
+            "retryInSettings": "请在 MCP 设置的 Skills 安装记录中重试卸载。",
+            "failed": "无法移除安装记录",
+            "incomplete": "卸载未完成，安装记录已保留"
+          },
           "unknownVersion": "未知",
           "installedVersion": "已安装版本 {{version}}",
           "availableVersion": "随附版本 {{version}}",
@@ -6570,10 +6933,13 @@
           "summaryReview": "需检查文件",
           "summaryDirectory": "目录不可用",
           "summaryRecovery": "待恢复",
+          "summaryUninstall": "卸载待完成",
           "conflictHint": "替换这些 Skill 文件夹会覆盖其中的本地修改。",
           "keepConflicts": "保留本地副本并继续",
           "replaceConflicts": "替换所列文件夹",
-          "result": "已应用 {{changed}} 项更改，跳过 {{skipped}} 项，{{failed}} 项需检查。",
+          "finished": "Skills 变更完成",
+          "noChanges": "Skills 无变更",
+          "operationFailed": "Skills 操作未完成",
           "state": {
             "missing": "未安装",
             "current": "已安装",
@@ -6622,6 +6988,7 @@
         "host-desktop_read": "发现本机来源",
         "host-desktop_capture": "读取本机画面",
         "host-desktop_control": "控制本机桌面",
+        "host-desktop_elements": "窗口控件",
         "host-desktop_secure-capture": "观看安全桌面",
         "host-desktop_secure-control": "控制安全桌面",
         "screen_analyses_read": "读取画面分析",
@@ -6643,6 +7010,9 @@
         "sessions_connect": "连接 SSH 会话",
         "sessions_close": "关闭 SSH 会话",
         "commands_execute": "执行命令",
+        "environments_use": "使用执行环境",
+        "environments_read": "查看执行环境",
+        "environments_manage": "管理执行环境",
         "commands_read": "读取命令结果",
         "commands_interrupt": "中断命令",
         "files_read": "读取文件",
@@ -6671,13 +7041,16 @@
         "crontab_write": "修改定时任务",
         "forwarding_read": "读取端口转发",
         "forwarding_manage": "管理端口转发",
-        "snippets_read": "读取代码片段",
-        "snippets_write": "管理代码片段"
+        "mounts_read": "查看文件挂载",
+        "mounts_manage": "管理文件挂载",
+        "snippets_read": "读取命令片段",
+        "snippets_write": "管理命令片段"
       },
       "scopeDescription": {
         "host-desktop_read": "只列出显示器和窗口，不读取画面。",
         "host-desktop_capture": "读取本机画面，独立于远程协议桌面权限。",
         "host-desktop_control": "需要画面权限。输入影响当前系统焦点，显示器选择不隔离应用。",
+        "host-desktop_elements": "读取本机窗口的控件和值。执行后台动作还需勾选「控制本机桌面」。",
         "host-desktop_secure-capture": "允许观看锁屏、登录页和 UAC，需普通画面权限。",
         "host-desktop_secure-control": "允许安全桌面及提升权限窗口输入，需普通控制和安全查看权限。",
         "screen_analyses_read": "读取本机分析历史、检测区域、识别文字和结果图。",
@@ -6704,7 +7077,10 @@
         "sessions_read": "查看当前 SSH 会话、连接状态和阶段。",
         "sessions_connect": "使用已保存主机创建新的 SSH 会话。",
         "sessions_close": "直接关闭任意当前 SSH 会话，不再请求确认。",
-        "commands_execute": "向 SSH 会话发送命令；默认需在 Termous 中逐次批准。",
+        "commands_execute": "在 SSH 会话中执行命令并创建临时环境。默认逐次审批。",
+        "environments_use": "选择当前 SSH 会话可用的预设和已关联模板。发送命令需另行授权。",
+        "environments_read": "查看配置摘要，直接读取自己管理的变量值。读取其他配置的值默认需审批。",
+        "environments_manage": "创建并维护自己管理的预设、模板和关联，包含查看权限。默认逐次审批。",
         "commands_read": "读取该客户端创建的任务、输出和退出码。",
         "commands_interrupt": "请求中断该客户端创建的命令任务。",
         "files_read": "列出目录、查看文件信息并读取受限文本内容。",
@@ -6727,8 +7103,10 @@
         "crontab_write": "新增、更新或删除当前 SSH 用户的 Crontab 任务；默认需逐次批准。",
         "forwarding_read": "查看端口转发配置和当前运行状态。",
         "forwarding_manage": "启动或停止端口转发实例；默认需逐次批准。",
-        "snippets_read": "查看代码片段分组和片段内容。",
-        "snippets_write": "新增、修改、删除或调整代码片段及分组顺序；默认需逐次批准。"
+        "mounts_read": "查看本机挂载环境、文件来源、配置和运行状态。",
+        "mounts_manage": "保存配置，或启动、同步、重连和卸载挂载实例。默认逐次审批。",
+        "snippets_read": "查看命令片段分组和片段内容。",
+        "snippets_write": "新增、修改、删除或调整命令片段及分组顺序；默认需逐次批准。"
       },
       "permissionGroup": {
         "host_desktop": "本机桌面",
@@ -6738,6 +7116,7 @@
         "hosts": "主机与发现",
         "sessions": "SSH 会话",
         "commands": "会话命令台",
+        "environments": "执行环境",
         "files": "文件管理",
         "system": "系统信息",
         "processes": "进程管理",
@@ -6745,7 +7124,8 @@
         "docker": "Docker",
         "crontab": "定时任务",
         "forwarding": "端口转发",
-        "snippets": "代码片段"
+        "snippets": "命令片段",
+        "mounts": "文件挂载"
       },
       "permissionGroupHint": {
         "host_desktop": "本机桌面",
@@ -6755,6 +7135,7 @@
         "hosts": "查看已保存主机与网络可达性",
         "sessions": "查看或控制 Termous 中的 SSH 连接",
         "commands": "执行命令并读取结果",
+        "environments": "使用和管理 SSH 命令预设与模板",
         "files": "连接远程文件系统并执行受控文件操作",
         "system": "读取 Linux 系统、硬件和网络摘要",
         "processes": "查看进程并执行受控终止操作",
@@ -6762,7 +7143,8 @@
         "docker": "查看和管理容器、镜像、数据卷和网络",
         "crontab": "查看和管理当前用户的定时任务",
         "forwarding": "查看和管理 SSH 端口转发",
-        "snippets": "查看和维护共享代码片段"
+        "mounts": "使用 Core 所在设备的系统挂载",
+        "snippets": "查看和维护共享命令片段"
       },
       "lastUsed": "最近使用 {{time}}",
       "neverUsed": "尚未使用",
@@ -6788,12 +7170,14 @@
       "groupPermissionsToggleLabel": "切换{{group}}全部权限",
       "defaultPermission": "默认",
       "approvalRequired": "每次确认",
+      "approvalForOtherValues": "按需确认",
+      "environmentBypassHint": "允许直接读取授权范围内的环境变量值。",
       "approvalBypassed": "无需确认",
       "highRisk": "高风险",
       "approvalBypass": "无需审批",
-      "approvalBypassHint": "跳过命令、文件管理、远程运维、端口转发和代码片段敏感操作的逐次确认；仍然只能使用上方已授予的权限，且不会跳过主机密钥确认。",
+      "approvalBypassHint": "跳过已授权操作的逐次确认，仍需确认主机密钥。",
       "approvalBypassTitle": "该客户端将直接执行敏感操作",
-      "approvalBypassDescription": "启用后，已授权的命令执行、文件写入、文件传输、远程运维、端口转发和代码片段写操作不会再显示审批确认。此选项不会授予其他权限，主机密钥确认仍会照常显示；请仅为完全可信的客户端开启。",
+      "approvalBypassDescription": "仅为完全可信的客户端开启。已授权的命令执行、环境管理、文件操作等将无需审批。",
       "permissionsEmpty": "至少选择一项权限。",
       "closeScopeTitle": "此权限可以关闭 SSH 会话",
       "closeScopeDescription": "启用后，客户端可直接关闭任意当前 SSH 会话，不会再次请求确认。请仅授予可信客户端。",
@@ -6841,6 +7225,7 @@
             "selected": "已选路径",
             "path": "系统 PATH",
             "windows-app": "Windows 应用",
+            "codex-config": "Codex 配置",
             "standard": "本机安装",
             "connected": "当前连接"
           },
@@ -6933,20 +7318,71 @@
           "delete": "删除",
           "other": "执行操作"
         },
+        "environment": {
+          "action": "环境操作",
+          "actions": {
+            "values_read": "读取变量值",
+            "presets_create": "新建专属预设",
+            "presets_update": "修改专属预设",
+            "presets_delete": "删除专属预设",
+            "templates_create": "新建全局模板",
+            "templates_update": "修改全局模板",
+            "templates_delete": "删除模板并解除全部关联",
+            "templates_bindings_update": "调整模板关联"
+          },
+          "id": "配置 ID 与版本",
+          "fields": "修改内容",
+          "field": {
+            "name": "名称",
+            "cwd": "工作目录",
+            "shell": "解释器",
+            "path_entries": "附加搜索路径",
+            "ssh_route": "重新确认 SSH 连接目标"
+          },
+          "set": "新增或修改变量",
+          "unset": "删除变量",
+          "read": "读取内容",
+          "affected": "涉及的 SSH 配置（{{count}}）",
+          "link": "关联 · {{name}}",
+          "unlink": "解除 · {{name}}",
+          "disclosure": "批准后，所选值将提供给调用方，可能发送至模型服务。",
+          "invalid": "审批摘要不完整，无法批准。",
+          "conflict": "执行环境操作未完成，请重新核对配置和权限。",
+          "allowed": "已允许本次读取",
+          "completed": "执行环境已更新",
+          "rejected": "已拒绝本次操作",
+          "expired": "申请已过期或取消",
+          "unknown": "操作结果未确认，请刷新核对。"
+        },
+        "mount": {
+          "action": "操作",
+          "location": "本机挂载位置",
+          "mode": "访问方式",
+          "enabled": "开启",
+          "disabled": "关闭",
+          "actions": {
+            "profile_create": "创建挂载配置",
+            "profile_update": "修改挂载配置",
+            "start": "启动挂载",
+            "sync": "同步修改",
+            "reconnect": "重连文件来源",
+            "stop": "卸载或取消启动"
+          }
+        },
         "forwardingAction": {
           "start": "启动端口转发",
           "stop": "停止端口转发",
           "other": "管理端口转发"
         },
         "snippetAction": {
-          "groupCreate": "新建代码片段分组",
-          "groupUpdate": "修改代码片段分组",
-          "groupDelete": "删除代码片段分组",
-          "groupsReorder": "调整代码片段分组顺序",
-          "create": "新建代码片段",
-          "update": "修改代码片段",
-          "delete": "删除代码片段",
-          "other": "管理代码片段"
+          "groupCreate": "新建命令片段分组",
+          "groupUpdate": "修改命令片段分组",
+          "groupDelete": "删除命令片段分组",
+          "groupsReorder": "调整命令片段分组顺序",
+          "create": "新建命令片段",
+          "update": "修改命令片段",
+          "delete": "删除命令片段",
+          "other": "管理命令片段"
         },
         "forwardingProfile": "转发配置",
         "host": "主机",
@@ -6972,7 +7408,7 @@
         },
         "bindAddress": "监听地址",
         "targetAddress": "目标地址",
-        "snippet": "代码片段",
+        "snippet": "命令片段",
         "snippetGroup": "所属分组",
         "currentSnippetGroup": "当前分组",
         "newSnippetGroupName": "新分组名称",
@@ -7144,10 +7580,10 @@
         "hosts": "主机",
         "host_key_trust_records": "主机指纹",
         "terminal_fonts": "终端字体",
-        "code_snippet_groups": "代码片段分组",
+        "code_snippet_groups": "命令片段分组",
         "notes": "笔记",
         "note_groups": "笔记分组",
-        "code_snippets": "代码片段",
+        "code_snippets": "命令片段",
         "file_bookmark_groups": "书签分组",
         "file_bookmarks": "文件书签",
         "local_path_mappings": "本地目录映射",
@@ -7158,48 +7594,229 @@
       }
     }
   },
+  "commandEnvironmentManager": {
+    "source": "创建来源",
+    "sources": {
+      "user": "手动",
+      "external": "MCP",
+      "builtin_agent": "Agent"
+    },
+    "manager": "当前管理者",
+    "managers": {
+      "user": "我",
+      "external": "MCP 客户端",
+      "builtin_agent": "Agent 对话",
+      "removed": "原管理者已移除"
+    },
+    "takeOver": "接管配置",
+    "takeOverTitle": "接管「{{name}}」？",
+    "takeOverImpact": "此更改涉及 {{count}} 个 SSH 配置。原管理者将失去修改权限，读取变量值需遵循审批设置。已绑定的 Agent 需重新选择环境。",
+    "manageOnSave": "保存后由我管理",
+    "keepManagerWarning": "原管理者仍可修改此配置，并直接读取更新后的变量值。",
+    "draftConflict": "环境或关联已变更。草稿已保留，请核对后重新编辑。",
+    "title": "执行环境",
+    "manage": "管理执行环境",
+    "kind": "环境类型",
+    "template": "全局模板",
+    "preset": "专属预设",
+    "all": "全部",
+    "host": "主机",
+    "profile": "SSH 配置",
+    "platform": "适用平台",
+    "binding": "关联状态",
+    "bound": "已关联",
+    "unbound": "未关联",
+    "changed": "连接已变更",
+    "access": "SSH 配置",
+    "newTemplate": "新建全局模板",
+    "newPreset": "新建专属预设",
+    "search": "搜索名称、目录、主机或变量名",
+    "empty": "暂无执行环境",
+    "noMatch": "未找到匹配的环境",
+    "startHint": "保存工作目录、Shell 和环境变量，执行命令时直接使用。",
+    "unboundHint": "关联 SSH 配置后，可在命令台使用此模板。",
+    "loading": "正在加载执行环境…",
+    "loadFailed": "无法加载执行环境",
+    "refreshFailed": "刷新失败，当前显示上次结果",
+    "missingProfile": "SSH 配置不可用",
+    "unverified": "连接后自动校验系统兼容性。",
+    "mismatch": "与当前系统不兼容",
+    "bindingCount": "{{count}} 个 SSH 配置",
+    "total": "共 {{count}} 项",
+    "previous": "上一页",
+    "next": "下一页",
+    "name": "名称",
+    "duplicate": "创建副本",
+    "copyName": "{{name}} 副本",
+    "saveTemplate": "另存为全局模板",
+    "savePreset": "另存为专属预设",
+    "manageBindings": "管理关联",
+    "linkedProfiles": "已关联的 SSH 配置（{{count}}）",
+    "addProfiles": "关联 SSH 配置",
+    "chooseProfiles": "搜索主机、配置名称或地址",
+    "newBindingsHint": "可稍后关联。修改模板后，所有关联配置同步生效。",
+    "unlink": "解除关联",
+    "undoRemove": "撤销",
+    "unlinkTitle": "解除所选关联？",
+    "unlinkHint": "解除后，所选 SSH 配置将无法使用此模板。",
+    "changeLinkHint": "连接已变更，请核对目标后重新关联。",
+    "changedPreset": "连接已变更，请编辑预设并确认新目标。",
+    "relinkTitle": "确认更换连接目标？",
+    "relinkSave": "确认并保存",
+    "relinkHint": "请核对「{{name}}」的地址和账号。保存后，预设将用于此连接。",
+    "discard": "未保存的环境更改将丢失。",
+    "deletePreset": "删除专属预设？",
+    "deleteTemplate": "删除模板「{{name}}」？",
+    "deleteImpact": "将解除与 {{count}} 个 SSH 配置的关联。已绑定的 Agent 需重新选择环境。",
+    "updateTemplate": "更新模板「{{name}}」？",
+    "updateImpact": "此更改将应用于 {{count}} 个 SSH 配置。原环境将失效，已绑定的 Agent 需重新选择环境。",
+    "stale": "环境或关联已变化，请刷新后重试。",
+    "failed": "无法确认操作结果，请刷新后核对。",
+    "local": "仅保存在本机",
+    "create": "新建",
+    "more": "更多操作",
+    "filter": "筛选环境",
+    "clearOne": "移除筛选条件「{{name}}」",
+    "universal": "通用",
+    "templateLabel": "全局模板",
+    "presetLabel": "专属预设",
+    "none": "未设置",
+    "noProfiles": "暂无 SSH 配置，请先在主机页添加。",
+    "templateHint": "多个 SSH 配置共用，修改同步生效。",
+    "presetHint": "仅用于一个 SSH 配置，独立维护。"
+  },
   "commandDispatch": {
-    "editor": "命令编辑",
-    "enterToSend": "回车执行",
+    "environment": {
+      "title": "命令执行环境",
+      "mode": "执行方式",
+      "auto": "会话默认",
+      "autoLabel": "默认 · {{mode}}",
+      "interactive": "交互终端",
+      "isolated": "独立执行",
+      "configured": "指定环境",
+      "defaultMode": {
+        "interactive": "当前默认使用交互终端",
+        "isolated": "当前默认使用独立执行"
+      },
+      "hint": {
+        "auto": "按各会话的默认方式执行",
+        "interactive": "沿用终端目录和变量，执行时锁定输入",
+        "isolated": "使用远端默认环境，不占用当前终端",
+        "configured": "为各目标设置独立的目录、解释器和变量"
+      },
+      "unavailable": "当前目标不支持此方式",
+      "pending": "待配置",
+      "presets": "环境预设",
+      "manage": "管理环境",
+      "global": "全局模板",
+      "personal": "专属预设",
+      "saveType": "保存为",
+      "templates": "全局模板",
+      "linkTemplate": "关联全局模板",
+      "linkApply": "关联并应用",
+      "linked": "已关联 {{count}}/{{total}}",
+      "confirmLink": "将模板关联到以下 SSH 配置，并应用到当前目标。",
+      "noTemplates": "暂无可关联的模板",
+      "catalogFailed": "模板加载失败",
+      "linkedNotApplied": "已保存关联，未切换环境。请重新应用。",
+      "linkFailed": "无法确认关联结果，请刷新后重试。",
+      "incompatible": "平台不兼容",
+      "routeChanged": "连接已变更",
+      "newTemplateHint": "保存后将关联当前 SSH 配置。可在「管理环境」中添加其他配置。",
+      "loading": "正在加载预设…",
+      "empty": "暂无预设，可保存临时环境以便复用。",
+      "search": "搜索预设、目录或 Shell",
+      "noMatch": "没有匹配的预设",
+      "switchFailed": "切换失败，当前选择未变。请重试。",
+      "target": "目标会话",
+      "coverage": "已配置 {{count}} / {{total}}",
+      "apply": "应用",
+      "next": "应用并继续",
+      "applied": "当前环境",
+      "close": "关闭环境",
+      "confirmClose": "关闭此环境会取消使用它且尚未提交的整批命令。确认关闭？",
+      "preset": "选择环境预设",
+      "temporary": "临时环境",
+      "settings": "运行配置",
+      "temporaryHint": "仅用于当前会话，断开连接或闲置 30 分钟后失效。",
+      "recent": "上次使用",
+      "name": "预设名称",
+      "invalidName": "请填写有效的预设名称，长度不超过 128 字节。",
+      "cwd": "远端工作目录",
+      "defaultShell": "远端默认",
+      "paths": "附加 PATH 目录",
+      "pathsHint": "每行一个绝对路径",
+      "variables": "环境变量",
+      "add": "添加变量",
+      "key": "变量名",
+      "missingVariableName": "变量名（必填）",
+      "value": "变量值",
+      "saveAs": "保存为预设",
+      "scopeHint": "获准执行命令的 MCP 客户端可读取变量值。请勿保存密码或令牌。",
+      "confirm": "删除预设「{{name}}」？使用它的环境将失效。",
+      "failed": "操作失败，请检查目录、变量和权限。系统保留了当前输入。",
+      "changed": "预设或连接已变化，请重新打开并选择环境。",
+      "checkFailed": "部分目标的环境暂时无法核实，已保留原选择。",
+      "closeFailed": "未能确认环境已关闭，服务端将在闲置超时后清理。",
+      "loadFailed": "预设加载失败，仍可使用临时环境。",
+      "rememberFailed": "未能记录上次使用的预设。",
+      "incomplete": "请为每个目标应用有效环境，或切换执行方式。",
+      "unsupported": "部分目标不支持此方式，请更换目标或执行方式。",
+      "invalidCwd": "请输入远端绝对目录，最多 1024 字节。",
+      "invalidShell": "目标不支持所选 Shell。",
+      "invalidPaths": "最多添加 16 个绝对目录，每行一个，不含路径列表分隔符。",
+      "invalidVariable": "变量名限 1 至 64 个英文字母、数字或下划线，不能重复或以数字开头。PATH 请在搜索路径中设置。",
+      "reservedVariable": "变量名「{{variable}}」受系统保护，请更换名称。",
+      "invalidValue": "变量值最多 4096 字节，不能包含换行符或空字符。",
+      "tooLarge": "环境配置总大小不能超过 16 KiB。",
+      "notCommitted": "命令尚未提交",
+      "stage": { "validating": "校验环境", "ready": "环境就绪", "committed": "命令已提交", "aborted": "准备已中止" }
+    },
+    "editor": "命令输入",
+    "enterToSend": "按 Enter 执行",
     "execute": "执行",
-    "noTargets": "暂无可用会话",
-    "searchHistory": "搜索命令记录",
+    "noTargets": "未连接 SSH 会话",
+    "searchHistory": "搜索命令、会话或预设",
     "noHistoryMatches": "没有匹配的命令记录",
-    "reuseCommand": "填入编辑器",
+    "reuseCommand": "填入命令",
     "scrollResultsLeft": "向左浏览执行结果",
     "scrollResultsRight": "向右浏览执行结果",
-    "ready": "准备执行",
+    "ready": "等待执行",
     "resultNotConfirmed": "执行状态未确认",
     "resultUnknown": "命令提交结果未知，请检查任务列表后再决定是否重新执行。",
-    "taskList": "任务记录",
+    "taskList": "执行记录",
     "status": {"queued": "排队中", "validating": "校验中", "running": "执行中", "interrupting": "中断中", "completed": "已完成", "failed": "失败", "interrupted": "已中断", "partial_failed": "部分失败"},
     "title": "会话命令台",
+    "expandDock": "展开会话命令台",
+    "collapseDock": "收起会话命令台",
+    "activeTasks": "{{count}} 个任务进行中",
     "resizeDock": "调整命令台高度",
     "scope": "命令目标范围",
     "scopeValue": {
-      "current": "当前",
-      "selected": "指定",
-      "all": "全部"
+      "current": "当前会话",
+      "selected": "指定会话",
+      "all": "全部会话"
     },
-    "targetCount": "{{count}} 个目标",
+    "targetCount": "{{count}} 个会话",
     "targetPickerTitle": "选择会话",
     "connectedTargetsOnly": "仅列出已连接的 SSH 会话",
     "searchTargets": "搜索会话名、主机名或端点",
     "noMatchingTargets": "没有匹配的已连接 SSH 会话",
     "selectedCount": "已选 {{count}} 个",
+    "interrupt": "中断",
     "selectAll": "全选",
     "interruptAll": "中断全部",
     "interrupting": "正在中断",
     "interruptTarget": "中断 {{name}} 的命令",
-    "commandInput": "要发送的 Shell 命令",
-    "commandPlaceholder": "输入单行命令，回车执行",
+    "commandInput": "Shell 命令",
+    "commandPlaceholder": "输入单行命令",
     "sending": "正在发送",
     "sendToCount": "发送到 {{count}} 个会话",
     "results": "执行结果",
     "progress": "已完成 {{completed}} / {{total}} 个会话",
     "recovering": "正在恢复命令任务列表…",
     "recoveryHint": "正在同步最近的执行状态，请稍候。",
-    "noResults": "选择会话并输入命令，执行后查看结果与回显。",
+    "noResults": "执行后可按会话查看输出",
     "ptyOutput": "原终端输出",
     "openOriginalTerminal": "转到原终端",
     "waitingOutput": "等待输出",
@@ -7208,8 +7825,10 @@
     "exitCode": "退出码 {{code}}",
     "exitCodeUnavailable": "退出码未知",
     "startFailed": "命令任务创建失败",
-    "multilineRejected": "仅支持单行命令，已拒绝换行内容",
+    "multilineRejected": "仅支持单行命令，请移除换行符",
     "commandTooLarge": "命令不能超过 {{max}} KiB",
+    "probing": "正在识别 SSH 运行环境",
+    "unsupported": "当前会话不支持命令发送",
     "tooManyTargets": "最多选择 {{max}} 个会话（当前 {{count}} 个）",
     "interruptFailed": "命令中断请求失败",
     "terminalInputLocked": "命令执行中，终端输入已暂时锁定",
@@ -7246,7 +7865,7 @@
       },
       "vaultNav": {
         "title": "集中管理凭据",
-        "description": "先在凭据库添加密码或 SSH 私钥，再为主机的连接配置选择凭据。同一凭据可供多个连接复用。"
+        "description": "在凭据库保存密码或 SSH 私钥，多个连接可复用同一份凭据。配置 SSH 时也可以直接新建凭据。"
       },
       "vaultActions": {
         "title": "选择凭据创建方式",
@@ -7254,7 +7873,7 @@
       },
       "credentialEditor": {
         "title": "填写凭据信息",
-        "description": "选择凭据类型，填写便于识别的名称和对应密文。敏感内容由 Termous 在本地安全存储，后续可直接用于连接配置。"
+        "description": "选择凭据类型，填写便于识别的名称，再输入密码或提供私钥。保存后即可在连接配置中选择。"
       },
       "hostsNav": {
         "title": "创建主机资产",
@@ -7266,27 +7885,50 @@
       },
       "hostConnections": {
         "title": "管理连接配置",
-        "description": "在连接页签管理 SSH、远程桌面和文件配置。SSH 配置可选择凭据与代理，并自动配套 SFTP；桌面和其他文件协议使用各自的连接选项。"
+        "description": "按用途添加 SSH 或远程桌面配置。SSH 可选择已有凭据或新建凭据，并自动配套 SFTP。要单独添加文件配置，请先保存主机。"
+      },
+      "hostEnvironments": {
+        "title": "在主机页管理执行环境",
+        "description": "为一个 SSH 配置保存专属预设，或将全局模板关联到多个配置。预设保存在本机，执行时变量会发送到远端，请勿用来保存密钥。",
+        "fallbackDescription": "在主机列表工具栏打开「管理执行环境」，可按主机和平台筛选预设，或将同一模板关联到多个 SSH 配置。"
       },
       "fileProfiles": {
-        "title": "为主机配置多种文件访问方式",
-        "description": "保存主机后，可在连接配置的文件访问区域新增 SFTP、S3、WebDAV、FTP 或 SMB 配置。SFTP 绑定已有 SSH 连接，其他引擎按各自选项填写连接信息。保存后供文件管理、AI 资源关联及文件挂载复用。"
+        "title": "选择文件访问方式",
+        "description": "在已保存主机的连接配置中添加文件访问方式。SFTP 关联 SSH 配置，S3、WebDAV、FTP 和 SMB 分别填写连接信息。保存后可用于文件管理和挂载。"
       },
       "topbarConnect": {
-        "title": "按当前工作区连接",
-        "description": "顶部“连接”在远程桌面和文件页打开对应类型的连接页，其他页面默认打开 SSH 连接。会话栏的 ＋ 可直接选择该类型的已有配置，“更多连接”打开完整连接页；连接快捷键遵循顶部相同规则。"
+        "title": "快速建立连接",
+        "description": "顶栏「连接」在远程桌面和文件页打开对应的连接页，其他页面默认打开 SSH 连接。会话栏的「＋」可直接选用已有配置，或通过「更多连接」查看完整列表。"
       },
       "workbench": {
-        "title": "在工作台处理日常任务",
-        "description": "使用会话标签切换本地终端和 SSH 会话，在中央终端查看输出、输入命令并处理日常远程任务。"
+        "title": "在工作站切换会话",
+        "description": "用标签切换本地终端和 SSH 会话。直接在终端输入命令，或从右下角打开「会话命令台」，分别查看各个目标的执行结果。"
+      },
+      "workbenchStatus": {
+        "title": "查看会话状态",
+        "description": "连接后，底栏显示当前会话的目标、连接时长和终端尺寸。点击左侧会话信息查看连接详情，窄窗口下收起的指标也在这里。"
+      },
+      "commandConsole": {
+        "title": "向一个或多个会话发送命令",
+        "description": "连接 SSH 后，展开「会话命令台」，选择当前、指定或全部 SSH 会话。执行前核对目标，执行后按会话查看输出和历史记录。"
+      },
+      "commandEnvironment": {
+        "title": "选择命令执行方式",
+        "description": "可用方式取决于所选会话。「会话默认」沿用各会话的默认方式。「交互终端」继承当前目录和变量，「独立执行」不占用终端。「指定环境」可复用预设或指定目录、解释器和变量。",
+        "fallbackDescription": "选择 SSH 目标后，在命令编辑区下方查看可用的执行方式。多选时，只能使用所有目标都支持的方式。"
       },
       "workbenchTools": {
-        "title": "会话工具",
-        "description": "连接 SSH 后，可在工作站右侧查看文件和系统监控，管理当前连接的笔记与端口转发，并使用命令别名和代码片段。选中的终端文本可连同 SSH 连接引用到 AI 助手。"
+        "title": "使用 SSH 会话工具",
+        "description": "连接 SSH 后，从右侧查看主机 IP、CPU、磁盘和网络状况。进程列表可按 CPU 排序或按端口筛选。可用功能取决于远端系统。"
       },
       "files": {
         "title": "管理远程文件",
         "description": "通过文件配置打开独立会话，浏览目录、编辑文本和预览文件。不同存储引擎共用这套工作区，支持上传、下载及跨会话复制；可用操作以当前连接能力为准。"
+      },
+      "filesMountDirectory": {
+        "title": "只挂载需要的目录",
+        "description": "右键单个文件夹，或在文件列表空白处右键选择「挂载此目录」。默认临时挂载，勾选「同时保存配置」可供下次复用。",
+        "fallbackDescription": "连接支持挂载的文件配置后，右键文件夹或列表空白处，选择「挂载此目录」。可临时使用，也可同时保存配置。"
       },
       "filesBookmarks": {
         "title": "收藏常用远程路径",
@@ -7301,8 +7943,13 @@
         "description": "从这里查看文件管理中的上传、下载和跨会话复制进度，也可筛选当前会话。可对支持的任务取消或重试，并清理历史记录；操作系统挂载盘的上传状态在文件挂载页查看。"
       },
       "mounts": {
-        "title": "把远程目录挂载到系统中",
-        "description": "先查看挂载环境是否可用，再选择已有文件配置、盘符或挂载目录，以及只读或可写模式。可保存配置供以后启动，也可临时挂载；同一文件配置可有多个只读实例，最多一个可写实例。"
+        "title": "将远程文件挂载到系统",
+        "description": "新建挂载时选择文件配置和本地位置。远程目录留空会挂载根目录，也可指定子目录。同一文件配置可同时挂载多个只读实例，最多一个可写实例。"
+      },
+      "mountDevelopment": {
+        "title": "为代码目录开启开发模式",
+        "description": "在挂载配置的「高级选项」开启「开发模式」，可更快发现近期使用文件的远端变化。批量读写时优先保障文件操作。修改已有配置后，下次挂载生效。",
+        "fallbackDescription": "挂载环境就绪后，在新建或编辑配置的「高级选项」中开启「开发模式」。它会优先刷新近期使用的文件，繁忙时减少额外检查。"
       },
       "mountsRuntime": {
         "title": "跟踪挂载运行与上传状态",
@@ -7314,7 +7961,7 @@
       },
       "snippets": {
         "title": "复用常用命令",
-        "description": "在“代码片段”中整理命令、定义变量，按分组或标签查找。可在终端中插入或执行，执行前会检查命令风险。"
+        "description": "在“命令片段”中整理命令、定义变量，按分组或标签查找。可在终端中插入或执行，执行前会检查命令风险。"
       },
       "audit": {
         "title": "查看操作审计",
@@ -7325,20 +7972,20 @@
         "description": "在设置中管理连接、AI 助手和外部扩展。需要保存的页面会在底部显示“保存更改”。"
       },
       "settingsTerminal": {
-        "title": "终端偏好",
-        "description": "调整字体、光标、滚动历史与补全来源。AI 命令建议需先在“模型服务”中配置可用模型。"
+        "title": "调整终端与命令补全",
+        "description": "在这里设置字体、光标和滚动历史。支持补全的 Shell 可使用命令建议。使用 AI 建议前，先在「模型服务」中配置可用模型。"
       },
       "settingsMount": {
         "title": "管理挂载的本地缓存",
         "description": "设置缓存目录、容量上限和磁盘预留空间，查看清洁缓存、私有预留及可回收容量。“清理未使用缓存”会跳过正在使用的内容。目录变更在 Core 重启后生效，旧目录不会自动搬迁或删除。"
       },
       "settingsMcp": {
-        "title": "接入外部 AI 客户端",
-        "description": "为外部 AI 客户端配置 Termous MCP 地址与访问令牌。可分别设置工具权限与审批规则。"
+        "title": "配置外部 AI 客户端权限",
+        "description": "按客户端设置工具权限和审批规则。管理执行环境包含查看权限，使用环境需单独授权。客户端只能修改仍由自己管理的配置。"
       },
       "settingsSkills": {
-        "title": "安装客户端 Skills",
-        "description": "从“安装 Skills”选择客户端或目录，安装后在客户端重新加载。MCP 连接与权限需单独配置。"
+        "title": "管理客户端 Skills",
+        "description": "从「安装 Skills」选择客户端或目录，安装后在客户端重新加载。可从安装记录重装或卸载。MCP 连接与权限需另行配置。"
       },
       "settingsAgent": {
         "title": "助手偏好",
@@ -7347,6 +7994,10 @@
       "settingsData": {
         "title": "备份与恢复工作配置",
         "description": "将主机、凭据、设置和本地资源导出为加密备份。导入时先预览内容，再选择替换、合并或选择性恢复；确认应用后重启生效。"
+      },
+      "settingsUpdates": {
+        "title": "管理更新提醒与渠道",
+        "description": "开启「自动检查更新」后，启动时有新版本会提示。忽略该版本或当天不再提醒，仍可在「关于」手动检查。开启「加入预览体验」后只接收预览版。"
       },
       "finish": {
         "title": "开始使用",
@@ -7361,14 +8012,19 @@
         "description": "“连接”打开桌面连接页；会话栏的 + 可选择已保存配置。在会话标签之间切换桌面。"
       },
       "desktopTools": {
-        "title": "桌面工具",
-        "description": "在“桌面工具”中打开文件交换、保留的桌面会话或桌面自动化。可用功能随协议和连接状态变化。",
-        "fallbackDescription": "先打开远程桌面会话，再使用“桌面工具”中的文件交换和会话操作；桌面自动化也从此进入。"
+        "title": "找到桌面工具和保留会话",
+        "description": "从「桌面工具」打开文件管理或桌面自动化。需要继续之前的 RDP 会话时，使用工具栏上单独的保留会话入口。",
+        "fallbackDescription": "在远程桌面页找到「桌面工具」，可进入桌面自动化。文件管理等会话工具取决于当前协议和连接状态。"
       },
       "desktopFiles": {
-        "title": "文件交换",
-        "description": "连接 RDP 后，在“桌面工具”中打开文件交换。底部入口显示传输进度和速率。",
-        "fallbackDescription": "文件交换需要已连接的 RDP 会话。连接后，从“桌面工具”打开，并在底部查看传输进度。"
+        "title": "通过 RDP 传输文件",
+        "description": "从「桌面工具 → 文件管理」在本机与 RDP 桌面之间传输文件。底部的「文件」入口可查看进度和速率。",
+        "fallbackDescription": "连接 RDP 桌面后，从「桌面工具 → 文件管理」传输文件。底部的「文件」入口显示传输进度。"
+      },
+      "desktopPresentation": {
+        "title": "调整当前桌面的显示与画质",
+        "description": "用「适应窗口」查看完整桌面，或切到「原始大小」看清细节。可按连接能力调整画质和分辨率，这里的更改仅作用于当前会话。",
+        "fallbackDescription": "连接桌面后，打开工具栏的「显示与画质」切换缩放方式。画质、分辨率选项取决于连接能力和控制权限。"
       },
       "automationEntry": {
         "title": "进入桌面自动化",
@@ -7385,9 +8041,14 @@
         "description": "添加和调整步骤，配置参数后保存流程。执行前需确认目标及运行参数。",
         "fallbackDescription": "在“工作台”打开或新建流程后即可编辑步骤。向导保留现有草稿，不创建示例流程。"
       },
+      "automationChain": {
+        "title": "用执行链组织步骤",
+        "description": "在执行链中调整步骤顺序。需要操作特定窗口时，先在窗口分组中选窗，再配置该窗口下的控件操作。",
+        "fallbackDescription": "打开流程并展开执行链，按顺序编排步骤。使用窗口控件时，先在窗口分组中选择目标窗口。"
+      },
       "automationPreview": {
-        "title": "画面选点与框选",
-        "description": "选择可用桌面后刷新截图，用选点或框选设置坐标、模板和区域。缩放画面不改变原图坐标。",
+        "title": "从画面设置步骤参数",
+        "description": "刷新截图，用选点或框选设置坐标、模板和区域。缩放不改变原图坐标。「执行步骤」会实际操作目标桌面，请先核对目标。",
         "fallbackDescription": "打开流程并选择可用桌面后，可在画面预览中截图、选点或框选。"
       },
       "automationHistory": {
@@ -7412,6 +8073,11 @@
         "title": "资源与附件",
         "description": "在输入区关联 SSH、文件或桌面资源，并添加附件。也可接收从终端引用的文本。",
         "fallbackDescription": "助手就绪后，可在会话输入区关联资源和添加附件。未就绪时，先按页面提示完成配置。"
+      },
+      "agentEnvironment": {
+        "title": "为助手固定 SSH 环境",
+        "description": "打开 SSH 资源标签，在「SSH 命令环境」中选择预设。会话将使用选定版本，修改预设后需重新选择。未固定时，助手可按任务和权限选择环境。",
+        "fallbackDescription": "在助手会话中关联 SSH 资源后，打开资源标签即可按权限选择预设。固定版本便于后续任务沿用同一工作目录和变量。"
       },
       "agentApproval": {
         "title": "操作审批",
@@ -7447,14 +8113,19 @@
         "fallbackDescription": "正在查看跨设备工作台时，可点左上角的「返回本机工作台」，再查看本机引擎和项目会话。"
       },
       "codingAgentSessions": {
-        "title": "按项目组织会话",
-        "description": "在左侧按项目浏览会话。新建会话时选择工作目录，已有会话可搜索或归档。",
+        "title": "按项目整理会话",
+        "description": "新建会话时选择项目工作目录。可在左侧搜索、归档或删除会话。希望以后继续使用的会话，建议先归档。",
         "fallbackDescription": "在本机工作台连接编程引擎并展开左侧会话栏，即可浏览项目及会话。新建会话时选择对应的工作目录。"
       },
       "codingAgentMessages": {
         "title": "发送、排队与停止",
-        "description": "在会话输入区按 Enter 发送，按 Ctrl+Enter 加入队列。任务执行时，可用右侧的停止按钮中止当前轮次。",
-        "fallbackDescription": "在本机工作台打开可用会话后，可在输入区按 Enter 发送或按 Ctrl+Enter 加入队列。运行中的任务可从输入区停止。"
+        "description": "按 Enter 发送。任务执行时，可直接补充消息，或点击发送键左侧的图标加入队列（Ctrl+Enter）。输入框为空时，点击方块停止任务。",
+        "fallbackDescription": "在本机工作台打开会话，按 Enter 发送。任务执行时，可直接补充消息或按 Ctrl+Enter 加入队列。输入框为空时可停止任务。"
+      },
+      "codingAgentReceipts": {
+        "title": "核对操作回执",
+        "description": "在「操作回执」中查看请求的处理结果。如果操作尚未确认，先核对会话状态，避免重复提交。",
+        "fallbackDescription": "有操作回执时，工作台会显示对应入口。请求中断或结果未确认时，先查看回执和会话状态，再决定是否重试。"
       },
       "codingAgentCrossDevice": {
         "title": "跨设备工作台",
@@ -7462,37 +8133,64 @@
         "fallbackDescription": "登录并完成本机可信授权后，从右上角进入跨设备工作台。完全控制允许可信设备访问全部项目，自定义访问由共享端选择设备和项目。"
       },
       "account": {
-        "title": "账户与设备",
-        "description": "从侧栏底部的账户入口管理云同步和设备。登录后可查看同步、设备与安全设置；本地终端、文件和桌面功能也可离线使用。"
+        "title": "从账户管理设备",
+        "description": "从侧栏底部进入账户页。登录后，在「设备」中确认本机信任状态，再按需使用云同步、共享或远程控制。"
       },
       "cloudSync": {
-        "title": "选择加密同步内容",
-        "description": "登录并完成设备信任后，在“同步”中选择需要同步的数据，查看同步状态与冲突。敏感数据经过端到端加密；向导不会启用同步或上传内容。",
-        "fallbackDescription": "登录并完成设备信任后，在“同步”中选择需要同步的数据，查看同步状态与冲突。敏感数据经过端到端加密；向导不会启用同步或上传内容。"
+        "title": "选择云同步内容",
+        "description": "在「云同步」中选择同步范围、查看进度并处理冲突。完成设备信任后再启用同步，敏感数据采用端到端加密。",
+        "fallbackDescription": "登录并完成设备信任后，到「云同步」选择需要同步的数据，查看进度和冲突。向导不会启用同步或上传内容。"
       },
       "cloudDeviceName": {
-        "title": "识别可信设备",
-        "description": "本机完成可信授权后，Termous 会用可用的系统名称补齐旧默认名。设备列表中可从本机设备的菜单修改显示名称。",
-        "fallbackDescription": "登录后，在「设备」中完成可信授权并查看设备名称。可从本机设备的菜单修改显示名称。"
+        "title": "识别和管理设备",
+        "description": "在设备列表中，点击本机名称旁的编辑图标可修改显示名称。本机受信任后，可在「已登记」和「已撤销」之间切换，核对设备的授权状态。",
+        "fallbackDescription": "登录后，在「设备」中查看本机的授权状态。可在设备列表中修改本机名称，完成信任验证后再管理其他设备。"
       },
       "cloudSecurity": {
-        "title": "管理账户安全",
-        "description": "登录后，在“安全”中管理双重验证、恢复与设备信任。安全设置按各自流程确认；请自行妥善保存恢复信息，向导不会读取或更改这些内容。",
-        "fallbackDescription": "登录后，在“安全”中管理双重验证、恢复与设备信任。安全设置按各自流程确认；请自行妥善保存恢复信息，向导不会读取或更改这些内容。"
+        "title": "保护账户安全",
+        "description": "在「安全」中管理二步验证与账户恢复。请妥善保存备用码，设备的信任状态可在「设备」中单独管理。",
+        "fallbackDescription": "登录后，在「安全」中配置二步验证和账户恢复。设备信任由「设备」页单独管理。"
+      },
+      "cloudSessions": {
+        "title": "检查登录会话",
+        "description": "核对登录时间、IP 和设备。发现异常时，可撤销其他登录会话。若设备已不再使用，请同时到「设备」检查信任状态。",
+        "fallbackDescription": "登录后，打开「安全 → 登录会话」查看最近登录记录，必要时撤销其他会话。"
       },
       "remoteDevices": {
-        "title": "打开远控工作台",
-        "description": "在桌面端的「设备」列表选择已开启远控的可信在线设备，点「远程连接」。可在远控工作台切换获准使用的终端、文件、笔记和端口转发等功能。",
-        "fallbackDescription": "在桌面端登录并完成可信授权后，从「设备」列表连接已开启远控的可信在线设备。远控工作台按访问范围显示可用功能。"
+        "title": "在远控工作台查看 SSH 状态",
+        "description": "本机受信任后，在「已登记」中找到已开启远控的在线设备，点击「远程连接」。打开获准的 SSH 会话，即可在右侧查看系统信息、性能监控和进程详情，无需接管键盘。",
+        "fallbackDescription": "登录并完成设备信任后，连接已开启远控的在线设备。进入获准的 SSH 会话，可在右侧只读查看主机信息、监控与进程。"
       },
       "remotePermissions": {
-        "title": "管理访问范围",
-        "description": "在被控端开启远程控制，选择完全控制或自定义。自定义可分别勾选主机连接、桌面和端口转发等资源。同一份连接配置修改后继续沿用原授权。",
-        "fallbackDescription": "在被控端登录并完成本机可信授权。从「设备 → 管理访问范围」开启远控，再设置完全控制或按资源自定义授权。"
+        "title": "指定远控访问范围",
+        "description": "在被控设备开启远程控制。选择「自定义」可按需授权 SSH、文件、桌面和端口转发等资源。使用完全控制前，请核对允许访问的范围。",
+        "fallbackDescription": "登录并完成本机可信授权后，在「设备」中开启远程控制。可选择完全控制，也可自定义允许访问的资源。"
+      },
+      "localConnections": {
+        "title": "管理被控设备上的本机连接",
+        "description": "从「管理本机连接」配置这台设备上的服务。需要远程使用时，再到访问范围中核对授权。添加连接不会自动授予自定义访问权限。",
+        "fallbackDescription": "完成设备信任后，从「设备」进入「管理本机连接」，配置本机服务并按需授权远控访问。"
+      },
+      "remoteConnections": {
+        "title": "从顶栏连接设备",
+        "description": "在「远控连接」的「在线设备」中发起连接。要回到已打开的远控工作台或断开连接，切到「当前连接」选择对应设备。"
+      },
+      "deviceSharing": {
+        "title": "分享文本或文件",
+        "description": "在「共享」中点「新建分享」，选择可信设备和有效期。对方可在「收到的」中领取文件，领取时分享设备需在线。可在「我分享的」中停止分享。"
+      },
+      "fileDelivery": {
+        "title": "通过远控直接发送文件",
+        "description": "连接建立且双方都支持直传时，在远控工作台打开「文件直传」，或在「远控连接 → 当前连接」中点击对应设备的直传图标。双方均可发送，文件自动保存到接收方的传输目录。"
+      },
+      "transferDirectory": {
+        "title": "选择本机接收目录",
+        "description": "在「连接 → 文件直传」中更改本机传输目录，之后收到的新任务使用该位置。直传面板还会显示对方的接收目录，方便发送前核对。",
+        "fallbackDescription": "完成设备信任后，在「设置 → 连接 → 文件直传」选择本机接收目录。更改仅影响新任务，已接收的文件保留在原位置。"
       },
       "notifications": {
-        "title": "集中查看消息",
-        "description": "消息中心汇总任务结果、文件传输和待审批操作。点击消息可进入对应内容；开启系统通知后，仅当 Termous 整个应用失焦时提醒，在主界面和子窗口之间切换不会触发。"
+        "title": "在消息中心跟进任务",
+        "description": "在消息中心查看共享和直传的完成记录、任务结果与待审批操作。开启系统通知后，仅在整个应用失去焦点时提醒。"
       },
       "desktopQuality": {
         "title": "连接状态",
@@ -7500,18 +8198,23 @@
         "fallbackDescription": "建立桌面连接后，底部会显示连接状态和传输指标。"
       },
       "settingsDesktop": {
-        "title": "桌面显示设置",
-        "description": "在“桌面与远控”设置中调整显示、缩放与交互偏好。部分连接选项用于后续新连接。"
+        "title": "设置桌面与远控偏好",
+        "description": "在「桌面与远控」中设置默认显示和画质，按需调整 RDP 会话保留、剪贴板等选项。部分设置在下次连接时生效。"
       },
       "automationAnalysis": {
-        "title": "画面分析",
-        "description": "使用“画面分析”识别桌面内容，并将结果用于步骤的坐标、模板或区域。分析前需配置可用的识别服务。",
+        "title": "分析画面与窗口控件",
+        "description": "在「画面分析」中识别文字或定位目标。文字识别需先配置服务。桌面支持时，可切换到「窗口控件」检查目标窗口中的元素。",
         "fallbackDescription": "在桌面自动化顶部打开“画面分析”；若工作区已独立打开，请在独立窗口中操作。"
       },
       "automationExchange": {
         "title": "导入与导出",
-        "description": "从“功能”导入或导出流程。包含图片时，导出为 ZIP 或文件夹以保留资源。",
-        "fallbackDescription": "可在工作台总览导入流程。打开已保存流程后，从“功能”中导入或导出。"
+        "description": "可从工作台总览导入流程。打开流程后，在「功能」中导入或导出。包含图片时，导出为 ZIP 或文件夹可保留图片资源。",
+        "fallbackDescription": "在流程工作台导入流程，或打开已保存的流程，从「功能」导出。若已移至独立窗口，请在该窗口操作。"
+      },
+      "automationVersions": {
+        "title": "查看与恢复流程版本",
+        "description": "保存流程后，从「功能 → 版本历史」预览旧版本。恢复会生成新版本并替换当前草稿，请先保存需要保留的修改。",
+        "fallbackDescription": "打开已保存的流程，从「功能 → 版本历史」预览和恢复旧版本。恢复会替换当前草稿，运行结果请在「执行记录」查看。"
       },
       "agentHostDesktop": {
         "title": "本机桌面权限",
@@ -7529,8 +8232,8 @@
         "fallbackDescription": "助手就绪并进入会话后，可从输入区的扩展图标选择 MCP 与 Skills；来源在“外部扩展”中管理。"
       },
       "extensionsMcp": {
-        "title": "添加 MCP",
-        "description": "添加配置或导入 JSON。可识别的单包 npx 支持托管安装，其他命令使用本机环境。",
+        "title": "接入 MCP 扩展",
+        "description": "手动添加配置或导入 JSON。需要 OAuth 的服务先完成授权，再启用来源并在助手会话中选用。可识别的单包 npx 命令支持托管安装。",
         "fallbackDescription": "在设置的“外部扩展 → MCP”中添加配置或导入 JSON。托管安装仅适用于可识别的单包 npx。"
       },
       "extensionsInstallation": {
@@ -7565,13 +8268,21 @@
         "title": "基础导览",
         "description": "认识工作区、连接入口与常用功能"
       },
+      "highlights": {
+        "title": "新功能速览",
+        "description": "执行环境、文件直传、目录挂载与流程版本"
+      },
       "connections": {
         "title": "主机与连接",
-        "description": "凭据、连接配置与会话快捷菜单"
+        "description": "凭据复用、快速连接与 SSH 会话状态"
+      },
+      "commands": {
+        "title": "命令与执行环境",
+        "description": "批量执行、环境预设与助手复用"
       },
       "files": {
         "title": "文件与挂载",
-        "description": "多协议文件、书签、传输与系统挂载"
+        "description": "文件传输、子目录挂载与开发模式"
       },
       "notes": {
         "title": "笔记与搜索",
@@ -7579,31 +8290,35 @@
       },
       "desktop": {
         "title": "远程桌面",
-        "description": "桌面连接、文件交换与显示设置"
+        "description": "桌面连接、文件管理、画质与连接状态"
       },
       "automation": {
         "title": "桌面自动化",
-        "description": "流程编辑、画面分析、导入导出与执行记录"
+        "description": "执行链、画面分析、版本历史与执行记录"
       },
       "agent": {
         "title": "AI 助手",
-        "description": "模型、会话资源、工作区与操作审批"
+        "description": "会话资源、命令环境、本地工作区与审批"
       },
       "codingAgent": {
         "title": "编程智能体",
-        "description": "项目会话、消息队列与跨设备工作台"
+        "description": "项目会话、消息队列、操作回执与跨设备协作"
       },
       "cloud": {
-        "title": "云同步与备份",
-        "description": "加密同步、设备信任与本地备份"
+        "title": "账户与云同步",
+        "description": "设备信任、登录会话、加密同步与备份"
       },
       "remote": {
         "title": "设备远程控制",
-        "description": "设备入口、访问权限与远程协作"
+        "description": "访问授权、本机连接与远程 SSH 监控"
+      },
+      "sharing": {
+        "title": "共享与直传",
+        "description": "分享文本和文件、双向直传与接收目录"
       },
       "tools": {
         "title": "工具与集成",
-        "description": "终端工具、端口转发与外部 AI 接入"
+        "description": "终端与转发、外部 AI 接入、软件更新与审计"
       },
       "extensions": {
         "title": "外部扩展与搜索",

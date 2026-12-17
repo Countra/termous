@@ -19,6 +19,13 @@ export function DesktopMediaDetails({ value, zh }: { value: RemoteDesktopMediaDe
     transport_limit: label('媒体路径限制', 'Media path limit'), network_estimate: label('GCC 网络预算', 'GCC network budget'),
     receiver_feedback: label('接收端丢包／抖动反馈', 'Receiver loss/jitter feedback'), local_delivery: label('主机交付背压', 'Host delivery backpressure'),
   }
+  const adjustments: Record<string, string> = {
+    encoding: label('编码负载', 'Encoder load'), decoding: label('接收端解码负载', 'Decoder load'),
+    capture_processing: label('采集负载', 'Capture load'), compression: label('编码压缩压力', 'Encoder compression pressure'),
+    network: label('网络预算', 'Network budget'), local_delivery: label('主机交付背压', 'Host delivery backpressure'),
+    quality_recovery: label('正在恢复目标画质', 'Restoring requested quality'),
+  }
+  const adjustment = adjustments[p?.stability?.pressure ?? '']
   return <section className={styles.panel} aria-label={label('桌面媒体', 'Desktop media')}>
     <header className={styles.heading}>
       <span className={styles.icon}><MonitorPlay size={17} aria-hidden="true" /></span>
@@ -43,11 +50,12 @@ export function DesktopMediaDetails({ value, zh }: { value: RemoteDesktopMediaDe
       <summary><DisclosureIcon />{label('编码与诊断', 'Encoding and diagnostics')}</summary>
       <dl className={styles.rows}>
         <Metric label={label('传输与编码', 'Transport / codec')} value={negotiated ? 'WebRTC / H.264 Constrained Baseline' : 'WebRTC / H.264'} />
-        {p?.stability?.target ? <>
-          <Metric label={label('固定会话目标', 'Fixed session target')} value={`${p.stability.target.width} × ${p.stability.target.height} · ${p.stability.target.framerate} fps · Level ${h264LevelLabel(p.stability.level)}`} />
+        {p?.stability ? <>
+          {p.stability.target && <Metric label={label('会话画质目标', 'Session quality target')} value={`${p.stability.target.width} × ${p.stability.target.height} · ${p.stability.target.framerate} fps · Level ${h264LevelLabel(p.stability.level)}`} />}
           <Metric label={label('GCC 网络估计', 'GCC network estimate')} value={formatMediaBitrate(p.stability.networkEstimate || undefined)} />
           <Metric label={label('发送帧率', 'Sent frame rate')} value={p.stability.outputFramerate === undefined ? '—' : `${p.stability.outputFramerate.toFixed(1)} fps`} />
           <Metric label={label('码率限制原因', 'Bitrate limit')} value={limits[p.stability.bitrateLimitReason ?? ''] ?? '—'} />
+          {adjustment && <Metric label={label('画质诊断', 'Quality diagnostics')} value={adjustment} />}
         </> : null}
         <Metric label={label('接收声明上限', 'Receiver declaration')} value={h264LevelLabel(negotiated?.receiverLevel)} />
         <Metric label={label('协商上限', 'Negotiated ceiling')} value={h264LevelLabel(negotiated?.negotiatedLevel)} />

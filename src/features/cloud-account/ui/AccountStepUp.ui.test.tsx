@@ -78,6 +78,26 @@ test('服务端确认的近期期限可复用，过期后重新展示因子而�
   expect(f.action).toHaveBeenCalledOnce()
 })
 
+test.each([
+  { enabled: false, label: '密码', draft: 'synthetic-password' },
+  { enabled: true, label: '备用码', draft: 'synthetic-backup' },
+])('后台补读期间保留 $label 的草稿并锁定提交', async ({ enabled, label, draft }) => {
+  const f = fixture({ server_time: new Date().toISOString(), enabled, revision: '1', backup_codes_remaining: 10 })
+  const view = render(<AccountStepUpDialog {...f.props} />)
+  if (enabled) fireEvent.click(screen.getByRole('button', { name: '改用备用码' }))
+  fireEvent.change(await screen.findByLabelText(label), { target: { value: draft } })
+  view.rerender(<AccountStepUpDialog {...f.props} loading />)
+  expect(screen.getByLabelText(label)).toBeDisabled()
+  expect(screen.getByLabelText(label)).toHaveValue(draft)
+  expect(screen.getByRole('button', { name: '下一步' })).toBeDisabled()
+  view.rerender(<AccountStepUpDialog {...f.props} unavailable />)
+  expect(screen.getByLabelText(label)).toHaveValue(draft)
+  view.rerender(<AccountStepUpDialog {...f.props} />)
+  expect(screen.getByLabelText(label)).toBeEnabled()
+  expect(screen.getByLabelText(label)).toHaveValue(draft)
+  expect(f.api.reauthenticate).not.toHaveBeenCalled()
+})
+
 test('验证响应丢失不执行业务操作或重放证明，账号切换后的迟到验证不继续', async () => {
   const f = fixture({ server_time: new Date().toISOString(), enabled: false, revision: '0', backup_codes_remaining: 0 })
   vi.mocked(f.api.reauthenticate).mockRejectedValueOnce(new Error('response_incomplete'))
@@ -121,6 +141,8 @@ test.each([{ enabled: true, revision: '2' }, { enabled: false, revision: '2' }])
 test('安全状态读取失败时，即使保留近期期限，表单提交也不会执行业务', async () => {
   const f = fixture({ server_time: new Date().toISOString(), enabled: true, revision: '1', backup_codes_remaining: 10, verified_until: new Date(Date.now() + 300_000).toISOString() })
   const view = render(<AccountStepUpDialog {...f.props} unavailable />)
+  expect(screen.getByText('暂时无法确认身份验证方式。')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '下一步' })).toBeDisabled()
   fireEvent.submit(view.container.ownerDocument.querySelector('form')!)
   await act(async () => { await Promise.resolve() })
   expect(f.api.reauthenticate).not.toHaveBeenCalled()
@@ -157,12 +179,68 @@ test('撤销设备直接打开统一确认弹窗并复用近期期限，无需�
   const button = await screen.findByRole('button', { name: /^撤\s*销$/ })
   await waitFor(() => expect(button).toBeEnabled())
   fireEvent.click(button)
-  await screen.findByRole('dialog')
-  expect(screen.queryByLabelText('密码')).not.toBeInTheDocument()
-  expect(screen.queryByLabelText('验证器验证码')).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: '下一步' }))
+  const dialog = within(await screen.findByRole('dialog', { name: '撤销设备授权' }))
+  expect(dialog.getByText('其他设备')).toBeInTheDocument()
+  expect(dialog.getByText('other-device')).toBeInTheDocument()
+  expect(dialog.getByText('近期已验证身份')).toBeInTheDocument()
+  expect(dialog.queryByLabelText('密码')).not.toBeInTheDocument()
+  expect(dialog.queryByLabelText('验证器验证码')).not.toBeInTheDocument()
+  fireEvent.click(dialog.getByRole('button', { name: '确认撤销' }))
   await waitFor(() => expect(revoke).toHaveBeenCalledExactlyOnceWith('fixture', 'other-device'))
   expect(f.api.reauthenticate).not.toHaveBeenCalled()
+})
+
+test('删除已撤销设备说明记录的去向，填完验证码后仍需确认', async () => {
+  const f = fixture({ server_time: new Date().toISOString(), enabled: true, revision: '1', backup_codes_remaining: 10 })
+  const status = { ...f.state.snapshot()!, device_id: 'self-device', device_status: 'active' as const }
+  f.state.accept(status)
+  const device = { id: 'revoked-device', name: '归档工作站', platform: 'windows' as const, status: 'revoked' as const, created_at: '' }
+  const remove = vi.fn(async () => undefined)
+  const managedDevices = vi.fn(async () => ({ items: remove.mock.calls.length ? [] : [device], next: '', has_more: false }))
+  Object.assign(f.api, {
+    mfaStatus: vi.fn(async () => f.props.mfa), devices: vi.fn(async () => []), managedDevices, deleteDevice: remove,
+    deviceRequests: vi.fn(async () => []), recoveryOperations: vi.fn(async () => []),
+  })
+  render(<AccountDevices api={f.api} status={status} busy={false} run={run} />)
+  fireEvent.click(screen.getByRole('tab', { name: '已撤销' }))
+  fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: '删除设备' }))
+  expect(dialog.getByText(device.name)).toBeInTheDocument()
+  expect(dialog.getByText(/从「已撤销」列表移除/)).toBeInTheDocument()
+  await act(async () => { fireEvent.change(await dialog.findByLabelText('验证器验证码'), { target: { value: '123456' } }) })
+  expect(f.api.reauthenticate).not.toHaveBeenCalled()
+  expect(remove).not.toHaveBeenCalled()
+  fireEvent.click(dialog.getByRole('button', { name: '验证并删除' }))
+  await waitFor(() => expect(remove).toHaveBeenCalledExactlyOnceWith('fixture', device.id))
+  expect(f.api.reauthenticate).toHaveBeenCalledExactlyOnceWith('fixture', { method: 'totp', code: '123456' })
+  expect(await screen.findByText('暂无已撤销设备')).toBeInTheDocument()
+})
+
+test('本机失去可信授权时关闭设备确认，迟到的验证响应不能继续删除', async () => {
+  const f = fixture({ server_time: new Date().toISOString(), enabled: false, revision: '1', backup_codes_remaining: 0 })
+  const status = { ...f.state.snapshot()!, device_id: 'self-device', device_status: 'active' as const }
+  f.state.accept(status)
+  let resolve!: (value: { server_time: string; verified_until: string }) => void
+  vi.mocked(f.api.reauthenticate).mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  const remove = vi.fn(async () => undefined)
+  Object.assign(f.api, {
+    mfaStatus: vi.fn(async () => f.props.mfa),
+    devices: vi.fn(async () => [{ id: 'other-device', name: '其他设备', platform: 'windows', status: 'active' }]),
+    deviceRequests: vi.fn(async () => []), recoveryOperations: vi.fn(async () => []), deleteDevice: remove,
+  })
+  const view = render(<AccountDevices api={f.api} status={status} busy={false} run={run} />)
+  fireEvent.click(await screen.findByRole('button', { name: /^删\s*除$/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: '删除设备' }))
+  fireEvent.change(await dialog.findByLabelText('密码'), { target: { value: 'synthetic-password' } })
+  fireEvent.click(dialog.getByRole('button', { name: '验证并删除' }))
+  await waitFor(() => expect(resolve).toBeDefined())
+
+  const revoked = { ...status, device_status: 'revoked' as const, revision: status.revision + 1 }
+  act(() => { f.state.accept(revoked) })
+  view.rerender(<AccountDevices api={f.api} status={revoked} busy={false} run={run} />)
+  expect(screen.queryByRole('dialog', { name: '删除设备' })).not.toBeInTheDocument()
+  await act(async () => { resolve({ server_time: new Date().toISOString(), verified_until: new Date(Date.now() + 300_000).toISOString() }) })
+  expect(remove).not.toHaveBeenCalled()
 })
 
 test('成员初始化等待验证时因子变化，停止旧请求续作并就地说明重新验证', async () => {

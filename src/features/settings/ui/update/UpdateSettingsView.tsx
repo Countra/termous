@@ -1,12 +1,13 @@
 import { Check, RefreshCw } from 'lucide-react'
 import { Alert, Button, Select, Switch } from 'antd'
 import type { TFunction } from 'i18next'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import type {
   UpdateCheckInterval,
   UpdatePreferences,
+  UpdatePhase,
 } from '#common/contracts'
-import { customSelectStyles } from '#shared/ui'
+import { ConfirmDialog, customSelectStyles } from '#shared/ui'
 import {
   isPreferencePending,
   type PendingPreferenceValues,
@@ -21,6 +22,7 @@ type SavePreference = <Key extends UpdatePreferenceKey>(
 ) => void
 
 interface UpdateSettingsViewProps {
+  phase?: UpdatePhase
   t: TFunction
   runtimeAvailable: boolean
   runtimeFailed: boolean
@@ -34,6 +36,7 @@ interface UpdateSettingsViewProps {
 export function UpdateSettingsView({
   t,
   runtimeAvailable,
+  phase,
   runtimeFailed,
   retrying,
   preferences,
@@ -41,6 +44,9 @@ export function UpdateSettingsView({
   onRetry,
   onSavePreference,
 }: UpdateSettingsViewProps) {
+  const [confirmChannel, setConfirmChannel] = useState<'stable' | 'beta' | null>(null)
+  const channelBusy = !preferences || (!!phase && ['checking', 'downloading', 'preparing_install', 'installing'].includes(phase)) ||
+    isPreferencePending(pendingPreferenceValues, 'release_channel')
   const preferencesReady = Boolean(preferences)
   const preferencesLoading = (
     runtimeAvailable
@@ -95,6 +101,41 @@ export function UpdateSettingsView({
                 aria-describedby="update-settings-automatic-check-hint"
                 onChange={(checked) => onSavePreference('automatic_check', checked)}
               />
+            )}
+          />
+          <PreferenceRow
+            label={t('settings.update.channel')}
+            hint={t('settings.update.channelHint')}
+            hintId="update-settings-channel-hint"
+            control={(
+              <>
+                <Switch
+                  checked={preferences?.release_channel === 'beta'}
+                  disabled={channelBusy}
+                  loading={isPreferencePending(pendingPreferenceValues, 'release_channel')}
+                  aria-label={t('settings.update.channel')}
+                  aria-describedby="update-settings-channel-hint"
+                  onChange={enabled => {
+                    if (enabled || phase === 'downloaded') setConfirmChannel(enabled ? 'beta' : 'stable')
+                    else onSavePreference('release_channel', 'stable')
+                  }}
+                />
+                <ConfirmDialog
+                  open={confirmChannel !== null}
+                  title={confirmChannel === 'beta' ? t('settings.update.joinTitle') : t('settings.update.leaveTitle')}
+                  confirmLabel={confirmChannel === 'beta' ? t('settings.update.join') : t('settings.update.leave')}
+                  confirmLoading={channelBusy}
+                  description={<>
+                    {confirmChannel === 'beta' && <p>{t('settings.update.joinHint')}</p>}
+                    {phase === 'downloaded' && <p>{t('settings.update.discardHint')}</p>}
+                  </>}
+                  onCancel={() => setConfirmChannel(null)}
+                  onConfirm={() => {
+                    if (!channelBusy && confirmChannel) onSavePreference('release_channel', confirmChannel)
+                    setConfirmChannel(null)
+                  }}
+                />
+              </>
             )}
           />
           <PreferenceRow

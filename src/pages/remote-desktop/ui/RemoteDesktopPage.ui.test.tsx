@@ -14,7 +14,16 @@ const runtime = vi.hoisted(() => ({
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 vi.mock('#features/remote-desktop', () => ({ useRemoteDesktopRuntime: () => runtime }))
 vi.mock('#widgets/remote-desktop-workspace', () => ({
-  RemoteDesktopWorkspace: ({ tools, toolsButtonRef }: { tools?: Array<{ label: string; onClick: () => void }>; toolsButtonRef?: Ref<HTMLButtonElement> }) => <section><input aria-label="桌面会话状态" defaultValue="已连接" /><header><button ref={toolsButtonRef}>桌面工具</button>{tools?.map((tool) => <button key={tool.label} onClick={tool.onClick}>{tool.label}</button>)}</header></section>,
+  RemoteDesktopWorkspace: ({ active, tools, toolsButtonRef }: {
+    active?: boolean
+    tools?: Array<{ label: string; onClick: () => void }>
+    toolsButtonRef?: Ref<HTMLButtonElement>
+  }) => <section data-active={active}>
+    <input aria-label="桌面会话状态" defaultValue="已连接" />
+    <header><button ref={toolsButtonRef}>桌面工具</button>
+      {tools?.map((tool) => <button key={tool.label} onClick={tool.onClick}>{tool.label}</button>)}
+    </header>
+  </section>,
 }))
 vi.mock('#features/desktop-workflows', () => ({
   WorkflowWorkspace: ({ onViewDesktop, headerActions, active }: { onViewDesktop: (id: string) => Promise<void>; headerActions?: ReactNode; active?: boolean }) => {
@@ -35,6 +44,7 @@ it('自动化归属桌面工具，头部返回后保留会话、草稿并转移�
   fireEvent.click(workflow)
   const automation = screen.getByRole('region', { name: 'desktopWorkflow.workflow' })
   expect(automation).toHaveFocus()
+  expect(screen.getByLabelText('桌面会话状态').closest('section')).toHaveAttribute('data-active', 'false')
   expect(screen.getByLabelText('流程草稿')).toHaveAttribute('data-active', 'true')
   fireEvent.change(screen.getByLabelText('流程草稿'), { target: { value: '未保存流程' } })
   const back = within(automation).getByRole('button', { name: 'desktopWorkflow.backToDesktop' })
@@ -42,6 +52,7 @@ it('自动化归属桌面工具，头部返回后保留会话、草稿并转移�
   fireEvent.click(back)
   expect(tools).toHaveFocus()
   expect(screen.getByLabelText('桌面会话状态')).toHaveValue('持续连接')
+  expect(screen.getByLabelText('桌面会话状态').closest('section')).toHaveAttribute('data-active', 'true')
   expect(screen.getByLabelText('流程草稿')).not.toBeVisible()
   expect(screen.getByLabelText('流程草稿')).toHaveAttribute('data-active', 'false')
   expect(screen.getByLabelText('流程草稿').closest('[hidden]')).toHaveAttribute('inert')

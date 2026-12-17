@@ -3,6 +3,7 @@ import { Alert, Input, Modal, type GetRef } from 'antd'
 import { useTranslation } from 'react-i18next'
 import type { CodingAgentGoal, CodingAgentGoalUpdate } from '#common/coding-agent'
 import { modalSurfaceStyles } from '#shared/ui'
+import { CodingAgentFeedbackNotice } from './primitives/CodingAgentFeedbackNotice'
 import styles from './CodingAgentGoalEditor.module.scss'
 
 const maxObjectiveLength = 4000
@@ -54,7 +55,7 @@ export function CodingAgentGoalEditor({ goal, disabled, save, close }: {
       <div className={styles.actions}><CancelBtn /><OkBtn /></div>
     </div>}>
     <div className={styles.editor}>
-      {error && <Alert type="error" title={error} />}
+      {error && !stale && <CodingAgentFeedbackNotice feedback={{ operation: 'goal-set', message: error }} dismiss={() => setError('')} />}
       {stale && <Alert type="warning" title={t('codingAgent.goalChanged')} />}
       <Input.TextArea ref={input} aria-label={t('codingAgent.goalObjective')}
         aria-describedby={countId} aria-invalid={overLimit} classNames={{ textarea: styles.input }}

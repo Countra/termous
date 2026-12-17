@@ -23,6 +23,23 @@ test('真实工具生命周期上报保留完整命令且仍遵守批量字节�
   }
 })
 
+test('执行环境审计区分拒绝、冲突及结果未知，只记录分类', async () => {
+  const events: RuntimeAuditEvent[] = []
+  const toolName = 'termous.environments.presets.update'
+  const writer = new RuntimeAuditWriter({ originalName: () => toolName, submit: async items => { events.push(...items) } })
+  const codes = ['MCP_APPROVAL_REJECTED', 'MCP_REVISION_CONFLICT', 'AGENT_TOOL_DELIVERY_UNCONFIRMED', 'MCP_OPERATION_UNCERTAIN']
+  for (const code of codes) {
+    const content = [{ type: 'text' as const, text: 'PRIVATE_BODY' }]
+    const structuredContent = { error: { code, message: 'PRIVATE_BODY', execution: { arguments: { env_set: { FLAG: 'PRIVATE_VALUE' } } } } }
+    writer.capture({ type: 'tool_execution_end', toolCallId: code, toolName, isError: true,
+      result: { content, details: { kind: 'mcp', originalToolName: toolName, result: { content, structuredContent, isError: true } } } })
+  }
+  await writer.close()
+  assert.deepEqual(events.map(event => event.outcome), ['denied', 'failed', 'unknown', 'unknown'])
+  assert.deepEqual(events.map(event => event.result?.error), codes.map(code => ({ code })))
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE_/u)
+})
+
 test('审计按批提交，失败有限重试且正常排空', async () => {
   let attempts = 0
   const batches: RuntimeAuditEvent[][] = []

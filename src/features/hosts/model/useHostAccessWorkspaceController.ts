@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FileAccessProfileReferences } from '#entities/file-access-profile'
-import type { RemoteDesktopAccessProfile } from '#entities/remote-desktop'
+import type { RemoteDesktopAccessProfile, RemoteDesktopProtocol } from '#entities/remote-desktop'
 import {
   fileAccessProfileEditorDraftsEqual,
   getFileAccessProfileEditor,
@@ -46,8 +46,15 @@ import {
   type VNCTargetAuthDraft,
   type RemoteDesktopAccessProfileDraft,
 } from '#features/manage-remote-desktop'
+import { localConnectionAddress } from './localConnections'
 
 export type HostDetailView = 'asset' | 'access'
+
+export function profileNameError(name: string, t: (key: string) => string) {
+  if (!name.trim()) return t('hosts.access.errors.required')
+  if (Array.from(name.trim()).length > 80) return t('hosts.access.errors.tooLong')
+  return undefined
+}
 
 type PendingNavigation =
   | { type: 'view'; view: HostDetailView }
@@ -61,12 +68,13 @@ export type ProfileDeleteTarget =
 
 interface ControllerOptions {
   hostId: string
-  fallbackHost: HostAsset
+  fallbackHost?: HostAsset
   gateway: HostAccessManagementGateway
   t: (key: string, options?: Record<string, unknown>) => string
   openAccessIntentKey?: number
   initialView?: HostDetailView
   initialConnectionSetupConsidered?: boolean
+  profilesOnly?: boolean
   onDirtyChange?: (dirty: boolean) => void
   onProtectedIconIdChange?: (iconId: string) => void
 }
@@ -79,13 +87,16 @@ export function useHostAccessWorkspaceController({
   openAccessIntentKey = 0,
   initialView = 'asset',
   initialConnectionSetupConsidered = false,
+  profilesOnly = false,
   onDirtyChange,
   onProtectedIconIdChange,
 }: ControllerOptions) {
   const catalogState = useHostAccessCatalog(hostId, gateway)
   const reloadCatalog = catalogState.reload
   const [view, setView] = useState<HostDetailView>(initialView)
-  const initialAssetDraft = useMemo(() => hostAssetToInput(fallbackHost), [fallbackHost])
+  const initialAssetDraft = useMemo<HostAssetInput>(() => fallbackHost ? hostAssetToInput(fallbackHost) : {
+    name: '', platform: 'linux', icon_id: '', group_id: '', tags: [], favorite: false, note: '',
+  }, [fallbackHost])
   const [assetDraft, setAssetDraft] = useState<HostAssetInput>(initialAssetDraft)
   const [assetBaseline, setAssetBaseline] = useState<HostAssetInput>(initialAssetDraft)
   const appliedAssetRevisionRef = useRef('')
@@ -218,6 +229,10 @@ export function useHostAccessWorkspaceController({
         return
       }
       const next = source ? sshAccessProfileToDraft(source) : createSSHAccessProfileDraft()
+      if (intent.mode === 'create' && profilesOnly) {
+        next.address = intent.endpoint?.address ?? localConnectionAddress
+        next.port = intent.endpoint?.port ?? 22
+      }
       setSSHDraft(next)
       setSSHBaseline(next)
     } else if (intent.kind === 'file') {
@@ -233,7 +248,7 @@ export function useHostAccessWorkspaceController({
         : listFileAccessProfileEditors()[0]
       const next = profile
         ? definition?.editDraft(profile)
-        : definition?.createDraft(hostId, catalog.ssh)
+        : definition?.createDraft(hostId, catalog.ssh, profilesOnly ? localConnectionAddress : undefined)
       if (!next) {
         setMutationError(t('hosts.access.file.unsupportedEditor'))
         return
@@ -249,9 +264,9 @@ export function useHostAccessWorkspaceController({
         setMutationError(t('hosts.access.errors.profileMissing'))
         return
       }
-      const next = source
-        ? remoteDesktopAccessProfileToDraft(source)
-        : createRemoteDesktopAccessProfileDraft(defaultSSH?.id ?? '')
+      const next = source ? remoteDesktopAccessProfileToDraft(source)
+        : intent.mode === 'create' && profilesOnly ? createLocalDesktopDraft(intent, t('hosts.access.desktop.title'))
+          : createRemoteDesktopAccessProfileDraft(defaultSSH?.id, intent.mode === 'create' ? intent.protocol : undefined)
       setVNCDraft(next)
       setVNCBaseline(next)
       setVNCPersistedProfile(source ?? null)
@@ -259,7 +274,7 @@ export function useHostAccessWorkspaceController({
     dismissConnectionSetup()
     setView('access')
     setEditor(intent)
-  }, [catalogState.catalog, dismissConnectionSetup, hostId, t])
+  }, [catalogState.catalog, dismissConnectionSetup, hostId, profilesOnly, t])
 
   const discardProfile = useCallback(() => {
     if (editor?.kind === 'ssh') setSSHDraft(sshBaseline)
@@ -515,7 +530,7 @@ export function useHostAccessWorkspaceController({
   }, [catalogState, deleteTarget, editor, execute, gateway, t])
 
   const profileSaveDisabled = useMemo(() => {
-    if (!editor || !profileDirty) return true
+    if (!editor || (!profileDirty && (!profilesOnly || editor.mode === 'edit'))) return true
     if (editor.kind === 'ssh') {
       return !sshDraft.name.trim()
         || Array.from(sshDraft.name.trim()).length > 80
@@ -523,7 +538,7 @@ export function useHostAccessWorkspaceController({
     }
     if (editor.kind === 'file') return !fileEditorDefinition || Object.values(fileErrors).some(Boolean)
     return Object.values(vncErrors).some(Boolean) || Boolean(vncTargetAuthError)
-  }, [editor, fileEditorDefinition, fileErrors, profileDirty, sshDraft.name, sshErrors, vncErrors, vncTargetAuthError])
+  }, [editor, fileEditorDefinition, fileErrors, profileDirty, profilesOnly, sshDraft.name, sshErrors, vncErrors, vncTargetAuthError])
 
   return {
     ...catalogState,
@@ -585,6 +600,31 @@ export function useHostAccessWorkspaceController({
     requestDeleteFile,
     confirmDeleteProfile,
   }
+}
+
+type CreateDesktopIntent = Extract<HostAccessProfileEditorIntent, { kind: 'remote_desktop'; mode: 'create' }>
+
+function createLocalDesktopDraft(intent: CreateDesktopIntent, name: string): RemoteDesktopAccessProfileDraft {
+  const protocol = intent.protocol ?? 'vnc'
+  const draft = createLocalDesktopProtocolDraft(protocol, intent.endpoint)
+  const alternate = createLocalDesktopProtocolDraft(protocol === 'rdp' ? 'vnc' : 'rdp')
+  // 两种协议共用连接名称，各自保留端点与显示设置。
+  return { ...draft, name, protocol_memory: alternate.protocol === 'rdp' ? { rdp: alternate } : { vnc: alternate } }
+}
+
+function createLocalDesktopProtocolDraft(protocol: RemoteDesktopProtocol, endpoint?: CreateDesktopIntent['endpoint']) {
+  const draft = createRemoteDesktopAccessProfileDraft('', protocol)
+  const address = endpoint?.address ?? localConnectionAddress
+  if (draft.protocol === 'rdp') {
+    draft.rdp.target_host = address
+    draft.rdp.port = endpoint?.port ?? draft.rdp.port
+    draft.rdp.username = endpoint?.username ?? ''
+    draft.rdp.domain = endpoint?.domain ?? ''
+  } else {
+    draft.vnc.target_host = address
+    draft.vnc.port = endpoint?.port ?? draft.vnc.port
+  }
+  return draft
 }
 
 function createFileDraft(hostId: string, sshProfiles: Parameters<NonNullable<ReturnType<typeof getFileAccessProfileEditor>>['createDraft']>[1]) {

@@ -3,7 +3,7 @@ import type { CodingAgentInstallation } from '#common/coding-agent'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 
 export function resolveInstallation(installations: CodingAgentInstallation[], executable: string, preferredId: string) {
-  if (preferredId) return installations.find(installation => installation.id === preferredId)
+  if (preferredId) return installations.find(installation => installation.id === preferredId || installation.alias_ids?.includes(preferredId))
   // 指定可执行文件时只选该文件；允许标准发现路径仍出现在手动选择列表中。
   return executable
     ? installations.find(installation => installation.kind === 'selected')

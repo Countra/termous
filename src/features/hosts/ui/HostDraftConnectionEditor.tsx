@@ -10,6 +10,7 @@ import {
   type HostCreationDraft, type HostCreationValidation,
 } from '../model/hostCreation.ts'
 import type { HostManagementData } from '../model/types.ts'
+import type { RestoreSSHCredentialFocus } from '../model/useHostCredentialCreation.ts'
 import type { HostDraftConnectionSelection } from './HostDraftConnectionCatalog.tsx'
 import styles from './HostCreation.module.scss'
 
@@ -24,10 +25,11 @@ interface Props {
   onChange: (draft: HostCreationDraft) => void
   onBack: () => void
   onManageProxies: () => void
+  onCreateSSHCredential?: (profileId: string, restoreFocus: RestoreSSHCredentialFocus) => void
 }
 
 export function HostDraftConnectionEditor({ draft, selection, data, validation, submitted, busy,
-  getHostIconUrl, onChange, onBack, onManageProxies }: Props) {
+  getHostIconUrl, onChange, onBack, onManageProxies, onCreateSSHCredential }: Props) {
   const { t } = useTranslation()
   const localSSH = projectHostCreationSSH(draft)
   const ssh = draft.ssh.find((item) => item.id === selection.id)
@@ -59,6 +61,7 @@ export function HostDraftConnectionEditor({ draft, selection, data, validation, 
         jumpHosts={[...data.hostAssets, { ...draft.host, id: hostCreationTemporaryHostId,
           name: draft.host.name.trim() || t('hosts.newHost'), created_at: '', updated_at: '' }]}
         jumpGroups={data.groups} getHostIconUrl={getHostIconUrl} onManageProxies={onManageProxies}
+        onCreateCredential={onCreateSSHCredential ? (restoreFocus) => onCreateSSHCredential(ssh.id, restoreFocus) : undefined}
         errorMessages={{ credential: issueMessage('credential_id'), proxy: issueMessage('proxy_id'), jump: issueMessage('jump_ssh_profile_id') }}
         onChange={(next) => onChange(updateHostCreationSSH(draft, ssh.id, { draft: next }))}
       /> : null}

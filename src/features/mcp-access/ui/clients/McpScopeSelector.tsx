@@ -5,8 +5,10 @@ import {
   Braces,
   CalendarClock,
   Container,
+  SquareTerminal,
   Cpu,
   FolderKey,
+  HardDrive,
   KeyRound,
   ListChecks,
   ListX,
@@ -48,6 +50,7 @@ const permissionGroupIcons: Record<McpScopeGroupKey, LucideIcon> = {
   hosts: Server,
   sessions: KeyRound,
   commands: TerminalSquare,
+  environments: SquareTerminal,
   files: FolderKey,
   system: Cpu,
   processes: Activity,
@@ -55,6 +58,7 @@ const permissionGroupIcons: Record<McpScopeGroupKey, LucideIcon> = {
   docker: Container,
   crontab: CalendarClock,
   forwarding: Network,
+  mounts: HardDrive,
   snippets: Braces,
 }
 
@@ -194,7 +198,7 @@ export function McpScopeSelector({
                             <em className={approvalBypass ? styles['danger-badge'] : undefined}>
                               {t(approvalBypass
                                 ? 'settings.mcp.approvalBypassed'
-                                : 'settings.mcp.approvalRequired')}
+                                : scope === 'environments:read' ? 'settings.mcp.approvalForOtherValues' : 'settings.mcp.approvalRequired')}
                             </em>
                           ) : null}
                           {defaultScope ? <em>{t('settings.mcp.defaultPermission')}</em> : null}
@@ -257,7 +261,9 @@ export function McpScopeSelector({
           showIcon
           icon={<ShieldAlert size={17} />}
           title={t('settings.mcp.approvalBypassTitle')}
-          description={t('settings.mcp.approvalBypassDescription')}
+          description={<>{t('settings.mcp.approvalBypassDescription')}
+            {selected.has('environments:read') && <div>{t('settings.mcp.environmentBypassHint')}</div>}
+          </>}
         />
       ) : null}
       {destructive ? (

@@ -1,5 +1,5 @@
 import { App, ConfigProvider } from 'antd'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { CodingRequest_Action as Action } from '@termous/remote-protocol/coding'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
@@ -109,6 +109,75 @@ test('超限请求直接返回 413，编辑后可立即重发且不查询回执'
   expect(coding.mock.calls.map(([r]) => r.action)).toEqual([Action.COMMAND, Action.COMMAND])
 })
 
+test('删除回执身份不符时保留原操作供查询', async () => {
+  const envelope = managementSnapshot({ snapshot, grants: [], full_control: true })
+  const foreign = { ...scope, id: 'different-operation', action: 'delete', session_id: session.id, state: 'completed', created_at: 'now' }
+  const coding = vi.fn(async (r: Request) => r.action === Action.OPERATION ? foreign : { operation: foreign })
+  const { api } = createManagementGateways(clientFor(coding), undefined, envelope)
+  const body = { ...scope, operation_id: 'delete-request', confirmed: true }
+  await expect(submitCodingAgentCommand(api, 'delete', session.id, body)).rejects.toMatchObject({
+    operation: { id: body.operation_id, action: 'delete', state: 'uncertain' },
+  })
+  expect(coding.mock.calls.map(([r]) => r.action)).toEqual([Action.COMMAND, Action.OPERATION])
+})
+
+test('主机引擎换代后仍可查询原删除操作的回执', async () => {
+  let generation = scope.generation
+  let rejectDelete!: (error: Error) => void
+  const coding = vi.fn(async (r: Request) => {
+    switch (r.action) {
+      case Action.SNAPSHOT: return { snapshot: { ...snapshot, connection: { ...snapshot.connection, generation,
+        capabilities: { 'command/delete': { available: true, implemented: true } } } }, grants: [], full_control: true }
+      case Action.WORKSPACE: return { revision: 1, projects: [] }
+      case Action.DIRECTORY: return { revision: 1, items: r.management?.view === 'other' ? [{ session, availability: 'available' }] : [] }
+      case Action.SETTINGS_CONTEXT: return { permissions: [], presets: [], context: {}, compact_scope: '', warnings: [], approval_policies: [], reviewers: [] }
+      case Action.MODELS: return []
+      case Action.COMMAND: return new Promise((_resolve, reject) => { rejectDelete = reject })
+      case Action.OPERATION:
+        if (r.generation !== generation) throw new RemoteError('coding_state_changed')
+        return { ...scope, id: r.operationId, action: 'delete', session_id: session.id, state: 'completed', created_at: 'now' }
+      default: throw new Error('unexpected ' + r.action)
+    }
+  })
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><RemoteCodingWorkspace client={clientFor(coding)} /></App></ConfigProvider>)
+  fireEvent.contextMenu(await screen.findByRole('button', { name: /On host/ }), { clientX: 40, clientY: 140 })
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'codingAgent.delete' }))
+  const dialog = await screen.findByRole('dialog', { name: 'codingAgent.deleteSessionDialog.title' })
+  const confirm = within(dialog).getByRole('button', { name: 'codingAgent.deleteSessionDialog.confirm' })
+  await waitFor(() => expect(confirm).toBeVisible())
+  fireEvent.click(confirm)
+  await waitFor(() => expect(rejectDelete).toBeDefined())
+
+  generation = 'next-generation'
+  fireEvent.focus(window)
+  await waitFor(() => expect(coding.mock.calls.some(([r]) => r.action === Action.DIRECTORY && r.generation === generation)).toBe(true))
+  await act(async () => { rejectDelete(new Error('reply interrupted')) })
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.checkOperation' }))
+  expect(await screen.findByText('codingAgent.diagnostic.success.delete')).toBeVisible()
+  expect(screen.queryByRole('button', { name: /On host/ })).not.toBeInTheDocument()
+  const submissions = coding.mock.calls.filter(([r]) => r.action === Action.COMMAND)
+  expect(submissions).toHaveLength(1)
+  expect(coding.mock.calls.some(([r]) => r.action === Action.OPERATION && r.generation === generation && r.operationId === submissions[0][0].operationId)).toBe(true)
+})
+
+test('远控订阅把已核验的删除事件直接交给工作台', async () => {
+  const envelope = managementSnapshot({ snapshot, grants: [], full_control: true })
+  const event = { ...scope, type: 'invalidate', reason: 'deleted', session_id: session.id, sequence: 3 }
+  const coding = vi.fn().mockResolvedValue({ cursor: '3', resync: true, events: [event] })
+  const { api } = createManagementGateways(clientFor(coding), undefined, envelope)
+  const receive = vi.fn(), error = vi.fn()
+  const unsubscribe = api.subscribe(receive, error)
+  const stop = api.watchSession?.(scope, session.id)
+  try {
+    await waitFor(() => expect(receive).toHaveBeenCalledWith(expect.objectContaining(event)))
+    expect(coding).toHaveBeenCalledTimes(1)
+    expect(error).not.toHaveBeenCalled()
+  } finally {
+    stop?.()
+    unsubscribe()
+  }
+})
+
 test('全控零项目可操作，计划决定绑定摘要，操作查询保留控制端请求标识', async () => {
   const envelope = managementSnapshot({ snapshot, grants: [], full_control: true })
   const op = { ...scope, id: 'host-receipt', action: 'send', session_id: session.id, state: 'completed', created_at: 'now' }
@@ -120,6 +189,30 @@ test('全控零项目可操作，计划决定绑定摘要，操作查询保留�
   expect(coding.mock.calls[0][0]).toMatchObject({ action: Action.IMPLEMENT, sessionId: session.id, digest: review.digest, turnId: 'turn', itemId: 'plan', operationId: 'user-request' })
   expect((await api.operation(scope, 'user-request')).id).toBe('user-request')
   expect(coding.mock.lastCall?.[0]).toMatchObject({ action: Action.OPERATION, sessionId: session.id, operationId: 'user-request' })
+})
+
+test('远控新建会话仅预填当前引擎可执行的目录，排除只读目录和其他来源', async () => {
+  const grants = [grant, { ...grant, grant_id: 'other', directory: '/other', execute: true, source_id: 'other', generation: '' },
+    { ...grant, grant_id: 'active', directory: '/active', execute: true }]
+  const project = { id: 'p', name: 'Shared', created_at: 1, updated_at: 1, revision: 1,
+    directories: grants.map(g => ({ id: g.grant_id, path: g.directory })) }
+  const coding = vi.fn(async (r: Request) => {
+    switch (r.action) {
+      case Action.SNAPSHOT: return { snapshot, grants, full_control: false }
+      case Action.WORKSPACE: return { revision: 1, projects: [project] }
+      case Action.DIRECTORY: return { revision: 1, items: [] }
+      case Action.PROJECT_SUMMARY: return { sessions: 0 }
+      case Action.MODELS: return []
+      default: throw new Error('unexpected ' + r.action)
+    }
+  })
+  render(<ConfigProvider theme={{ token: { motion: false } }}><App><RemoteCodingWorkspace client={clientFor(coding)} /></App></ConfigProvider>)
+  fireEvent.click(await screen.findByRole('button', { name: 'codingAgent.newProjectSession' }))
+  const dialog = await screen.findByRole('dialog', { name: 'codingAgent.newSession' })
+  const directory = within(dialog).getByRole('combobox', { name: 'codingAgent.directory' })
+  expect(directory).toHaveValue('/active')
+  fireEvent.mouseDown(directory)
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
 })
 
 test('目录和项目计数覆盖所有授权，跨项目分支回执丢失后按操作号恢复新会话', async () => {
@@ -143,7 +236,11 @@ test('目录和项目计数覆盖所有授权，跨项目分支回执丢失后�
     }
   })
   expect(hostPickerTarget({ directory: '/extra/src', sessionId: 'current', files: true }, envelope.grants, false)).toMatchObject({ sessionId: 'current', grantId: '' })
-  expect(hostPickerTarget({ directory: '/extra/src', projectId: 'other' }, envelope.grants, false)).toMatchObject({ sessionId: '', grantId: 'third' })
+  expect(hostPickerTarget({ directory: '/extra/src', projectId: 'other' }, envelope.grants, false)).toMatchObject({ directory: '/extra/src', sessionId: '', grantId: 'third' })
+  for (const directory of ['src', '/extra-other', '/unrelated']) {
+    expect(hostPickerTarget({ directory, projectId: 'other' }, envelope.grants, false)).toMatchObject({ directory: '/other', grantId: 'second' })
+  }
+  expect(() => hostPickerTarget({ projectId: 'denied' }, envelope.grants, false)).toThrow('coding_access_denied')
   const { workspaceApi, api } = createManagementGateways(clientFor(coding), envelope.grants[0], envelope)
   const page = await workspaceApi.directory(scope, { view: 'project', project_id: 'other' })
   expect(page.items.map(i => i.session.directory)).toEqual(['/other', '/extra'])

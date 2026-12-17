@@ -66,7 +66,11 @@ export class IntegrationConnections {
         this.phase(key, 'starting')
         try { return await this.connect(key, config, signal) }
         catch (error) {
-          const diagnostic = { ...integrationDiagnostic(integrationConnectionError(error, signal, config.source.mcp?.transport === 'stdio')), phase: this.progress.get(key)?.state ?? 'starting', elapsed_ms: Date.now() - started, timeout_ms: timeout }
+          const { mcp } = config.source
+          const diagnostic = {
+            ...integrationDiagnostic(integrationConnectionError(error, signal, mcp?.transport === 'stdio', mcp?.auth === 'oauth')),
+            phase: this.progress.get(key)?.state ?? 'starting', elapsed_ms: Date.now() - started, timeout_ms: timeout,
+          }
           const progress = this.progress.get(key)
           if (progress) this.progress.set(key, { ...progress, state: diagnostic.code === 'INTEGRATION_AUTH_REQUIRED' ? 'auth_required' : 'failed', queued: 0, diagnostic, status_revision: ++this.revision, updated_at: new Date().toISOString() })
           throw new IntegrationFailure(diagnostic)
@@ -220,14 +224,18 @@ export class IntegrationConnections {
     return unavailable
   }
 
-  async invalidate(source: string) {
-    for (const [key, controller] of this.opening) if (JSON.parse(key)[0] === source) controller.abort()
-    const immediate:Promise<void>[]=[]
-    for (const value of this.ready.values()) if (JSON.parse(value.key)[0]===source) {
-      value.retired=true
+  async invalidate(source: string, throughRevision = Infinity) {
+    for (const [key, controller] of this.opening) {
+      const [sourceID, revision] = JSON.parse(key) as [string, number]
+      if (sourceID === source && revision <= throughRevision) controller.abort()
+    }
+    const immediate: Promise<void>[] = []
+    for (const value of this.ready.values()) {
+      if (value.config.source.id !== source || value.config.source.revision > throughRevision) continue
+      value.retired = true
       value.serial.close()
       if (!value.serial.usage().active) immediate.push(this.remove(value))
-      else void value.serial.whenIdle().then(()=>this.remove(value)).catch(()=>this.options.report?.('INTEGRATION_RETIRED_CLOSE_FAILED'))
+      else void value.serial.whenIdle().then(() => this.remove(value)).catch(() => this.options.report?.('INTEGRATION_RETIRED_CLOSE_FAILED'))
     }
     await Promise.all(immediate)
   }

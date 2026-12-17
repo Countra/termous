@@ -34,9 +34,9 @@ async function detailsTooltip(trigger: HTMLElement) {
   return tooltip!
 }
 
-test('加号展开搜索菜单，选中独立文件配置后连接并关闭', async () => {
+test('本机主机未绑定时，加号菜单仍可搜索并打开独立文件配置', async () => {
   const user = userEvent.setup()
-  const { props } = renderConnect()
+  const { props } = renderConnect({ localHostId: '' })
   const trigger = screen.getByRole('button', { name: 'new-session' })
   await user.click(trigger)
   const search = await screen.findByRole('textbox')
@@ -67,7 +67,9 @@ test('搜索回车连接成功后恢复加号焦点', async () => {
   const { props } = renderConnect()
   const trigger = screen.getByRole('button', { name: 'new-session' })
   await user.click(trigger)
-  await user.type(await screen.findByRole('textbox'), 'Artifact{Enter}')
+  const search = await screen.findByRole('textbox')
+  await user.type(search, 'Artifact')
+  expect(fireEvent.keyDown(search, { key: 'Enter', code: 'Enter' })).toBe(false)
   expect(props.onConnect).toHaveBeenCalledExactlyOnceWith('store-a')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(trigger).toHaveFocus()
@@ -112,14 +114,24 @@ test('无匹配时回车不连接，Escape 关闭并恢复加号焦点', async (
 
 test('连接失败保留菜单和查询，并允许重试', async () => {
   const user = userEvent.setup()
-  const onConnect = vi.fn().mockRejectedValueOnce(new Error('connection-refused')).mockResolvedValueOnce(undefined)
+  let reject!: (error: Error) => void
+  const pending = new Promise<void>((_, fail) => { reject = fail })
+  const onConnect = vi.fn().mockReturnValueOnce(pending).mockResolvedValueOnce(undefined)
   renderConnect({ onConnect })
   await user.click(screen.getByRole('button', { name: 'new-session' }))
-  await user.type(await screen.findByRole('textbox'), 'Artifact{Enter}')
+  const search = await screen.findByRole('textbox')
+  await user.type(search, 'Artifact')
+  const row = screen.getByRole('button', { name: /Artifact store/ })
+  await user.click(row)
+  expect(row).toBeDisabled()
+  row.blur()
+  expect(document.body).toHaveFocus()
+  await act(async () => { reject(new Error('connection-refused')) })
   expect(await screen.findByText('connection-refused')).toBeVisible()
   expect(screen.getByRole('dialog', { name: dialogName })).toBeVisible()
-  expect(screen.getByRole('textbox')).toHaveValue('Artifact')
-  await user.click(screen.getByRole('button', { name: /Artifact store/ }))
+  expect(search).toHaveValue('Artifact')
+  expect(search).toHaveFocus()
+  await user.keyboard('{Enter}')
   expect(onConnect).toHaveBeenCalledTimes(2)
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })

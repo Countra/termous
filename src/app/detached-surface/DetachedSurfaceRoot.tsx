@@ -4,11 +4,14 @@ import type { DetachedAppearance, DetachedPacket } from '#common/contracts'
 import { getDetachedWindowBridge } from '#shared/bridge'
 import { DetachedClient } from '#shared/detached-window'
 import { TermousUiProvider } from '#app/ui-runtime'
+import { ShortcutRuntimeProvider } from '#app/shortcut-runtime'
 import styles from './DetachedSurfaceRoot.module.scss'
 
 const modules = {
   agent: lazy(() => import('#pages/agent').then(module => ({ default: module.DetachedAgentSurface }))),
-  'desktop-workflow': lazy(() => import('#features/desktop-workflows').then(module => ({ default: module.DetachedWorkflowSurface }))),
+  'desktop-workflow': lazy(() => import('#features/desktop-workflows').then(({ DetachedWorkflowSurface }) => ({
+    default: ({ client }: { client: DetachedClient }) => <DetachedWorkflowSurface client={client} shortcutProvider={ShortcutRuntimeProvider} />,
+  }))),
 }
 
 export default function DetachedSurfaceRoot() {

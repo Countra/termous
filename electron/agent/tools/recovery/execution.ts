@@ -14,7 +14,8 @@ const guidance: Record<string, string> = {
 
 export function executionRecovery(data: Record<string, unknown>) {
   const report = isRecord(data.report) ? data.report : data
-  const value = isRecord(data.error) ? data.error.execution : isRecord(report.run) ? report.run.execution : isRecord(data.operation) ? data.operation.execution : undefined
+  const value = isRecord(data.error) ? data.error.execution : isRecord(report.run) ? report.run.execution
+    : isRecord(data.element_operation) ? data.element_operation.execution : isRecord(data.operation) ? data.operation.execution : undefined
   if (!isRecord(value) || typeof value.phase !== 'string' || !['not_started', 'dispatched', 'unknown'].includes(String(value.dispatch))
     || !isRecord(value.recovery) || !kinds.has(String(value.recovery.kind))) return undefined
   const kind = String(value.recovery.kind) as ToolRecoveryKind

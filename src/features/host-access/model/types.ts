@@ -94,9 +94,9 @@ export type HostAccessWorkspaceGateway = HostAccessManagementGateway & SSHProfil
 export type HostAccessProfileKind = 'ssh' | 'file' | 'remote_desktop'
 
 export type HostAccessProfileEditorIntent =
-  | { kind: 'ssh'; mode: 'create' }
+  | { kind: 'ssh'; mode: 'create'; endpoint?: { address: string; port: number } }
   | { kind: 'ssh'; mode: 'edit'; profileId: string }
   | { kind: 'file'; mode: 'create' }
   | { kind: 'file'; mode: 'edit'; profileId: string }
-  | { kind: 'remote_desktop'; mode: 'create' }
+  | { kind: 'remote_desktop'; mode: 'create'; protocol?: 'rdp' | 'vnc'; endpoint?: { address: string; port: number; username?: string; domain?: string } }
   | { kind: 'remote_desktop'; mode: 'edit'; profileId: string }

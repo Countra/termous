@@ -1,11 +1,12 @@
 import { renderWithFeedback as render } from '../../../test/renderWithFeedback'
 import { StrictMode } from 'react'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
 import { beforeAll, expect, test, vi } from 'vitest'
 import { changeLanguage } from '#shared/i18n'
 import type { CloudGateway } from '#entities/cloud'
 import type { CloudQRLogin, CloudStatus } from '#common/contracts'
 import { AccountQRLogin } from './AccountQRLogin'
+import { useQRCountdown } from '../model/useQRCountdown'
 
 beforeAll(async () => { await changeLanguage('zh-CN') })
 function fixture(state = 'pending') {
@@ -14,6 +15,29 @@ function fixture(state = 'pending') {
   const api = { subscribeStatus: () => () => {}, getStatus: () => status, qrLogin: vi.fn(async () => item) } as unknown as CloudGateway
   return { api, status, item }
 }
+
+test('同码状态推送保持秒边界，新码重建计时，结束后停止计时', () => {
+  vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] })
+  const { item } = fixture()
+  const initialProps: { value?: CloudQRLogin } = { value: item }
+  const hook = renderHook(({ value }) => useQRCountdown(value), { initialProps })
+  try {
+    expect(hook.result.current).toBe(180)
+    act(() => vi.advanceTimersByTime(2350))
+    expect(hook.result.current).toBe(178)
+    hook.rerender({ value: { ...item, revision: '2', state: 'scanned', remaining_seconds: 177 } })
+    expect(hook.result.current).toBe(178)
+    act(() => vi.advanceTimersByTime(650))
+    expect(hook.result.current).toBe(177)
+    hook.rerender({ value: { ...item, id: 'new-code' } })
+    expect(hook.result.current).toBe(180)
+    hook.rerender({})
+    expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    hook.unmount()
+    vi.useRealTimers()
+  }
+})
 
 test('扫码由 Go 协调，StrictMode 单次创建且离开后取消待确认请求', async () => {
   const { api } = fixture()

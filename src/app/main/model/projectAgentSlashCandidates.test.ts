@@ -15,6 +15,26 @@ import {
   type ProjectAgentSlashCandidatesInput,
 } from './projectAgentSlashCandidates.ts'
 
+test('Windows SSH 会话和配置可选，SFTP 资源保持原平台限制', () => {
+  const catalog = projectAgentSlashCandidates(baseInput({ hostAssets: [{ ...hostAsset(), platform: 'windows' }] }))
+  assert.equal(catalog.session.ssh[0]?.status, 'ready')
+  assert.equal(catalog.session.ssh[0]?.disabled_reason, undefined)
+  assert.equal(catalog.profile.ssh[0]?.platform, 'windows')
+  assert.equal(catalog.profile.ssh[0]?.status, 'ready')
+  assert.equal(catalog.profile.file[0]?.disabled_reason, 'unsupported_platform')
+  assert.equal(catalog.session.file[0]?.disabled_reason, 'unsupported_platform')
+})
+
+test('交互终端已就绪但运行平台探测未完成时，SSH 快捷绑定仍不可选', () => {
+  for (const status of ['probing', 'unknown', 'ready'] as const) {
+    const session = sshSession('ssh', '2026-09-12T10:00:00Z', {
+      ssh_runtime: { status, platform: status === 'ready' ? 'windows' : undefined, directory_follow: false, isolated_command: false, linux_tools: false },
+    })
+    const candidate = projectAgentSlashSSHSessionCandidates(baseInput({ sessions: [session] }))[0]
+    assert.equal(candidate?.disabled_reason, status === 'ready' ? undefined : 'session_not_ready')
+  }
+})
+
 test('SSH 会话保留未就绪项并按可用性和连接时间排序', () => {
   const input = baseInput({
     sessions: [

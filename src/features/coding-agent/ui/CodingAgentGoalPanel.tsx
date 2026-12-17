@@ -7,6 +7,7 @@ import { modalSurfaceStyles } from '#shared/ui'
 import { formatCodingAgentTokens } from '../model/contextUsage'
 import { formatWorkDuration } from '../model/turnPresentation'
 import { CodingAgentGoalEditor } from './CodingAgentGoalEditor'
+import { CodingAgentFeedbackNotice } from './primitives/CodingAgentFeedbackNotice'
 import styles from './CodingAgentGoalPanel.module.scss'
 
 function LiveGoalDuration({ seconds, locale }: { seconds: number; locale?: string }) {
@@ -63,7 +64,7 @@ export function CodingAgentGoalPanel({ state, activeTurnId, disabled, send, retr
   const liveDuration = active && activeTurnId && state?.available && !state.error
   const warning = state?.error || (!deleting && error)
   return <>
-    {warning && <Alert className={styles.warning} type="warning" title={warning}
+    {warning && <CodingAgentFeedbackNotice type="warning" feedback={{ operation: state?.error ? 'goal_read' : 'goal-set', message: warning }}
       action={<Button size="small" onClick={() => { setError(''); retry() }}>{t('codingAgent.retry')}</Button>} />}
     {goal && <section className={styles.panel} aria-label="Goal" aria-busy={busy}>
       <div className={styles.bar}>
@@ -116,7 +117,7 @@ export function CodingAgentGoalPanel({ state, activeTurnId, disabled, send, retr
       onOk={() => { if (!staleDelete) void change('goal-clear', {}) }}>
       {t('codingAgent.goalDeleteConfirm')}
       {staleDelete && <Alert type="warning" title={t('codingAgent.goalDeleteStale')} />}
-      {error && <Alert type="error" title={error} />}
+      {error && <CodingAgentFeedbackNotice feedback={{ operation: 'goal-clear', message: error }} dismiss={() => setError('')} />}
     </Modal>}
   </>
 }

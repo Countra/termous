@@ -4,85 +4,120 @@
   height: 100%;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: 40px minmax(0, 1fr);
-  container-name: command-console;
-  container-type: inline-size;
+  grid-template-rows: 44px minmax(0, 1fr);
+  container: command-console / inline-size;
   overflow: hidden;
   background: var(--terminal-frame);
   color: var(--text-secondary);
 }
 
-.header {
+.header,
+.header-actions,
+.segmented,
+.segmented button {
   display: flex;
-  min-width: 0;
   align-items: center;
-  gap: 12px;
+}
+
+.header {
+  min-width: 0;
+  gap: 14px;
   border-bottom: 1px solid var(--border);
-  padding: 0 12px;
+  background: var(--surface-subtle);
+  padding-inline: 12px;
 }
 
 .title {
-  display: inline-flex;
+  display: flex;
   height: 100%;
-  flex: 0 0 auto;
   align-items: center;
+  flex: none;
   gap: 7px;
-  color: var(--text-muted);
+  color: var(--accent);
+
+  svg {
+    box-sizing: content-box;
+    padding: 4px;
+    border-radius: 6px;
+    background: var(--accent-soft);
+  }
+
+  &::after {
+    content: '';
+    width: 1px;
+    height: 17px;
+    margin-inline-start: 9px;
+    background: var(--border);
+  }
 }
 
 .title strong {
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
 }
 
-.header-actions {
-  display: flex;
+.destination {
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: var(--row-hover-bg);
   min-width: 0;
-  flex: 1;
-  justify-content: flex-end;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.header-actions {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .segmented {
-  display: inline-flex;
-  height: 28px;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 2px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface-subtle);
-  padding: 2px;
+  flex: none;
+  height: 100%;
+  gap: 4px;
+
+  svg { display: none; }
 }
 
 .segmented button {
-  height: 22px;
-  min-width: 42px;
+  position: relative;
+  height: 100%;
+  justify-content: center;
+  gap: 5px;
   border: 0;
-  border-radius: 5px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
+  white-space: nowrap;
   font-weight: 550;
-  padding: 0 8px;
+  padding-inline: 10px;
+  transition: color 120ms;
 
-  &:hover {
-    background: var(--row-hover-bg);
-    color: var(--text-primary);
-  }
+  &:hover { color: var(--text-primary); }
 
   &:focus-visible {
     outline: 2px solid var(--accent);
-    outline-offset: 1px;
+    outline-offset: -3px;
+    border-radius: 7px;
   }
 
   &.active {
-    background: var(--surface-strong);
-    box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
     color: var(--accent);
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto 8px 0;
+      height: 2px;
+      border-radius: 2px 2px 0 0;
+      background: currentcolor;
+    }
   }
 }
 
@@ -90,28 +125,40 @@
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: clamp(250px, 30%, 340px) minmax(0, 1fr);
+  grid-template-columns: clamp(280px, 32%, 392px) minmax(0, 1fr);
   overflow: hidden;
+}
+
+@container command-console (width <= 900px) {
+  .title { display: none; }
 }
 
 @container command-console (width <= 700px) {
   .header {
-    gap: 8px;
-    padding-inline: 10px;
-  }
-
-  .title strong {
-    display: none;
+    gap: 6px;
+    padding-inline: 9px;
   }
 
   .workspace {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 44px;
+    grid-template-rows: minmax(0, 1fr) 46px;
   }
+
+  .segmented button { padding-inline: 7px; }
 }
 
-@container command-console (width <= 440px) {
-  .title {
-    display: none;
-  }
+@container command-console (width <= 490px) {
+  .segmented button { width: 32px; }
+  .segmented svg { display: block; }
+  .segmented span { display: none; }
+}
+
+@container command-console (width <= 350px) {
+  .header, .header-actions { gap: 4px; }
+  .header { padding-inline: 5px; }
+  .segmented button { width: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented button { transition: none; }
 }

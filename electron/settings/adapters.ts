@@ -19,8 +19,11 @@ export function updateSettingsAdapter(runtime: () => { getPreferences(): UpdateP
     read: () => {
       const preferences = runtime()?.getPreferences()
       if (!preferences) return { value: {}, state: { status: 'unavailable' } }
-      const { automatic_check, check_interval, automatic_download, last_checked_at, revision } = preferences
-      return { value: { automatic_check, check_interval, automatic_download }, state: { status: 'applied', last_checked_at, preferences_revision: revision } }
+      const { automatic_check, check_interval, automatic_download, release_channel, last_checked_at, revision } = preferences
+      return {
+        value: { automatic_check, check_interval, automatic_download, ...(release_channel ? { release_channel } : {}) },
+        state: { status: 'applied', last_checked_at, preferences_revision: revision },
+      }
     },
     apply: async (patch) => {
       const updates = runtime()

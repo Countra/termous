@@ -1,16 +1,19 @@
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
-import { useEffect, useState } from 'react'
-import { Button, Spin, Tooltip } from 'antd'
-import { Columns2, Folder, Monitor, Terminal } from 'lucide-react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { Button, Spin } from 'antd'
 import type { AppTheme, RemoteLocalTask } from '#common/contracts'
 import { type Inventory, isTransientRemoteReadError, RemoteClient, RemoteError, retryRemoteRead, type Session } from '#entities/remote-control'
-import { RemoteDesktop, RemoteFeedback, RemoteFiles, RemoteHostKey, RemoteTerminal, remoteErrorText, type RemoteCopy } from '#features/remote-control'
-import { SessionTabButton, SessionTabStrip } from '#shared/ui'
+import { RemoteDesktop, RemoteFeedback, RemoteFiles, RemoteHostKey, RemoteTerminal, remoteErrorText, type ObservationTools, type RemoteCopy } from '#features/remote-control'
+import { useElementWidth } from '#shared/hooks'
+import { RemoteSessionToolbar } from './RemoteSessionToolbar'
 import styles from './RemoteWorkbench.module.scss'
 
 interface Props {
   onMediaDetails?: RemoteDesktopMediaChanged
   connected?: boolean
+  observation?: Record<string, ObservationTools>
+  terminalToolsAvailable?: boolean
+  snippetsAvailable?: boolean
   onQuote?: (session: Session, text: string) => void
   client: RemoteClient; tabs: Session[]; selected: string; inventory?: Inventory
   localTasks?: RemoteLocalTask[]
@@ -19,46 +22,35 @@ interface Props {
   select(id: string): void; close(id: string): void; changed(): void
 }
 
-export function RemoteSessionPanels({ connected = true, tabs, selected, inventory, copy, name, select, close, ...body }: Props) {
-  const [split, setSplit] = useState(false)
-  const primary = tabs.find(item => item.id === selected)
-  const secondary = tabs.find(item => item.kind !== primary?.kind)
-  const paired = split && primary && secondary
-  const liveSessions = new Set(inventory?.sessions.map(session => session.id))
+export function RemoteSessionPanels({ connected = true, terminalToolsAvailable = true, tabs, selected, inventory, copy, name, select, close, ...body }: Props) {
+  const stage = useRef<HTMLDivElement>(null)
+  const [toolsAnchor, setToolsAnchor] = useState<HTMLDivElement | null>(null)
+  const [libraryHost, setLibraryHost] = useState<HTMLDivElement | null>(null)
+  const stageWidth = Math.floor(useElementWidth(stage))
+  const librarySlot = terminalToolsAvailable && libraryHost && toolsAnchor ? { host: libraryHost, toggle: toolsAnchor, width: stageWidth } : undefined
   return <div className={styles.panels}>
-    <div className={styles['session-toolbar']}>
-      <SessionTabStrip className={styles['session-rail']} ariaLabel={copy.sessions} activeId={selected}
-        contentKey={tabs.map(session => `${session.id}:${session.state}:${name(session)}`).join('|')}
-        scrollLeftLabel={copy.scrollTabsLeft} scrollRightLabel={copy.scrollTabsRight}>
+    <RemoteSessionToolbar toolsAnchor={setToolsAnchor} tabs={tabs} selected={selected} inventory={inventory} copy={copy} name={name}
+      icons={body.client.hostIcons} connected={connected} recovering={body.client.connection?.state === 'recovering'}
+      select={select} close={close} />
+    <div ref={stage} className={styles['session-stage']}>
+      <div className={styles['pane-area']}>
         {tabs.map(session => {
-          const status = !connected || inventory && !liveSessions.has(session.id) ? 'disconnected'
-            : ['connected', 'ready', 'streaming', 'reattach_wait'].includes(session.state) ? 'connected'
-            : session.state === 'connecting' ? 'connecting' : 'disconnected'
-          const statusLabel = status === 'connected' ? copy.connected : status === 'connecting' ? copy.connecting : copy.disconnected
-          const kind = session.kind === 'desktop' ? copy.desktop : session.kind === 'ssh' ? copy.terminal : copy.files
-          const host = inventory?.hosts.find(item => item.id === session.hostId)?.name
-          return <SessionTabButton key={session.id} data-session-tab-id={session.id} id={`remote-session-tab-${session.id}`}
-            active={session.id === selected} role="tab" aria-selected={session.id === selected} aria-controls={`remote-session-${session.id}`}
-            icon={session.kind === 'desktop' ? <Monitor size={16} /> : session.kind === 'ssh' ? <Terminal size={16} /> : <Folder size={16} />}
-            label={name(session)} status={status} statusLabel={statusLabel} closeLabel={copy.closeView}
-            tooltipTitle={[name(session), host, kind, statusLabel].filter(Boolean).join(' · ')}
-            onClick={() => select(session.id)} onClose={() => close(session.id)} />
+          const active = session.id === selected
+          return <section key={session.id} id={`remote-session-${session.id}`} role="tabpanel"
+            aria-labelledby={`remote-session-tab-${session.id}`} className={styles.pane} hidden={!active}>
+            <RemoteSessionBody {...body} session={session} inventory={inventory} copy={copy} connected={connected}
+              librarySlot={librarySlot} active={active} />
+          </section>
         })}
-      </SessionTabStrip>
-      <Tooltip title={copy.split}><Button className={styles['split-toggle']} type="text" disabled={!secondary}
-        aria-label={copy.split} aria-pressed={Boolean(paired)} icon={<Columns2 size={16} />} onClick={() => setSplit(value => !value)} /></Tooltip>
-    </div>
-    <div className={`${styles.panes} ${paired ? styles.paired : ''}`}>
-      {tabs.map(session => <section key={session.id} id={`remote-session-${session.id}`} role="tabpanel" aria-labelledby={`remote-session-tab-${session.id}`} className={styles.pane} hidden={session.id !== selected && (!paired || session.id !== secondary.id)}>
-        <RemoteSessionBody {...body} session={session} inventory={inventory} copy={copy} connected={connected}
-          active={session.id === selected || Boolean(paired && session.id === secondary.id)} />
-      </section>)}
+      </div>
+      <div ref={setLibraryHost} className={styles['session-library']} />
     </div>
   </div>
 }
 
-type BodyProps = Pick<Props, 'client' | 'copy' | 'theme' | 'inventory' | 'localTasks' | 'onMediaDetails' | 'onQuote' | 'changed' | 'reconnect' | 'reconnecting'> & {
+type BodyProps = Pick<Props, 'client' | 'copy' | 'theme' | 'inventory' | 'localTasks' | 'onMediaDetails' | 'onQuote' | 'changed' | 'reconnect' | 'reconnecting' | 'snippetsAvailable' | 'observation'> & {
   session: Session; active: boolean; connected: boolean
+  librarySlot: ComponentProps<typeof RemoteTerminal>['librarySlot']
 }
 
 function RemoteSessionBody(props: BodyProps) {
@@ -106,13 +98,14 @@ function RemoteMissingSession(props: BodyProps & { canReconnect: boolean }) {
   return <div className={styles.loading}><RemoteFeedback tone="info" message={remoteErrorText(copy, result.error)} action={action} /></div>
 }
 
-function RemoteSessionView({ session, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed }: BodyProps) {
-  if (session.kind === 'desktop') return connected
+function RemoteSessionView({ session, observation, inventory, active, connected, client, copy, theme, localTasks, onMediaDetails, onQuote, changed, snippetsAvailable, librarySlot }: BodyProps) {
+  if (session.kind === 'desktop') return connected || active && client.activeDesktop?.id === session.id
     ? <RemoteDesktop onMediaDetails={onMediaDetails} client={client} session={session} localTasks={localTasks} changed={changed} active={active} />
     : <div className={styles.loading}><Spin /><span>{copy.recovering}</span></div>
   if (session.hostKeyChallengeId) return <div className={styles.challenge}><RemoteHostKey key={session.hostKeyChallengeId} client={client} session={session} copy={copy} changed={changed} /></div>
   if (session.state !== 'connected') return <div className={styles.loading}>{session.state === 'connecting' ? <Spin /> : <RemoteFeedback tone="info" message={copy.disconnected} />}</div>
-  return session.kind === 'ssh' ? <RemoteTerminal onQuote={onQuote ? text => onQuote(session, text) : undefined}
-    client={client} session={session} copy={copy} theme={theme} notesPolicyRevision={inventory?.revision} notesAvailable={connected && active} />
+  return session.kind === 'ssh' ? <RemoteTerminal observation={connected && active ? observation?.[session.id] : undefined} onQuote={onQuote ? text => onQuote(session, text) : undefined}
+    client={client} session={session} copy={copy} theme={theme} inventoryRevision={inventory?.revision} notesAvailable={connected && active}
+    librarySlot={librarySlot} snippetsAvailable={connected && active && snippetsAvailable} />
     : <RemoteFiles client={client} session={session} copy={copy} roots={inventory?.roots ?? []} operations={inventory?.operations ?? []} transfers={inventory?.transfers} localTasks={localTasks} changed={changed} />
 }

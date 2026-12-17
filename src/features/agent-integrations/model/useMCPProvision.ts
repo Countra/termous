@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getTermousBridge } from '#shared/bridge'
 import type { AgentIntegrationSource, AgentIntegrationsGateway, MCPDependency } from '#entities/agent-integrations'
-import { invokeIntegration } from './nativeOperation'
+import { invokeIntegration, verifyMCPConnection } from './nativeOperation'
 import { integrationFailure } from './errors'
 
-export type ProvisionOperation = 'enable' | 'upgrade' | 'repair'
+export type ProvisionOperation = 'enable' | 'upgrade' | 'repair' | 'test'
 
 export function useMCPProvision(source: AgentIntegrationSource, gateway: AgentIntegrationsGateway, operation: ProvisionOperation, onChanged: () => void) {
   const { t } = useTranslation()
@@ -16,7 +16,7 @@ export function useMCPProvision(source: AgentIntegrationSource, gateway: AgentIn
   const [cancelling, setCancelling] = useState(false)
   const pending = useRef<AbortController | null>(null)
   const managed = source.mcp?.mode === 'managed_npm'
-  const needsInstall = managed && (operation !== 'enable' || !source.mcp?.dependency_id)
+  const needsInstall = managed && operation !== 'test' && (operation !== 'enable' || !source.mcp?.dependency_id)
   const poll = useCallback(async (signal: AbortSignal, initial: MCPDependency) => {
     let current = initial
     while (['resolving', 'preparing', 'verifying'].includes(current.state)) {
@@ -66,9 +66,11 @@ export function useMCPProvision(source: AgentIntegrationSource, gateway: AgentIn
         const installed = await poll(signal, current)
         if (installed.state !== 'ready' || installed.cancel_requested) throw new Error(t('mcpPreparation.notReady'))
         candidate = installed.id
-      } else if (!source.startup_confirmed) await gateway.confirmLaunch(source.id, source.revision, signal)
-      const result = await invokeIntegration(native, source, 'test', signal, candidate)
-      if (!candidate && !source.enabled) await gateway.enabled(source, true, signal)
+      }
+      const result = candidate
+        ? await invokeIntegration(native, source, 'test', signal, candidate)
+        : await verifyMCPConnection(native, source, gateway, signal)
+      if (!candidate && !source.enabled && operation !== 'test') await gateway.enabled(source, true, signal)
       if (candidate && (!('source' in result) || !result.source)) throw new Error(t('extensions.failed'))
     } catch (cause) {
       signal.throwIfAborted()

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import fs, { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import fs, { mkdir, mkdtemp, readFile, realpath, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import test, { type TestContext } from 'node:test'
@@ -57,6 +57,171 @@ test('同一目标从两个入口安装后保留一条记录，自动更新保�
   assert.equal(await readFile(file, 'utf8'), 'original directory, edited contents')
   assert.equal(await readFile(path.join(update.target_directory, 'termous-local-tools', 'SKILL.md'), 'utf8'), 'assistant only')
   assert.equal((await create().history())[0]?.items.find(item => item.name === 'termous-test')?.state, 'modified')
+})
+
+test('仅移除记录保留文件，并拒绝用旧记录或旧计划提交', async t => {
+  const { create, project, old } = await setup(t)
+  const installer = create()
+  const plan = await installer.prepare(project, 'codex', 1)
+  await installer.install(plan.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record?.recorded_at)
+  const request = { installation_id: record.id, recorded_at: record.recorded_at, mode: 'keep_files' } as const
+  await assert.rejects(installer.remove({ ...request, recorded_at: '2000-01-01T00:00:00.000Z' }), /target_changed/)
+  const pending = await installer.prepareHistory(record.id, 1)
+
+  assert.deepEqual(await installer.remove(request), {
+    target_directory: plan.target_directory, record_removed: true, items: [],
+  })
+  assert.deepEqual(await create().history(), [])
+  assert.equal(await readFile(path.join(plan.target_directory, 'termous-test', 'SKILL.md'), 'utf8'), old['termous-test'])
+  await assert.rejects(installer.install(pending.id, 'safe', 1), /plan_expired/)
+})
+
+test('预览安装记录期间串行处理移除，移除后旧计划失效', async t => {
+  const { create, project, storage } = await setup(t)
+  const installer = create()
+  const initial = await installer.prepare(project, 'codex', 1)
+  await installer.install(initial.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record?.recorded_at)
+  const request = { installation_id: record.id, recorded_at: record.recorded_at, mode: 'keep_files' } as const
+  const originalRead = storage.read.bind(storage)
+  let continueReading!: () => void
+  const hold = new Promise<void>(resolve => { continueReading = resolve })
+  t.mock.method(storage, 'read', async () => {
+    const state = await originalRead()
+    await hold
+    return state
+  }, { times: 1 })
+
+  const preparing = installer.prepareHistory(record.id, 1)
+  try { await assert.rejects(installer.remove(request), /busy/) } finally { continueReading() }
+  const preview = await preparing
+  assert.equal((await installer.remove(request)).record_removed, true)
+  await assert.rejects(installer.install(preview.id, 'safe', 1), /plan_expired/)
+})
+
+test('卸载只删除匹配的已登记目录，保护本地修改和同名未登记文件', async t => {
+  const { create, project, storage, source, fixture, old } = await setup(t)
+  const installer = create()
+  const unmanaged = path.join(project, '.agents', 'skills', 'termous-local-tools')
+  await mkdir(unmanaged, { recursive: true })
+  await writeFile(path.join(unmanaged, 'SKILL.md'), old['termous-local-tools'])
+  const plan = await installer.prepare(project, 'codex', 1)
+  await installer.install(plan.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record?.recorded_at)
+  const edited = path.join(plan.target_directory, 'termous-test', 'SKILL.md')
+  await writeFile(edited, '用户修改过的内容')
+  await rename(source, path.join(fixture, 'moved-source'))
+  const removalWithoutBundle = new SkillInstaller({ snapshot: async () => { throw new Error('测试源包缺失') } }, source, storage)
+
+  const result = await removalWithoutBundle.remove({ installation_id: record.id, recorded_at: record.recorded_at, mode: 'remove_files' })
+  assert.equal(result.record_removed, true)
+  assert.deepEqual(Object.fromEntries(result.items.map(item => [item.name, item.status])), {
+    'termous-test': 'skipped', 'termous-retired': 'removed',
+  })
+  await assert.rejects(readFile(path.join(plan.target_directory, 'termous-retired', 'SKILL.md')), { code: 'ENOENT' })
+  assert.equal(await readFile(edited, 'utf8'), '用户修改过的内容')
+  assert.equal(await readFile(path.join(unmanaged, 'SKILL.md'), 'utf8'), old['termous-local-tools'])
+  assert.deepEqual((await storage.read()).records, [])
+})
+
+test('卸载保留包含其他安装记录的目录', async t => {
+  const { create, project, storage, old } = await setup(t)
+  const installer = create()
+  const plan = await installer.prepare(project, 'codex', 1)
+  await installer.install(plan.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record?.recorded_at)
+  const nested = path.join(plan.target_directory, 'termous-test')
+  await storage.remember({ client: 'custom', base_directory: nested, target_directory: nested }, 'manual', [])
+
+  const result = await installer.remove({ installation_id: record.id, recorded_at: record.recorded_at, mode: 'remove_files' })
+  assert.equal(result.record_removed, true)
+  assert.equal(result.items.find(item => item.name === 'termous-test')?.status, 'skipped')
+  assert.equal(await readFile(path.join(nested, 'SKILL.md'), 'utf8'), old['termous-test'])
+  assert.deepEqual((await storage.read()).records.map(item => item.target_directory), [nested])
+})
+
+test('更新清理退役 Skill 失败时仍走普通恢复，不能继续卸载安装', async t => {
+  const { create, project, old, storage, setBundle } = await setup(t)
+  const installer = create()
+  const initial = await installer.prepare(project, 'codex', 1)
+  await installer.install(initial.id, 'skip', 1)
+  setBundle(snapshot('1.2.0', { 'termous-test': old['termous-test']!, 'termous-local-tools': old['termous-local-tools']! }))
+  const [record] = await installer.history()
+  assert.ok(record)
+  const update = await installer.prepareHistory(record.id, 1)
+  const originalRemove = fs.rm
+  let failCleanup = true
+  t.mock.method(fs, 'rm', async (target: string, options: Parameters<typeof originalRemove>[1]) => {
+    if (failCleanup) {
+      const entry = (await storage.read()).pending.find(item => item.name === 'termous-retired')
+      if (entry && (target === entry.stage || path.dirname(target) === entry.stage)) {
+        throw Object.assign(new Error('测试暂存文件被占用'), { code: 'EBUSY' })
+      }
+    }
+    return originalRemove(target, options)
+  })
+
+  const result = await installer.install(update.id, 'safe', 1)
+  assert.equal(result.items.find(item => item.name === 'termous-retired')?.error, 'cleanup_failed')
+  const [blocked] = await installer.history()
+  assert.ok(blocked?.recorded_at && blocked.recovery_path)
+  assert.equal(Boolean(blocked.removal_pending), false)
+  await assert.rejects(installer.remove({ installation_id: blocked.id, recorded_at: blocked.recorded_at, mode: 'remove_files' }), /recovery_failed/)
+
+  const waiting = await installer.prepareHistory(record.id, 1)
+  const retry = await installer.install(waiting.id, 'safe', 1)
+  assert.deepEqual(retry.items.find(item => item.name === 'termous-retired'), {
+    name: 'termous-retired', status: 'failed', error: 'recovery_failed', recovery_path: blocked.recovery_path,
+  })
+  failCleanup = false
+  const recovery = await installer.prepareHistory(record.id, 1)
+  assert.equal(recovery.installation?.recovery_path, undefined)
+  assert.equal((await storage.read()).pending.length, 0)
+  assert.equal(await readFile(path.join(initial.target_directory, 'termous-test', 'SKILL.md'), 'utf8'), old['termous-test'])
+})
+
+test('卸载暂存部分清理后保留重试入口，重启后仍可收尾', async t => {
+  const { create, project, storage } = await setup(t)
+  const installer = create()
+  const plan = await installer.prepare(project, 'codex', 1)
+  await installer.install(plan.id, 'skip', 1)
+  const [record] = await installer.history()
+  assert.ok(record?.recorded_at)
+  const originalRemove = fs.rm
+  let failOnce = true
+  t.mock.method(fs, 'rm', async (target: string, options: Parameters<typeof originalRemove>[1]) => {
+    if (failOnce) {
+      const [entry] = (await storage.read()).pending
+      if (entry && (target === entry.stage || path.dirname(target) === entry.stage)) {
+        failOnce = false
+        const backup = target === entry.stage ? path.join(target, 'previous') : target
+        await unlink(path.join(backup, 'SKILL.md'))
+        throw Object.assign(new Error('测试清理部分文件后暂存仍被占用'), { code: 'EBUSY' })
+      }
+    }
+    return originalRemove(target, options)
+  })
+  const result = await installer.remove({ installation_id: record.id, recorded_at: record.recorded_at, mode: 'remove_files' })
+  assert.equal(result.record_removed, false)
+  assert.ok(result.items.some(item => item.error === 'cleanup_failed' && item.recovery_path))
+  const reopened = create()
+  await reopened.recover()
+  const [blocked] = await reopened.history()
+  assert.ok(blocked?.recorded_at && blocked.recovery_path)
+  assert.equal(blocked.removal_pending, true)
+  assert.equal((await reopened.inspectProject(project, 'codex')).removal_pending, true)
+  await assert.rejects(reopened.prepareHistory(blocked.id, 1), /recovery_failed/)
+  await assert.rejects(reopened.remove({ installation_id: blocked.id, recorded_at: blocked.recorded_at, mode: 'keep_files' }), /recovery_failed/)
+
+  const retry = await reopened.remove({ installation_id: blocked.id, recorded_at: blocked.recorded_at, mode: 'remove_files' })
+  assert.equal(retry.record_removed, true)
+  assert.deepEqual(await installer.history(), [])
+  await assert.rejects(readFile(path.join(plan.target_directory, 'termous-test', 'SKILL.md')), { code: 'ENOENT' })
 })
 
 test('移走部分或整个 Skills 目录后保留记录，并能按磁盘缺失项安全补齐', async t => {

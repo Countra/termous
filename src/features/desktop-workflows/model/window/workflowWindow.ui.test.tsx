@@ -1,11 +1,80 @@
 import { waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { Definition, Run, WorkflowGateway } from '#entities/desktop-workflow'
+import type { WindowResolveQuery, WorkflowDetachedMedia } from '#common/contracts'
+import type { Definition, Run, WorkflowElementGateway, WorkflowGateway } from '#entities/desktop-workflow'
+import type { DetachedClient } from '#shared/detached-window'
 import { WorkflowController } from '../workspace/WorkflowController'
 import { WorkflowSurfaceAdapter } from './WorkflowSurfaceAdapter'
 import { WorkflowMediaHost } from './WorkflowMediaHost'
+import { WorkflowRemoteAdapter } from './WorkflowRemoteAdapter'
 
 const connection = { module: 'desktop-workflow', instance: 'workspace', generation: 'test' }
+
+it('独立窗口只能还原所属预览绑定的窗口', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  const restore = gateway.restorePreviewWindow = vi.fn().mockResolvedValue(undefined)
+  const media = new WorkflowMediaHost(gateway, controller)
+  try {
+    await expect(media.handle({ kind: 'restore-window', id: 'foreign' })).rejects.toThrow('workflow_preview_unavailable')
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    await media.handle({ kind: 'restore-window', id: 'owned' })
+    await media.handle({ kind: 'close', id: 'owned' })
+    await expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toThrow('workflow_preview_unavailable')
+    expect(restore).toHaveBeenCalledExactlyOnceWith('owned', expect.any(AbortSignal))
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
+
+it('先撤销在途还原，再等待独立预览关闭的回执', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  let finishClose!: () => void
+  vi.mocked(gateway.closePreview).mockImplementation(() => new Promise<void>(resolve => { finishClose = resolve }))
+  const restore = gateway.restorePreviewWindow = vi.fn((_id: string, signal?: AbortSignal) => new Promise<void>((_, reject) => {
+    signal?.addEventListener('abort', () => reject(signal.reason), { once: true })
+  }))
+  const media = new WorkflowMediaHost(gateway, controller)
+  try {
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    const pending = expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toMatchObject({ name: 'AbortError' })
+    const closing = media.handle({ kind: 'close', id: 'owned' })
+    try {
+      expect(restore.mock.calls[0][1]?.aborted).toBe(true)
+      await pending
+      await expect(media.handle({ kind: 'restore-window', id: 'owned' })).rejects.toThrow('workflow_preview_unavailable')
+      expect(restore).toHaveBeenCalledOnce()
+    } finally { finishClose(); await closing }
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
+
+it('独立窗口只能对所属预览执行步骤，关闭时立即取消在途动作', async () => {
+  const { gateway, controller } = fixture()
+  vi.mocked(gateway.openPreview).mockResolvedValue({ id: 'owned', state: 'ready' })
+  const execute = gateway.executePreviewStep = vi.fn<NonNullable<WorkflowGateway['executePreviewStep']>>((_id, _input, signal) =>
+    new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason), { once: true })))
+  const media = new WorkflowMediaHost(gateway, controller)
+  const request = { kind: 'execute-step', id: 'owned', input: { client_request_id: 'request', schema_version: 7,
+    step: { id: 'key', kind: 'keyboard.key', name: '', action: { code: 'PageDown' } } } } as const
+  try {
+    await expect(media.handle(request)).rejects.toThrow('workflow_preview_unavailable')
+    await media.handle({ kind: 'open', session: 'desktop', generation: 1 })
+    const pending = expect(media.handle(request)).rejects.toMatchObject({ name: 'AbortError' })
+    await media.handle({ kind: 'close', id: 'owned' })
+    expect(execute.mock.calls[0][2]?.aborted).toBe(true)
+    await pending
+    await expect(media.handle(request)).rejects.toThrow('workflow_preview_unavailable')
+    expect(execute).toHaveBeenCalledOnce()
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
+})
 
 it('独立窗口 OCR 只接受所属预览，取消后拒绝迟到结果', async () => {
   const { gateway, controller } = fixture()
@@ -133,6 +202,37 @@ it('子窗口草稿由唯一宿主持有，旧所有者不能覆盖新草稿，�
   expect(controller.getSnapshot().state.draft?.name).toBe('下一份草稿')
 })
 
+it('独立窗口删版绑定编辑者和当次历史弹窗，批量参数严格校验', async () => {
+  const { gateway, controller, adapter } = fixture()
+  const definition = controller.getSnapshot().state.draft!.definition
+  const script = { id: 'script', revision: 3, name: '已保存流程', description: '', tags: [], created_at: '', updated_at: '' }
+  const version = (number: number) => ({ number, script_id: script.id, definition, created_at: '' })
+  const summary = (number: number) => ({ number, author: { origin: 'app' }, name: script.name, created_at: '', protected: false })
+  gateway.get = vi.fn().mockResolvedValue({ script, version: version(3) })
+  gateway.versionHistory = vi.fn().mockResolvedValue({ current: summary(3), items: [summary(2), summary(1)], history_count: 2, history_limit: 50, protected_count: 0 })
+  gateway.version = vi.fn(async (_id, number) => version(number))
+  gateway.deleteVersions = vi.fn().mockResolvedValue({ deleted_versions: [2, 1] })
+  try {
+    await controller.actions.load(script.id)
+    const owner = controller.getSnapshot().state.draft!.editingID
+    const base = { connection, kind: 'request' as const, operation: 'command' as const }
+    await adapter.handle({ ...base, payload: { name: 'history', args: [], owner } })
+    const historyID = controller.getSnapshot().state.history!.id
+    const remove = { kind: 'delete', id: historyID, revision: 3, versions: [2, 1] }
+    const packet = { ...base, payload: { name: 'historyCommand', args: [remove], owner } }
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, owner: 'old-editor' } })).toMatchObject({ ok: false })
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, args: [{ ...remove, versions: [2, 2] }] } })).toMatchObject({ ok: false })
+    expect(await adapter.handle({ ...packet, payload: { ...packet.payload, args: [{ ...remove, versions: new Array<number>(1) }] } })).toMatchObject({ ok: false })
+    expect(gateway.deleteVersions).not.toHaveBeenCalled()
+    expect(await adapter.handle(packet)).toMatchObject({ ok: true })
+    expect(gateway.deleteVersions).toHaveBeenCalledExactlyOnceWith(script.id, 3, [2, 1])
+    await controller.actions.historyCommand({ kind: 'close', id: historyID })
+    await controller.actions.history()
+    await adapter.handle(packet)
+    expect(gateway.deleteVersions).toHaveBeenCalledOnce()
+  } finally { controller.dispose() }
+})
+
 it('启动响应丢失后跨视图保留原始参数、会话代次和请求标识', async () => {
   const { gateway, controller } = fixture()
   const definition = controller.getSnapshot().state.draft!.definition
@@ -183,12 +283,15 @@ it('独立窗口仅能读取当前执行固定版本的模板，切换报告后�
   const media = new WorkflowMediaHost(gateway, controller)
   const definition: Definition = { schema_version: 1, parameters: [], steps: [{ id: 'image', name: '', kind: 'image.assert', action: {}, image: { asset_id: 'historical-template', offset: { x: 0, y: 0 } } }] }
   const run = { id: 'run', script_id: 'script', version: 1 } as Run
-  gateway.versions = vi.fn().mockResolvedValue([{ script_id: 'script', number: 1, definition, created_at: '' }])
+  gateway.runDefinition = vi.fn(async id => {
+    if (id === 'next') throw Object.assign(new Error('固定版本不存在'), { status: 404 })
+    return definition
+  })
   vi.mocked(gateway.run).mockResolvedValue({ run, steps: [] })
   vi.mocked(gateway.asset).mockResolvedValue(new Blob(['image'], { type: 'image/png' }))
   controller.execution.selectReport(run.id, true)
   await waitFor(() => expect(controller.getSnapshot().execution.report.definition?.status).toBe('ready'))
-  expect(controller.getSnapshot().state.versions).toBeUndefined()
+  expect(controller.getSnapshot().state.history).toBeUndefined()
   await expect(media.handle({ kind: 'asset', id: 'historical-template' })).resolves.toMatchObject({ type: 'image/png' })
   await expect(media.handle({ kind: 'asset', id: 'foreign-template' })).rejects.toThrow('workflow_asset_unavailable')
   vi.mocked(gateway.run).mockResolvedValue({ run: { ...run, id: 'next', version: 2 }, steps: [] })
@@ -217,4 +320,38 @@ it('独立窗口取消图像读取会传到宿主，不调用任务取消', asyn
   expect(gateway.cancelAnalysis).not.toHaveBeenCalled()
   await media.reset()
   controller.dispose()
+})
+
+it.each(['取消', '断开'])('独立窗口%s时终止 Core 窗口规则查询并丢弃迟到结果', async action => {
+  const { gateway, controller } = fixture()
+  let finish!: () => void
+  const resolveWindows = vi.fn<NonNullable<WorkflowElementGateway['resolveWindows']>>(
+    () => new Promise(resolve => { finish = () => resolve([]) }),
+  )
+  gateway.elements = {
+    resolveWindows, sources: vi.fn(), open: vi.fn(), close: vi.fn(), capture: vi.fn(), inspect: vi.fn(),
+    resolve: vi.fn(), read: vi.fn(), write: vi.fn(), receipt: vi.fn(),
+  }
+  const media = new WorkflowMediaHost(gateway, controller)
+  const request = (_operation: string, payload: WorkflowDetachedMedia) =>
+    media.handle(structuredClone(payload)).then(value => ({ ok: true, value }))
+  const report = vi.fn()
+  const remote = new WorkflowRemoteAdapter({ peer: { request } } as unknown as DetachedClient, report)
+  const abort = new AbortController()
+  const windows: WindowResolveQuery[] = [{ scope_id: 'scope', rule: { application_id: 'app', title_match: 'any' } }]
+  try {
+    const pending = remote.media.elements!.resolveWindows!(windows, abort.signal)
+    const rejection = expect(pending).rejects.toMatchObject({ name: 'AbortError' })
+    expect(resolveWindows).toHaveBeenCalledWith(windows, expect.any(AbortSignal))
+    const signal = resolveWindows.mock.calls[0][1]
+    if (action === '取消') abort.abort()
+    else await media.reset()
+    expect(signal?.aborted).toBe(true)
+    finish()
+    await rejection
+    expect(report).not.toHaveBeenCalled()
+  } finally {
+    await media.reset()
+    controller.dispose()
+  }
 })

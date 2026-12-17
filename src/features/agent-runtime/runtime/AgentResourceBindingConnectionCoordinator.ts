@@ -126,11 +126,15 @@ export class AgentResourceBindingConnectionCoordinator {
   }
 
   async connect(session: AgentSession, sshProfileId: string): Promise<boolean> {
-    const observedSession = this.sessions.get(session.id)
-    if (observedSession && observedSession.revision > session.revision) session = observedSession
     const invocationSourceBindingKey = agentResourceBindingKey(
       getAgentResourceBindingBySlot(session.resource_bindings, 'ssh'),
     )
+    const observedSession = this.sessions.get(session.id)
+    if (observedSession && observedSession.revision > session.revision) {
+      // 元数据更新可以沿用新版本，SSH 绑定或固定环境已变更则必须重新确认。
+      if (agentResourceBindingKey(getAgentResourceBindingBySlot(observedSession.resource_bindings, 'ssh')) !== invocationSourceBindingKey) return false
+      session = observedSession
+    }
     this.rememberSession(session)
     if (this.disposed || this.mutations.has(session.id)) return false
     this.mutations.add(session.id)

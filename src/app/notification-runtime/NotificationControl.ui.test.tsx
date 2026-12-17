@@ -152,11 +152,12 @@ test('停用消息中心会取消失败交接的自动重试', async () => {
   } finally { vi.useRealTimers() }
 })
 
-test('批量已读固定点击时水位，不扩展到后到的消息', async () => {
+test('批量已读固定点击时的账号范围和水位，不扩展到后到的消息', async () => {
   const gateway = api()
+  const scope = 'a'.repeat(64)
   render(<NotificationControl api={gateway} enabled navigate={async () => false} />)
-  act(() => Socket.current.onmessage?.({ data: JSON.stringify({ type: 'snapshot', page: { items: [message], watermark: 12, unread_count: 1, next_before: 0 } }) }))
+  act(() => Socket.current.onmessage?.({ data: JSON.stringify({ type: 'snapshot', page: { items: [message], watermark: 12, unread_count: 1, next_before: 0, transfer_scope: scope } }) }))
   fireEvent.click(screen.getByRole('button', { name: 'read-all' }))
   act(() => Socket.current.onmessage?.({ data: JSON.stringify({ type: 'upsert', message: { ...message, id: 'new', sequence: 13 } }) }))
-  await waitFor(() => expect(gateway.read).toHaveBeenCalledExactlyOnceWith({ watermark: 12 }))
+  await waitFor(() => expect(gateway.read).toHaveBeenCalledExactlyOnceWith({ watermark: 12, transfer_scope: scope }))
 })

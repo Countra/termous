@@ -1,7 +1,9 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { CodingAgentGateway } from '#entities/coding-agent'
+import { TermousApiError } from '#shared/api'
+import { renderWithFeedback as render } from '../../../../test/renderWithFeedback'
 import { CodingAgentEngines } from './CodingAgentEngines'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
@@ -41,6 +43,15 @@ test('重新检测时原安装消失，没有切换到其他程序', async () =>
   expect(entry).toBeDisabled()
   expect(entry).toHaveAccessibleDescription('codingAgent.engineUnavailable')
   expect(f.api.connect).not.toHaveBeenCalled()
+})
+
+test('已保存的配置来源与 Windows App 合并后仍按配置来源启动', async () => {
+  const f = fixture(vi.fn().mockResolvedValue([{ ...installed, id: 'app', kind: 'windows-app', alias_ids: ['configured'] }]))
+  render(<CodingAgentEngines {...f.props} settings={{ ...settings, installation_id: 'configured' }} />)
+  const entry = screen.getByRole('button', { name: /^Codex/ })
+  await waitFor(() => expect(entry).toBeEnabled())
+  await userEvent.setup().click(entry)
+  expect(f.api.connect).toHaveBeenCalledExactlyOnceWith('configured', '')
 })
 
 test('路径变更后只使用当前路径的探测结果，启动失败仍可重试', async () => {
@@ -101,4 +112,22 @@ test('断开清理期间不会探测或启动，清理完成后重新检测', as
   view.rerender(<CodingAgentEngines {...f.props} settings={settings} closing={false} />)
   await waitFor(() => expect(entry).toBeEnabled())
   expect(f.api.discover).toHaveBeenCalledTimes(1)
+})
+
+test('启动失败后的清理提示在原实例回收后撤下', async () => {
+  const user = userEvent.setup(), f = fixture()
+  const retryDisconnect = vi.fn().mockResolvedValue(undefined)
+  f.api.connect.mockRejectedValueOnce(new TermousApiError('cleanup failed', 'CODING_AGENT_ERROR', 400, {
+    operation: 'disconnect', stage: 'process_close', reason: 'cleanup_failed', generation: 'failed-connection',
+  }))
+  const view = render(<CodingAgentEngines {...f.props} settings={settings} retryDisconnect={retryDisconnect} />)
+  const entry = screen.getByRole('button', { name: 'Codex' })
+  await waitFor(() => expect(entry).toBeEnabled())
+  await user.click(entry)
+  const retry = await screen.findByRole('button', { name: 'codingAgent.diagnostic.retryDisconnect' })
+  await user.click(retry)
+  expect(retryDisconnect).toHaveBeenCalledOnce()
+  view.rerender(<CodingAgentEngines {...f.props} connection={{ ...connection, generation: 'failed-connection' }} settings={settings} retryDisconnect={retryDisconnect} />)
+  await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  expect(entry).toBeEnabled()
 })
