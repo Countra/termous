@@ -47,14 +47,15 @@ describe('设备共享工作区', () => {
       .mockReturnValue(waiting.promise)
     const stopCatalogWatch = vi.fn(async () => ({ ok: true }))
     const refresh = vi.fn(async () => snapshot)
-    vi.stubGlobal('termous', { deviceSharing: { view: async () => snapshot, refresh, watchCatalog, stopCatalogWatch } })
+    const initial = { ...snapshot.value, received: [] }
+    vi.stubGlobal('termous', { deviceSharing: { view: async () => ({ ok: true, value: initial }), refresh, watchCatalog, stopCatalogWatch } })
     const user = userEvent.setup()
     const mounted = render(mount('cloud_current'))
     await user.click(screen.getByRole('button', { name: 'Sharing' }))
     await waitFor(() => expect(watchCatalog).toHaveBeenCalledTimes(1))
     ready.resolve({ ok: true, value: { cursor: 'ready', catalog: { peers: [], received: snapshot.value.received, sources: [] } } })
     await waitFor(() => expect(watchCatalog).toHaveBeenCalledWith('cloud_current', expect.any(String), 'ready'))
-    expect(screen.getByText('Ready document')).toBeVisible()
+    await waitFor(() => expect(screen.getByText('Ready document')).toBeVisible())
     removed.resolve({ ok: true, value: { cursor: 'removed', catalog: { peers: [], received: [], sources: [] } } })
     await waitFor(() => expect(screen.queryByText('Ready document')).not.toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Refresh shares' }))
@@ -264,16 +265,21 @@ describe('设备共享工作区', () => {
     const refresh = vi.fn<DeviceSharingBridge['refresh']>(generation => generation === 'cloud_old'
       ? old.promise
       : Promise.resolve(view('New account item')))
-    vi.stubGlobal('termous', { deviceSharing: { refresh } })
+    const readView: DeviceSharingBridge['view'] = async generation => view(generation === 'cloud_old' ? 'Cached item' : undefined)
+    vi.stubGlobal('termous', { deviceSharing: { view: readView, refresh } })
     const user = userEvent.setup()
     const ui = render(mount('cloud_old'))
     await user.click(screen.getByRole('button', { name: 'Sharing' }))
     await waitFor(() => expect(refresh).toHaveBeenCalledWith('cloud_old'))
+    expect(await screen.findByText('Cached item')).toBeInTheDocument()
     ui.rerender(mount('cloud_new'))
-    expect(await screen.findByRole('button', { name: /New account item/ })).toBeVisible()
+    expect(screen.queryByText('Cached item')).not.toBeInTheDocument()
+    // 弹窗入场时目录按钮已挂载，但其父容器可能仍然透明。
+    await waitFor(() => expect(screen.getByRole('button', { name: /New account item/ })).toBeVisible())
+    expect(refresh).toHaveBeenCalledWith('cloud_new')
 
     await act(async () => old.resolve(view('Old account item')))
-    expect(screen.queryByRole('button', { name: /Old account item/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('Old account item')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /New account item/ })).toBeVisible()
   })
 

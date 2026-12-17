@@ -128,6 +128,7 @@ test('模型选择提交原生默认强度并返回强度页，重选当前项�
   await user.click(screen.getByRole('button', { name: 'Second' }))
   await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ model: 'second', effort: 'medium' }))
   await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
+  expect(screen.getByRole('slider')).toHaveFocus()
 })
 
 test('强度提交期间防止重复操作，失败后保留原生确认值和面板', async () => {
@@ -181,7 +182,11 @@ test('Escape 返回触发按钮，重新打开仍先展示强度', async () => {
   await user.keyboard('{Escape}')
   await waitFor(() => expect(trigger).toHaveFocus())
   await user.click(trigger)
-  await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
+  await waitFor(() => {
+    const slider = screen.getByRole('slider')
+    expect(slider).toBeVisible()
+    expect(slider).toHaveFocus()
+  })
 })
 
 test('拖动强度只预览，释放提交一次，取消拖动不提交', async () => {
@@ -223,6 +228,56 @@ test('键盘在模型列表移动，Enter 选择原生模型', async () => {
   expect(f.apply).not.toHaveBeenCalled()
   await user.keyboard('{Enter}')
   await waitFor(() => expect(f.apply).toHaveBeenCalledExactlyOnceWith({ model: 'second', effort: 'medium' }))
+})
+
+test('弹层打开期间移动焦点，入场结束后仍停在用户选择的模型', async () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  try {
+    const f = fixture()
+    fireEvent.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+    fireEvent.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+    const current = screen.getByRole('button', { name: 'Native' })
+    const next = screen.getByRole('button', { name: 'Second' })
+    expect(current).toHaveFocus()
+    fireEvent.keyDown(current, { key: 'ArrowDown' })
+    expect(next).toHaveFocus()
+    await act(async () => { await vi.runAllTimersAsync() })
+    expect(next).toHaveFocus()
+    expect(f.apply).not.toHaveBeenCalled()
+  } finally { vi.useRealTimers() }
+})
+
+test('切换模型期间焦点移出弹层，保存成功后保留外部焦点', async () => {
+  let finish!: () => void
+  const user = userEvent.setup()
+  fixture(vi.fn(() => new Promise<void>(resolve => { finish = resolve })))
+  render(<input aria-label="message" />)
+  await user.click(screen.getByRole('button', { name: 'codingAgent.model' }))
+  await user.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  await user.click(screen.getByRole('button', { name: 'Second' }))
+  const message = screen.getByRole('textbox')
+  message.focus()
+  await act(async () => finish())
+  await waitFor(() => expect(screen.getByRole('slider')).toBeVisible())
+  expect(message).toHaveFocus()
+})
+
+test('关闭后重新进入模型列表，前一次保存完成不跳转页面', async () => {
+  let finish!: () => void
+  const apply = vi.fn(() => new Promise<void>(resolve => { finish = resolve }))
+  fixture(apply)
+  const trigger = screen.getByRole('button', { name: 'codingAgent.model' })
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Second' }))
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+  expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(trigger)
+  fireEvent.click(screen.getByRole('button', { name: 'codingAgent.selectModel' }))
+  expect(screen.getByRole('button', { name: 'Second' })).toBeDisabled()
+  await act(async () => finish())
+  expect(screen.getByRole('button', { name: 'Second' })).toBeEnabled()
+  expect(apply).toHaveBeenCalledTimes(1)
 })
 
 test('键盘切换只调整模型列表的内部滚动', async () => {

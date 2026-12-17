@@ -25,7 +25,8 @@ export function CodingAgentModelPicker({ models, value, previousEffort, disabled
   const { t } = useTranslation(), id = useId()
   const [view, setView] = useState<'effort' | 'models'>('effort'), [saving, setSaving] = useState(false)
   const [preview, setPreview] = useState<number>(), dragging = useRef(false)
-  const pending = useRef(false), trigger = useRef<GetRef<typeof Button>>(null), panel = useRef<HTMLDivElement>(null)
+  const trigger = useRef<GetRef<typeof Button>>(null), panel = useRef<HTMLDivElement>(null)
+  const pending = useRef<{ returnToEffort: boolean } | null>(null)
   const pendingFocus = useRef(false)
   const current = models.find(model => model.id === value.model)
   const { levels: efforts, fallback, persistent } = reasoningLevels(current)
@@ -46,14 +47,19 @@ export function CodingAgentModelPicker({ models, value, previousEffort, disabled
   }, [open, current, value.effort])
   function focusPanel() {
     const node = panel.current
-    const target = node?.querySelector<HTMLElement>('[aria-current="true"]:not(:disabled)') ?? node?.querySelector<HTMLElement>('input:not(:disabled)') ?? node?.querySelector<HTMLElement>('button:not(:disabled)')
+    if (!node) return
+    // 入场动画或模型保存完成时，保留用户已移到其他控件的焦点。
+    const { activeElement, body } = node.ownerDocument
+    if (activeElement !== trigger.current && activeElement !== body) return
+    const target = node.querySelector<HTMLElement>('[aria-current="true"]:not(:disabled)') ?? node.querySelector<HTMLElement>('input:not(:disabled)') ?? node.querySelector<HTMLElement>('button:not(:disabled)')
     target?.focus({ preventScroll: true })
     if (target) revealModel(target)
   }
   useLayoutEffect(() => {
-    if (!pendingFocus.current || !open) return
+    // 离开模型列表后，保存仍会完成，但不再切换用户当前的页面。
+    if (pending.current && (!open || view !== 'models')) pending.current.returnToEffort = false
+    if (pendingFocus.current && open) focusPanel()
     pendingFocus.current = false
-    focusPanel()
   }, [open, view])
   function changeView(next: 'effort' | 'models') { pendingFocus.current = true; setView(next) }
   async function change(options: CodingAgentOptions) {
@@ -63,13 +69,17 @@ export function CodingAgentModelPicker({ models, value, previousEffort, disabled
       if (options.model) changeView('effort')
       return
     }
-    pending.current = true; setSaving(true)
+    const request = { returnToEffort: !!options.model }
+    pending.current = request
+    setSaving(true)
     if (!locked && options.effort && efforts.includes(options.effort)) setPreview(efforts.indexOf(options.effort))
-    try { await apply(options); if (options.model) changeView('effort') }
-    catch { /* 原生错误由调用方展示，保留弹层和已确认的值供修正。 */ }
-    finally { pending.current = false; setSaving(false); setPreview(undefined) }
+    try {
+      await apply(options)
+      if (request.returnToEffort) changeView('effort')
+    } catch { /* 原生错误由调用方展示，保留弹层和已确认的值供修正。 */ }
+    finally { pending.current = null; setSaving(false); setPreview(undefined) }
   }
-  return <CodingAgentPopover trigger="click" placement="topRight" open={open} onOpenChange={visible => { if (visible) setView('effort'); onOpenChange(visible) }} afterOpenChange={visible => { if (visible) focusPanel() }} content={
+  return <CodingAgentPopover trigger="click" placement="topRight" open={open} onOpenChange={visible => { if (visible) setView('effort'); onOpenChange(visible) }} afterOpenChange={visible => { if (visible && open) focusPanel() }} content={
     <div ref={panel} className={styles.panel} role="dialog" aria-label={t('codingAgent.model')} aria-busy={saving} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); onOpenChange(false); trigger.current?.focus() }
     }}>
