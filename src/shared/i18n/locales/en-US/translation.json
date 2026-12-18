@@ -493,6 +493,8 @@
       "tokenRequired": "Enter the token from your email",
       "tokenPlaceholder": "Paste the token from your email",
       "checkMailHint": "Paste the email token in the next step.",
+      "watching": "Verify via the email link to return to sign-in automatically, or enter the token manually.",
+      "verifiedHint": "Email verified. Enter your password to sign in.",
       "reconnectTitle": "Verify your current account",
       "reconnectHint": "Local features remain available. Sign in to reconnect.",
       "emailPlaceholder": "Enter your account email",

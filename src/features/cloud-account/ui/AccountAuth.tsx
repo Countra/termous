@@ -6,6 +6,7 @@ import type { CloudGateway } from '#entities/cloud'
 import type { CloudLoginChallenge, CloudLoginResult, CloudMFAMethod } from '#common/contracts'
 import { isCloudMFAUncertainError } from '#entities/cloud'
 import { useCloudDeadline } from '../model/useCloudDeadline'
+import { type PendingRegistration, useRegistrationWatch } from '../model/useRegistrationWatch'
 import { AccountMFAFields } from './AccountMFAFields'
 import { AccountQRLogin } from './AccountQRLogin'
 import { AccountAuthFields, type AccountAuthMode, type AccountAuthValues } from './AccountAuthFields'
@@ -39,6 +40,8 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   const [mode, setMode] = useState<AccountAuthMode>('login')
   const [loginMethod, setLoginMethod] = useState<'password' | 'qr'>('password')
   const [notice, setNotice] = useState<AccountAuthMode>()
+  const [pending, setPending] = useState<PendingRegistration>()
+  const [verified, setVerified] = useState(false)
   const [challenge, setChallenge] = useState<CloudLoginChallenge>()
   const [method, setMethod] = useState<CloudMFAMethod>('totp')
   const [uncertain, setUncertain] = useState(false)
@@ -52,6 +55,7 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   useEffect(() => {
     const scope = { api, generation, active: true }
     lifetime.current = scope
+    setPending(undefined); setVerified(false)
     setChallenge(undefined); setUncertain(false); setChallengeFailure(undefined); setNotice(undefined); form.resetFields(['password', 'confirmPassword', 'token'])
     return () => { scope.active = false }
   }, [api, generation, form])
@@ -70,9 +74,27 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
   const blocked = expired || uncertain || Boolean(challengeFailure)
   const changeMode = (next: typeof mode) => {
     if (busy) return
+    if (next !== 'verify-email' && next !== 'resend-verification') setPending(undefined)
+    setVerified(false)
     setMode(next); setLoginMethod('password'); setNotice(undefined); setChallenge(undefined); setUncertain(false); setChallengeFailure(undefined)
     form.resetFields(['password', 'confirmPassword', 'token']); form.setFields([{ name: 'email', errors: [], warnings: [] }]); onClearError?.()
   }
+  const completeVerification = (email: string) => {
+    changeMode('login')
+    form.setFieldValue('email', email)
+    setVerified(true)
+  }
+  const watching = pending && !busy && (notice === 'register' || notice === 'resend-verification' || (mode === 'verify-email' && !notice))
+  useRegistrationWatch(watching ? pending : undefined,
+    (receipt, signal) => api.registrationVerified(generation, receipt, signal),
+    success => {
+      if (!pending || !watching || !current(lifetime.current)) return
+      if (success) completeVerification(pending.email)
+      else setPending(undefined)
+    })
+  useEffect(() => {
+    if (verified && !busy && !challenge) form.focusField('password')
+  }, [verified, form, busy, challenge])
   const failure = (code: string) => t(`cloud.errors.${code}`, { defaultValue: t('cloud.operationFailed') })
   const motion = useAccountAuthMotion(challenge ? 'challenge' : notice ? `${mode}:notice` : mode === 'login' ? `login:${loginMethod}` : mode, onViewChange)
   const runSignIn = async (action: () => Promise<void>) => {
@@ -120,6 +142,7 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
     { value: 'qr', label: <span className={styles['method-label']}><QrCode size={14} aria-hidden="true" />{t('cloud.qr.login')}</span> },
   ]} onChange={value => {
     form.resetFields(['password', 'confirmPassword', 'token'])
+    setVerified(false)
     onClearError?.()
     setLoginMethod(value === 'qr' ? 'qr' : 'password')
   }} /> : null
@@ -128,7 +151,7 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
 
   return <section ref={motion} className={styles.auth}>
     {!reauthenticate ? <AuthIntro title={mode === 'login' ? t('cloud.welcome') : t(`cloud.auth.${mode}`)}
-      hint={mode === 'login' ? t('cloud.welcomeHint') : t(`cloud.authHints.${mode}`)} busy={busy}
+      hint={verified ? t('cloud.login.verifiedHint') : mode === 'login' ? t('cloud.welcomeHint') : t(`cloud.authHints.${mode}`)} busy={busy}
       onBack={mode !== 'login' ? () => changeMode('login') : undefined} /> : <div className={styles.reconnect}>
       <span className={styles['reconnect-icon']}><Cloud size={20} aria-hidden="true" /></span>
       <div><h3>{t('cloud.login.reconnectTitle')}</h3><p>{t('cloud.login.reconnectHint')}</p></div>
@@ -139,10 +162,13 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
       {notice ? <div className={styles.result} role="status">
         <span className={styles['result-icon']}><CircleCheck size={28} aria-hidden="true" /></span>
         <h3>{t(`cloud.authResults.${notice}`)}</h3>
-        {nextMode !== 'login' ? <p>{t('cloud.login.checkMailHint')}</p> : null}
+        {nextMode !== 'login' ? <p>{t(pending ? 'cloud.login.watching' : 'cloud.login.checkMailHint')}</p> : null}
         <Button block size="large" type="primary" onClick={() => changeMode(nextMode)}>{t(nextMode === 'login' ? 'cloud.backToLogin' : `cloud.auth.${nextMode}`)}</Button>
       </div> : null}
-      <Form hidden={Boolean(notice)} className={styles.form} key="password-auth" name={reauthenticate ? 'cloud-reauth' : 'cloud-auth'} form={form} initialValues={{ email: savedEmail }} layout="vertical" scrollToFirstError={{ block: 'nearest', focus: true }} disabled={busy} requiredMark={false} onValuesChange={onClearError} onFinish={(values) => {
+      <Form hidden={Boolean(notice)} className={styles.form} key="password-auth" name={reauthenticate ? 'cloud-reauth' : 'cloud-auth'} form={form} initialValues={{ email: savedEmail }} layout="vertical" scrollToFirstError={{ block: 'nearest', focus: true }} disabled={busy} requiredMark={false} onValuesChange={changed => {
+        if ('email' in changed) { setPending(undefined); setVerified(false) }
+        onClearError?.()
+      }} onFinish={(values) => {
         if (busy) return
         const submit = mode === 'login' ? runSignIn : run
         void submit(async () => {
@@ -152,8 +178,17 @@ export function AccountAuth({ api, generation, busy, run, email: savedEmail, rea
             if (current(scope)) accept(result)
           } else {
             // 仅提交协议字段；确认密码留在本机表单中。
-            await api.auth(mode, { generation, email: values.email, password: values.password, token: values.token })
-            if (current(scope)) { setNotice(mode); form.resetFields(['password', 'confirmPassword', 'token']) }
+            const receipt = await api.auth(mode, { generation, email: values.email, password: values.password, token: values.token })
+            if (!current(scope)) return
+            if (mode === 'register' && receipt) {
+              setPending({ receipt, email: values.email.trim(), expiresAt: Date.now() + 30 * 60_000 })
+            }
+            if (mode === 'verify-email' && pending) {
+              completeVerification(pending.email)
+              return
+            }
+            setNotice(mode)
+            form.resetFields(['password', 'confirmPassword', 'token'])
           }
         })
       }}>

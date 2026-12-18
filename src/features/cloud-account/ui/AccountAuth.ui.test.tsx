@@ -9,6 +9,44 @@ import { AccountAuth } from './AccountAuth'
 beforeAll(async () => { await changeLanguage('zh-CN') })
 const run = async <T,>(action: () => Promise<T>) => action()
 
+async function submitRegistration() {
+  fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
+  fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'fixture@example.test' } })
+  for (const label of ['密码', '确认密码']) fireEvent.change(screen.getByLabelText(label), { target: { value: 'synthetic-password' } })
+  fireEvent.click(screen.getByRole('button', { name: '注册账号' }))
+  await screen.findByText('请查收验证邮件')
+}
+
+test('注册后切回窗口确认验证，自动回填邮箱并聚焦空密码框', async () => {
+  const receipt = 'A'.repeat(43)
+  const api = { auth: vi.fn().mockResolvedValue(receipt), registrationVerified: vi.fn().mockResolvedValue(true), login: vi.fn() } as unknown as CloudGateway
+  render(<AccountAuth api={api} generation="fixture" busy={false} run={run} />)
+  await submitRegistration()
+  fireEvent.focus(window)
+  await screen.findByText('邮箱已验证，请输入密码登录。')
+  expect(api.registrationVerified).toHaveBeenCalledWith('fixture', receipt, expect.any(AbortSignal))
+  expect(screen.getByLabelText('邮箱')).toHaveValue('fixture@example.test')
+  expect(screen.getByLabelText('密码')).toHaveValue('')
+  expect(screen.getByLabelText('密码')).toHaveFocus()
+  expect(api.login).not.toHaveBeenCalled()
+})
+
+test('切换账号代次时取消验证查询，迟到的成功结果不能改写新表单', async () => {
+  let resolve!: (verified: boolean) => void
+  const check = vi.fn<CloudGateway['registrationVerified']>().mockReturnValue(new Promise<boolean>(done => { resolve = done }))
+  const api = { auth: vi.fn().mockResolvedValue('A'.repeat(43)), registrationVerified: check } as unknown as CloudGateway
+  const { rerender } = render(<AccountAuth api={api} generation="before" busy={false} run={run} />)
+  await submitRegistration()
+  fireEvent.focus(window)
+  await waitFor(() => expect(check).toHaveBeenCalledTimes(1))
+  rerender(<AccountAuth api={api} generation="after" busy={false} run={run} />)
+  expect(check.mock.calls[0]?.[2].aborted).toBe(true)
+  fireEvent.change(screen.getByLabelText('邮箱'), { target: { value: 'next@example.test' } })
+  await act(async () => { resolve(true) })
+  expect(screen.getByLabelText('邮箱')).toHaveValue('next@example.test')
+  expect(screen.queryByText('邮箱已验证，请输入密码登录。')).not.toBeInTheDocument()
+})
+
 test('认证流程分组可达，切换模式保留邮箱并清理密码与验证串', async () => {
   const api = { auth: vi.fn(), login: vi.fn() } as unknown as CloudGateway
   render(<AccountAuth api={api} generation="fixture" busy={false} run={run} />)

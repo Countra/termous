@@ -131,7 +131,15 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
         body = { generation, email }
         break
     }
-    await this.request(`/api/v1/cloud/auth/${action}`, { method: 'POST', body, timeoutMs: 125_000 })
+    const result = await this.request<{ verification_receipt?: unknown } | undefined>(`/api/v1/cloud/auth/${action}`, { method: 'POST', body, timeoutMs: 125_000 })
+    const receipt = result?.verification_receipt
+    return action === 'register' && typeof receipt === 'string' && /^[A-Za-z0-9_-]{43}$/.test(receipt) ? receipt : undefined
+  }
+  async registrationVerified(generation: string, receipt: string, signal: AbortSignal) {
+    const result = await this.request<{ verified: boolean }>('/api/v1/cloud/auth/registration/verification', {
+      method: 'POST', body: { generation, receipt }, signal, timeoutMs: 6000,
+    })
+    return result?.verified === true
   }
   private async passwordInput(generation: string, subject: { email: string } | { token: string }, password: string, purpose: 'login' | 'register' | 'reset_password') {
     const epoch = this.state.epoch
