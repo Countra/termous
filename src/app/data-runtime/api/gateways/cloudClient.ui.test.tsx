@@ -132,16 +132,19 @@ test('注册只将挑战和密文提交给本机 Core', async () => {
 })
 
 test('邮箱验证相关操作只提交各自需要的字段', async () => {
+  vi.stubGlobal('crypto', webcrypto)
   const fetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }))
   vi.stubGlobal('fetch', fetch)
   const api = new CloudClient({ apiBaseUrl: 'http://127.0.0.1:8122' })
   const form = { generation: 'fixture', email: 'synthetic@example.test', password: ' Synthetic-password! ', token: 'synthetic-proof' }
   await api.auth('resend-verification', form)
   await api.auth('verify-email', form)
+  fetch.mockResolvedValueOnce(Response.json({ challenge: 'A'.repeat(43) }))
   await api.auth('password-reset/confirm', form)
   expect(fetch.mock.calls.map(([, init]) => JSON.parse(init!.body as string))).toEqual([
     { generation: form.generation, email: form.email },
     { generation: form.generation, token: form.token },
-    { generation: form.generation, token: form.token, password: form.password },
+    { generation: form.generation, token: form.token, purpose: 'reset_password' },
+    { generation: form.generation, token: form.token, encrypted_password: expect.stringMatching(/^[A-Za-z0-9_-]{512}$/) },
   ])
 })
