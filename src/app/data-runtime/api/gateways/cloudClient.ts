@@ -102,7 +102,7 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
     throw new Error('CLOUD_STALE')
   }
   login(generation: string, email: string, password: string) {
-    const request = this.passwordInput(generation, email, password, 'login')
+    const request = this.passwordInput(generation, { email }, password, 'login')
       .then(body => this.request('/api/v1/cloud/auth/login', { method: 'POST', body, timeoutMs: 125_000 }))
     return this.readLogin(request)
   }
@@ -118,10 +118,10 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
     let body
     switch (action) {
       case 'register':
-        body = await this.passwordInput(generation, email ?? '', password ?? '', action)
+        body = await this.passwordInput(generation, { email: email ?? '' }, password ?? '', action)
         break
       case 'password-reset/confirm':
-        body = { generation, token, password }
+        body = await this.passwordInput(generation, { token: token?.trim() ?? '' }, password ?? '', 'reset_password')
         break
       case 'verify-email':
         body = { generation, token }
@@ -131,15 +131,23 @@ export class CloudClient extends TermousApiTransport implements CloudGateway {
         body = { generation, email }
         break
     }
-    await this.request(`/api/v1/cloud/auth/${action}`, { method: 'POST', body, timeoutMs: 125_000 })
+    const result = await this.request<{ verification_receipt?: unknown } | undefined>(`/api/v1/cloud/auth/${action}`, { method: 'POST', body, timeoutMs: 125_000 })
+    const receipt = result?.verification_receipt
+    return action === 'register' && typeof receipt === 'string' && /^[A-Za-z0-9_-]{43}$/.test(receipt) ? receipt : undefined
   }
-  private async passwordInput(generation: string, email: string, password: string, purpose: 'login' | 'register') {
+  async registrationVerified(generation: string, receipt: string, signal: AbortSignal) {
+    const result = await this.request<{ verified: boolean }>('/api/v1/cloud/auth/registration/verification', {
+      method: 'POST', body: { generation, receipt }, signal, timeoutMs: 6000,
+    })
+    return result?.verified === true
+  }
+  private async passwordInput(generation: string, subject: { email: string } | { token: string }, password: string, purpose: 'login' | 'register' | 'reset_password') {
     const epoch = this.state.epoch
     const encrypted_password = await encryptPassword(password, () => this.request('/api/v1/cloud/auth/password-challenge', {
-      method: 'POST', body: { generation, email, purpose }, timeoutMs: 50_000,
+      method: 'POST', body: { generation, ...subject, purpose }, timeoutMs: 50_000,
     }))
     if (epoch !== this.state.epoch) throw new Error('CLOUD_STALE')
-    return { generation, email, encrypted_password }
+    return { generation, ...subject, encrypted_password }
   }
   reauthenticate(generation: string, proof: CloudMFAProof) {
     return this.request('/api/v1/cloud/auth/reauthenticate', { method: 'POST', body: { generation, ...proof }, timeoutMs: 125_000 }).then(decodeCloudReauthentication)

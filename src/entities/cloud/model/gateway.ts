@@ -47,7 +47,8 @@ export interface CloudGateway {
   verifyLogin(generation: string, challengeId: string, method: CloudMFAMethod, code: string): Promise<CloudLoginResult>
   cancelLogin(generation: string, challengeId: string): Promise<void>
   logout(generation: string): Promise<CloudStatus>
-  auth(action: CloudAuthAction, input: { generation: string; email?: string; password?: string; token?: string }): Promise<void>
+  auth(action: CloudAuthAction, input: { generation: string; email?: string; password?: string; token?: string }): Promise<string | void>
+  registrationVerified(generation: string, receipt: string, signal: AbortSignal): Promise<boolean>
   reauthenticate(generation: string, proof: CloudMFAProof): Promise<CloudReauthentication>
   mfaStatus(generation: string, signal?: AbortSignal): Promise<CloudMFAStatus>
   mfaSetup(generation: string, revision: string, proof: CloudMFAProof): Promise<CloudMFASetup>

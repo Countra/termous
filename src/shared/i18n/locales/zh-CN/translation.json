@@ -492,6 +492,8 @@
       "tokenRequired": "请输入邮件中的验证串",
       "tokenPlaceholder": "粘贴邮件中的验证串",
       "checkMailHint": "将邮件中的验证串粘贴到下一步。",
+      "watching": "点击邮件中的链接完成验证后，将自动返回登录页。也可手动输入验证串。",
+      "verifiedHint": "邮箱已验证，请输入密码登录。",
       "reconnectTitle": "重新验证当前账号",
       "reconnectHint": "本地功能可继续使用，验证后恢复云连接。",
       "emailPlaceholder": "输入账号邮箱",
