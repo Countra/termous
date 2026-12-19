@@ -373,6 +373,47 @@ test('连接详情和桌面活动只跟随当前会话，忽略旧连接和隐�
   expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
 })
 
+test.each(['reconnect', 'permission'])('设备桌面失去原目标后不因 %s 自动改看首屏', async mode => {
+  const initial = { id: 'first', state: 'connected', scope: { generation: '1' }, capabilities: ['host-desktop-v1'] } as RemoteConnection
+  let connection = initial
+  const ended = vi.fn()
+  const sources = vi.fn(() => ({ ok: true, value: { desktop: { sources: [] } } }))
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    reconnect: async () => ({ ok: true, value: connection }),
+    onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
+    request: async (request: { desktop?: unknown }) => request.desktop ? sources() : { ok: true, value: { inventory: {} } },
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const enter = async () => {
+    fireEvent.click(screen.getByRole('button', toolsButton))
+    fireEvent.click(screen.getByRole('menuitem', { name: '设备桌面' }))
+    await act(async () => {})
+  }
+  try {
+    await act(async () => {})
+    expect(sources).not.toHaveBeenCalled()
+    await enter()
+    expect(sources).toHaveBeenCalledOnce()
+    if (mode === 'reconnect') {
+      act(() => ended('first'))
+      connection = { ...initial, id: 'next' }
+      fireEvent.click(screen.getAllByRole('button', { name: '重新连接' })[0]!)
+      await act(async () => {})
+    } else {
+      connection = { ...initial, capabilities: [] }
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      connection = initial
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+    }
+    expect(sources).toHaveBeenCalledOnce()
+    await enter()
+    expect(sources).toHaveBeenCalledTimes(2)
+  } finally { view.unmount(); vi.useRealTimers() }
+})
+
 test('观看时仅重挂同一代次桌面，重复结束事件不再发起准入', async () => {
   const connection = (id: string) => ({ id, state: 'connected', capabilities: ['desktop-resume-v1'], scope: { generation: '1' } }) as RemoteConnection
   const ended = vi.fn()

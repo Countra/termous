@@ -27,6 +27,7 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
   const [error, setError] = useState<SourceFailure>()
   const revision = useRef(0)
   const invalidate = useCallback(() => { ++revision.current }, [])
+  const openFirstDisplay = useRef(!client.pendingDesktop)
   const selection = useRef<DesktopSource>(undefined)
   const select = useCallback((source?: DesktopSource) => {
     selection.current = source
@@ -36,6 +37,7 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
     const failure = sourceFailure(reason)
     if (failure !== 'access' && failure !== 'recording') return false
     invalidate()
+    openFirstDisplay.current = false
     if (client.pendingDesktop?.target) client.pendingDesktop = undefined
     select()
     setLoading(false)
@@ -65,17 +67,28 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
           if (resume?.target) client.pendingDesktop = undefined
           setError('stale')
         }
+      } else if (openFirstDisplay.current && kind === 'screen' && !pending && !client.pendingDesktop && !document.hidden) {
+        // 只在首次进入时按被控端顺序选屏。恢复失败、手动停止或切换来源后不再代选。
+        select(items[0])
       }
     } catch (reason) {
       if (current !== revision.current) return
       if (accessLost(reason)) return
       setSources([])
       setError(sourceFailure(reason))
+    } finally {
+      if (current === revision.current) {
+        openFirstDisplay.current = false
+        setLoading(false)
+      }
     }
-    finally { if (current === revision.current) setLoading(false) }
   }, [accessLost, client, kind, select])
-  useEffect(() => { void load(); return invalidate }, [load, invalidate])
+  useEffect(() => {
+    if (active) void load()
+    return invalidate
+  }, [active, load, invalidate])
   const choose = (source?: DesktopSource) => {
+    openFirstDisplay.current = false
     if (client.pendingDesktop?.target) client.pendingDesktop = undefined
     if (source) setError(undefined)
     select(source)
@@ -92,6 +105,8 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
   }
   const target = selected?.target
   const options = sources.length || !selected ? sources : [selected]
+  const loadingLabel = zh ? '正在获取画面来源' : 'Loading sources'
+  const chooseLabel = zh ? '选择画面来源' : 'Choose a source'
   const windowControl = client.connection?.capabilities?.includes(desktopWindowControlCapability)
   const hint = kind === 'window' ? windowControl
     ? (zh ? '支持管理的窗口可以接管，最小化后仍可还原。' : 'Supported windows can be controlled and restored while minimized.')
@@ -101,12 +116,12 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
     <div className={styles.toolbar}>
       <div className={styles.title}><Monitor size={16} /><strong>{zh ? '设备桌面' : 'Device desktop'}</strong><Tooltip title={hint} trigger={['hover', 'focus', 'click']}><button type="button" className={styles.help} aria-label={zh ? '共享说明' : 'Sharing information'}><Info size={14} /></button></Tooltip></div>
       <div className={styles.controls}>
-        <SelectControl size="small" className={styles.kind} value={kind} onChange={chooseKind} aria-label={zh ? '来源类型' : 'Source type'} options={[{ value: 'screen', label: zh ? '显示器' : 'Displays' }, { value: 'window', label: windowControl ? (zh ? '窗口' : 'Windows') : (zh ? '窗口（只读）' : 'Windows (view only)') }]} />
-        <SelectControl size="small" className={styles.sources} value={target?.sourceId} loading={loading} disabled={!sources.length || loading}
-          placeholder={zh ? '选择画面来源' : 'Choose a source'} aria-label={zh ? '画面来源' : 'Capture source'}
+        <SelectControl size="small" className={styles.kind} value={kind} disabled={!active} onChange={chooseKind} aria-label={zh ? '来源类型' : 'Source type'} options={[{ value: 'screen', label: zh ? '显示器' : 'Displays' }, { value: 'window', label: windowControl ? (zh ? '窗口' : 'Windows') : (zh ? '窗口（只读）' : 'Windows (view only)') }]} />
+        <SelectControl size="small" className={styles.sources} value={target?.sourceId} loading={loading} disabled={!active || !sources.length || loading}
+          placeholder={loading ? loadingLabel : chooseLabel} aria-label={zh ? '画面来源' : 'Capture source'}
           options={options.map(source => ({ value: source.target?.sourceId, label: source.window?.state === 'minimized' ? `${source.title} · ${zh ? '已最小化' : 'Minimized'}` : source.title }))}
           onChange={id => choose(sources.find(source => source.target?.sourceId === id))} />
-        <Tooltip title={zh ? '刷新来源' : 'Refresh sources'}><Button size="small" type="text" icon={<RefreshCw size={14} />} aria-label={zh ? '刷新来源' : 'Refresh sources'} loading={loading} onClick={() => void load()} /></Tooltip>
+        <Tooltip title={zh ? '刷新来源' : 'Refresh sources'}><Button size="small" type="text" icon={<RefreshCw size={14} />} aria-label={zh ? '刷新来源' : 'Refresh sources'} disabled={!active} loading={loading} onClick={() => void load()} /></Tooltip>
         {target ? <Tooltip title={zh ? '停止观看' : 'Stop viewing'}><Button size="small" type="text" icon={<X size={15} />} aria-label={zh ? '停止观看' : 'Stop viewing'} onClick={() => choose()} /></Tooltip> : null}
       </div>
     </div>
@@ -114,11 +129,12 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
     <div className={styles.content}>
       {target ? <RemoteDesktop title={selected?.title} key={`${target.instanceId}:${target.sourceId}:${target.sourceGeneration}`} client={client} onMediaDetails={onMediaDetails} target={target} onHostClosed={accessLost} active={active} /> : <div className={styles.empty}>
         <span className={styles['empty-icon']}>{loading ? <Spin /> : <Monitor size={25} />}</span>
-        <strong role="status">{loading ? (zh ? '正在查找画面来源' : 'Loading sources')
+        <strong role="status">{loading ? loadingLabel : sources.length ? chooseLabel
           : error ? (zh ? '画面来源暂不可用' : 'Sources unavailable')
-          : sources.length ? (zh ? '选择画面来源' : 'Choose a source') : (zh ? '暂无可用来源' : 'No sources available')}</strong>
-        {error ? <><p>{sourceFailureMessage(error, zh)}</p><Button onClick={() => void load()}>{zh ? '重新获取' : 'Try again'}</Button></>
-          : <>{!loading && sources.length > 0 && <p>{zh ? '选择显示器或窗口开始观看' : 'Select a display or window to view'}</p>}
+          : (zh ? '暂无可用来源' : 'No sources available')}</strong>
+        {error ? <><p>{sourceFailureMessage(error, zh)}</p>
+          {!sources.length && <Button disabled={!active} onClick={() => void load()}>{zh ? '重新获取' : 'Try again'}</Button>}</>
+          : !loading && <>{sources.length > 0 && <p>{zh ? '选择显示器或窗口开始观看' : 'Select a display or window to view'}</p>}
             <small>{hint}</small></>}
       </div>}
     </div>

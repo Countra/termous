@@ -44,7 +44,14 @@ test('打开和返回前台只做静默检查，明确申请后转为系统设�
   expect(request).not.toHaveBeenCalled()
   fireEvent.click(button)
   expect(request).toHaveBeenCalledWith('screen')
-  fireEvent.click(await screen.findByRole('button', { name: '屏幕录制 · 打开系统设置' }))
+  const settings = await screen.findByRole('button', { name: '屏幕录制 · 打开系统设置' })
+  // 申请回执先切换文案，按钮退出加载状态后才会响应下一次点击。
+  await waitFor(() => {
+    expect(settings).toBeEnabled()
+    expect(settings).not.toHaveClass('ant-btn-loading')
+  })
+  fireEvent.click(settings)
+  expect(openSettings).toHaveBeenCalledExactlyOnceWith('screen')
   expect(await screen.findByRole('alert')).toHaveTextContent('隐私与安全性')
   check.mockResolvedValue({ screen: 'allowed', input: 'allowed' })
   fireEvent.focus(window)

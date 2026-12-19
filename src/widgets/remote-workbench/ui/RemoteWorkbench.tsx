@@ -132,6 +132,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       // 重新准入只恢复原桌面。其他业务不得沿用上一连接的资源、授权或待执行动作。
       setInventory(undefined); setTabs([]); setSelected(''); setLocalTasks([]); setVisitedTools(new Set()); setQuote(undefined)
       setView(handoff.resume.target ? 'desktop' : 'session')
+    } else {
+      // 手动重连没有可核对的桌面来源，不能把原来的窗口或副屏替换成首屏。
+      setView(previous => previous === 'desktop' ? 'overview' : previous)
     }
     setAttempt(value => value + 1)
   }, [])
@@ -219,6 +222,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           if (['recovering', 'connected'].includes(value.state)) current.activeDesktop?.setParentRecovering(value.state === 'recovering')
           setConnection(previous => value.state === 'recovering' && !value.capabilities
             ? { ...value, capabilities: previous?.capabilities } : value)
+          if (value.state === 'connected' && !value.capabilities?.includes('host-desktop-v1')) {
+            // 恢复授权后由用户重新进入，不能仅凭能力变化启动观看。
+            if (current.pendingDesktop?.target) current.pendingDesktop = undefined
+            setView(previous => previous === 'desktop' ? 'overview' : previous)
+          }
           if (value.state === 'disconnected' || value.state === 'permission_expired') {
             if (value.state === 'disconnected') ended(value.id)
             else setClosed(true)
