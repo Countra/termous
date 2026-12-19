@@ -5,7 +5,18 @@ import { badgeSize, barSize, cursorHotspot, cursorSize, indicatorBounds, popupCu
 import { configureIndicatorWindow, raiseWindowsIndicator } from './platform.ts'
 
 type Role = DesktopIndicatorState['role']
-interface Entry { window: BrowserWindow; url: string; role: Role; ready: boolean; published?: string; requestedBounds?: Electron.Rectangle; anchor?: string; restackAt?: number; stackingFailed?: boolean }
+interface Entry {
+  window: BrowserWindow
+  url: string
+  role: Role
+  ready: boolean
+  published?: string
+  requestedBounds?: Electron.Rectangle
+  boundsChanged?: boolean
+  anchor?: string
+  restackAt?: number
+  stackingFailed?: boolean
+}
 const windowsStackingIntervalMs = 500
 const windowStackingIntervalMs = 125
 const desktopRoles = ['badge', 'bar'] as const
@@ -16,6 +27,19 @@ interface Options {
   exitCommitted(): boolean
   warn(code: string): void
 }
+
+function applyBounds(entry: Entry, bounds: Electron.Rectangle) {
+  if (entry.requestedBounds && sameBounds(entry.requestedBounds, bounds)) {
+    if (!entry.boundsChanged) return false
+    entry.boundsChanged = false
+    // 仅对系统读回值容忍缩放取整，不吞掉鼠标自身移动的 1 DIP。
+    if (sameBounds(entry.window.getBounds(), bounds, 1)) return false
+  }
+  entry.window.setBounds(bounds, false)
+  entry.requestedBounds = bounds
+  return true
+}
+
 export class DesktopIndicatorWindows {
   private entries: Entry[] = []
   private timer?: ReturnType<typeof setInterval>
@@ -26,6 +50,7 @@ export class DesktopIndicatorWindows {
   private closed = false
   private nextStackingRefresh = 0
   private stackingFailed = false
+  private badgeOnLeft = false
   private windowPointer?: DesktopControlPoint
   private windowReference?: string
   private targetDisplay?: number
@@ -36,6 +61,7 @@ export class DesktopIndicatorWindows {
   }
   state(role: Role): DesktopIndicatorState {
     const state = this.options.state(role)
+    if (role === 'badge') return { ...state, badgeOnLeft: this.badgeOnLeft }
     if (role === 'cursor') return { ...state, windowPointer: { x: cursorHotspot, y: cursorHotspot } }
     return role === 'window' ? { ...state, windowPointer: this.windowPointer } : state
   }
@@ -82,6 +108,13 @@ export class DesktopIndicatorWindows {
     this.entries.push(entry)
     const failed = () => { if (this.entries.includes(entry)) this.failed(entry) }
     configureIndicatorWindow(window, role, this.options.warn)
+    window.on('hide', () => { entry.requestedBounds = undefined })
+    if (role === 'badge' || role === 'bar') {
+      // 系统可能单独重排浮层。合并窗口事件，在下一轮定位时复核，避免静止时持续读取。
+      const changed = () => { entry.boundsChanged = true }
+      window.on('move', changed)
+      window.on('resize', changed)
+    }
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
     window.webContents.on('will-navigate', event => event.preventDefault())
     window.webContents.on('will-redirect', event => event.preventDefault())
@@ -128,6 +161,8 @@ export class DesktopIndicatorWindows {
         this.targetDisplay = screen.getDisplayMatching(windowBounds).id
       }
       const bounds = control ? this.desktopBounds(scoped) : undefined
+      // 换边时让短标签也贴近鼠标，不需要逐帧传递鼠标坐标或测量文字。
+      this.badgeOnLeft = bounds?.badgeOnLeft ?? false
       let stackingChanged = false
       for (const e of this.entries) {
         if (e.window.isDestroyed()) continue
@@ -145,10 +180,7 @@ export class DesktopIndicatorWindows {
           e.window.hide()
           continue
         }
-        if (!sameBounds(e.window.getBounds(), bounds[e.role])) {
-          e.window.setBounds(bounds[e.role], false)
-          stackingChanged ||= e.role === 'bar'
-        }
+        if (applyBounds(e, bounds[e.role])) stackingChanged ||= e.role === 'bar'
         this.publish(e)
         if (e.ready && !e.window.isVisible()) {
           e.window.showInactive()
@@ -194,12 +226,7 @@ export class DesktopIndicatorWindows {
     }
     try {
       const visible = window.isVisible()
-      const moved = !entry.requestedBounds || !sameBounds(entry.requestedBounds, bounds)
-      // Windows 在缩放显示器上可能将实际边缘量化到相邻像素，按请求值去重。
-      if (moved) {
-        window.setBounds(bounds, false)
-        entry.requestedBounds = bounds
-      }
+      applyBounds(entry, bounds)
       if (!entry.ready) return
       this.publish(entry)
       const now = performance.now()

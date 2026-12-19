@@ -12,11 +12,18 @@ export default function DesktopIndicatorRoot() {
     document.documentElement.classList.add(styles.surface)
     if (!bridge) return () => document.documentElement.classList.remove(styles.surface)
     let active = true
-    const accept = (value: DesktopIndicatorState) => {
-      if (active) setState(previous => previous && previous.revision > value.revision ? previous : value)
-    }
-    const stop = bridge.subscribe(accept)
-    void bridge.state().then(accept).catch(() => { if (active) setState(null) })
+    // 鼠标换边不会推进 Core 修订号。同一修订允许连续推送，初始快照只补尚未收到的状态。
+    let revision = -1
+    const stop = bridge.subscribe(value => {
+      if (!active || value.revision < revision) return
+      revision = value.revision
+      setState(value)
+    })
+    void bridge.state().then(value => {
+      if (!active || value.revision <= revision) return
+      revision = value.revision
+      setState(value)
+    }).catch(() => { if (active && revision < 0) setState(null) })
     return () => { active = false; stop(); document.documentElement.classList.remove(styles.surface) }
   }, [bridge])
   if (!state || !bridge) return null

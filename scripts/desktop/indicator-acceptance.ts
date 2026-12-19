@@ -7,6 +7,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { WebSocketServer, WebSocket } from 'ws'
 import { DesktopIndicatorRuntime } from '../../electron/desktopIndicator/runtime.ts'
+import { indicatorBounds } from '../../electron/desktopIndicator/geometry.ts'
 import { raiseWindowsIndicator } from '../../electron/desktopIndicator/platform.ts'
 import { AppExitCoordinator } from '../../electron/appExitCoordinator.ts'
 import type { DesktopControlSnapshot } from '../../common/contracts/desktop-controls.ts'
@@ -140,6 +141,28 @@ try {
   await assert.rejects(badge.webContents.executeJavaScript(`window.termousDesktopIndicator.reclaim(${JSON.stringify({ instance_id: snapshot.instance_id, ...snapshot.controls[0] })})`))
   await writeFile(path.join(output, 'bar.png'), (await bar.webContents.capturePage()).toPNG())
   await writeFile(path.join(output, 'badge.png'), (await badge.webContents.capturePage()).toPNG())
+  // 在真实的透明小窗口内检查省略与右边距，避免主界面的最小宽度把圆角挤出视口。
+  const device = { id: 'device-987654', name: '测试工作站 MacBook Pro '.repeat(5).trim() }
+  current = { ...snapshot, controls: [{ ...snapshot.controls[0], source: 'remote', remote_device: device, reference: 'd'.repeat(64) }] }
+  publish()
+  await until(async () => (await badge.webContents.executeJavaScript('document.body.innerText')).includes('MacBook'))
+  const metrics = await badge.webContents.executeJavaScript(`(() => {
+    const label = document.querySelector('.termous-antd-root span')
+    return { text: document.body.innerText.trim(), fits: label.parentElement.getBoundingClientRect().right < innerWidth,
+      truncated: label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === 'ellipsis' }
+  })()`)
+  assert.deepEqual(metrics, { text: device.name, fits: true, truncated: true })
+  await until(async () => (await bar.webContents.executeJavaScript("document.querySelector('[role=status] span[title]')?.title"))?.includes(device.id))
+  await writeFile(path.join(output, 'badge-long.png'), (await badge.webContents.capturePage()).toPNG())
+  // 模拟窗口管理器改变收回条位置。即使鼠标不动，也应恢复到当前工作区的右下角。
+  const anchor = bar.getBounds()
+  bar.setPosition(anchor.x - 64, anchor.y - 48, false)
+  await until(() => {
+    const point = screen.getCursorScreenPoint()
+    const expected = indicatorBounds(point, screen.getDisplayNearestPoint(point).workArea).bar
+    const actual = bar.getBounds()
+    return Math.abs(actual.x - expected.x) <= 1 && Math.abs(actual.y - expected.y) <= 1
+  })
   await bar.webContents.executeJavaScript("document.querySelector('button').click()")
   await until(() => BrowserWindow.getAllWindows().every(w => !w.isVisible()))
   assert.equal(reclaims, 1)
