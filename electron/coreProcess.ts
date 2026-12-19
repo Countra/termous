@@ -1,6 +1,7 @@
 import type { DesktopChannel } from '#common/desktop-identity'
 import { corePolicy } from './platform/corePolicy'
 import { grantWorkflowForeground } from './desktopAutomation/foreground'
+import { createPermissionChannel, permissionFailure } from './desktop-permissions/channel'
 import { app, BrowserWindow } from 'electron'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
@@ -12,6 +13,7 @@ import type {
   CoreStatus,
   CoreStartupSnapshot,
   DataPortabilityRestartResult,
+  DesktopPermissionAction,
 } from '#common/contracts'
 import { AsyncSingleflight } from './asyncSingleflight'
 import {
@@ -59,6 +61,7 @@ export interface CoreProcessManagerOptions {
 
 export class CoreProcessManager {
   private child: ChildProcessWithoutNullStreams | null = null
+  private permissions?: ReturnType<typeof createPermissionChannel>
   private initializePromise: Promise<CoreRuntimeConfig> | null = null
   private config: CoreRuntimeConfig
   private readonly policy: ReturnType<typeof corePolicy>
@@ -100,6 +103,15 @@ export class CoreProcessManager {
       })
     }
     return this.initializePromise
+  }
+
+  async desktopPermissions(action: DesktopPermissionAction, input: boolean) {
+    const child = this.child
+    if (!this.permissions || !this.config.managed || !child) return permissionFailure('unsupported')
+    if (!this.runtimeReady || this.exitRequested || this.shuttingDown) return permissionFailure('unavailable')
+    const result = await this.permissions(action, input)
+    if (child !== this.child || this.shuttingDown || this.exitRequested) return permissionFailure('unavailable')
+    return result
   }
 
   async grantWorkflowForeground() {
@@ -400,6 +412,7 @@ export class CoreProcessManager {
       packaged,
       logDirectory,
       environment: this.policy.environment,
+      desktopPermissions: process.platform === 'darwin',
       parentPid: process.pid,
       startupInstance: instanceId,
       onStartupEvent: (event) => {
@@ -412,6 +425,7 @@ export class CoreProcessManager {
       },
     })
     this.child = child
+    this.permissions = process.platform === 'darwin' ? createPermissionChannel(child) : undefined
     this.startup.bindPID(child.pid)
     child.once('error', (error) => {
       if (this.child === child && !this.shuttingDown && !this.stoppingChildren.has(child) && ready) {

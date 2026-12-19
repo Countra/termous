@@ -1,5 +1,6 @@
 import type { RemoteCodingScopeSelection, RemoteForwardingSource, RemoteHostConnectionRef, RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
 import { unwrap } from '#entities/remote-control'
+import { desktopPolicySaved } from './desktopPermissions'
 
 export interface PolicyEditorState {
   open: boolean; loading: boolean; blocked: boolean; picking: boolean
@@ -157,6 +158,9 @@ export class PolicyEditor {
         if (change.kind === 'coding_scope' && !receipt.coding_scope) throw { code: 'remote_policy_changed' }
         this.queue.shift()
         this.confirmed = { ...this.confirmed, policy: receipt.policy, coding_scope: receipt.coding_scope ?? beforeScope }
+        if (change.kind === 'host_desktop' || change.kind === 'enabled' || change.kind === 'mode') {
+          desktopPolicySaved(this.generation, receipt.policy)
+        }
         if (change.kind === 'hosts' || change.kind === 'desktops') {
           const ids = [...(change.add ?? []), ...(change.reauthorize ?? [])]
           const field = change.kind === 'hosts' ? 'hosts' : 'desktops'

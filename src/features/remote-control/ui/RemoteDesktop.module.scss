@@ -22,6 +22,11 @@
   flex: 1;
   overflow: auto;
   background: #090c11;
+
+  // 原始比例观看时可能已滚动到屏幕边缘。暂停提示仍需覆盖当前视口。
+  &[data-paused='true'] {
+    overflow: clip;
+  }
 }
 
 .video, .canvas {

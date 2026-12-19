@@ -27,9 +27,9 @@ import type { DesktopAudioView } from '@termous/remote-protocol/desktop'
 type Challenge = Parameters<DesktopSessionEvents['challenge']>[0]
 type Reply = Awaited<ReturnType<DesktopSessionEvents['challenge']>>
 
-type DesktopProps = { title?: string; onMediaDetails?: RemoteDesktopMediaChanged; client: RemoteClient; active: boolean; localTasks?: RemoteLocalTask[]; changed?: () => void } & ({ session: Session; target?: never } | { session?: never; target: DesktopTarget })
+type DesktopProps = { title?: string; onMediaDetails?: RemoteDesktopMediaChanged; client: RemoteClient; active: boolean; localTasks?: RemoteLocalTask[]; changed?: () => void } & ({ session: Session; target?: never; onHostClosed?: never } | { session?: never; target: DesktopTarget; onHostClosed?: (reason: string) => void })
 
-export function RemoteDesktop({ title, onMediaDetails, client, session, target: hostTarget, active, localTasks = [], changed = () => {} }: DesktopProps) {
+export function RemoteDesktop({ title, onMediaDetails, client, session, target: hostTarget, onHostClosed, active, localTasks = [], changed = () => {} }: DesktopProps) {
   const id = session?.id ?? '', generation = session?.generation ?? 0n, engine = session?.engine ?? 'host'
   const preferenceID = hostTarget ? `${hostTarget.instanceId}:${hostTarget.sourceId}` : id
   const preferenceGeneration = hostTarget?.sourceGeneration ?? generation
@@ -119,6 +119,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         // 首帧确认后才跨标签保留观看，未完成的 VNC 交接随标签离开取消。
         if (engine === 'vnc' && phase === 'viewing') setRetainedVnc({ client, entry })
         if (phase === 'closed') {
+          if (hostTarget && reason) onHostClosed?.(reason)
           if (engine === 'vnc') setRetainedVnc(undefined)
           reply.current?.({ accept: false }); reply.current = undefined
           setChallenge(undefined); setPassword(''); setUsername('')
@@ -159,7 +160,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       return view.start(target, player, replace, resume)
     })
     return () => { alive = false; clearTimeout(stableTimer); reply.current?.({ accept: false }); reply.current = undefined; unbind(); closing.current = closing.current.then(() => view.close()); runtime.current = undefined }
-  }, [client, engine, id, generation, hostTarget, running, attempt, preference, entry])
+  }, [client, engine, id, generation, hostTarget, onHostClosed, running, attempt, preference, entry])
   useEffect(() => {
     const view = runtime.current
     if (!view || !active || !visible) return
@@ -260,7 +261,9 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       : undefined
   const pauseReason = stream?.status === 'paused' || stream?.status === 'restricted' ? stream.reason : undefined
   const minimized = running && phase === 'paused' && pauseReason === 'window_minimized'
-  const restoring = running && phase === 'paused' && stream?.status === 'recovering'
+  const restoring = running && phase === 'paused' && (stream?.status === 'recovering' || error === 'desktop_session_resuming')
+  const pauseNotice = phase === 'paused' && (error === pauseReason || error === 'desktop_session_resuming'
+    || error === 'desktop_session_locked' || error === 'desktop_session_paused')
   const controlOccupied = !holdsControl && !!state?.control
   const pausedStatus = pauseReason || error
   const controllerStatus = holdsControl ? copy.control : state?.control ? ['local', 'local-viewer'].includes(state.control.owner) ? copy.local : copy.other : copy.watching
@@ -287,8 +290,8 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
       presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />
-    {error && error !== 'window_minimized' && phase !== 'closed' ? <div className={styles.notice} role="alert">{errorText}</div> : null}
-    <div className={styles.surface}>
+    {error && !pauseNotice && error !== 'window_minimized' && phase !== 'closed' ? <div className={styles.notice} role="alert">{errorText}</div> : null}
+    <div className={styles.surface} data-paused={hostTarget && phase === 'paused' || undefined}>
       <div ref={canvas} className={styles.canvas} hidden={engine !== 'vnc'} />
       <video ref={video} className={`${styles.video} ${!fit ? styles.actual : ''}`} hidden={engine === 'vnc'}  tabIndex={0} muted playsInline aria-label={copy.desktop} />
       {popupNotice && phase === 'viewing' ? <div className={`${styles.notice} ${styles['popup-notice']}`} role="status">{popupNotice}</div> : null}

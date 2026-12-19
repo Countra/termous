@@ -59,6 +59,33 @@ test('包含空格的日志目录保持为单个参数', () => {
   assert.equal(args[3], 'C:\\Users\\Example User\\App Data\\Termous\\logs')
 })
 
+test('只有显式启用桌面授权的托管 Core 才能继承 fd 3', () => {
+  for (const desktopPermissions of [false, true]) {
+    spawnManagedCoreProcess({
+      binaryPath: 'core', addr: '127.0.0.1:8152', token: 'test-token', packaged: false,
+      environment: { ...process.env, TERMOUS_DESKTOP_PERMISSIONS: '1' }, parentPid: 123, desktopPermissions,
+    }, (_command, _args, options) => {
+      assert.equal(options.env?.TERMOUS_DESKTOP_PERMISSIONS, desktopPermissions ? '1' : undefined)
+      assert.deepEqual(options.stdio, desktopPermissions ? ['pipe', 'pipe', 'pipe', 'pipe'] : 'pipe')
+      return { stdout: new PassThrough(), stderr: new PassThrough() } as unknown as ChildProcessWithoutNullStreams
+    })
+  }
+})
+
+test('仅启用本机授权的正式包忽略开发用的桌面进程路径', () => {
+  const environment = { ...process.env, TERMOUS_DESKTOP_BINARY: 'dev-helper' }
+  for (const [packaged, desktopPermissions] of [[true, true], [false, true], [true, false]] as const) {
+    spawnManagedCoreProcess({
+      binaryPath: 'core', addr: '127.0.0.1:8152', token: 'test-token', packaged,
+      environment, parentPid: 123, desktopPermissions,
+    }, (_command, _args, options) => {
+      assert.equal(options.env?.TERMOUS_DESKTOP_BINARY, packaged && desktopPermissions ? undefined : 'dev-helper')
+      return { stdout: new PassThrough(), stderr: new PassThrough() } as unknown as ChildProcessWithoutNullStreams
+    })
+  }
+  assert.equal(environment.TERMOUS_DESKTOP_BINARY, 'dev-helper')
+})
+
 test('托管 Core 启动使用构造参数并持续消费标准输出和错误输出', () => {
   const stdout = new EventEmitter()
   const stderr = new EventEmitter()

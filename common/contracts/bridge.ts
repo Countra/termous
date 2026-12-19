@@ -65,6 +65,7 @@ export interface TermousBridge {
   detachedWindows?: import('./detached-window').DetachedOwnerBridge
   fileSystemClipboard?: import("./file-system-clipboard").FileSystemClipboardBridge
   desktopFiles?: import('./desktop-files').DesktopFileBridge
+  desktopPermissions?: import('./desktop-permissions').DesktopPermissionsBridge
   remoteControl?: import('./remote-control').RemoteLauncher
   deviceSharing?: import('./device-sharing').DeviceSharingBridge
   remoteFileTransfer?: import('./remote-file-transfer').RemoteFileTransferBridge

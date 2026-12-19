@@ -1,6 +1,7 @@
 export { decodeCommandEnvironment, decodeCommandExecutionMode, describeCommandEnvironment, type CommandEnvironmentSummary, type CommandExecutionMode } from './command-environment.ts'
 export { defaultExecutionBudget, isExecutionBudget, maxAgentMessageRequestUsage, type ExecutionBudget, type ExecutionLimits } from './agent-execution.ts'
 export { isHostDesktopTarget, hostDesktopTargetKey, type HostDesktopTarget, type HostDesktopSource } from './desktop-target.ts'
+export { desktopPermissionChannels, type DesktopPermission, type DesktopPermissionAction, type DesktopPermissionResult, type DesktopPermissionStatus, type DesktopPermissionsBridge } from './desktop-permissions.ts'
 export { windowTitleMatches, type WindowAnchor, type WindowRule, type WindowResolveQuery, type WindowResolution, type WorkflowWindowTarget, type WorkflowWindowSelection } from './workflow-windows.ts'
 export { elementActionKinds, elementScrollDirections, type ElementAction, type ElementActionKind, type ElementSelector, type ElementWrite, type WorkflowElementRequest } from './workflow-elements.ts'
 export { isAgentProgressData, type AgentProgressData, type AgentProgressActivity } from './agent-progress.ts'

@@ -23,6 +23,7 @@ import type {
 import { useShortcutRuntime } from '#entities/shortcuts'
 import { AgentSettingsPanel, type AgentSetupGateway } from '#features/agent-setup'
 import { CodingAgentSettingsPanel } from '#features/coding-agent'
+import { DesktopPermissions } from '#features/remote-control'
 import type { CodingAgentGateway } from '#entities/coding-agent'
 import { McpSettingsPanel } from '#features/mcp-access'
 import { AssistantExtensions } from '#features/agent-integrations'
@@ -222,6 +223,7 @@ export function SettingsWorkspace({
     'local-connections': activeTab === 'local-connections' ? localConnections : null,
     'remote-desktop': (
       <div className={styles['tab-scroll']} data-tour="settings-remote-desktop">
+        {activeTab === 'remote-desktop' && <DesktopPermissions />}
         <RemoteDesktopSettings value={connectionSettings} disabled={actionBusy} onChange={onConnectionSettingsChange} />
       </div>
     ),

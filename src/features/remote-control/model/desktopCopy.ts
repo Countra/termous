@@ -15,6 +15,7 @@ const en = {
 	videoConfigurationFailed: 'Desktop video settings could not be applied or restored. Rejoin to try again.',
 	 hdrUnavailable: 'The host system cannot capture this HDR source.',
   restricted: 'Viewing this content is not authorized. Check desktop access on the host.',
+  sessionPaused: 'Desktop sharing is paused', sessionLocked: 'Waiting for the host to unlock',
   busy: 'Desktop operations are busy. Try again shortly.',
   recovering: 'Recovering desktop connection',
   windowActivationDenied: 'The host system denied the request to bring the window to the foreground.',
@@ -43,6 +44,7 @@ const zh: typeof en = {
 	videoConfigurationFailed: '无法应用或恢复画质设置，请重新加入。',
 	 hdrUnavailable: '当前系统环境不支持此来源的 HDR 采集。',
   restricted: '此内容未获查看授权，请在被控端检查桌面权限。',
+  sessionPaused: '桌面共享已暂停', sessionLocked: '等待被控设备解锁',
   busy: '桌面操作暂忙，请稍后重试。',
   recovering: '正在恢复桌面连接',
   windowActivationDenied: '被控端系统拒绝将目标窗口切到前台。',
@@ -68,6 +70,8 @@ export function desktopErrorText(code: string, copy: typeof en): string {
   if (code === 'desktop_continuity_unsupported' || code === 'desktop_presentation_receipt_unsupported') return copy.switchVersion
   if (code === 'desktop_capture_cleanup_pending') return copy.switchCleanup
   if (code === 'desktop_window_paused') return copy.windowPaused
+  if (code === 'desktop_session_paused') return copy.sessionPaused
+  if (code === 'desktop_session_locked') return copy.sessionLocked
   if (code === 'window_minimized') return copy.windowMinimized
   if (code === 'window_activation_denied') return copy.windowActivationDenied
   if (['window_state_unconfirmed', 'window_activation_unconfirmed', 'window_state_request_rejected', 'window_followup_not_dispatched', 'window_source_changed_after_dispatch'].includes(code)) return copy.windowActionUnconfirmed

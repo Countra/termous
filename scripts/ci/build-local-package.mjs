@@ -17,6 +17,7 @@ import {
 } from './release-manifest-contract.mjs'
 import { validateAgentSkillsBundleDirectory } from '../agent/validate-skills-bundle.mjs'
 import { validateDesktopBundle } from './desktop-bundle.mjs'
+import { inspectMacBundle, verifyMacBundle } from '../build/macos-bundle.mjs'
 import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
 
 const scriptPath = fileURLToPath(import.meta.url)
@@ -251,6 +252,17 @@ export async function validatePackageArtifacts({
   }
 }
 
+// 两个实际验收入口都要检查最终应用签名，跨平台结构测试仅使用 validatePackageArtifacts。
+export async function verifyPackageArtifacts(options) {
+  const artifacts = await validatePackageArtifacts(options)
+  if (normalizePlatform(options.platform) === 'darwin') {
+    if (process.platform !== 'darwin') throw new Error('macOS 应用签名必须在 macOS 上校验')
+    const application = path.dirname(path.dirname(artifacts.corePaths[0]))
+    await verifyMacBundle(await inspectMacBundle(application, 'production'))
+  }
+  return artifacts
+}
+
 export async function runLocalPackage(options) {
   if (!options.verifyOnly) {
     throw new Error('此入口仅支持校验已有打包产物；完整构建请使用 termous-buildtools，或 pnpm run build。')
@@ -266,7 +278,7 @@ export async function runLocalPackage(options) {
   )
   await assertSafeOutputDirectory(outputDirectory, webDirectory)
 
-  return validatePackageArtifacts({
+  return verifyPackageArtifacts({
     outputDirectory,
     platform,
     arch,
@@ -452,7 +464,7 @@ function packagedResourcesDirectory(root, platform, arch) {
   return path.join(
     root,
     arch === 'arm64' ? 'mac-arm64' : 'mac',
-    'Termous.app',
+    identities.production.name + '.app',
     'Contents',
     'Resources',
   )

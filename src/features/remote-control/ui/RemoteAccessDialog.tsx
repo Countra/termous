@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Grid, Modal, Popconfirm, Skeleton, Switch, Tabs } from 'antd'
 import { Bot, FileCode2, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
 import type { RemotePolicyChange } from '#common/contracts'
+import { DesktopPermissions } from './DesktopPermissions'
 import { modalSurfaceStyles, termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import type { PolicyEditorChange, PolicyEditorState } from '../model/policyEditor'
@@ -81,6 +82,7 @@ export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, co
             <HostDesktopSharing policy={full ? { ...policy, host_desktop: { observe: true, control: true, secure_capture: true, secure_control: true } } : policy}
               disabled={inactive || full || pending.has('host_desktop')} working={pending.has('host_desktop')}
               change={(observe, control, secure_capture, secure_control) => change({ kind: 'host_desktop', host_desktop: { observe, control, secure_capture, secure_control } })} />
+            {open && activeTab === 'host-desktop' && <DesktopPermissions />}
             {hostDesktopAccesses}</> },
           { key: 'folders', label: label(<Folder size={16} aria-hidden="true" />, copy.allowedFolders, policy.directories?.length ?? 0),
             children: <RemoteFolderAccessPanel copy={copy} directories={policy.directories ?? []} full={full} disabled={inactive} pending={pending} picking={picking}

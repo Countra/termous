@@ -109,7 +109,7 @@ test('electron-builder 固定更新源、平台资产名称与 macOS 双格式',
   )
 })
 
-test('本地打包入口固定禁用发布与代码签名', () => {
+test('本地打包入口禁止自动发布及自动发现签名凭据', () => {
   const environment = sanitizePublishEnvironment({
     GH_TOKEN: 'secret',
     GITHUB_TOKEN: 'secret',
@@ -154,6 +154,16 @@ test('独立校验入口接受显式服务载荷，并检查应用与服务配�
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test('独立校验入口拒绝将只有布局的 macOS 模拟产物视为已验签', async t => {
+  const webDirectory = await createCanonicalTempDirectory('termous-mac-verify-')
+  t.after(() => rm(webDirectory, { recursive: true, force: true }))
+  await writeFile(path.join(webDirectory, 'package.json'), JSON.stringify({ version: '1.2.3' }))
+  const outputDirectory = path.join(webDirectory, 'release', '1.2.3')
+  await writeCompleteFixture({ outputDirectory, platform: 'darwin', arch: 'arm64', version: '1.2.3' })
+  await assert.rejects(runLocalPackage({ webDirectory, verifyOnly: true, platform: 'macos', arch: 'arm64' }),
+    process.platform === 'darwin' ? /ENOENT.*Termous\.app/ : /签名必须在 macOS 上校验/)
 })
 
 test('三平台产物门禁接受完整 manifest、载荷与 blockmap', async () => {

@@ -39,8 +39,11 @@ test('开发构建为三平台保留原生标签并只为 Core 启用全文索�
           calls.push({ command, args, env: options?.env })
         },
       })
-      assert.equal(calls.length, 2)
-      const outputs = calls.map(({ command, args }, index) => {
+      const signing = calls.filter(call => call.command === '/usr/bin/codesign')
+      assert.equal(signing.length, platform === 'darwin' ? 4 : 0)
+      const builds = calls.filter(call => call.command === 'go')
+      assert.equal(builds.length, 2)
+      const outputs = builds.map(({ command, args }, index) => {
         assert.equal(command, 'go')
         const native = enabled ? ',desktopcapture_native' : ''
         const search = index === 1 ? ',sqlite_fts5' : ''
@@ -50,7 +53,14 @@ test('开发构建为三平台保留原生标签并只为 Core 启用全文索�
       assert.equal(outputs[1], executable)
       assert.equal(path.dirname(outputs[0]), path.dirname(executable))
       assert.equal(path.basename(outputs[0]), platform === 'win32' ? 'termous-desktop.exe' : 'termous-desktop')
-      assert.equal(calls[0].env.CGO_CXXFLAGS, calls[1].env.CGO_CXXFLAGS)
+      if (platform === 'darwin') {
+        outputs.forEach((file, index) => {
+          assert.deepEqual(signing[index * 2].args, ['--force', '--sign', '-', '--timestamp=none',
+            '--identifier', 'com.termous.app.development.' + path.basename(file), file])
+          assert.deepEqual(signing[index * 2 + 1].args, ['--verify', '--strict', file])
+        })
+      }
+      assert.equal(builds[0].env.CGO_CXXFLAGS, builds[1].env.CGO_CXXFLAGS)
       if (enabled) assert.match(calls[0].env.CGO_CXXFLAGS, /^-O2 -g -DTERMOUS_CAPTURE_SOURCE_[a-f0-9]{64}=1$/)
       else assert.equal(calls[0].env.CGO_CXXFLAGS, undefined)
     }

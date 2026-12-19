@@ -52,6 +52,24 @@ vi.mock('@termous/remote-protocol/desktop', async (importOriginal) => ({
   },
 }))
 
+test('锁屏到恢复期间保持原视频容器和暂停提示，避免把恢复原因重复显示为错误', async () => {
+  const client = desktopClient()
+  Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })
+  const target = create(DesktopTargetSchema, { kind: 'host_desktop', instanceId: 'core', sourceId: 'display', sourceKind: 'screen', sourceGeneration: 1n })
+  const { container } = render(<RemoteDesktop client={client} active target={target} />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const video = container.querySelector('video')
+  for (const [reason, label] of [['desktop_session_locked', '等待被控设备解锁'], ['desktop_session_resuming', '正在恢复桌面连接']]) {
+    act(() => fixture.events?.status('paused', reason))
+    expect(video?.parentElement).toHaveAttribute('data-paused', 'true')
+    expect(screen.getByRole('status')).toHaveTextContent(label)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  }
+  act(() => fixture.events?.status('viewing'))
+  expect(container.querySelector('video')).toBe(video)
+  expect(video?.parentElement).not.toHaveAttribute('data-paused')
+})
+
 test('最小化时可直接还原，控制权占用和访问暂停时保留原门禁', async () => {
   const client = desktopClient()
   Object.assign(client, { hostPresentations: new DesktopPresentationPreferences() })

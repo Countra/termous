@@ -1,4 +1,5 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
+import { registerDesktopPermissions } from './desktop-permissions/ipc'
 import { registerCodingAgentFileReferenceIPC } from './coding-agent/fileReferenceIPC'
 import { SkillInstallHistory } from './skills/installHistory'
 import { createSessionSkillTarget } from './skills/sessionTarget'
@@ -2056,6 +2057,18 @@ async function initializeApplication() {
     if (win && !win.isDestroyed()) win.webContents.send(settingsIPCChannels.changed, event)
   })
   registerSettingsIPC({ ipcMain, runtime: desktopSettings, trusted: isTrustedMainIPCEvent })
+  if (process.platform === 'darwin') {
+    registerDesktopPermissions({
+      ipc: ipcMain, shell,
+      trusted: event => {
+        // 同一窗口挂载的其他内容和开发服务器同源的其他入口均不得调用权限管道。
+        if (!win || win.isDestroyed() || event.sender !== win.webContents || !isTrustedMainIPCEvent(event)) return false
+        return !VITE_DEV_SERVER_URL || new URL(event.sender.mainFrame.url).pathname === new URL(VITE_DEV_SERVER_URL).pathname
+      },
+      focused: () => Boolean(win && !win.isDestroyed() && win.isVisible() && win.isFocused()),
+      inspect: (action, input) => coreProcess.desktopPermissions(action, input),
+    })
+  }
   createWindow()
   trayController.initialize()
   void coreProcess.initialize().then(() => {
