@@ -37,7 +37,7 @@
       "readFailed": "无法读取在线设备",
       "refreshFailed": "在线状态更新失败",
       "empty": "暂无可远控设备",
-      "emptyHint": "在要连接的设备上开启远程控制，并保持设备在线。",
+      "emptyHint": "在目标电脑打开「账号 → 设备 → 管理访问范围」，开启「允许远程控制」并保持在线。",
       "manage": "管理设备",
       "refresh": "刷新在线设备",
       "count": "{{count}} 台可连接",
@@ -5939,7 +5939,7 @@
   "settings": {
     "remoteConnectionTitle": "远程控制",
     "remoteConnectionMode": "连接方式",
-    "remoteConnectionHint": "应用于本机发起的新连接。",
+    "remoteConnectionHint": "仅影响本机发起的新连接。要允许其他设备连接本机，请前往「账号 → 设备 → 管理访问范围」。",
     "remoteConnectionAuto": "自动（优先直连）",
     "remoteConnectionRelay": "仅中继",
     "screenAnalysis": {
@@ -8165,8 +8165,8 @@
       },
       "remotePermissions": {
         "title": "指定远控访问范围",
-        "description": "在被控设备开启远程控制。选择「自定义」可按需授权 SSH、文件、桌面和端口转发等资源。使用完全控制前，请核对允许访问的范围。",
-        "fallbackDescription": "登录并完成本机可信授权后，在「设备」中开启远程控制。可选择完全控制，也可自定义允许访问的资源。"
+        "description": "在要连接的电脑上打开「管理访问范围」，确认权限后开启「允许远程控制」。选「自定义」可按需授权 SSH、文件和桌面等资源。",
+        "fallbackDescription": "在目标电脑上登录同一账号，完成设备授权，再到「账号 → 设备 → 管理访问范围」开启「允许远程控制」。"
       },
       "localConnections": {
         "title": "管理被控设备上的本机连接",

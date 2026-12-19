@@ -118,7 +118,15 @@ function AccountWorkspace({ api, settingsGateway, profile, accessCatalogVersion,
     }} items={[
       { key: 'profile', label: label('profile', <UserRound size={15} />), children: panel('profile', <AccountProfile {...profile} email={status.email} />) },
       { key: 'sync', label: label('sync', <Cloud size={15} />), children: panel('sync', <SettingsGatewayContext value={settingsGateway}><AccountSync api={api} status={status} busy={busy} run={run} onOpenSecurity={() => onTabChange('security')} /></SettingsGatewayContext>) },
-      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices', <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''} trusted={status.device_status === 'active'} accessCatalogVersion={accessCatalogVersion} localHostId={localHostId} openLocalConnections={openLocalConnections} location={remoteLocation}>{renderDeviceActions => <AccountDevices api={api} status={status} target={authorizationTarget} focusDevice={remoteLocation?.desktopAccess ? undefined : remoteLocation} onOpenAuthorization={onOpenAuthorization} busy={busy} run={run} renderDeviceActions={renderDeviceActions} />}</RemoteAccountAccess>) },
+      { key: 'devices', label: label('devices', <Laptop size={15} />), children: panel('devices',
+        <RemoteAccountAccess key={status.generation} generation={status.generation} currentDevice={status.device_id ?? ''}
+          trusted={status.device_status === 'active'} active={activeTab === 'devices'} accessCatalogVersion={accessCatalogVersion}
+          localHostId={localHostId} openLocalConnections={openLocalConnections} location={remoteLocation}>
+          {(renderDeviceActions, refreshPresence) => <AccountDevices api={api} status={status} target={authorizationTarget}
+            focusDevice={remoteLocation?.desktopAccess ? undefined : remoteLocation} onOpenAuthorization={onOpenAuthorization}
+            busy={busy} run={run} renderDeviceActions={status.device_status === 'pending' || status.device_status === 'active' ? renderDeviceActions : undefined}
+            onRefreshPresence={refreshPresence} />}
+        </RemoteAccountAccess>) },
       { key: 'security', label: label('security', <ShieldCheck size={15} />), children: panel('security', <AccountSecurity api={api} status={status} active={activeTab === 'security'} busy={busy} run={run} />) },
     ]} />
   </div></FeedbackMessageScope>

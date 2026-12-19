@@ -6,6 +6,7 @@ import type { CloudStatus, RemoteConnectionStatusRow, RemoteDevice, RemoteLaunch
 import { unwrap } from '#entities/remote-control'
 import { WorkspaceEmptyState } from '#shared/ui'
 import { remoteCopy, remoteErrorText } from '../model/copy'
+import { remoteDeviceState } from '../model/remoteDeviceState'
 import { RemoteConnectionDeviceDetails, type DeviceDetailsMode, type DeviceDetailsSelection } from './RemoteConnectionDeviceDetails'
 import styles from './RemoteConnectionDevices.module.scss'
 
@@ -129,8 +130,7 @@ function OnlineDevices({ api, generation, localDeviceId, connections, details, o
   const targets = useMemo(() => {
     const names = new Intl.Collator(language)
     return (devices ?? []).filter(device => device.id !== localDeviceId && !device.local_debug
-      && device.trust === 'active' && device.online === 'online'
-      && device.advertisement?.host_enabled === true && device.advertisement.protocol === 'termous-remote-v1')
+      && remoteDeviceState(device) === 'ready')
       .map(device => ({ device, name: device.name?.trim() || unknownDevice }))
       .sort((left, right) => names.compare(left.name, right.name) || left.device.id.localeCompare(right.device.id))
   }, [devices, language, localDeviceId, unknownDevice])

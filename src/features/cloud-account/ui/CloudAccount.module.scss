@@ -264,15 +264,32 @@
 .device-actions {
   display: flex;
   width: max-content;
+  min-width: 100%;
   align-items: center;
-  gap: 6px;
   white-space: nowrap;
+}
+
+.device-management {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+
+  &:not(:first-child)::before {
+    width: 1px;
+    height: 16px;
+    margin-inline: 12px 4px;
+    background: var(--border);
+    content: '';
+  }
+
+  &:has([data-device-action='delete']:only-child) { margin-inline: auto; }
 }
 
 .device-action:global(.ant-btn) {
   --action-tone: var(--danger);
 
-  gap: 5px;
+  height: 28px;
+  gap: 4px;
   border-radius: 7px;
   padding-inline: 8px;
   font-size: 12px;
@@ -282,12 +299,11 @@
     color: var(--text-secondary);
   }
 
-  &[data-device-action='revoke'] {
-    --action-tone: var(--warning);
+  &[data-device-action='revoke'] { --action-tone: var(--warning); }
 
-    &:enabled {
-      border-color: var(--border);
-    }
+  &[data-device-action='delete'] {
+    width: 28px;
+    padding: 0;
   }
 
   &:enabled:is(:hover, :active) {
@@ -327,23 +343,42 @@
 }
 
 .table-date {
+  display: inline-block;
   color: var(--text-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  text-wrap: balance;
 }
 
-.status-tag:global(.ant-tag) {
-  margin: 0;
+.device-trust {
+  --trust-tone: var(--text-secondary);
+
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   border-radius: 6px;
-  padding-inline: 7px;
-  font-size: 11px;
+  background: color-mix(in srgb, var(--trust-tone) 10%, transparent);
+  padding: 3px 7px;
+  color: color-mix(in srgb, var(--trust-tone) 80%, var(--text-primary));
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 16px;
+  vertical-align: middle;
+  white-space: nowrap;
+
+  &[data-status='active'] { --trust-tone: var(--success); }
+  &[data-status='pending'] { --trust-tone: var(--warning); }
 }
 
 .local-device:global(.ant-tag) {
   flex-shrink: 0;
+  margin: 0;
   border-color: transparent;
+  border-radius: 6px;
   background: var(--accent-soft);
+  padding-inline: 7px;
   color: var(--accent);
+  font-size: 11px;
   font-weight: 600;
 }
 

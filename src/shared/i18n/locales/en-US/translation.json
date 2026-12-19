@@ -37,7 +37,7 @@
       "readFailed": "Could not load online devices",
       "refreshFailed": "Could not refresh device status",
       "empty": "No devices available",
-      "emptyHint": "Keep the device online and turn on remote control there.",
+      "emptyHint": "On the target computer, go to Account → Devices → Manage access. Turn on Allow remote control and stay online.",
       "manage": "Manage devices",
       "refresh": "Refresh online devices",
       "count_one": "{{count}} device available",
@@ -5970,7 +5970,7 @@
   "settings": {
     "remoteConnectionTitle": "Remote control",
     "remoteConnectionMode": "Connection mode",
-    "remoteConnectionHint": "Applies to new connections from this device.",
+    "remoteConnectionHint": "Applies to new outgoing connections. To allow access to this computer, go to Account → Devices → Manage access.",
     "remoteConnectionAuto": "Automatic (prefer direct)",
     "remoteConnectionRelay": "Relay only",
     "screenAnalysis": {
@@ -8204,8 +8204,8 @@
       },
       "remotePermissions": {
         "title": "Choose what others can access",
-        "description": "Enable remote control on the device you want to reach. Use custom access to allow selected SSH, file, desktop or forwarding resources. Review the scope before granting full control.",
-        "fallbackDescription": "Sign in and trust this device, then enable remote control under Devices. Choose full control or allow selected resources."
+        "description": "On the target computer, open Manage access, review permissions and turn on Allow remote control. Choose Custom for selected SSH connections, files and desktops.",
+        "fallbackDescription": "Sign in to the same account on the target computer and authorize it. Go to Account → Devices → Manage access and turn on Allow remote control."
       },
       "localConnections": {
         "title": "Manage local connections",
