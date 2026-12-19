@@ -11,6 +11,7 @@ import { RemoteLocalTransfers } from './files'
 import { RemoteAgentContent } from './agentContent'
 import { RemotePolicyEditorSession } from './policyEditor'
 import { RemoteDisconnectPrompt } from './disconnectPrompt'
+import { windowChrome } from '../platform/windowChrome'
 import { DesktopDiagnosticLog } from './desktopDiagnostics'
 import { DesktopAudioLifecycle } from './desktopAudioLifecycle'
 import { desktopDiagnosticLevel } from '@termous/remote-protocol/desktop-diagnostics'
@@ -365,8 +366,13 @@ export class RemoteControlRuntime {
       existing.window.show(); existing.window.focus(); return
     }
     const appearance = this.options.appearance()
-    const isMac = process.platform === 'darwin'
-    const window = new BrowserWindow({ width: 1220, height: 800, minWidth: 860, minHeight: 560, frame: isMac, titleBarStyle: isMac ? 'hiddenInset' : 'default', show: false, title: `Termous · ${name}`, icon: this.options.icon, autoHideMenuBar: true, backgroundColor: appearance.theme === 'dark' ? '#0f1116' : '#f4f5f7', webPreferences: { preload: this.options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, additionalArguments: this.options.debugMode ? [appDebugModeArgument] : [] } })
+    const window = new BrowserWindow({
+      width: 1220, height: 800, minWidth: 860, minHeight: 560,
+      ...windowChrome(process.platform, 56),
+      show: false, title: `Termous · ${name}`, icon: this.options.icon, autoHideMenuBar: true,
+      backgroundColor: appearance.theme === 'dark' ? '#0f1116' : '#f4f5f7',
+      webPreferences: { preload: this.options.preload, sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, additionalArguments: this.options.debugMode ? [appDebugModeArgument] : [] },
+    })
     const operationId = randomUUID()
     const opening = this.options.core.request<RemoteConnection>('/remote-control/connections', { generation, device_id: deviceId, operation_id: operationId })
     const entry: Entry = {

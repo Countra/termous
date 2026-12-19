@@ -178,6 +178,7 @@ export interface TermousBridge {
 }
 
 export interface TermousUpdateWindowBridge {
+  readonly platform?: string
   cancelDownload(): Promise<UpdateSnapshot>
   check(): Promise<UpdateSnapshot>
   close(reminder?: { choice: 'today' | 'version'; generation: number }): Promise<boolean>

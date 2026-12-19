@@ -1,4 +1,4 @@
-import { Menu, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
+import { Menu, nativeImage, Tray, type BrowserWindow, type MenuItemConstructorOptions } from 'electron'
 import { existsSync } from 'node:fs'
 import type {
   TrayCommand,
@@ -9,6 +9,7 @@ import type {
 } from '#common/contracts'
 
 type TrayLanguage = TrayMenuContract['language']
+const macTraySize = 16
 
 export type TrayMenuState = {
   language?: TrayMenuContract['language']
@@ -24,6 +25,7 @@ export type {
 
 interface TermousTrayControllerOptions {
   appName: string
+  macTemplatePath: string
   iconCandidates: string[]
   getWindow: () => BrowserWindow | null | undefined
   showMainWindow: () => void
@@ -79,11 +81,11 @@ export class TermousTrayController {
     if (this.tray) {
       return true
     }
-    const iconPath = this.resolveIconPath()
-    if (!iconPath) {
+    const icon = this.resolveIcon()
+    if (!icon) {
       return false
     }
-    this.tray = new Tray(iconPath)
+    this.tray = new Tray(icon)
     this.tray.setToolTip(this.options.appName)
     this.tray.on('click', () => {
       this.options.showMainWindow()
@@ -206,8 +208,25 @@ export class TermousTrayController {
       : 0
   }
 
-  private resolveIconPath() {
-    return this.options.iconCandidates.find((candidate) => existsSync(candidate)) ?? null
+  private resolveIcon() {
+    if (process.platform !== 'darwin') {
+      return this.options.iconCandidates.find((candidate) => existsSync(candidate)) ?? null
+    }
+    // 保留 Template 和同名 @2x 文件，由 AppKit 按菜单栏背景和屏幕密度绘制。
+    const template = nativeImage.createFromPath(this.options.macTemplatePath)
+    const size = template.getSize()
+    if (size.width === macTraySize && size.height === macTraySize) {
+      template.setTemplateImage(true)
+      return template
+    }
+    // 模板缺失或被错误替换时，限制备用图标的尺寸，避免撑开菜单栏。
+    for (const path of new Set(this.options.iconCandidates)) {
+      const image = nativeImage.createFromPath(path)
+      if (image.isEmpty()) continue
+      const resized = image.resize({ width: macTraySize, height: macTraySize, quality: 'best' })
+      if (!resized.isEmpty()) return resized
+    }
+    return null
   }
 
   private normalizeLanguage(language: TrayMenuState['language']) {

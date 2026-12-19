@@ -114,6 +114,7 @@ test('开发更新窗口不会访问外部下载页或进入真实安装路径',
   )
   assert.ok(simulation)
 
+  assert.equal(simulation.updateWindowBridge.platform, simulation.buildInfo.platform)
   assert.deepEqual(await simulation.updateWindowBridge.getApplicationInfo(), {
     product_name: 'Termous',
     version: '0.0.1',

@@ -29,7 +29,7 @@
     -webkit-app-region: drag;
   }
 
-  &[data-window-chrome="macos"] { padding-left: 82px; }
+  &[data-window-chrome="macos"] { padding-left: var(--macos-controls-inset); }
 }
 
 .header-actions,

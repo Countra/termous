@@ -142,7 +142,10 @@ export function AppShell({
   }
 
   return (
-    <div className={`${styles['app-shell']} ${sidebarCollapsed ? styles['is-collapsed'] : ''}`}>
+    <div
+      className={`${styles['app-shell']} ${sidebarCollapsed ? styles['is-collapsed'] : ''}`}
+      data-window-chrome={platform === 'darwin' ? 'macos' : undefined}
+    >
       <aside className={styles.sidebar} aria-label="Primary">
         <div className={styles['brand-row']}>
           <div className={styles['brand-mark']} aria-hidden="true">

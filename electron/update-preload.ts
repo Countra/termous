@@ -9,6 +9,7 @@ import type {
 export type { TermousUpdateWindowBridge } from '#common/contracts'
 
 const bridge = {
+  platform: process.platform,
   getBootstrap: () => ipcRenderer.invoke('app-update:window-bootstrap'),
   getState: () => ipcRenderer.invoke('app-update:get-state'),
   getApplicationInfo: () => ipcRenderer.invoke('app-update:get-application-info'),

@@ -154,12 +154,13 @@ export function createDevelopmentUpdateSimulation(
     return Promise.resolve(Boolean(opened))
   }
 
+  const platform = readDevelopmentUpdatePlatform()
   const simulation: DevelopmentUpdateSimulation = {
     buildInfo: {
       product_name: 'Termous',
       version: '0.0.1',
       core_version: '0.0.1-simulation',
-      platform: readDevelopmentUpdatePlatform(),
+      platform,
       arch: 'x64',
       packaged: false,
       channel: 'development',
@@ -173,6 +174,7 @@ export function createDevelopmentUpdateSimulation(
       openWindow: openUpdateWindow,
     },
     updateWindowBridge: {
+      platform,
       getBootstrap: () => Promise.resolve(getBootstrap()),
       getState: () => Promise.resolve(store.getSnapshot()),
       getApplicationInfo: () => Promise.resolve({

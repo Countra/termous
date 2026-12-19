@@ -111,10 +111,14 @@ test('旧会话按配置定位被控端连接，明确指定其他主机时不�
   expect(local).toBeVisible()
 })
 
-test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗口状态', async () => {
+test.each(['darwin', 'win32', 'linux', undefined])('独立远控窗口按平台展示窗口按钮并按顶栏高度避让通知（%s）', async platform => {
   await changeLanguage('zh-CN')
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
   const bridge = {
+    windowControls: platform && {
+      isMaximized: async () => ({ ok: true, value: false }),
+      onMaximizeState: () => () => {},
+    },
     connection: async () => ({ ok: true, value: connection }),
     request: async () => ({ ok: true, value: { inventory: {} } }),
     subscribe: () => () => {},
@@ -135,9 +139,12 @@ test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗�
   })
 
   try {
-    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ platform, generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
     await screen.findByRole('heading', { name: '远程工作台' })
     const header = screen.getByRole('button', { name: '连接详情' }).closest('header')!
+    const custom = platform === 'win32' || platform === 'linux'
+    expect(header.dataset.windowChrome).toBe(custom ? 'custom' : platform === 'darwin' ? 'macos' : undefined)
+    expect(Boolean(within(header).queryByRole('group', { name: '窗口控制' }))).toBe(custom)
     const heightProperty = '--notification-header-height'
     expect(document.body.dataset.termousRemoteSurface).toBe('true')
     expect(document.body.style.getPropertyValue(heightProperty)).toBe('56px')

@@ -10,19 +10,48 @@ import { AppShell } from './AppShell'
 import { TopbarConnectionButton } from './TopbarConnectionButton'
 
 const openAbout = vi.hoisted(() => vi.fn(async () => undefined))
+const bridge = vi.hoisted(() => vi.fn<() => unknown>(() => null))
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
 vi.mock('#shared/bridge', () => ({
-  getTermousBridge: () => null,
+  getTermousBridge: bridge,
 }))
 
 vi.mock('#features/update', () => ({
   BrandVersionControl: () => null,
   useOpenUpdateWindow: () => ({ opening: false, open: openAbout }),
 }))
+
+test.each(['darwin', 'win32', 'linux'])('%s 侧栏切换后仍使用对应的窗口按钮', (platform) => {
+  bridge.mockReturnValue({
+    platform,
+    windowControls: { isMaximized: async () => false, onMaximizeState: () => () => {} },
+  })
+  try {
+    const shell = (collapsed: boolean) => (
+      <AntdApp>
+        <AppShell page="workbench" appVersion="1.3.1" sidebarCollapsed={collapsed} actionBusy={false}
+          onNavigate={vi.fn()} onOpenConnectionLauncher={vi.fn()} onOpenLocalTerminal={vi.fn()}
+          onOpenProductTour={vi.fn()} onToggleSidebar={vi.fn()}>
+          <div />
+        </AppShell>
+      </AntdApp>
+    )
+    const { rerender } = render(shell(false))
+    for (const collapsed of [false, true]) {
+      if (collapsed) rerender(shell(true))
+      const sidebar = screen.getByRole('complementary', { name: 'Primary' })
+      expect(Boolean(sidebar.closest('[data-window-chrome="macos"]'))).toBe(platform === 'darwin')
+      expect(Boolean(screen.queryByRole('button', { name: 'app.close' }))).toBe(platform !== 'darwin')
+      expect(screen.getByRole('button', { name: collapsed ? 'app.expand' : 'app.collapse' })).toBeEnabled()
+    }
+  } finally {
+    bridge.mockReset()
+  }
+})
 
 test('远程桌面页主连接按钮与主机连接菜单共用主机入口', async () => {
   const user = userEvent.setup()

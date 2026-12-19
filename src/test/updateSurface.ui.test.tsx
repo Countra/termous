@@ -95,6 +95,20 @@ function updateBridge() {
 }
 
 describe('独立更新 Surface 合同', () => {
+  it.each(['darwin', 'win32', 'linux'])('%s 首次渲染按窗口宿主选择标题栏按钮', async platform => {
+    testState.bridge = { ...updateBridge().bridge, platform }
+    const view = render(<UpdateWindowRoot />)
+    try {
+      const actions = () => view.container.querySelectorAll('header button').length
+      expect(actions()).toBe(platform === 'darwin' ? 0 : 2)
+      await screen.findByRole('heading', { name: '有可用更新' })
+      expect(actions()).toBe(platform === 'darwin' ? 0 : 2)
+    } finally {
+      view.unmount()
+      testState.bridge = null
+    }
+  })
+
   it.each([['今日不再提醒', 'today'], ['忽略此版本', 'version']])('选择%s只保存提醒，不触发下载', async (label, choice) => {
     const { bridge } = updateBridge()
     testState.bridge = bridge

@@ -21,7 +21,7 @@
 }
 
 .update-window-root.is-macos .update-window-titlebar {
-  padding-left: 82px;
+  padding-left: var(--macos-controls-inset);
 }
 
 .update-window-title {

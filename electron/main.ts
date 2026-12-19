@@ -82,6 +82,7 @@ import { createReleaseEngine } from './releases/engine'
 import { cloudOrigin } from './releases/client'
 import { openExternalUrl, type ExternalUrlOpenResult } from './externalUrl'
 import { TermousTrayController } from './tray'
+import { windowChrome } from './platform/windowChrome'
 import { ApplicationUpdateRuntime } from './updateRuntime'
 import {
   UpdateOperationError,
@@ -228,6 +229,7 @@ const terminalCompletionRuntime = new TerminalCompletionRuntime({
 })
 const trayController = new TermousTrayController({
   appName: APP_NAME,
+  macTemplatePath: path.join(process.env.VITE_PUBLIC, 'termousTemplate.png'),
   iconCandidates: [TRAY_ICON, APP_ICON],
   getWindow: () => win,
   showMainWindow,
@@ -1191,7 +1193,6 @@ function createWindow() {
   if (exitCoordinator.isApplicationExiting()) {
     return
   }
-  const isMac = process.platform === 'darwin'
   mainWindowReady = false
   win = new BrowserWindow({
     width: 1440,
@@ -1199,8 +1200,7 @@ function createWindow() {
     minWidth: 1180,
     minHeight: 760,
     useContentSize: true,
-    frame: isMac,
-    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    ...windowChrome(process.platform),
     autoHideMenuBar: true,
     backgroundColor: appTheme === 'dark' ? '#0f1116' : '#f4f5f7',
     title: APP_NAME,
