@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Run, Script } from '#entities/desktop-workflow'
 import { isRunActive } from '../../model/messages'
+import type { RunPagination } from '../../model/useRemoteWorkflowData'
 import { WorkflowRunList } from './WorkflowRunList'
 import { WorkflowScriptList } from './WorkflowScriptList'
 import styles from './WorkflowCatalog.module.scss'
@@ -13,6 +14,7 @@ interface Props {
   id?: string
   scripts: Script[]
   runs: Run[]
+  pagination?: RunPagination
   view: 'scripts' | 'runs'
   selectedScript?: string
   loadingScriptID?: string
@@ -20,7 +22,7 @@ interface Props {
   active?: boolean
   busy: boolean
   loading: boolean
-  onCreate: () => void
+  onCreate?: () => void
   onSelectScript: (id: string) => void
   onSelectRun: (id: string) => void
   onRefresh: () => void
@@ -75,7 +77,7 @@ export function WorkflowCatalog(props: Props) {
           aria-label={t('desktopWorkflow.expandLibrary')} onClick={toggleLibrary} />
       </Tooltip>
       <span className={styles['rail-divider']} />
-      <Tooltip title={createLabel} placement="right"><Button type="text" aria-label={createLabel} disabled={props.busy} icon={<Plus size={18} />} onClick={props.onCreate} /></Tooltip>
+      {props.onCreate && <Tooltip title={createLabel} placement="right"><Button type="text" aria-label={createLabel} disabled={props.busy} icon={<Plus size={18} />} onClick={props.onCreate} /></Tooltip>}
     </div>
     <div id={contentId} className={styles.expanded} hidden={props.collapsed}>
       <header className={styles.header}>
@@ -86,7 +88,7 @@ export function WorkflowCatalog(props: Props) {
           </Tooltip>
           <h2 className={styles.title}>{heading}</h2>
         </div>
-        {!history && <Button type="primary" size="small" icon={<Plus size={15} />} className={styles.create}
+        {!history && props.onCreate && <Button type="primary" size="small" icon={<Plus size={15} />} className={styles.create}
           aria-label={createLabel} disabled={props.busy} onClick={props.onCreate}>{t('desktopWorkflow.create')}</Button>}
       </header>
       <div className={styles.tools}>
@@ -119,6 +121,8 @@ export function WorkflowCatalog(props: Props) {
           {!awaitingCatalog && count === 0 && <div className={styles.empty} role="status">{query && <Search size={20} aria-hidden />}
             <span>{t(query ? 'desktopWorkflow.noResults' : history ? 'desktopWorkflow.noRuns' : 'desktopWorkflow.noWorkflows')}</span>
           </div>}
+          {history && props.pagination && <Button type="text" block loading={props.pagination.loading}
+            onClick={props.pagination.load}>{t(props.pagination.failed ? 'desktopWorkflow.remote.retryEarlier' : 'desktopWorkflow.remote.earlier')}</Button>}
         </div>
       </div>
     </div>

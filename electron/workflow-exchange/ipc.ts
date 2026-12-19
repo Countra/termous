@@ -1,25 +1,27 @@
 import { dialog, shell, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from 'electron'
 import type { AppConfig, AppLanguage, DetachedConnection, WorkflowFileProgress, WorkflowFileResponse } from '#common/contracts'
-import { isWorkflowFileRequest, isWorkflowExportLocationRequest, workflowExchangeChannels as channels } from '#common/contracts'
+import { isWorkflowFileRequest, isWorkflowExportLocationRequest, remoteWorkflowExchangeChannels, workflowExchangeChannels } from '#common/contracts'
+import type { RemoteExchange } from './remote.ts'
 import { ExchangeCore } from './core.ts'
 import { importFile } from './import.ts'
 import { exportFile } from './export.ts'
 import { ExchangeFailure } from './files.ts'
 import { ExportLocations } from './export-locations.ts'
 
-interface Options {
+type Options = {
   ipc: IpcMain
-  config: () => Promise<AppConfig>
   trusted: (event: IpcMainInvokeEvent) => boolean
-  owner: (origin?: DetachedConnection) => BrowserWindow | undefined
+  owner: (origin: DetachedConnection | undefined, event: IpcMainInvokeEvent) => BrowserWindow | undefined
   language: () => AppLanguage
-}
+} & ({ remote?: undefined; config: () => Promise<AppConfig> } |
+  { remote: (event: IpcMainInvokeEvent, connectionId: unknown) => Promise<{ core: RemoteExchange; deviceName: string }> })
 export function registerWorkflowExchange(options: Options) {
+  const channels = options.remote ? remoteWorkflowExchangeChannels : workflowExchangeChannels
   const operations = new Map<string, { sender: number; abort: AbortController }>()
   const locations = new ExportLocations(directory => shell.openPath(directory))
   options.ipc.handle(channels.openDirectory, async (event, value: unknown): Promise<WorkflowFileResponse> => {
     if (!options.trusted(event) || !isWorkflowExportLocationRequest(value)) return { error: { code: 'workflow_exchange_sender_denied', message: '导出目录请求无效' } }
-    const owner = options.owner(value.origin)
+    const owner = options.owner(value.origin, event)
     if (!owner || owner.isDestroyed()) return { error: { code: 'workflow_exchange_sender_denied', message: '导出窗口已失效' } }
     try { await locations.open(event.sender.id, value.location_id); return {} }
     catch (error) {
@@ -27,9 +29,9 @@ export function registerWorkflowExchange(options: Options) {
       return { error: { code, message: code } }
     }
   })
-  options.ipc.handle(channels.run, async (event, value: unknown): Promise<WorkflowFileResponse> => {
+  options.ipc.handle(channels.run, async (event, value: unknown, connectionId?: unknown): Promise<WorkflowFileResponse> => {
     if (!options.trusted(event) || !isWorkflowFileRequest(value)) return { error: { code: 'workflow_exchange_sender_denied', message: '工作流文件请求无效' } }
-    const owner = options.owner(value.origin)
+    const owner = options.owner(value.origin, event)
     if (!owner || owner.isDestroyed() || operations.has(value.operation_id) || operations.size >= 4) return { error: { code: 'desktop_workflow_exchange_busy', message: '工作流文件操作暂不可用' } }
     const abort = new AbortController(); operations.set(value.operation_id, { sender: event.sender.id, abort })
     const closed = () => abort.abort()
@@ -45,13 +47,15 @@ export function registerWorkflowExchange(options: Options) {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const zh = options.language() === 'zh-CN'; emit({ phase: 'selecting' })
+      const remote = await options.remote?.(event, connectionId)
+      const suffix = remote ? ' · ' + remote.deviceName : ''
       let selected: string | undefined
       if (value.kind === 'import') {
-        const choice = await dialog.showOpenDialog(owner, { title: zh ? '导入流程' : 'Import workflow', properties: ['openFile'], filters: [{ name: 'Workflow', extensions: ['zip', 'json'] }] })
+        const choice = await dialog.showOpenDialog(owner, { title: (zh ? '导入流程' : 'Import workflow') + suffix, properties: ['openFile'], filters: [{ name: 'Workflow', extensions: ['zip', 'json'] }] })
         selected = choice.canceled ? undefined : choice.filePaths[0]
       } else {
         const directory = value.layout === 'directory'
-        const choice = await dialog.showSaveDialog(owner, { title: zh ? (directory ? '导出到新目录' : '导出流程') : (directory ? 'Export to a new directory' : 'Export workflow'),
+        const choice = await dialog.showSaveDialog(owner, { title: (zh ? (directory ? '导出到新目录' : '导出流程') : (directory ? 'Export to a new directory' : 'Export workflow')) + suffix,
           defaultPath: directory ? 'workflow.termous-workflow' : value.layout === 'zip' ? 'workflow.termous-workflow.zip' : 'workflow.json',
           filters: directory ? undefined : [{ name: 'Workflow', extensions: [value.layout === 'zip' ? 'zip' : 'json'] }], properties: ['showOverwriteConfirmation'],
         })
@@ -59,7 +63,7 @@ export function registerWorkflowExchange(options: Options) {
       }
       if (!selected || abort.signal.aborted) return { canceled: true }
       timer = setTimeout(() => abort.abort(new ExchangeFailure('desktop_workflow_exchange_timeout')), 5 * 60_000)
-      const core = new ExchangeCore(await options.config())
+      const core = options.remote ? remote!.core : new ExchangeCore(await options.config())
       if (value.kind === 'import') {
         const id = await importFile(core, selected, abort.signal, (bytes, total) => emit({ phase: bytes === total ? 'validating' : 'transferring', transferred_bytes: bytes, total_bytes: total }))
         if (abort.signal.aborted) { await core.release('imports', id); return { canceled: true } }

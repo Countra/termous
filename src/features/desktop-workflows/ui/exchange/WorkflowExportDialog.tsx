@@ -15,15 +15,15 @@ const formats = [
   { value: 'json', icon: FileJson, extension: '.json' },
 ] as const
 
-export function WorkflowExportDialog({ name, revision, definition, onExport, onClose }: {
-  name: string; revision: number; definition: Definition
+export function WorkflowExportDialog({ remote, name, revision, definition, onExport, onClose }: {
+  name: string; revision: number; definition: Definition; remote?: boolean
   onExport: (layout: WorkflowExportLayout) => void; onClose: () => void
 }) {
   const { t } = useTranslation()
   const [layout, setLayout] = useState<WorkflowExportLayout>('zip')
   const summary = workflowSummary(definition)
   return <Modal open centered width={760} className={shell.dialog} title={<div className={shell.heading}>
-    <span className={shell['heading-icon']}><FileOutput size={21} /></span><div><h2>{t('desktopWorkflow.exchange.export')}</h2><p>{t('desktopWorkflow.exchange.exportIntro')}</p></div>
+    <span className={shell['heading-icon']}><FileOutput size={21} /></span><div><h2>{t('desktopWorkflow.exchange.export')}</h2><p>{t(remote ? 'desktopWorkflow.remote.exportIntro' : 'desktopWorkflow.exchange.exportIntro')}</p></div>
   </div>} onCancel={onClose} footer={<div className={shell.footer}>
     <div><Button onClick={onClose}>{t('app.cancel')}</Button>
       <Button type="primary" icon={<ArrowRight size={15} />} iconPlacement="end" onClick={() => onExport(layout)}>{t('desktopWorkflow.exchange.chooseLocation')}</Button></div>

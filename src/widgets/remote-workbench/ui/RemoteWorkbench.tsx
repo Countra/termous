@@ -17,6 +17,8 @@ import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
 import { RemoteSidebarNavigation, type RemoteWorkbenchTool, type RemoteWorkbenchView } from './RemoteSidebarNavigation'
 import { RemoteWorkbenchSidebar } from './RemoteWorkbenchSidebar'
+import { RemoteWorkflowWorkspace, type RemoteWorkflowMemory } from '#features/desktop-workflows'
+import { automationCapability } from '#common/remote-automation'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
 import { forwardingCapability } from '../model/forwarding'
 import { RemoteForwarding } from './RemoteForwarding'
@@ -82,6 +84,11 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const copy = remoteCopy(bootstrap.language)
   const [client, setClient] = useState<RemoteClient>()
   const [connection, setConnection] = useState<RemoteConnection>()
+  const automationScope = useMemo(() => ({
+    key: JSON.stringify([bootstrap.accountScope, bootstrap.generation, bootstrap.deviceId]),
+    memory: {} as RemoteWorkflowMemory,
+  }), [bootstrap.accountScope, bootstrap.generation, bootstrap.deviceId])
+  const automationMemory = automationScope.memory
   const [inventory, setInventory] = useState<Inventory>()
   const [forwardingAccessChecking, setForwardingAccessChecking] = useState(false)
   const [snippetAccessChecking, setSnippetAccessChecking] = useState(false)
@@ -186,6 +193,9 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         setInventory(value)
         setForwardingAccessChecking(false)
         setSnippetAccessChecking(false)
+        if (value.automation !== 'manage' && value.automation !== 'run') {
+          setView(previous => previous === 'automation' ? 'overview' : previous)
+        }
         if (value.snippetAccess !== 'read' && value.snippetAccess !== 'manage') {
           setView(previous => previous === 'snippets' ? 'overview' : previous)
         }
@@ -378,8 +388,17 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     agent: Boolean(renderAgent),
     notes: notesAvailable,
     snippets: snippetsGranted,
+    automation: connection?.capabilities?.includes(automationCapability) === true &&
+      (inventory?.automation === 'manage' || inventory?.automation === 'run'),
     forwarding: forwardingAvailable,
   }
+  useEffect(() => {
+    if (ready && inventory && inventory.automation !== 'manage') automationMemory.draft = undefined
+    if (ready && inventory && !availableTools.automation) {
+      automationMemory.run = undefined
+      automationMemory.pending = undefined
+    }
+  }, [ready, inventory, automationMemory, availableTools.automation])
   const activeView = view === 'overview' || view === 'session' || availableTools[view] ? view : 'overview'
   const forwardingActive = activeView === 'forwarding' && !closed
   const notesActive = activeView === 'notes' && !closed
@@ -469,6 +488,15 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
         {ready && client && snippetsGranted && !snippetAccessChecking && visitedTools.has('snippets') && <RemoteSnippetsWorkspace
           key={[client.connection.id, client.connection.scope.generation, inventory?.revision].join(':')}
           client={client} copy={copy} deviceName={bootstrap.deviceName} active={snippetsActive} manage={inventory?.snippetAccess === 'manage'} />}
+        {activeView === 'automation' && !closed && (ready && client && inventory ? <RemoteWorkflowWorkspace
+          key={[automationScope.key, client.connection.id, client.connection.scope.generation, inventory.automation, inventory.revision].join(':')}
+          client={client} inventory={inventory} deviceName={bootstrap.deviceName} memory={automationMemory}
+          onViewDesktop={id => {
+            const session = inventory.sessions.find(item => item.kind === 'desktop' && item.id === id &&
+              !['closed', 'stopping', 'failed'].includes(item.state))
+            if (!session) throw new RemoteError('remote_resource_changed')
+            open(session)
+          }} /> : <div className={styles.loading} role="status"><Spin />{copy.loadingResources}</div>)}
         {forwardingActive && forwardingAccessChecking && <div className={styles.loading} role="status"><Spin size="large" />{copy.loadingResources}</div>}
         {client && inventory && forwardingAvailable && !forwardingAccessChecking && visitedTools.has('forwarding') && !closed && <RemoteForwarding
           key={`${client.connection.id}:${client.connection.scope.generation}:${inventory.revision}`} client={client} deviceName={bootstrap.deviceName}
@@ -476,7 +504,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           onTaskIntentHandled={() => setForwardingTask(undefined)}
           active={forwardingActive} connected={ready} policyRevision={inventory.revision} copy={copy} />}
         {client && visitedTools.has('agent') && renderAgent && !closed ? <div className={styles['agent-surface']} hidden={activeView !== 'agent'}>{renderAgent(client, activeView === 'agent', quote)}</div> : null}
-        {forwardingActive || notesActive || snippetsActive ? null : activeView === 'coding' && (ready || codingRecovering) && client ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : activeView === 'agent' && !closed ? null : closed ? <div className={styles.empty}>
+        {forwardingActive || notesActive || snippetsActive || activeView === 'automation' && !closed ? null : activeView === 'coding' && (ready || codingRecovering) && client ? <RemoteCodingWorkspace key={JSON.stringify([bootstrap.generation, client.connection.id])} client={client} accountScope={bootstrap.generation} /> : activeView === 'agent' && !closed ? null : closed ? <div className={styles.empty}>
           <span className={styles['empty-icon']} data-failed={Boolean(connectionError)}>{connectionError ? <CircleAlert size={28} /> : <Unplug size={28} />}</span><h1>{connectionError ? copy.connectionFailed : copy.disconnected}</h1><p role={connectionError ? 'alert' : undefined}>{connectionError ? remoteErrorText(copy, connectionError) : copy.disconnectHint}</p>
           <Button type="primary" icon={<RefreshCw size={15} />} loading={connecting} onClick={reconnect}>{copy.reconnect}</Button>
         </div> : !client || connecting && !inventory ? <div className={styles.loading}>

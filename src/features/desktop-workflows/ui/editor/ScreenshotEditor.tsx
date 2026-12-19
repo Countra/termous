@@ -24,7 +24,7 @@ import { PreviewStepButton, type PreviewStepSettings } from './PreviewStepButton
 import { usePreviewStepExecution } from './usePreviewStepExecution'
 
 interface Props {
-  hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void
+  remote?: boolean; hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void
   analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void
   enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean
   target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void
@@ -38,7 +38,7 @@ interface Props {
 
 const windowMinimizedCode = 'desktop_capture_window_minimized'
 
-export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
+export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
   onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
   headerActions, headerStart, headerEnd, shortcutScope, stepExecution }: Props) {
   const { t } = useTranslation()
@@ -309,7 +309,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
     <header className={styles['screen-toolbar']}>
       {headerStart || <Monitor size={16} className={styles['screen-icon']} aria-hidden />}
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
-        : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
+        : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t(remote ? 'desktopWorkflow.remote.host' : 'hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
       <Tooltip title={<>{t('desktopWorkflow.refresh')}{!!refreshBindings?.length && <kbd className={styles['refresh-shortcut']}>{refreshBindings.join(' / ')}</kbd>}</>}>
         <Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!canRefresh} onClick={() => refreshScreenshot()} />
       </Tooltip>
@@ -369,7 +369,7 @@ export function ScreenshotEditor({ hostSources = [], slot: externalSlot, onSlotC
           <strong>{t(fixedWindow ? 'desktopWorkflow.elements.preview' : 'desktopWorkflow.screenPreview')}</strong>
           {!minimized && <p>{t(fixedWindow
             ? busy ? 'desktopWorkflow.windows.capturingPreview' : 'desktopWorkflow.windows.screenshotUnavailable'
-            : 'desktopWorkflow.previewHint')}</p>}
+            : remote ? 'desktopWorkflow.remote.previewHint' : 'desktopWorkflow.previewHint')}</p>}
         </div>
       </div>}
     {currentOCR && <OCRPreviewPanel observation={currentOCR.observation} spans={ocrSpans} selected={selectedOCR} disabled={busy} bound={ocrBound} onSelect={selectOCR} />}

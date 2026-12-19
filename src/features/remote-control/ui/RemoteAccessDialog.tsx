@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button, Grid, Modal, Popconfirm, Skeleton, Switch, Tabs } from 'antd'
-import { Bot, FileCode2, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck } from 'lucide-react'
+import { Bot, FileCode2, Folder, Monitor, PanelsTopLeft, RotateCw, Route, Server, Settings2, ShieldCheck, Workflow } from 'lucide-react'
 import type { RemotePolicy, RemotePolicyChange } from '#common/contracts'
 import { DesktopPermissions } from './DesktopPermissions'
 import { modalSurfaceStyles, termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
@@ -12,7 +12,7 @@ import { RemoteAccessHelp } from './RemoteAccessHelp'
 import { RemoteAccessModeControl } from './RemoteAccessModeControl'
 import { RemoteAccessFeedback } from './RemoteAccessFeedback'
 import { RemoteCodingAccess } from './RemoteCodingAccess'
-import { RemoteAgentAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel, RemoteSnippetAccessPanel } from './RemoteAccessPanels'
+import { RemoteAgentAccessPanel, RemoteAutomationAccessPanel, RemoteDesktopAccessPanel, RemoteFolderAccessPanel, RemoteHostAccessPanel, RemoteSnippetAccessPanel } from './RemoteAccessPanels'
 import { RemoteForwardingAccessPanel, RemoteHostConnectionsPanel } from './RemoteProfileAccessPanel'
 import { useTranslation } from 'react-i18next'
 
@@ -106,6 +106,10 @@ export function RemoteAccessDialog({ hostDesktopAccesses, focusDesktopAccess, co
               change={(observe, control, secure_capture, secure_control) => change({ kind: 'host_desktop', host_desktop: { observe, control, secure_capture, secure_control } })} />
             {open && activeTab === 'host-desktop' && <DesktopPermissions />}
             {hostDesktopAccesses}</> },
+          ...(policy.automation_access !== undefined ? [{ key: 'automation', label: label(<Workflow size={16} aria-hidden="true" />, t('desktopWorkflow.remote.title')),
+            children: <RemoteAutomationAccessPanel access={full ? 'manage' : policy.automation_access} full={full}
+              disabled={inactive || full || pending.has('mode') || pending.has('enabled') || pending.has('automation')}
+              onChange={automation_access => change({ kind: 'automation', automation_access })} /> }] : []),
           { key: 'folders', label: label(<Folder size={16} aria-hidden="true" />, copy.allowedFolders, policy.directories?.length ?? 0),
             children: <RemoteFolderAccessPanel copy={copy} directories={policy.directories ?? []} full={full} disabled={inactive} pending={pending} picking={picking}
               onDirectory={(write, id) => id ? change({ kind: 'directory_remove', directory_id: id }) : onDirectory(write)} /> },

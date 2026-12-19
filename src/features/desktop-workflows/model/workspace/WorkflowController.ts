@@ -11,6 +11,9 @@ import { workflowFailure, type WorkflowActions, type WorkflowEnvironment, type W
 import type { WorkflowMediaGateway } from './types'
 import { readWorkflowLayoutPreferences, saveWorkflowLayoutPreferences } from './workflowLayoutPreferences'
 
+// 草稿修改和另存都会生成新对象。仅原草稿重试（含重连）复用请求号，不缓存表单或凭据。
+const remoteSaveRequests = new WeakMap<NonNullable<WorkflowState['draft']>, string>()
+
 export class WorkflowController {
   private state: WorkflowState = { dirty: false, view: 'scripts', busy: false,
     presentation: { propertiesVisible: true, ...readWorkflowLayoutPreferences(), queries: { scripts: '', runs: '' }, runFilter: 'all' } }
@@ -61,7 +64,7 @@ export class WorkflowController {
       restorePreviewWindow: gateway.restorePreviewWindow?.bind(gateway),
       executePreviewStep: gateway.executePreviewStep && (async (id, input, signal) => {
         signal?.throwIfAborted()
-        if (input.step.kind === 'window.activate') await prepareWorkflowForeground()
+        if (!gateway.remote && input.step.kind === 'window.activate') await prepareWorkflowForeground()
         signal?.throwIfAborted()
         return gateway.executePreviewStep!(id, input, signal)
       }),
@@ -95,6 +98,10 @@ export class WorkflowController {
       return
     }
     this.publish()
+  }
+  restoreRemoteDraft(draft: WorkflowState['draft']) {
+    if (!this.gateway.remote?.manage || !draft || this.state.draft) return
+    this.update({ draft, dirty: true })
   }
   configure(environment: WorkflowEnvironment, data: typeof this.data) {
     this.environment = environment; this.execution.environment = environment; this.data = data; this.publish()
@@ -174,8 +181,11 @@ export class WorkflowController {
       if (!draft) return
       const edits = this.edits
       await this.work(async () => {
-        const script = await this.gateway.save(draft.script?.id, { expected_revision: draft.script?.revision ?? 0,
-          name: draft.name, description: draft.description, tags: draft.tags, definition: draft.definition })
+        const input = { expected_revision: draft.script?.revision ?? 0,
+          name: draft.name, description: draft.description, tags: draft.tags, definition: draft.definition }
+        const requestID = this.gateway.remote ? remoteSaveRequests.get(draft) ?? crypto.randomUUID() : undefined
+        if (requestID) remoteSaveRequests.set(draft, requestID)
+        const script = requestID ? await this.gateway.save(draft.script?.id, input, requestID) : await this.gateway.save(draft.script?.id, input)
         // 保存期间模板上传仍可能完成，只更新版本信息，保留之后的草稿修改。
         if (this.state.draft?.editingID === draft.editingID) this.update({ draft: { ...this.state.draft, script }, dirty: this.edits !== edits })
         this.reload()

@@ -1,7 +1,7 @@
 import { Alert, Button, Form, Input, Modal, Space } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { DesktopAutomationBootstrap, DesktopAutomationBridge } from '#common/contracts'
+import type { DesktopAutomationBootstrap, DesktopAutomationBridge, DesktopAutomationChallenge } from '#common/contracts'
 import { VncViewerAdapter, type VncCredentials, type VncCredentialType } from '../runtime/protocols/vnc/noVncAdapter.ts'
 import { AutomationPointerState } from '../runtime/core/automationPointerState.ts'
 import styles from './HostedVncViewer.module.scss'
@@ -17,6 +17,7 @@ export function HostedVncViewer({ bootstrap, bridge }: { bootstrap: DesktopAutom
   useEffect(() => {
     const controller = new AbortController()
     let disposed = false
+    let challengeSequence = 0
     let savedAttempted = false
     let current: VncViewerAdapter | null = null
     const pointer = new AutomationPointerState(bootstrap.host.session_id, bootstrap.host.generation)
@@ -25,11 +26,25 @@ export function HostedVncViewer({ bootstrap, bridge }: { bootstrap: DesktopAutom
     void bridge.pointer?.().then(event => { if (!disposed && event) pointer.publish(event, false) }).catch(() => { /* 初始投影不可用时等待后续视觉事件，不影响执行。 */ })
     const fail = () => {
       if (disposed) return
+      challengeSequence++
       setFailure(true)
       void bridge.state('failed').catch(() => { if (!disposed) setFailure(true) })
     }
+    const askRemote = async (challenge: DesktopAutomationChallenge) => {
+      const sequence = ++challengeSequence
+      try {
+        const { accept, ...credentials } = await bridge.challenge(challenge)
+        if (disposed || sequence !== challengeSequence) return
+        if (!accept) { current?.disconnect(); fail(); return }
+        if (challenge.kind === 'verification') current?.approveServer()
+        else current?.sendCredentials(credentials)
+      } catch {
+        if (!disposed && sequence === challengeSequence) fail()
+      }
+    }
     const prompt = (types: VncCredentialType[]) => {
       if (disposed) return
+      if (bootstrap.remoteAutomation) { void askRemote({ kind: 'credentials', fields: types }); return }
       setFields(types)
       void bridge.state('waiting_user_action').catch(fail)
     }
@@ -41,15 +56,24 @@ export function HostedVncViewer({ bootstrap, bridge }: { bootstrap: DesktopAutom
       generation: bootstrap.host.generation,
       execution: { connect: () => bridge.executor(), reclaim: async () => { throw new Error('desktop_control_locked') } },
       events: {
-        onConnected: () => { if (!disposed) { setFields([]); setVerification(null) } },
+        onConnected: () => { if (!disposed) { challengeSequence++; setFields([]); setVerification(null) } },
         onDisconnected: fail,
         onCredentialsRequired: types => {
-          if (!savedAttempted && bootstrap.credentialAvailable && types.every(type => type === 'password')) {
+          if (disposed) return
+          if (!savedAttempted && bootstrap.credentialAvailable && types.length === 1 && types[0] === 'password') {
             savedAttempted = true
-            void bridge.credentials().then(value => { if (!disposed) current?.sendCredentials(value) }).catch(() => prompt(types))
+            const sequence = ++challengeSequence
+            void bridge.credentials().then(value => {
+              if (!disposed && sequence === challengeSequence) current?.sendCredentials(value)
+            }).catch(() => { if (sequence === challengeSequence) prompt(types) })
           } else prompt(types)
         },
-        onServerVerification: value => { if (!disposed) { setVerification(value); void bridge.state('waiting_user_action').catch(fail) } },
+        onServerVerification: value => {
+          if (disposed) return
+          if (bootstrap.remoteAutomation) { void askRemote({ kind: 'verification', ...value }); return }
+          setVerification(value)
+          void bridge.state('waiting_user_action').catch(fail)
+        },
         onSecurityFailure: fail,
         // 托管观看不连接本机系统剪贴板；目标文本仅由显式 MCP 工具设置。
         onClipboard: () => {}, onDesktopName: () => {}, onCapabilities: () => {}, onMetrics: () => {},

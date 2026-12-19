@@ -4,9 +4,10 @@ import path from 'node:path'
 import type { WorkflowExportLayout } from '#common/contracts'
 import { exchangeLimits, ExchangeFailure, sameFile, writeChunk } from './files.ts'
 import { ExchangeCore } from './core.ts'
+import type { RemoteExchange } from './remote.ts'
 import { assetIndex } from './resources.ts'
 
-export async function download(core: ExchangeCore, resource: string, target: string, size: number, signal: AbortSignal, progress: (bytes: number) => void, hash?: string) {
+export async function download(core: ExchangeCore | RemoteExchange, resource: string, target: string, size: number, signal: AbortSignal, progress: (bytes: number) => void, hash?: string) {
   const response = await core.request(resource, { signal })
   if (!response.body || Number(response.headers.get('Content-Length')) !== size) {
     await response.body?.cancel().catch(() => console.warn('[termous:workflow] Failed to close invalid download response'))
@@ -34,14 +35,16 @@ export async function download(core: ExchangeCore, resource: string, target: str
   if (failure) throw failure
 }
 
-export async function exportFile(core: ExchangeCore, script: string, version: number, layout: WorkflowExportLayout, selected: string, signal: AbortSignal, progress: (bytes: number, total: number, publishing?: boolean) => void) {
+export async function exportFile(core: ExchangeCore | RemoteExchange, script: string, version: number, layout: WorkflowExportLayout, selected: string, signal: AbortSignal, progress: (bytes: number, total: number, publishing?: boolean) => void) {
   const parent = await realpath(path.dirname(selected)); const destination = path.join(parent, path.basename(selected))
   const existing = await lstat(destination, { bigint: true }).catch(error => { if (error.code === 'ENOENT') return undefined; throw error })
   if (existing && (layout === 'directory' || existing.isSymbolicLink() || !existing.isFile())) throw new ExchangeFailure('workflow_exchange_target_exists')
-  const response = await core.request(`${encodeURIComponent(script)}/versions/${version}/exports`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format: layout === 'zip' ? 'zip' : 'json' }), signal,
-  })
-  const snapshot = await response.json() as { id: string; content_length: number; content_type: string; format: string; assets: unknown[] }
+  const remote = 'prepareExport' in core
+  const format = layout === 'zip' ? 'zip' : 'json'
+  const snapshot = remote ? await core.prepareExport(script, version, format, signal, progress)
+    : await core.request(`${encodeURIComponent(script)}/versions/${version}/exports`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ format }), signal,
+    }).then(response => response.json()) as { id: string; content_length: number; content_type: string; format: string; assets: unknown[] }
   if (typeof snapshot.id !== 'string' || !/^workflow_export_[a-zA-Z0-9_-]+$/.test(snapshot.id)) throw new ExchangeFailure('workflow_exchange_response_invalid')
   let temporary: string | undefined
   try {
@@ -52,7 +55,7 @@ export async function exportFile(core: ExchangeCore, script: string, version: nu
     const base = `exports/${encodeURIComponent(snapshot.id)}`
     const total = snapshot.content_length + (layout === 'directory' ? assets.reduce((sum, a) => sum + a.size, 0) : 0)
     let transferred = 0
-    const advance = (bytes: number) => { transferred += bytes; progress(transferred, total) }
+    const advance = (bytes: number) => { transferred += bytes; if (!remote) progress(transferred, total) }
     if (layout === 'directory') {
       temporary = await mkdtemp(path.join(parent, '.workflow-export-'))
       if (assets.length) await mkdir(path.join(temporary, 'assets'), { mode: 0o700 })
@@ -66,6 +69,9 @@ export async function exportFile(core: ExchangeCore, script: string, version: nu
     signal.throwIfAborted(); progress(transferred, total, true)
     const latest = await lstat(destination, { bigint: true }).catch(error => { if (error.code === 'ENOENT') return undefined; throw error })
     if (existing ? !latest || !sameFile(existing, latest) : latest) throw new ExchangeFailure('workflow_exchange_target_exists')
+    // 写临时文件期间可能断线、换账号或关闭窗口，原连接失效时不能发布到控制端。
+    signal.throwIfAborted()
+    if (remote) core.assertCurrent()
     await rename(temporary, destination); temporary = undefined
     return { file_name: path.basename(destination), directory: layout === 'directory' ? destination : parent }
   } finally {

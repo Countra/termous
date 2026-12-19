@@ -77,6 +77,7 @@ function validChange(input: unknown): input is RemotePolicyChange {
     }
     case 'enabled': case 'agent': keys = ['kind', 'enabled']; if (typeof c.enabled !== 'boolean') return false; break
     case 'snippets': keys = ['kind', 'snippet_access']; if (c.snippet_access !== 'off' && c.snippet_access !== 'read' && c.snippet_access !== 'manage') return false; break
+    case 'automation': keys = ['kind', 'automation_access']; if (c.automation_access !== 'off' && c.automation_access !== 'run' && c.automation_access !== 'manage') return false; break
     case 'mode': keys = ['kind', 'mode']; if (c.mode !== 'full' && c.mode !== 'custom') return false; break
     case 'host_connections': {
       keys = ['kind', 'connections']

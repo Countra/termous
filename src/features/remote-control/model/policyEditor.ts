@@ -195,6 +195,7 @@ export function projectPolicy(source: RemotePolicy, c: RemotePolicyChange, deskt
   else if (c.kind === 'mode') p.access_mode = c.mode
   else if (c.kind === 'agent') p.agent_enabled = c.enabled
   else if (c.kind === 'snippets') p.snippet_access = c.snippet_access
+  else if (c.kind === 'automation') p.automation_access = c.automation_access
   else if (c.kind === 'host_desktop') p.host_desktop = c.host_desktop
   else if (c.kind === 'directory_remove') p.directories = (p.directories ?? []).filter(d => d.id !== c.directory_id)
   else if (c.kind === 'forwarding') {

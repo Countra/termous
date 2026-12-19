@@ -10,6 +10,7 @@ const bridge: DesktopAutomationBridge = {
   },
   bootstrap: () => ipcRenderer.invoke('desktop-automation:bootstrap'),
   credentials: () => ipcRenderer.invoke('desktop-automation:credentials'),
+  challenge: input => ipcRenderer.invoke('desktop-automation:challenge', input),
   executor: () => ipcRenderer.invoke('desktop-automation:executor'),
   state: state => ipcRenderer.invoke('desktop-automation:state', state),
 }

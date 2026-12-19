@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { pathToFileURL } from 'node:url'
 import WebSocket from 'ws'
-import type { AppConfig, AppLanguage, AppTheme, DesktopAutomationBootstrap, DesktopAutomationHost } from '#common/contracts'
+import type { AppConfig, AppLanguage, AppTheme, DesktopAutomationAnswer, DesktopAutomationBootstrap, DesktopAutomationChallenge, DesktopAutomationHost } from '#common/contracts'
 import { isDesktopPointerEvent, type DesktopPointerEvent } from '#common/contracts'
 
 interface Options {
@@ -38,6 +38,14 @@ export class DesktopAutomationRuntime {
       entry.credential = ''
       if (!ticket) throw new Error('desktop_credentials_unavailable')
       return this.request(entry, 'credentials', { credential_ticket: ticket })
+    })
+    ipcMain.handle('desktop-automation:challenge', async (event, input: DesktopAutomationChallenge) => {
+      const entry = this.own(event)
+      if (!(await entry.bootstrap)?.remoteAutomation) throw new Error('desktop_sender_not_allowed')
+      const challenge = validatedChallenge(input)
+      const answer = await this.request<DesktopAutomationAnswer>(entry, 'challenge', challenge)
+      if (this.own(event) !== entry || !answer || typeof answer.accept !== 'boolean') throw new Error('desktop_host_invalid')
+      return answer
     })
     ipcMain.handle('desktop-automation:executor', async event => {
       const entry = this.own(event)
@@ -107,7 +115,7 @@ export class DesktopAutomationRuntime {
     if (this.stopped || this.entries.get(entry.host.id) !== entry || this.ws?.readyState !== WebSocket.OPEN || this.pending.size >= 16) return Promise.reject(new Error('desktop_executor_unavailable'))
     const id = String(++this.sequence)
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('desktop_host_timeout')) }, 10_000)
+      const timer = setTimeout(() => { this.pending.delete(id); reject(new Error('desktop_host_timeout')) }, action === 'challenge' ? 125_000 : 10_000)
       this.pending.set(id, { hostID: entry.host.id, resolve: value => resolve(value as T), reject, timer })
       this.ws!.send(JSON.stringify({ id, action, session_id: entry.host.session_id, host_id: entry.host.id, generation: entry.host.generation, ...fields }), err => {
         if (err) { clearTimeout(timer); this.pending.delete(id); reject(new Error('desktop_host_request_failed')) }
@@ -116,13 +124,13 @@ export class DesktopAutomationRuntime {
   }
 
   private async bootstrap(entry: Entry): Promise<DesktopAutomationBootstrap> {
-    const info = await this.request<{ shared: boolean; pointer?: DesktopPointerEvent }>(entry, 'bootstrap')
+    const info = await this.request<{ shared: boolean; pointer?: DesktopPointerEvent; remote_automation?: boolean }>(entry, 'bootstrap', { remote_automation: true })
     if (isDesktopPointerEvent(info.pointer)) this.pointer({ ...info.pointer, snapshot: true })
     const ticket = await this.request<{ ticket: string; credential_ticket?: string }>(entry, 'attach')
     const url = this.socketURL('/api/v1/remote-desktop-stream')
     url.searchParams.set('ticket', ticket.ticket)
     entry.credential = ticket.credential_ticket ?? ''
-    return { host: entry.host, ...this.options.appearance(), shared: info.shared, streamURL: url.toString(), credentialAvailable: !!entry.credential }
+    return { host: entry.host, ...this.options.appearance(), shared: info.shared, streamURL: url.toString(), credentialAvailable: !!entry.credential, remoteAutomation: info.remote_automation === true }
   }
 
   private own(event: IpcMainInvokeEvent): Entry {
@@ -199,6 +207,19 @@ export class DesktopAutomationRuntime {
     for (const p of this.pending.values()) { clearTimeout(p.timer); p.reject(new Error('desktop_executor_unavailable')) }
     this.pending.clear()
   }
+}
+
+// 只转交实际挑战字段，避免渲染器覆盖宿主和会话身份。
+function validatedChallenge(input: DesktopAutomationChallenge): DesktopAutomationChallenge {
+  if (input?.kind === 'credentials' && Array.isArray(input.fields) && input.fields.length > 0 && input.fields.length <= 3 &&
+    new Set(input.fields).size === input.fields.length && input.fields.every(field => ['username', 'password', 'target'].includes(field))) {
+    return { kind: 'credentials', fields: input.fields }
+  }
+  if (input?.kind === 'verification' && typeof input.type === 'string' && input.type.length > 0 && input.type.length <= 128 &&
+    typeof input.fingerprint === 'string' && input.fingerprint.length > 0 && input.fingerprint.length <= 1024) {
+    return { kind: 'verification', type: input.type, fingerprint: input.fingerprint }
+  }
+  throw new Error('desktop_host_invalid')
 }
 
 function isHost(value: unknown): value is DesktopAutomationHost {

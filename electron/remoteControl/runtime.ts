@@ -6,6 +6,10 @@ import { RequestSchema } from '@termous/remote-protocol'
 import type { AppLanguage, AppTheme, RemoteBootstrap, RemoteConnection, RemoteDevice, RemotePolicy, RemoteLocalTask, RemoteLocalSelection, RemoteDisconnectPromptData, SettingsSnapshot } from '#common/contracts'
 import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
 import { RemoteCore, RemoteCoreError, result, validId } from './core'
+import { automationCapability } from '#common/remote-automation'
+import { registerWorkflowExchange } from '../workflow-exchange/ipc'
+import { RemoteExchange } from '../workflow-exchange/remote'
+import { ExchangeFailure } from '../workflow-exchange/files'
 import { RemoteTerminalStream } from './stream'
 import { RemoteLocalTransfers } from './files'
 import { RemoteAgentContent } from './agentContent'
@@ -39,6 +43,7 @@ interface Entry extends RemoteConnectionWindow {
 }
 
 export class RemoteControlRuntime {
+  private readonly closeWorkflowExchange: () => void
   private agentContent: RemoteAgentContent
   private entries = new Map<string, Entry>()
   private timer: ReturnType<typeof setInterval>
@@ -54,6 +59,12 @@ export class RemoteControlRuntime {
       }
     })
     this.register()
+    this.closeWorkflowExchange = registerWorkflowExchange({
+      ipc: ipcMain, language: () => options.appearance().language,
+      trusted: event => { try { this.own(event); return true } catch { return false } },
+      owner: (origin, event) => origin ? undefined : this.own(event).window,
+      remote: (event, id) => this.workflowExchange(event, id),
+    })
     registerDirectTransferIPC(options.core, async (event, generation, parent) => {
       if (options.trusted(event)) {
         if (parent) this.connectionPresentation.authorizeTransfer(parent)
@@ -112,6 +123,23 @@ export class RemoteControlRuntime {
     return this.options.core.request<RemotePolicy>('/remote-control/directories', { generation, revision, directories: directories.map(item => ({ Path: item.path, Read: item.read, Write: item.write })) }, 'PUT')
   }
 
+  private async workflowExchange(event: IpcMainInvokeEvent, id: unknown) {
+    const { entry, connection, opening, base } = await this.active(event, id)
+    if (!connection.capabilities?.includes(automationCapability)) throw new ExchangeFailure('workflow_exchange_sender_denied')
+    const ensureCurrent = () => {
+      if (entry.opening !== opening || entry.endedConnection === connection.id || entry.window.isDestroyed() ||
+          event.sender.isDestroyed() || event.sender.mainFrame !== event.senderFrame) throw new ExchangeFailure('remote_disconnected')
+    }
+    const core = new RemoteExchange(async automation => {
+      ensureCurrent()
+      const reply = await this.options.core.request<{ automation?: { payload: string }; error?: { code: string } }>(
+        base + '/request', { generation: entry.bootstrap.generation, request: { automation } })
+      ensureCurrent()
+      if (!reply.automation || reply.error) throw new ExchangeFailure(reply.error?.code ?? 'workflow_exchange_response_invalid')
+      return reply.automation.payload
+    }, ensureCurrent)
+    return { core, deviceName: entry.bootstrap.deviceName }
+  }
   private register() {
     ipcMain.handle('remote:connection-status', event => {
       const entry = this.options.trusted(event) ? undefined : this.own(event)
@@ -526,6 +554,7 @@ export class RemoteControlRuntime {
   }
   close() {
     clearInterval(this.timer)
+    this.closeWorkflowExchange()
     this.connectionPresentation.close()
     this.audioLifecycle.close()
     for (const entry of this.entries.values()) {
