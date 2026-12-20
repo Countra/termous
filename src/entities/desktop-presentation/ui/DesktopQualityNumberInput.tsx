@@ -22,12 +22,13 @@ export function DesktopQualityNumberInput({ value, commitOnBlur = false, onChang
     setDraft(value)
     setInvalid(false)
   }, [value])
+  const valid = (next: number) => Number.isFinite(next) && next >= Number(props.min ?? -Infinity) &&
+    next <= Number(props.max ?? Infinity) && (props.precision === undefined || Number(next.toFixed(props.precision)) === next)
   const commit = () => {
     if (!commitOnBlur || !editing.current || props.disabled) return
     editing.current = false
     const next = Number(current.current)
-    if (!current.current.trim() || !Number.isFinite(next) || next < Number(props.min ?? -Infinity) || next > Number(props.max ?? Infinity)
-      || props.precision !== undefined && Number(next.toFixed(props.precision)) !== next) {
+    if (!current.current.trim() || !valid(next)) {
       setInvalid(true)
       return
     }
@@ -42,7 +43,8 @@ export function DesktopQualityNumberInput({ value, commitOnBlur = false, onChang
       aria-describedby={[props['aria-describedby'], invalid ? errorId : undefined].filter(Boolean).join(' ') || undefined}
       onChange={next => {
         if (commitOnBlur) { editing.current = true; current.current = next === null ? '' : String(next); setDraft(next); setInvalid(false) }
-        else if (next !== null) onChange(next)
+        // 输入期间组件会传出未按精度修正的中间值，等回车或失焦后再接收修正值。
+        else if (next !== null && valid(next)) onChange(next)
       }}
       onInput={raw => {
         // 越界输入不会触发数值 onChange，仍需保留原文供提交时校验。

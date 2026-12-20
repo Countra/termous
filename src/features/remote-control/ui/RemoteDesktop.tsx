@@ -6,7 +6,7 @@ import { RemoteDesktopSession, recoverableMediaFailure, type DesktopResume, type
 import { DesktopPresentationControls } from '#entities/desktop-presentation'
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import type { PresentationState } from '#entities/remote-desktop'
-import type { PresentationPreference } from '@termous/remote-protocol/presentation'
+import type { DesktopResolutionState, PresentationPreference } from '@termous/remote-protocol/presentation'
 import type { RemoteLocalTask } from '#common/contracts'
 import type { RemoteClient, Session } from '#entities/remote-control'
 import { termousPopconfirmProps } from '#shared/ui'
@@ -57,7 +57,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const restoredAudio = useRef(false)
   const [presentation, setPresentation] = useState<PresentationState>()
   const [presentationEpoch, setPresentationEpoch] = useState(0)
-  const [resolutionStatus, setResolutionStatus] = useState('idle')
+  const [resolution, setResolution] = useState<DesktopResolutionState>()
   const [sample, setSample] = useState<DesktopMediaSnapshot>()
   const [receiver, setReceiver] = useState<H264ReceiverState>()
   const mediaCallback = useRef(onMediaDetails)
@@ -102,7 +102,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     let stableTimer: ReturnType<typeof setTimeout> | undefined
     const view = new RemoteDesktopSession({ receiverPolicy: nativeNext.current ? 'native' : client.bridge?.desktopReceiverPolicy, capabilities: client.connection?.capabilities, onICE: listener => client.onEvent(event => { if (event.value.case === 'desktopIce') listener(event.value.value) }), protocol: engine === 'rdp' || engine === 'vnc' ? engine : undefined, onStreamState: listener => client.onEvent(event => { if (event.value.case === 'desktopStreamState') listener(event.value.value) }), request: value => client.desktop(value), ice: () => client.desktopICE(), diagnostic: client.bridge.desktopDiagnostic ? value => client.bridge.desktopDiagnostic!(client.connection.id, value) : undefined, diagnosticDebug: client.bridge.debugMode }, id, generation, {
       inputReset: () => { if (alive) { restoredAudio.current = false; setCursor(undefined); setTool(undefined); setText('') } },
-      resolution: value => { if (alive) setResolutionStatus(value.status) },
+      resolution: value => { if (alive) setResolution(value) },
       presentation: value => { if (alive) setPresentation(value) },
       state: value => { if (alive) setState({ ...value }) },
       status: (phase, reason) => {
@@ -146,7 +146,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     setPresentationEpoch(value => value + 1)
     pending.current = false
     setWorking(false); setPhase('connecting'); setChallenge(undefined); setPassword(''); setUsername('')
-    setResolutionStatus('idle'); setSample(undefined); setReceiver(undefined); setPresentation(undefined); setState(undefined); setCursor(undefined); setError('')
+    setResolution(undefined); setSample(undefined); setReceiver(undefined); setPresentation(undefined); setState(undefined); setCursor(undefined); setError('')
     const unbind = bindDesktopInput(video.current, view, () => { view.close(); setPhase('closed'); setError('desktop_input_uncertain') })
     const target = canvas.current, player = video.current
     // 等待旧附着撤销，避免重连与自身争抢席位。
@@ -282,13 +282,19 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       holdsControl={holdsControl} controlAvailable={windowManagement && holdsControl || windowManagementAvailable || phase === 'viewing' && runtime.current?.controlAvailable === true && state?.capabilities.includes('pointer') === true} working={working}
       keyboardAvailable={owned && state?.capabilities.includes('text') === true} clipboardAvailable={owned && state?.capabilities.includes('clipboard') === true}
       fit={fit} fullscreen={fullscreen} onControl={() => void act(() => holdsControl ? runtime.current!.release() : runtime.current!.acquire(true))}
-      onScale={fit => { setFit(fit); runtime.current?.display(fit) }} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
+      onScale={setFit} onTool={tool => { setText(tool === 'clipboard' ? remoteClipboard : ''); setTool(tool) }}
       onFullscreen={() => void act(async () => { if (document.fullscreenElement) await document.exitFullscreen(); else await root.current?.requestFullscreen() })}
       audio={audio && <DesktopAudioButton value={audio} zh={i18n.language.startsWith('zh')} disabled={!audioReady} toggle={toggleAudio} />}
       directTransfer={fullscreen ? <DirectTransferAction compact /> : undefined}
       windowActions={windowManagement && <DesktopWindowActions window={state?.window} disabled={!windowManagementAvailable || !holdsControl || working} zh={zh} onAction={action => void act(async () => { await runtime.current!.windowAction(action) })} />}
       files={session && state?.capabilities.includes('files') ? <RemoteDesktopFiles key={`${session.id}:${session.generation}`} client={client} session={session} desktop={runtime.current} available={active && phase === 'viewing'} localTasks={localTasks} changed={changed} getContainer={getContainer} /> : null}
-      presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)} resolutionStatus={resolutionStatus} scale={fit ? 'fit' : 'actual'} onScale={mode => { setFit(mode === 'fit'); runtime.current?.display(mode === 'fit') }} state={presentation} disabled={phase !== 'viewing'} onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)} resizeSupported={state?.capabilities.includes('resize') === true} resizeAvailable={owned && state?.capabilities.includes('resize') === true} onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
+      presentation={<DesktopPresentationControls getContainer={getContainer} sessionKey={String(presentationEpoch)}
+        scale={fit ? 'fit' : 'actual'} onScale={mode => setFit(mode === 'fit')}
+        state={presentation} disabled={!active || phase !== 'viewing'}
+        onChange={(value, retryTarget) => runtime.current?.configure(value, retryTarget)}
+        resolution={resolution} resizeSupported={state?.capabilities.includes('resize') === true}
+        resizeAvailable={owned && state?.capabilities.includes('resize') === true}
+        onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />
     {error && !pauseNotice && error !== 'window_minimized' && phase !== 'closed' ? <div className={styles.notice} role="alert">{errorText}</div> : null}
     <div className={styles.surface} data-paused={hostTarget && phase === 'paused' || undefined}>
