@@ -36,6 +36,7 @@ const narrowResourcesQuery = `(max-width: ${narrowResourcesWidth}px)`
 const minResourcesWidth = 216
 const minSessionWidth = 620
 const maxResourcesWidth = 424
+type Departure = { confirmed?: boolean; ended?: string }
 
 export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: RemoteWindowBridge; bootstrap: RemoteBootstrap; renderAgent?: (client: RemoteClient, active: boolean, quote?: RemoteAgentQuote) => ReactNode }) {
   const header = useRef<HTMLElement>(null)
@@ -89,6 +90,19 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     memory: {} as RemoteWorkflowMemory,
   }), [bootstrap.accountScope, bootstrap.generation, bootstrap.deviceId])
   const automationMemory = automationScope.memory
+  const [dirtyScope, setDirtyScope] = useState<string>()
+  const workflowDirty = dirtyScope === automationScope.key
+  const onWorkflowDirty = useCallback((dirty: boolean) => {
+    setDirtyScope(dirty ? automationScope.key : undefined)
+  }, [automationScope.key])
+  useLayoutEffect(() => {
+    // 主进程只接收当前窗口的未保存标记，不传递流程内容。
+    bridge.disconnectPrompt?.setWorkflowDirty(workflowDirty)
+    if (!workflowDirty) return
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [bridge, workflowDirty])
   const [inventory, setInventory] = useState<Inventory>()
   const [forwardingAccessChecking, setForwardingAccessChecking] = useState(false)
   const [snippetAccessChecking, setSnippetAccessChecking] = useState(false)
@@ -103,7 +117,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const [connecting, setConnecting] = useState(true)
   const [restoringDesktop, setRestoringDesktop] = useState(false)
   const reconnecting = useRef(false)
-  const leaving = useRef(false)
+  const departure = useRef<Departure>(undefined)
   const restore = useRef<{ connectionId: string; resume: DesktopResume }>(undefined)
   const [resourceTab, setResourceTab] = useState<RemoteResourceTab>('hosts')
   const [hostSort, setHostSort] = usePersistentJsonState<HostSort>('termous.remote-workbench.host-sort.v1', defaultHostSort, parseHostSort)
@@ -128,7 +142,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   const beginReconnect = useCallback((handoff?: typeof restore.current) => {
     if (reconnecting.current) return
     reconnecting.current = true
-    leaving.current = false
+    departure.current = undefined
     setRestoringDesktop(!!handoff)
     restore.current = handoff
     refreshAbort.current?.abort()
@@ -150,8 +164,13 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     if (!current || current.connection.id !== id || reconnecting.current) return
     const desktop = current.activeDesktop
     const resume = desktop?.resumeIntent
-    if (!desktop || !resume || document.hidden || leaving.current || performance.now() >= resume.deadline) {
+    if (!desktop || !resume || document.hidden || departure.current?.confirmed || performance.now() >= resume.deadline) {
       setClosed(true)
+      return
+    }
+    // 确认期间可能收到自然断线或主动断开的回调。取消后再按原恢复期限处理。
+    if (departure.current) {
+      departure.current.ended = id
       return
     }
     desktop.preserveForResume()
@@ -265,7 +284,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
       current = new RemoteClient(bridge, value, undefined, bootstrap.accountScope)
       if (handoff) {
         restore.current = undefined
-        if (!document.hidden && !leaving.current && value.capabilities?.includes(desktopResumeCapability) && handoff.resume.deadline > performance.now()) {
+        if (!document.hidden && !departure.current?.confirmed && value.capabilities?.includes(desktopResumeCapability) && handoff.resume.deadline > performance.now()) {
           current.pendingDesktop = handoff.resume
         } else {
           setView('overview')
@@ -339,18 +358,23 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
   }
   const disconnect = async () => {
     const current = liveClient.current
-    if (leaving.current || !current && !restoringDesktop) return
-    leaving.current = true
+    if (departure.current || !current && !restoringDesktop) return
+    const pending: Departure = {}
+    departure.current = pending
     try {
       const disconnected = unwrap(await bridge.disconnect())
-      if (!disconnected) leaving.current = false
-      else if (liveClient.current === current || restoringDesktop) {
+      if (departure.current === pending && disconnected) {
+        pending.confirmed = true
         setConnectionError(undefined)
         setClosed(true)
       }
     } catch (reason) {
-      leaving.current = false
-      if (liveClient.current === current) setError(reason)
+      if (departure.current === pending) setError(reason)
+    } finally {
+      if (departure.current === pending && !pending.confirmed) {
+        departure.current = undefined
+        if (pending.ended) ended(pending.ended)
+      }
     }
   }
   const endSession = async (session: Session) => {
@@ -393,7 +417,10 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     forwarding: forwardingAvailable,
   }
   useEffect(() => {
-    if (ready && inventory && inventory.automation !== 'manage') automationMemory.draft = undefined
+    if (ready && inventory && inventory.automation !== 'manage') {
+      automationMemory.draft = undefined
+      setDirtyScope(undefined)
+    }
     if (ready && inventory && !availableTools.automation) {
       automationMemory.run = undefined
       automationMemory.pending = undefined
@@ -490,7 +517,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
           client={client} copy={copy} deviceName={bootstrap.deviceName} active={snippetsActive} manage={inventory?.snippetAccess === 'manage'} />}
         {activeView === 'automation' && !closed && (ready && client && inventory ? <RemoteWorkflowWorkspace
           key={[automationScope.key, client.connection.id, client.connection.scope.generation, inventory.automation, inventory.revision].join(':')}
-          client={client} inventory={inventory} deviceName={bootstrap.deviceName} memory={automationMemory}
+          client={client} inventory={inventory} deviceName={bootstrap.deviceName} memory={automationMemory} onDirtyChange={onWorkflowDirty}
           onViewDesktop={id => {
             const session = inventory.sessions.find(item => item.kind === 'desktop' && item.id === id &&
               !['closed', 'stopping', 'failed'].includes(item.state))

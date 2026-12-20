@@ -12,6 +12,7 @@ const bridge: RemoteWindowBridge = {
   desktopReceiverPolicy: 'prefer_level_51',
   debugMode: process.argv.includes(appDebugModeArgument),
   disconnectPrompt: {
+    setWorkflowDirty: dirty => ipcRenderer.send(remoteDisconnectChannels.workflowDirty, dirty),
     subscribe: callback => {
       const listener = (_event: IpcRendererEvent, value: RemoteDisconnectPromptMessage) => callback(value)
       ipcRenderer.on(remoteDisconnectChannels.prompt, listener)

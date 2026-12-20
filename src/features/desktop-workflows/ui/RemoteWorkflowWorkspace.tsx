@@ -17,6 +17,7 @@ interface Props {
   inventory: Inventory
   deviceName: string
   memory: RemoteWorkflowMemory
+  onDirtyChange?: (dirty: boolean) => void
   onViewDesktop: (id: string) => void
 }
 
@@ -72,7 +73,7 @@ export function RemoteWorkflowWorkspace(props: Props) {
   return capabilities ? <Surface {...props} capabilities={capabilities} /> : <Spin />
 }
 
-function Surface({ client, inventory, deviceName, memory, onViewDesktop, capabilities }: Props & { capabilities: RemoteWorkflowCapabilities }) {
+function Surface({ client, inventory, deviceName, memory, onDirtyChange, onViewDesktop, capabilities }: Props & { capabilities: RemoteWorkflowCapabilities }) {
   const manage = inventory.automation === 'manage'
   const remote = useMemo(() => createRemoteWorkflow(client, capabilities), [client, capabilities])
   const controller = useMemo(() => {
@@ -107,12 +108,12 @@ function Surface({ client, inventory, deviceName, memory, onViewDesktop, capabil
     controller.execution.selectReport(selectedRun, view === 'runs')
   }, [controller, view, selectedRun, selected?.revision, selected?.control_revision, selected?.pending?.revision, selected?.state])
   useLayoutEffect(() => {
+    // 切换工具时草稿仍在工作台，不在编辑器卸载时清除未保存标记。
+    onDirtyChange?.(manage && model.state.dirty)
+  }, [manage, model.state.dirty, onDirtyChange])
+  useLayoutEffect(() => {
     remote.activate()
     controller.activate()
-    const warn = (event: BeforeUnloadEvent) => {
-      if (controller.getSnapshot().state.dirty) { event.preventDefault(); event.returnValue = '' }
-    }
-    window.addEventListener('beforeunload', warn)
     return () => {
       const { state, execution } = controller.getSnapshot()
       // 断线前已提交的启动操作只保留回执编号，不跨连接保留启动参数或凭据。
@@ -121,7 +122,6 @@ function Surface({ client, inventory, deviceName, memory, onViewDesktop, capabil
       memory.run = state.view === 'runs' ? state.selectedRun : undefined
       controller.dispose()
       remote.dispose()
-      window.removeEventListener('beforeunload', warn)
     }
   }, [controller, memory, manage, remote])
   return <WorkflowWorkspaceView model={model} gateway={controller.media} remote={remote} pagination={pagination} onMediaTask={controller.trackMediaTask}

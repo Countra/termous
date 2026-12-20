@@ -47,10 +47,11 @@ function remoteEditor(width: number) {
   const { client, actions } = fixture(results)
   const inventory = { automation: 'manage', revision: 4n, hosts: [] } as unknown as Inventory
   const measure = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+  const onDirtyChange = vi.fn()
   const view = render(<ConfigProvider theme={{ token: { motion: false } }}><App>
-    <RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备" memory={{}} onViewDesktop={vi.fn()} />
+    <RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备" memory={{}} onDirtyChange={onDirtyChange} onViewDesktop={vi.fn()} />
   </App></ConfigProvider>)
-  return { other, results, actions, resize: (next: number) => { measure.mockReturnValue(next); fireEvent.resize(window) },
+  return { other, results, actions, onDirtyChange, resize: (next: number) => { measure.mockReturnValue(next); fireEvent.resize(window) },
     close: () => { view.unmount(); measure.mockRestore() } }
 }
 
@@ -67,7 +68,9 @@ it('远控选择流程后收起流程库，选中步骤和编辑属性时保留�
     expect(screen.getByRole('region', { name: 'desktopWorkflow.steps' })).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
     const input = await screen.findByRole('textbox', { name: 'desktopWorkflow.stepName' })
+    expect(view.onDirtyChange).toHaveBeenLastCalledWith(false)
     fireEvent.change(input, { target: { value: '保留修改' } })
+    expect(view.onDirtyChange).toHaveBeenLastCalledWith(true)
     fireEvent.keyDown(input, { key: 'Escape', keyCode: 27 })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseChain' }))

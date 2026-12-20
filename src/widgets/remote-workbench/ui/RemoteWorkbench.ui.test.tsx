@@ -11,6 +11,12 @@ import { RemoteWorkbench } from './RemoteWorkbench'
 
 const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined, client: undefined as RemoteClient | undefined }))
 vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
+vi.mock('#features/desktop-workflows', () => ({
+  RemoteWorkflowWorkspace: ({ onDirtyChange }: { onDirtyChange(dirty: boolean): void }) => <>
+    <button onClick={() => onDirtyChange(true)}>修改流程</button>
+    <button onClick={() => onDirtyChange(false)}>保存流程</button>
+  </>,
+}))
 vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, selected, close, onMediaDetails }: { client: { connection: RemoteConnection }; selected: string; close(id: string): void; onMediaDetails?: RemoteDesktopMediaChanged }) => {
   mediaFixture.changed = onMediaDetails
   mediaFixture.client = client as RemoteClient
@@ -414,12 +420,14 @@ test.each(['reconnect', 'permission'])('设备桌面失去原目标后不因 %s 
   } finally { view.unmount(); vi.useRealTimers() }
 })
 
-test('观看时仅重挂同一代次桌面，重复结束事件不再发起准入', async () => {
+test.each(['自然断线', '取消断开', '确认断开'])('观看时仅重挂同一代次桌面，重复结束事件不再发起准入（%s）', async mode => {
   const connection = (id: string) => ({ id, state: 'connected', capabilities: ['desktop-resume-v1'], scope: { generation: '1' } }) as RemoteConnection
   const ended = vi.fn()
   const reconnect = vi.fn(async () => ({ ok: true, value: connection('next') }))
   const preserveForResume = vi.fn()
+  let finish!: (result: Awaited<ReturnType<RemoteWindowBridge['disconnect']>>) => void
   const bridge = {
+    disconnect: () => new Promise(resolve => { finish = resolve }),
     onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
     connection: async () => ({ ok: true, value: connection('first') }),
     request: async () => ({ ok: true, value: { inventory: { sessions: [
@@ -433,7 +441,19 @@ test('观看时仅重挂同一代次桌面，重复结束事件不再发起准�
   await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('first:desktop'))
   const resumeIntent = { attachmentId: 'a', sessionId: 'desktop', generation: 3n, protocol: 'rdp', deadline: performance.now() + 40_000 }
   Object.assign(mediaFixture.client!, { activeDesktop: { preserveForResume, resumeIntent } })
+  if (mode !== '自然断线') fireEvent.click(screen.getByRole('button', { name: '断开连接' }))
   act(() => { ended('first'); ended('first') })
+  if (mode !== '自然断线') {
+    expect(reconnect).not.toHaveBeenCalled()
+    await act(async () => finish({ ok: true, value: mode === '确认断开' }))
+    if (mode === '确认断开') {
+      act(() => ended('first'))
+      expect(reconnect).not.toHaveBeenCalled()
+      expect(preserveForResume).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('session')).toBeNull()
+      return
+    }
+  }
   await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('next:desktop'))
   expect(reconnect).toHaveBeenCalledTimes(1)
   expect(reconnect).toHaveBeenCalledWith({ connectionId: 'first', attachmentId: 'a', remainingMs: expect.any(Number) })
@@ -500,6 +520,31 @@ test('断开后在同一窗口重连，保留选中会话且旧回调不能关�
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(request.mock.calls.every(args => JSON.stringify(args).includes('inventory'))).toBe(true)
   view.unmount()
+})
+
+test('自动化草稿离开编辑器后仍保护关窗和刷新，保存后解除', async () => {
+  await changeLanguage('zh-CN')
+  const setWorkflowDirty = vi.fn()
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop_automation_v1'] }
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), subscribe: () => () => {},
+    request: async () => ({ ok: true, value: { inventory: { revision: '1', automation: 'manage' } } }),
+    localTransfers: async () => ({ ok: true, value: [] }),
+    disconnectPrompt: { setWorkflowDirty },
+  } as unknown as RemoteWindowBridge
+  const canReload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await openTool('桌面自动化')
+  expect(canReload()).toBe(true)
+  fireEvent.click(screen.getByText('修改流程'))
+  fireEvent.click(screen.getByRole('button', { name: '概览' }))
+  expect(screen.queryByText('修改流程')).toBeNull()
+  expect(setWorkflowDirty).toHaveBeenLastCalledWith(true)
+  expect(canReload()).toBe(false)
+  await openTool('桌面自动化')
+  fireEvent.click(screen.getByText('保存流程'))
+  expect(setWorkflowDirty).toHaveBeenLastCalledWith(false)
+  expect(canReload()).toBe(true)
 })
 
 test.each(['disconnected', 'new-generation', 'capability-removed'])('同一连接恢复保留编程草稿，%s 后卸载', async ending => {

@@ -38,7 +38,9 @@ interface Entry extends RemoteConnectionWindow {
   desktopResume?: AbortController
   files: RemoteLocalTransfers
   disconnectPrompt: RemoteDisconnectPrompt
-  allowClose?: boolean; leaving?: boolean
+  workflowDirty?: boolean
+  allowClose?: boolean
+  departure?: 'confirming' | 'committed'
   desktopDiagnostics?: DesktopDiagnosticLog
 }
 
@@ -376,6 +378,11 @@ export class RemoteControlRuntime {
         if (Number.isSafeInteger(sequence) && entry.connection?.id === id) entry.stream?.consume(sequence)
       } catch { this.options.warn('remote_ipc_forbidden') }
     })
+    ipcMain.on(remoteDisconnectChannels.workflowDirty, (event, dirty: unknown) => {
+      if (typeof dirty !== 'boolean') return
+      try { this.own(event).workflowDirty = dirty }
+      catch { this.options.warn('remote_ipc_forbidden') }
+    })
     ipcMain.on(remoteDisconnectChannels.reply, (event, id: unknown, reply: unknown) => {
       try { this.own(event).disconnectPrompt.reply(event.senderFrame, id, reply) }
       catch { this.options.warn('remote_ipc_forbidden') }
@@ -426,6 +433,10 @@ export class RemoteControlRuntime {
       event.preventDefault()
       void this.requestDeparture(entry, 'close').catch(() => this.options.warn('remote_close_check_failed'))
     })
+    // 仅放行已经确认的关窗或账号失效、应用退出。页面重新加载仍受草稿保护。
+    window.webContents.on('will-prevent-unload', event => {
+      if (entry.allowClose) event.preventDefault()
+    })
     window.once('closed', () => {
       entry.desktopResume?.abort()
       if (this.entries.get(key) === entry) this.entries.delete(key)
@@ -438,24 +449,36 @@ export class RemoteControlRuntime {
     } catch { window.destroy(); throw new RemoteCoreError('remote_window_unavailable') }
   }
 
-  private async disconnect(entry: Entry) {
+  private closeStream(entry: Entry) {
     const stream = entry.stream
     entry.stream = undefined
     stream?.close()
     if (stream && entry.connection && !entry.window.isDestroyed()) entry.window.webContents.send('remote:stream-closed', entry.connection.id)
+  }
+
+  private async disconnect(entry: Entry) {
     const connection = entry.connection
     // 状态流已确认本机进入关闭流程，重新连接无需等待旧连接的云端通知。
-    if (!connection || entry.endedConnection === connection.id) return
+    if (!connection || entry.endedConnection === connection.id) return this.closeStream(entry)
+    // 主动断开若被 Core 拒绝，应保留可用的数据流。销毁窗口和替换连接时仍立即释放旧流。
+    if (entry.window.isDestroyed() || entry.departure !== 'committed') this.closeStream(entry)
     try {
       await this.options.core.request(`/remote-control/connections/${encodeURIComponent(connection.id)}/close`, { generation: entry.bootstrap.generation })
     } catch (error) {
-      if (entry.endedConnection === connection.id || error instanceof RemoteCoreError && error.code === 'remote_connection_unavailable') return
-      throw error
+      const unavailable = error instanceof RemoteCoreError && error.code === 'remote_connection_unavailable'
+      if (!unavailable && entry.endedConnection !== connection.id) throw error
+    }
+    if (entry.connection !== connection) return
+    this.closeStream(entry)
+    if (entry.endedConnection !== connection.id) {
+      entry.endedConnection = connection.id
+      entry.activity = undefined
+      if (!entry.window.isDestroyed()) this.connectionPresentation.changed()
     }
   }
 
   private reconnect(entry: Entry, resume?: unknown): Promise<RemoteConnection> {
-    if (entry.leaving || entry.allowClose || entry.window.isDestroyed()) return Promise.reject(new RemoteCoreError('remote_disconnected'))
+    if (entry.departure === 'committed' || entry.allowClose || entry.window.isDestroyed()) return Promise.reject(new RemoteCoreError('remote_disconnected'))
     if (entry.reconnecting) return entry.reconnecting
     let previousDesktop: Record<string, string> | undefined
     let deadline: AbortSignal | undefined
@@ -499,6 +522,8 @@ export class RemoteControlRuntime {
     })()
     entry.opening = opening
     entry.reconnecting = opening
+    // 等待确认期间允许桌面自动恢复。旧确认无权关闭新连接。
+    entry.disconnectPrompt.cancel()
     void opening.finally(() => {
       if (entry.reconnecting === opening) { entry.reconnecting = undefined; entry.desktopResume = undefined }
     }).catch(() => this.options.warn('remote_reconnect_failed'))
@@ -506,28 +531,36 @@ export class RemoteControlRuntime {
   }
 
   private async requestDeparture(entry: Entry, intent: RemoteDisconnectPromptData['intent']): Promise<boolean> {
-    if (entry.leaving || entry.window.isDestroyed()) return false
-    entry.leaving = true
-    entry.desktopResume?.abort()
+    if (entry.departure || entry.allowClose || entry.window.isDestroyed()) return false
+    entry.departure = 'confirming'
     const opening = entry.opening
+    const obsolete = () => entry.window.isDestroyed() || entry.allowClose || entry.opening !== opening
     try {
-      // 断开时先等已发出的创建请求结算。初次建连时关闭窗口仍由关闭回调清理迟到的连接。
-      if (intent === 'disconnect' || entry.reconnecting) await opening.catch(() => undefined)
-      if (entry.window.isDestroyed() || entry.opening !== opening) return false
-      const activeTransfers = await this.activeTransferCount(entry)
-      if (entry.window.isDestroyed() || entry.opening !== opening) return false
-      if (activeTransfers !== undefined && !await entry.disconnectPrompt.ask({ intent, activeTransfers }, entry.bootstrap.language)) return false
-      // 提示打开期间连接可能被替换，确认只适用于当时核对的连接。
-      if (entry.window.isDestroyed() || entry.opening !== opening) return false
+      // 建连或恢复中也先确认。取消时不终止恢复，关窗后由原有清理逻辑回收迟到的连接。
+      const activeTransfers = entry.reconnecting || !entry.connection ? 0 : await this.activeTransferCount(entry)
+      if (obsolete()) return false
+      // 已经断开的窗口只需保护未保存的草稿。确认期间新出现的修改不能沿用旧确认。
+      const prompt = { intent, activeTransfers: activeTransfers === undefined ? 0 : activeTransfers, workflowDirty: entry.workflowDirty === true }
+      if (activeTransfers !== undefined || (intent === 'close' && prompt.workflowDirty)) {
+        if (!await entry.disconnectPrompt.ask(prompt, entry.bootstrap.language)) return false
+      }
+      if (obsolete()) return false
+      if (intent === 'close' && !prompt.workflowDirty && entry.workflowDirty) {
+        if (!await entry.disconnectPrompt.ask({ ...prompt, workflowDirty: true }, entry.bootstrap.language) || obsolete()) return false
+      }
+      entry.departure = 'committed'
+      entry.desktopResume?.abort()
       if (intent === 'close') {
         entry.allowClose = true
         entry.window.close()
       } else {
+        await opening.catch(() => undefined)
+        if (obsolete()) return false
         await this.disconnect(entry)
       }
       return true
     } finally {
-      entry.leaving = false
+      entry.departure = undefined
     }
   }
 
@@ -535,9 +568,9 @@ export class RemoteControlRuntime {
     if (!entry.connection || entry.endedConnection === entry.connection.id) return undefined
     try {
       const base = `/remote-control/connections/${encodeURIComponent(entry.connection.id)}`
-      const { tasks } = await this.options.core.request<{ tasks: RemoteLocalTask[] }>(`${base}/local-transfers?generation=${encodeURIComponent(entry.bootstrap.generation)}`)
+      const { tasks } = await this.options.core.request<{ tasks: RemoteLocalTask[] }>(`${base}/local-transfers?generation=${encodeURIComponent(entry.bootstrap.generation)}`, undefined, 'GET', AbortSignal.timeout(1200))
       const active = (tasks ?? []).filter(task => ['preparing', 'running', 'publishing', 'published'].includes(task.state)).length
-      return active || undefined
+      return active
     } catch (error) {
       // Core 确认连接已不存在时，关闭窗口无需再次确认断开。
       if (error instanceof RemoteCoreError && error.code === 'remote_connection_unavailable') return undefined

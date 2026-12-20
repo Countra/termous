@@ -27,6 +27,10 @@ export class RemoteDisconnectPrompt {
 
   constructor(private readonly window: BrowserWindow) {}
 
+  cancel() {
+    this.pending?.finish(false)
+  }
+
   reply(frame: WebFrameMain | null, id: unknown, value: unknown) {
     const current = this.pending
     if (!current || current.id !== id || current.frame !== frame) return
