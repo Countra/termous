@@ -257,6 +257,22 @@ body[data-panel-resizing='true'] * {
   z-index: 3400;
 }
 
+/* Electron 独立计算窗口拖拽区。直接匹配浮层面板，避免嵌套 ConfigProvider 替换样式后丢失点击区域。
+   不覆盖遮罩、全屏容器或已收起的抽屉，保留面板外的窗口拖动。 */
+:is(
+  .ant-modal-container,
+  .ant-drawer-open .ant-drawer-section,
+  .ant-image-preview-close,
+  .ant-dropdown,
+  .ant-dropdown-menu-submenu-popup,
+  .ant-select-dropdown,
+  .ant-picker-dropdown,
+  .ant-popover,
+  .driver-popover
+) {
+  -webkit-app-region: no-drag;
+}
+
 /* 使用向导覆盖普通页面，但始终让位于确认框和审批弹窗。 */
 :where(body[data-termous-product-tour='true']) .driver-overlay {
   z-index: 2980 !important;

@@ -71,10 +71,10 @@ export function RemoteRunActions({ remote, run, refresh }: { remote: RemoteWorkf
   if (!pending && !canPreview) return null
   if (!supported) return <Alert type="warning" title={t('desktopWorkflow.remote.unknown')} />
   return <section className={styles.actions}>
-    {pending && <><strong><ShieldCheck size={16} />{t('desktopWorkflow.remote.' + pending.kind)}</strong>
+    {pending && <><strong><ShieldCheck size={16} />{t(`desktopWorkflow.remote.${pending.kind}`)}</strong>
       {pending.target && <span>{pending.target}</span>}
       {pending.fingerprint && <code>{pending.fingerprint}</code>}
-      {!expired && fields.map(field => <label key={field}>{t('desktopWorkflow.remote.' + field)}
+      {!expired && fields.map(field => <label key={field}>{t(`desktopWorkflow.remote.${field}`)}
         <Input type={field === 'password' ? 'password' : 'text'} autoComplete="off" spellCheck={false}
           disabled={!!busy} value={credentials[field] ?? ''} onChange={event => setCredentials({ ...credentials, [field]: event.target.value })} />
       </label>)}

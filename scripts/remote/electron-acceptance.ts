@@ -230,6 +230,8 @@ try {
   remote.close()
   remote.close()
   await until(() => dialogContains('关闭远控窗口？'))
+  assert.equal(await remote.webContents.executeJavaScript(
+    'getComputedStyle(document.querySelector(".ant-modal-container button")).getPropertyValue("-webkit-app-region")'), 'no-drag')
   assert.equal(await dialogContains('0 项'), false)
   assert.equal(await remote.webContents.executeJavaScript('document.querySelectorAll(".confirm-modal").length'), 1)
   await pressDialogButton('取消')

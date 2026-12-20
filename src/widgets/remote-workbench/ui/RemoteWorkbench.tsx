@@ -17,7 +17,7 @@ import { RemoteOverview } from './RemoteOverview'
 import { RemoteWindowControls } from './RemoteWindowControls'
 import { RemoteSidebarNavigation, type RemoteWorkbenchTool, type RemoteWorkbenchView } from './RemoteSidebarNavigation'
 import { RemoteWorkbenchSidebar } from './RemoteWorkbenchSidebar'
-import { RemoteWorkflowWorkspace, type RemoteWorkflowMemory } from '#features/desktop-workflows'
+import { RemoteWorkflowLoading, RemoteWorkflowWorkspace, type RemoteWorkflowMemory } from '#features/desktop-workflows'
 import { automationCapability } from '#common/remote-automation'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
 import { forwardingCapability } from '../model/forwarding'
@@ -523,7 +523,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
               !['closed', 'stopping', 'failed'].includes(item.state))
             if (!session) throw new RemoteError('remote_resource_changed')
             open(session)
-          }} /> : <div className={styles.loading} role="status"><Spin />{copy.loadingResources}</div>)}
+          }} /> : <RemoteWorkflowLoading />)}
         {forwardingActive && forwardingAccessChecking && <div className={styles.loading} role="status"><Spin size="large" />{copy.loadingResources}</div>}
         {client && inventory && forwardingAvailable && !forwardingAccessChecking && visitedTools.has('forwarding') && !closed && <RemoteForwarding
           key={`${client.connection.id}:${client.connection.scope.generation}:${inventory.revision}`} client={client} deviceName={bootstrap.deviceName}

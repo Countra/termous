@@ -14,6 +14,12 @@
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.workspace[data-remote] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .workspace-header, .header-navigation, .workspace-title, .workspace-actions {
   display: flex;
   min-width: 0;
@@ -257,6 +263,11 @@
   flex: 1;
   overflow: auto;
   background: color-mix(in srgb, var(--app-bg) 24%, var(--surface));
+}
+
+.workspace[data-remote] .overview-scroll {
+  display: block;
+  scrollbar-gutter: stable;
 }
 
 @container workflow (width <= 700px) {

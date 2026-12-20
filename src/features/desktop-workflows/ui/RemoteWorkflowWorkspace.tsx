@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Alert, Button, Spin, Tooltip } from 'antd'
+import { Alert, Button, Tooltip } from 'antd'
 import { useTranslation } from 'react-i18next'
 import styles from './WorkflowWorkspace.module.scss'
 import type { Inventory, RemoteClient } from '#entities/remote-control'
@@ -9,6 +9,7 @@ import { useWorkflowHostSources } from '../model/useWorkflowHostSources'
 import { WorkflowController } from '../model/workspace/WorkflowController'
 import type { WorkflowDraft, WorkflowProfile } from '../model/workspace/types'
 import { WorkflowWorkspaceView } from './WorkflowWorkspaceView'
+import { RemoteWorkflowLoading } from './RemoteWorkflowLoading'
 
 export interface RemoteWorkflowMemory { draft?: WorkflowDraft; run?: string; pending?: string }
 
@@ -70,7 +71,7 @@ export function RemoteWorkflowWorkspace(props: Props) {
       <Button onClick={() => setRetry(value => value + 1)}>{t('desktopWorkflow.remote.receipt')}</Button>
     </>} />
   // 离开时销毁截图、验证码及预览租约，运行本身由被控端继续持有。
-  return capabilities ? <Surface {...props} capabilities={capabilities} /> : <Spin />
+  return capabilities ? <Surface {...props} capabilities={capabilities} /> : <RemoteWorkflowLoading />
 }
 
 function Surface({ client, inventory, deviceName, memory, onDirtyChange, onViewDesktop, capabilities }: Props & { capabilities: RemoteWorkflowCapabilities }) {

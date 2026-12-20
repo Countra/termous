@@ -56,6 +56,7 @@ export interface WorkflowState {
   presentation: WorkflowPresentation
 }
 export type SourceLoadStatus = 'loading' | 'ready' | 'failed'
+export type WorkflowCatalogStatus = Record<WorkflowState['view'], SourceLoadStatus>
 export interface WorkflowEnvironment {
   hostSources?: HostDesktopSource[]
   hostSourceStatus?: SourceLoadStatus
@@ -94,5 +95,6 @@ export interface WorkflowActions {
 export interface WorkflowSurfaceModel {
   state: WorkflowState; execution: WorkflowExecutionState; environment: WorkflowEnvironment
   scripts: Script[]; runs: Run[]; loading: boolean; dataError?: WorkflowFailure
+  catalogStatus?: WorkflowCatalogStatus
   target: WorkflowTarget; actions: WorkflowActions
 }

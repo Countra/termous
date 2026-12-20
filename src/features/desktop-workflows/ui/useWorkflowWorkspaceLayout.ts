@@ -12,7 +12,9 @@ interface RemotePanels {
   singleCanvas?: boolean
 }
 
-export function useWorkflowWorkspaceLayout(model: WorkflowSurfaceModel, remoteEditor: boolean, resizable: boolean) {
+export function useWorkflowWorkspaceLayout(model: WorkflowSurfaceModel, { remoteEditor, runOnly, resizable }: {
+  remoteEditor: boolean; runOnly: boolean; resizable: boolean
+}) {
   const root = useRef<HTMLDivElement>(null)
   const body = useRef<HTMLDivElement>(null)
   const main = useRef<HTMLElement>(null)
@@ -29,9 +31,10 @@ export function useWorkflowWorkspaceLayout(model: WorkflowSurfaceModel, remoteEd
     if (!remoteEditor) setPanels(previous => previous.catalogCollapsed === false && previous.editingID
       ? { ...previous, catalogCollapsed: true } : previous)
   }, [remoteEditor])
-  const empty = !model.loading && !model.scripts.length
+  const empty = (model.catalogStatus ? model.catalogStatus.scripts === 'ready' : !model.loading) && !model.scripts.length
+  const pickingRun = runOnly && model.state.view === 'scripts' && !draft
   const catalogCollapsed = remoteEditor ? current?.catalogCollapsed ?? (!!draft || compact && empty)
-    : presentation.catalogCollapsed ?? width < 1100
+    : presentation.catalogCollapsed ?? (width < 1100 && !pickingRun)
   const setCatalogPreference = (collapsed: boolean) => {
     if (remoteEditor) setPanels({ ...current, editingID, catalogCollapsed: collapsed })
     else model.actions.presentation({ catalogCollapsed: collapsed })
@@ -39,7 +42,7 @@ export function useWorkflowWorkspaceLayout(model: WorkflowSurfaceModel, remoteEd
   const revealSteps = () => setPanels({ editingID, catalogCollapsed: true })
   // 编辑中临时展开流程库不参与分栏计算，避免画布缩放和步骤属性反复切换。
   const catalogOverlay = (compact || remoteEditor && !!draft) && !catalogCollapsed
-  const libraryOnly = catalogOverlay && remoteEditor && !draft
+  const libraryOnly = catalogOverlay && (remoteEditor && !draft || pickingRun)
   const { min, max, default: defaultWidth } = workflowCatalogWidthLimits
   const catalogSpace = width - (catalogOverlay ? 48 : 480)
   const maxWidth = Math.min(max, Math.max(min, Math.floor(catalogSpace)))

@@ -65,8 +65,12 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
   const editorBusy = busy && loadingScriptID === undefined
   const { sessions } = model.environment
   const remoteEditor = !!remote && !runOnly && view === 'scripts'
+  const catalogStatus = model.catalogStatus?.[view]
+  const pickHint = catalogStatus === 'loading' ? 'desktopWorkflow.loading'
+    : catalogStatus === 'failed' ? 'desktopWorkflow.remote.scriptsFailed'
+      : model.scripts.length ? 'desktopWorkflow.remote.pick' : 'desktopWorkflow.remote.noRunnable'
   const { root, body, main, compact, layout, changeLayout, revealSteps, editorWidth, catalogCollapsed, setCatalogPreference,
-    catalogOverlay, libraryOnly, resizeCatalog, catalogResize } = useWorkflowWorkspaceLayout(model, remoteEditor, active && !guided)
+    catalogOverlay, libraryOnly, resizeCatalog, catalogResize } = useWorkflowWorkspaceLayout(model, { remoteEditor, runOnly, resizable: active && !guided })
   const historyTrigger = useRef<'menu' | 'settings'>('menu')
   const openedHistoryScript = useRef<string | undefined>(undefined)
   const [parametersOpen, setParametersOpen] = useState(false)
@@ -249,7 +253,8 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
     select={{ classNames: { popup: { root: overlays.select } } }}
     drawer={{ classNames: { section: overlays.drawer, header: overlays['overlay-header'], body: overlays['drawer-body'] } }}
     modal={{ classNames: { container: overlays.dialog, header: overlays['dialog-header'] } }}
-  ><div ref={root} className={styles.workspace} data-narrow={narrow || undefined} data-tour="automation-view" data-active-view={view} data-tour-busy={busy || undefined}>
+  ><div ref={root} className={styles.workspace} data-remote={!!remote || undefined} data-narrow={narrow || undefined}
+    data-tour="automation-view" data-active-view={view} data-tour-busy={busy || undefined}>
     <header className={styles['workspace-header']}>
       <div className={styles['header-navigation']}>
         <div className={styles['workspace-title']}><Workflow size={18} aria-hidden="true" /><strong>{t('desktopWorkflow.workflow')}</strong></div>
@@ -268,7 +273,8 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
     </header>
     <div ref={body} className={styles.body} data-collapsed={catalogCollapsed || undefined} data-overlay={catalogOverlay || undefined} data-library-only={libraryOnly || undefined}>
       <WorkflowCatalog id={catalogID} scripts={model.scripts} runs={model.runs} view={view} selectedScript={draft?.script?.id} selectedRun={selectedRun} loadingScriptID={loadingScriptID}
-        active={active && !guided && !catalogResize.resizing} busy={busy} loading={model.loading} collapsed={catalogCollapsed}
+        active={active && !guided && !catalogResize.resizing} busy={busy} collapsed={catalogCollapsed}
+        loading={catalogStatus ? catalogStatus === 'loading' : model.loading} failed={catalogStatus === 'failed'}
         overlay={remoteEditor && catalogOverlay && !libraryOnly}
         onToggle={() => setCatalogPreference(!catalogCollapsed)} onCreate={runOnly ? undefined : () => { create(); if (compact && !remoteEditor) setCatalogPreference(true) }}
         onSelectScript={selectScript} pagination={pagination}
@@ -279,7 +285,7 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
       <main ref={main} className={styles.main} data-remote-editor={remoteEditor || undefined} inert={catalogOverlay || view === 'scripts' && !!loadingScriptID}>
         {view === 'scripts' ? runOnly ? <div className={windowStyles.empty}>
           <Workflow size={32} strokeWidth={1.5} aria-hidden />
-          <strong>{draft?.name || t('desktopWorkflow.remote.pick')}</strong>
+          <strong>{draft?.name || t(pickHint)}</strong>
           {draft?.description && <span>{draft.description}</span>}
           {draft?.script && <Button type="primary" disabled={busy || externallyUpdated} onClick={() => openRun(false)}>{t('desktopWorkflow.startRun')} · v{draft.script.revision}</Button>}
           {externallyUpdated && <Button onClick={() => void load(draft!.script!.id)}>{t('desktopWorkflow.loadLatest')}</Button>}
@@ -313,7 +319,10 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
             {renderCanvas}
           </WorkflowEditorLayout>
           {parametersOpen && <ParameterDialog value={draft.definition.parameters} onSave={(parameters) => change({ definition: { ...draft.definition, parameters } })} onClose={() => setParametersOpen(false)} />}
-        </> : <div className={styles['overview-scroll']}><WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} busy={editorBusy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} /></div> : null}
+        </> : <div className={styles['overview-scroll']}>
+          <WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} status={model.catalogStatus}
+            busy={editorBusy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} />
+        </div> : null}
         {view === 'scripts' && model.execution.launch && <RunDialogView remote={remote} launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements}
             preferredWindows={windowSelections} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
 

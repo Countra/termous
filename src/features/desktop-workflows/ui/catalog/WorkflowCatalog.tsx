@@ -22,6 +22,7 @@ interface Props {
   active?: boolean
   busy: boolean
   loading: boolean
+  failed?: boolean
   onCreate?: () => void
   onSelectScript: (id: string) => void
   onSelectRun: (id: string) => void
@@ -47,6 +48,7 @@ export function WorkflowCatalog(props: Props) {
   const awaitingCatalog = props.loading && (history ? props.runs : props.scripts).length === 0
   const scriptsBusy = props.busy && props.loadingScriptID === undefined
   const count = history ? runs.length : scripts.length
+  const emptyLabel = history ? 'desktopWorkflow.noRuns' : props.onCreate ? 'desktopWorkflow.noWorkflows' : 'desktopWorkflow.remote.noRunnable'
   const heading = t(history ? 'desktopWorkflow.runs' : 'desktopWorkflow.library')
   const createLabel = t('desktopWorkflow.createWorkflow')
   const contentId = useId()
@@ -114,7 +116,7 @@ export function WorkflowCatalog(props: Props) {
       </div>
       <div className={styles.body}>
         <div className={styles['list-header']}>
-          <span>{t('desktopWorkflow.libraryCount', { count })}</span>
+          <span>{awaitingCatalog ? t('desktopWorkflow.loading') : props.failed ? '—' : t('desktopWorkflow.libraryCount', { count })}</span>
           <Tooltip title={t('desktopWorkflow.refresh')}>
             <Button type="text" size="small" className={styles.refresh} aria-label={t('desktopWorkflow.refresh')}
               loading={props.loading} icon={<RefreshCw size={14} />} onClick={props.onRefresh} />
@@ -127,8 +129,9 @@ export function WorkflowCatalog(props: Props) {
           {awaitingCatalog && <div className={styles.skeleton} aria-hidden>
             <Skeleton title={false} paragraph={{ rows: 3, width: ['88%', '82%', '92%'] }} />
           </div>}
-          {!awaitingCatalog && count === 0 && <div className={styles.empty} role="status">{query && <Search size={20} aria-hidden />}
-            <span>{t(query ? 'desktopWorkflow.noResults' : history ? 'desktopWorkflow.noRuns' : 'desktopWorkflow.noWorkflows')}</span>
+          {!awaitingCatalog && count === 0 && <div className={styles.empty} role="status">{query && !props.failed && <Search size={20} aria-hidden />}
+            <span>{props.failed ? t(history ? 'desktopWorkflow.remote.runsFailed' : 'desktopWorkflow.remote.scriptsFailed')
+              : t(query ? 'desktopWorkflow.noResults' : emptyLabel)}</span>
           </div>}
           {history && props.pagination && <Button type="text" block loading={props.pagination.loading}
             onClick={props.pagination.load}>{t(props.pagination.failed ? 'desktopWorkflow.remote.retryEarlier' : 'desktopWorkflow.remote.earlier')}</Button>}

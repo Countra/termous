@@ -29,7 +29,7 @@ function fixture(results: Record<string, unknown>) {
       expect(operation.case).toBe('automation')
       const request = operation.value
       actions.push(request)
-      const response = results[request.action]
+      const response = await results[request.action]
       if (response instanceof Error) throw response
       return { result: { case: 'automation', value: { payload: JSON.stringify(response) } } }
     },
@@ -122,8 +122,10 @@ it('远控流程库可按 Escape 收起，切换执行记录不覆盖本机布�
     expect(expand()).toHaveFocus()
     fireEvent.click(expand())
     fireEvent.click(screen.getByText('desktopWorkflow.executionHistory'))
+    expect(document.querySelector('[data-tour="automation-view"][data-active-view="runs"]')).toHaveAttribute('data-remote')
     fireEvent.click(expand())
     fireEvent.click(screen.getByText('desktopWorkflow.analysisWorkspace.workbench'))
+    expect(document.querySelector('[data-tour="automation-view"][data-active-view="scripts"]')).toHaveAttribute('data-remote')
     expect(expand()).toBeVisible()
     expect(localStorage.getItem(workflowLayoutStorageKey)).toBe(saved)
     expect(view.actions.filter(item => item.action === 'get')).toHaveLength(1)
@@ -149,6 +151,89 @@ it('远控流程加载失败时保留流程库，切换成功后恢复左侧步�
   } finally { view.close() }
 })
 
+it('远控首次进入先确认权限，目录就绪前保留工作台且不显示空数据', async () => {
+  let grant!: () => void
+  let finishList!: () => void
+  let finishRuns!: () => void
+  const { client, actions } = fixture({
+    capabilities: new Promise(resolve => { grant = () => resolve({ ...access, access: 'manage' }) }),
+    list: new Promise(resolve => { finishList = () => resolve([script]) }),
+    listRuns: new Promise(resolve => { finishRuns = () => resolve([]) }),
+    sessions: [], hostSources: [],
+  })
+  const inventory = { automation: 'manage', revision: 4n, hosts: [] } as unknown as Inventory
+  render(<App><RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备"
+    memory={{}} onViewDesktop={vi.fn()} /></App>)
+  expect(screen.getByRole('status')).toHaveTextContent('desktopWorkflow.remote.loading')
+  expect(actions.map(item => item.action)).toEqual(['capabilities'])
+  await act(async () => grant())
+  const title = await screen.findByText('desktopWorkflow.overviewTitle')
+  expect(screen.queryByText('desktopWorkflow.remote.loading')).toBeNull()
+  expect(screen.getByText('desktopWorkflow.loading')).toBeVisible()
+  expect(screen.queryByText('desktopWorkflow.guide.compose')).toBeNull()
+  const summary = screen.getByText('desktopWorkflow.runningNow').closest('[aria-busy]')
+  expect(summary).toHaveAttribute('aria-busy', 'true')
+  expect(summary).not.toHaveTextContent('0')
+  await act(async () => finishList())
+  expect(await screen.findByRole('button', { name: script.name })).toBeVisible()
+  expect(screen.queryByText('desktopWorkflow.loading')).toBeNull()
+  expect(summary).toHaveAttribute('aria-busy', 'true')
+  expect(summary).toHaveTextContent('1')
+  await act(async () => finishRuns())
+  expect(screen.getByText('desktopWorkflow.overviewTitle')).toBe(title)
+  expect(summary).toHaveAttribute('aria-busy', 'false')
+  expect(screen.getByText('desktopWorkflow.guide.compose')).toBeVisible()
+})
+
+it('窄屏流程库首查失败时保留重试入口，恢复后轮询失败不清空已加载的流程', async () => {
+  const view = remoteEditor(620)
+  try {
+    view.results.list = new RemoteError('remote_request_timeout')
+    expect(await screen.findByText('desktopWorkflow.remote.scriptsFailed')).toBeVisible()
+    expect(screen.queryByText('desktopWorkflow.noWorkflows')).toBeNull()
+    const refresh = screen.getByRole('button', { name: 'desktopWorkflow.refresh' })
+    view.results.list = [script]
+    fireEvent.click(refresh)
+    const item = await screen.findByRole('button', { name: script.name })
+    view.results.list = new RemoteError('remote_request_timeout')
+    fireEvent.click(refresh)
+    await waitFor(() => expect(view.actions.filter(action => action.action === 'list')).toHaveLength(3))
+    expect(item).toBeVisible()
+    expect(screen.queryByText('desktopWorkflow.remote.scriptsFailed')).toBeNull()
+  } finally { view.close() }
+})
+
+it('远控权限查询失败后仅在重试期间恢复加载提示', async () => {
+  const results: Record<string, unknown> = { capabilities: new Error('timeout'), list: [script], listRuns: [], sessions: [] }
+  const { client } = fixture(results)
+  const inventory = { automation: 'run', revision: 4n, hosts: [] } as unknown as Inventory
+  render(<App><RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备"
+    memory={{}} onViewDesktop={vi.fn()} /></App>)
+  const retry = await screen.findByRole('button', { name: 'app.retry' })
+  expect(screen.queryByText('desktopWorkflow.remote.loading')).toBeNull()
+  let grant!: () => void
+  results.capabilities = new Promise(resolve => { grant = () => resolve(access) })
+  fireEvent.click(retry)
+  expect(screen.getByRole('status')).toHaveTextContent('desktopWorkflow.remote.loading')
+  await act(async () => grant())
+  expect(await screen.findByText(script.name)).toBeVisible()
+  expect(screen.queryByText('desktopWorkflow.remote.loading')).toBeNull()
+})
+
+it('仅运行权限在窄屏直接显示流程库，没有流程时不引导用户新建', async () => {
+  const { client } = fixture({ capabilities: access, list: [], listRuns: [], sessions: [] })
+  const inventory = { automation: 'run', revision: 4n, hosts: [] } as unknown as Inventory
+  const measure = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(620)
+  try {
+    render(<App><RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备"
+      memory={{}} onViewDesktop={vi.fn()} /></App>)
+    expect(await screen.findByRole('button', { name: 'desktopWorkflow.collapseLibrary' })).toBeVisible()
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('desktopWorkflow.remote.noRunnable'))
+    expect(screen.queryByText('desktopWorkflow.noWorkflows')).toBeNull()
+    expect(screen.queryByText('desktopWorkflow.create')).toBeNull()
+  } finally { measure.mockRestore() }
+})
+
 it('远控运行级展示可执行版本，不加载编辑器、OCR 设置和分析记录', async () => {
   const { client, actions } = fixture({ capabilities: access, list: [script], sessions: [], listRuns: [], hostSources: [],
     get: { script, version: { definition, number: 3 } } })
@@ -170,6 +255,7 @@ it('权限清单与被控端版本不一致时，禁止恢复草稿或读取上�
   render(<App><RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备"
     memory={{ pending: 'old-request' }} onViewDesktop={vi.fn()} /></App>)
   expect(await screen.findByText('desktopWorkflow.remote.unavailable')).toBeInTheDocument()
+  expect(screen.queryByText('desktopWorkflow.remote.loading')).toBeNull()
   expect(actions.map(item => item.action)).toEqual(['capabilities'])
 })
 

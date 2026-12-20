@@ -1,21 +1,31 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RemoteClient } from '#entities/remote-control'
 import type { Script, Run } from '#entities/desktop-workflow'
 import type { RemoteWorkflow } from '../api/remoteWorkflow'
-import { workflowFailure, type SourceLoadStatus, type WorkflowFailure, type WorkflowSession } from './workspace/types'
+import { workflowFailure, type SourceLoadStatus, type WorkflowCatalogStatus, type WorkflowFailure, type WorkflowSession } from './workspace/types'
 import { sourceRefreshDelay } from './workflowSources'
 import { isRunActive } from './messages'
-
-interface Snapshot {
-  scripts: Script[]; runs: Run[]; sessions: WorkflowSession[]; loading: boolean; dataError?: WorkflowFailure
-}
 
 export interface RunPagination { loading: boolean; failed: boolean; load: () => void }
 
 const pageSize = 100
 
 export function useRemoteWorkflowData(remote: RemoteWorkflow, client: RemoteClient) {
-  const [data, setData] = useState<Snapshot>({ scripts: [], runs: [], sessions: [], loading: true })
+  const [catalog, setCatalog] = useState<{ scripts?: Script[]; error?: WorkflowFailure }>({})
+  const [history, setHistory] = useState<{ runs?: Run[]; error?: WorkflowFailure }>({})
+  const [sessions, setSessions] = useState<WorkflowSession[]>([])
+  const data = useMemo(() => {
+    // 未收到首份结果和已确认的空列表不同。轮询失败时保留最近一次成功快照。
+    const catalogStatus: WorkflowCatalogStatus = {
+      scripts: catalog.scripts ? 'ready' : catalog.error ? 'failed' : 'loading',
+      runs: history.runs ? 'ready' : history.error ? 'failed' : 'loading',
+    }
+    return {
+      scripts: catalog.scripts ?? [], runs: history.runs ?? [], sessions, catalogStatus,
+      loading: catalogStatus.scripts === 'loading' || catalogStatus.runs === 'loading',
+      dataError: catalog.error ?? history.error,
+    }
+  }, [catalog, history, sessions])
   const [sessionStatus, setSessionStatus] = useState<SourceLoadStatus>('loading')
   const [pagination, setPagination] = useState<RunPagination>()
   const schedule = useRef<() => void>(() => {})
@@ -51,7 +61,7 @@ export function useRemoteWorkflowData(remote: RemoteWorkflow, client: RemoteClie
         complete = page.length < pageSize
         records = records.concat(earlier)
         const runs = records
-        setData(previous => ({ ...previous, runs }))
+        setHistory(previous => ({ ...previous, runs }))
       } catch {
         if (!signal.aborted && loadingBefore === before) failed = true
       } finally {
@@ -87,33 +97,37 @@ export function useRemoteWorkflowData(remote: RemoteWorkflow, client: RemoteClie
         const sessions = await remote.sessions(signal)
         if (signal.aborted) return
         lastSessions = now
-        setData(previous => ({ ...previous, sessions }))
+        setSessions(sessions)
         setSessionStatus('ready')
       } catch {
         if (signal.aborted) return
         // 会话失败在来源列表内提示，不阻塞仍可用的显示器、窗口和流程目录。
-        setData(previous => ({ ...previous, sessions: [] }))
+        setSessions([])
         setSessionStatus('failed')
       } finally {
         clearTimeout(indicator)
       }
     }
-    async function refreshRecords(now: number, scripts: boolean) {
-      const [catalog, history] = await Promise.allSettled([
-        scripts ? remote.gateway.list(signal) : undefined, remote.gateway.listRuns(signal),
-      ])
-      if (signal.aborted) return
-      const failure = [catalog, history].find(item => item.status === 'rejected')
-      if (catalog.status === 'fulfilled' && catalog.value) lastList = now
-      const recent = history.status === 'fulfilled' ? history.value ?? [] : undefined
-      if (recent) replaceRecent(recent)
-      const runs = records
-      setData(previous => ({
-        ...previous, loading: false, dataError: failure && workflowFailure(failure.reason),
-        scripts: catalog.status === 'fulfilled' ? catalog.value ?? previous.scripts : previous.scripts,
-        runs,
-      }))
-      return recent
+    async function refreshScripts(now: number) {
+      try {
+        const scripts = await remote.gateway.list(signal)
+        if (signal.aborted) return
+        lastList = now
+        setCatalog({ scripts: scripts ?? [] })
+      } catch (error) {
+        if (!signal.aborted) setCatalog(previous => ({ ...previous, error: workflowFailure(error) }))
+      }
+    }
+    async function refreshRuns() {
+      try {
+        const recent = await remote.gateway.listRuns(signal) ?? []
+        if (signal.aborted) return
+        replaceRecent(recent)
+        setHistory({ runs: records })
+        return recent
+      } catch (error) {
+        if (!signal.aborted) setHistory(previous => ({ ...previous, error: workflowFailure(error) }))
+      }
     }
     async function refresh() {
       if (reading || signal.aborted) return
@@ -124,7 +138,7 @@ export function useRemoteWorkflowData(remote: RemoteWorkflow, client: RemoteClie
       const sessions = force || now - lastSessions >= 5000
       force = false
       // 共用轮询与合并调度，哪组数据先到就先更新，慢请求不延长另一组的加载状态。
-      const [recent] = await Promise.all([refreshRecords(now, scripts), sessions ? refreshSessions(now) : undefined])
+      const [, recent] = await Promise.all([scripts ? refreshScripts(now) : undefined, refreshRuns(), sessions ? refreshSessions(now) : undefined])
       if (signal.aborted) return
       reading = false
       next(queued ? 150 : recent?.some(run => isRunActive(run.state)) ? 1500 : 5000)

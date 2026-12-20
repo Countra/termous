@@ -258,6 +258,17 @@ test('主窗口全局规则通过 Surface 标记隔离，通知样式从主题�
   assert.match(source('../app/ui-runtime/TermousUiProvider.tsx'), /classNames: termousNotificationClassNames/)
 })
 
+test('窗口命中规则覆盖可交互的浮层面板，避开遮罩与窗口拖动条', () => {
+  const selectors = globalStyles.match(/:is\(([^{}]+)\)\s*\{\s*-webkit-app-region:\s*no-drag;/)?.[1]
+  assert.ok(selectors)
+  const panels = selectors.split(',').map(selector => selector.trim())
+  assert.ok(panels.includes('.ant-modal-container'))
+  assert.ok(panels.includes('.ant-drawer-open .ant-drawer-section'))
+  assert.ok(panels.includes('.ant-image-preview-close'))
+  assert.ok(panels.includes('.driver-popover'))
+  assert.doesNotMatch(selectors, /-(?:mask|wrap|wrapper|root)\b/)
+})
+
 test('AntD 下拉虚拟列表统一使用紧凑滚动条', () => {
   assert.match(
     globalStyles,

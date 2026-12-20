@@ -17,7 +17,7 @@ const remoteSaveRequests = new WeakMap<NonNullable<WorkflowState['draft']>, stri
 export class WorkflowController {
   private state: WorkflowState = { dirty: false, view: 'scripts', busy: false,
     presentation: { propertiesVisible: true, queries: { scripts: '', runs: '' }, runFilter: 'all' } }
-  private data: Pick<WorkflowSurfaceModel, 'scripts' | 'runs' | 'loading' | 'dataError'> = { scripts: [], runs: [], loading: true }
+  private data: Pick<WorkflowSurfaceModel, 'scripts' | 'runs' | 'loading' | 'dataError' | 'catalogStatus'> = { scripts: [], runs: [], loading: true }
   private environment: WorkflowEnvironment = { sessions: [], profiles: [] }
   private listeners = new Set<() => void>()
   private snapshot: WorkflowSurfaceModel

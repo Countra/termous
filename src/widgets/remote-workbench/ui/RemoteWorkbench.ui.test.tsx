@@ -12,6 +12,7 @@ import { RemoteWorkbench } from './RemoteWorkbench'
 const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined, client: undefined as RemoteClient | undefined }))
 vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
 vi.mock('#features/desktop-workflows', () => ({
+  RemoteWorkflowLoading: () => <div role="status">正在加载桌面自动化</div>,
   RemoteWorkflowWorkspace: ({ onDirtyChange }: { onDirtyChange(dirty: boolean): void }) => <>
     <button onClick={() => onDirtyChange(true)}>修改流程</button>
     <button onClick={() => onDirtyChange(false)}>保存流程</button>
@@ -545,6 +546,38 @@ test('自动化草稿离开编辑器后仍保护关窗和刷新，保存后解�
   fireEvent.click(screen.getByText('保存流程'))
   expect(setWorkflowDirty).toHaveBeenLastCalledWith(false)
   expect(canReload()).toBe(true)
+})
+
+test('自动化连接恢复期间只显示加载状态，恢复时重新检查能力', async () => {
+  await changeLanguage('zh-CN')
+  const initial = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop_automation_v1'] } as RemoteConnection
+  let connection = initial
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), subscribe: () => () => {},
+    request: async () => ({ ok: true, value: { inventory: { revision: '1', automation: 'manage' } } }),
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const poll = () => act(() => vi.advanceTimersByTimeAsync(2000))
+  try {
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', toolsButton))
+    fireEvent.click(screen.getByRole('menuitem', { name: '桌面自动化' }))
+    expect(screen.getByText('修改流程')).toBeVisible()
+    connection = { ...initial, state: 'recovering', capabilities: undefined }
+    await poll()
+    expect(screen.getByText('正在加载桌面自动化')).toBeVisible()
+    expect(screen.queryByText('修改流程')).toBeNull()
+    connection = initial
+    await poll()
+    expect(screen.getByText('修改流程')).toBeVisible()
+    expect(screen.queryByText('正在加载桌面自动化')).toBeNull()
+    connection = { ...initial, capabilities: [] }
+    await poll()
+    expect(screen.queryByText('修改流程')).toBeNull()
+    expect(screen.queryByText('正在加载桌面自动化')).toBeNull()
+  } finally { view.unmount(); vi.useRealTimers() }
 })
 
 test.each(['disconnected', 'new-generation', 'capability-removed'])('同一连接恢复保留编程草稿，%s 后卸载', async ending => {

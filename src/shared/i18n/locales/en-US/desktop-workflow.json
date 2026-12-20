@@ -1,5 +1,8 @@
 {
   "remote": {
+    "loading": "Loading desktop automation",
+    "scriptsFailed": "Flow library unavailable. Retrying…",
+    "runsFailed": "Run history unavailable. Retrying…",
     "confirmFrame": "Confirm current screen",
     "unknown": "Cannot verify this request. Refresh or update the client.",
     "unavailable": "Desktop automation is unavailable. Check the connection and permissions.",
@@ -18,6 +21,7 @@
     "manageHint": "Manage remote runs for this account. View and edit fixed text and templates, debug, import and export workflows.",
     "initiator": "Remote device",
     "pick": "Select a workflow to run",
+    "noRunnable": "No workflows available to run",
     "receipt": "Check result",
     "startUnknown": "The last start could not be confirmed. Check run history before starting again.",
     "back": "Back to workflows",
