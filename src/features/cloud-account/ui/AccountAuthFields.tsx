@@ -3,7 +3,7 @@ import { Form, Input, type FormRule } from 'antd'
 import { LockKeyhole, Mail } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CloudAuthAction } from '#common/contracts'
-import { cloudPasswordByteLimits, newCloudPasswordLengthIssue } from '#entities/cloud'
+import { newCloudPasswordLengthIssue } from '#entities/cloud'
 import styles from './AccountAuthFields.module.scss'
 
 export type AccountAuthMode = 'login' | CloudAuthAction
@@ -16,7 +16,7 @@ export function AccountAuthFields({ mode, reauthenticate, passwordAction }: { mo
   if (newPassword) passwordRules.push({
     validator: async (_, value: string) => {
       const issue = newCloudPasswordLengthIssue(value)
-      if (issue) throw new Error(t(`cloud.${issue}`, cloudPasswordByteLimits))
+      if (issue) throw new Error(t(`cloud.${issue}`))
     },
   })
   return <div className={styles.fields}>
@@ -26,7 +26,7 @@ export function AccountAuthFields({ mode, reauthenticate, passwordAction }: { mo
     ]}><Input size="large" prefix={<Mail size={16} aria-hidden="true" />} placeholder={t('cloud.login.emailPlaceholder')} autoComplete={mode === 'login' ? 'username' : 'email'} readOnly={reauthenticate} maxLength={320} spellCheck={false} /></Form.Item> : null}
     {mode === 'login' || newPassword ? <div className={styles.password}>
       <Form.Item name="password" label={t('cloud.password')} validateFirst rules={passwordRules}
-        extra={newPassword ? t('cloud.passwordRule', cloudPasswordByteLimits) : undefined}>
+        extra={newPassword ? t('cloud.passwordRule') : undefined}>
         <Input.Password size="large" prefix={<LockKeyhole size={16} aria-hidden="true" />} placeholder={t(mode === 'login' ? 'cloud.login.passwordPlaceholder' : 'cloud.login.newPasswordPlaceholder')} autoComplete={newPassword ? 'new-password' : 'current-password'} />
       </Form.Item>
       {passwordAction ? <div className={styles['password-action']}>{passwordAction}</div> : null}
