@@ -3,7 +3,7 @@ import type { DesktopSnapshotMetadata } from '#entities/remote-desktop'
 import { TermousApiError } from '#shared/api'
 import { ScreenAnalysisClient } from '#entities/screen-analysis'
 import type { OCRParameters, OCRPreview, OCRQuery, OCRReportPage } from '#entities/desktop-workflow'
-import type { PreviewStepInput, PreviewStepResult, WorkflowElementGateway } from '#entities/desktop-workflow'
+import type { PreviewCommand, PreviewStepResult, WorkflowElementGateway } from '#entities/desktop-workflow'
 import type { HostDesktopSource, HostDesktopTarget, SettingsSnapshot, WindowAnchor } from '#common/contracts'
 import { isWorkflowOCRQuery } from '#common/contracts'
 import { decodeOCRPreview } from './ocrResponse'
@@ -85,8 +85,8 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   restorePreviewWindow(id: string, signal?: AbortSignal) {
     return this.request<void>(`${previews}/${key(id)}/restore-window`, { method: 'POST', signal, timeoutMs: 18_000 })
   }
-  executePreviewStep(id: string, input: PreviewStepInput, signal?: AbortSignal) {
-    return this.request<PreviewStepResult>(`${previews}/${key(id)}/execute-step`, { method: 'POST', body: input, signal, timeoutMs: 145_000 })
+  executePreviewStep(id: string, input: PreviewCommand, signal?: AbortSignal) {
+    return this.request<PreviewStepResult>(`${previews}/${key(id)}/execute-step`, { method: 'POST', body: { ...input, interactive: true }, signal, timeoutMs: 145_000 })
   }
   async capture(id: string, signal?: AbortSignal, windowScene = false): Promise<Snapshot> {
     let metadata: DesktopSnapshotMetadata | undefined
@@ -115,6 +115,6 @@ export class WorkflowClient extends ScreenAnalysisClient implements WorkflowGate
   run(id: string, signal?: AbortSignal) { return this.request<{ run: Run; steps: StepResult[] }>(`${runs}/${key(id)}`, { signal }) }
   runDefinition(id: string, signal?: AbortSignal) { return this.request<Definition>(`${runs}/${key(id)}/definition`, { signal }) }
   start(input: StartInput) { return this.request<Run>(runs, { method: 'POST', body: input }) }
-  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel') { return this.request<Run>(`${runs}/${key(id)}/control`, { method: 'POST', body: { request_id: requestID, action } }) }
+  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel' | 'handoff') { return this.request<Run>(`${runs}/${key(id)}/control`, { method: 'POST', body: { request_id: requestID, action } }) }
   eventsURL() { return this.websocketUrl(`${scripts}/events`) }
 }

@@ -1,6 +1,6 @@
 import { handleAnalysisMedia } from '#entities/screen-analysis'
 import { hostDesktopTargetKey, isWorkflowDetachedMedia, workflowMediaLimit, type WorkflowDetachedMedia } from '#common/contracts'
-import type { ImageTarget, PreviewStepInput } from '#entities/desktop-workflow'
+import type { ImageTarget, PreviewCommand } from '#entities/desktop-workflow'
 import { TermousApiError } from '#shared/api'
 import type { WorkflowController } from '../workspace/WorkflowController'
 import type { WorkflowMediaGateway } from '../workspace/types'
@@ -81,7 +81,9 @@ export class WorkflowMediaHost {
       if (epoch !== this.epoch || this.previews.size + this.opening >= 4 || !allowed) throw new Error('desktop_session_generation_changed')
       this.opening++
       try {
-        const preview = payload.kind === 'open-host' ? await this.gateway.openPreview('', 0, payload.target) : await this.gateway.openPreview(payload.session, payload.generation)
+        const preview = payload.kind === 'open-host' ? await this.gateway.openPreview('', 0, payload.target)
+          : payload.editor && this.gateway.openEditorPreview ? await this.gateway.openEditorPreview(payload.session, payload.generation, payload.editor)
+          : await this.gateway.openPreview(payload.session, payload.generation)
         if (epoch !== this.epoch) { await this.gateway.closePreview(preview.id); throw new Error('detached_disconnected') }
         this.previews.set(preview.id, new AbortController()); return preview
       } finally { this.opening-- }
@@ -96,10 +98,11 @@ export class WorkflowMediaHost {
       return this.binary(await this.gateway.asset(payload.id))
     }
     if (payload.kind === 'execute-step') {
-      const input = payload.input as unknown as PreviewStepInput
-      const signal = input.step.kind === 'element.action' ? this.elements?.previewSignal(payload.id) : this.previewSignal(payload.id)
+      const input = payload.input as unknown as PreviewCommand
+      const step = 'step' in input ? input.step : undefined
+      const signal = step?.kind === 'element.action' ? this.elements?.previewSignal(payload.id) : this.previewSignal(payload.id)
       if (!signal || !this.gateway.executePreviewStep) throw new TermousApiError('单步执行不可用', 'desktop_capability_unsupported', 409)
-      for (const target of [input.step.target, input.step.end_target]) {
+      for (const target of [step?.target, step?.end_target]) {
         if (target?.kind === 'image' && (typeof target.image?.asset_id !== 'string' || !this.assetAllowed(target.image.asset_id))) {
           throw new TermousApiError('模板不可用', 'workflow_asset_unavailable', 404)
         }

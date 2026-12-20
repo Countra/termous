@@ -102,6 +102,10 @@ span.session-select {
   border-bottom: 1px solid var(--border);
 }
 
+button:enabled .return-control {
+  color: var(--accent);
+}
+
 .refresh-shortcut {
   margin-inline-start: 8px;
   font: inherit;

@@ -19,6 +19,7 @@ export function createWorkflowWindowFixture({ history = false } = {}) {
   const runs: Run[] = review?.runs ?? []
   const starts = new Map<string, Run>()
   const controls = new Map<string, Run>()
+  const trials = new Map<string, string>()
   const assets = new Map<string, Blob>()
   const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 720
   const context = canvas.getContext('2d')!
@@ -75,11 +76,18 @@ export function createWorkflowWindowFixture({ history = false } = {}) {
     },
     // 夹具只模拟空流程诊断，正式结构校验始终由 Core 提供。
     validate: async value => value.steps.some(step => !step.disabled) ? [] : [{ field: 'steps', code: 'steps_required' }],
-    openPreview: async () => ({ id: crypto.randomUUID(), state: 'ready' }), closePreview: async () => {},
-    executePreviewStep: async (_id, input, signal) => {
+    openPreview: async () => ({ id: crypto.randomUUID(), state: 'ready' }),
+    closePreview: async id => { trials.delete(id) },
+    executePreviewStep: async (id, input, signal) => {
       signal?.throwIfAborted()
+      if ('release' in input) {
+        if (trials.get(id) !== input.release) throw new Error('归还的控制权与原预览或步骤不匹配')
+        trials.delete(id)
+        return { state: 'released' }
+      }
       if (input.step.kind !== 'pointer.click' || input.step.target?.x !== 120) throw new Error('未收到当前选中的点击步骤')
-      return { state: 'accepted' }
+      trials.set(id, input.client_request_id)
+      return { state: 'accepted', hold_ms: 180_000 }
     },
     capture: async () => ({ blob: await screenshot, metadata }), match: async () => ({ capture: { metadata }, result: { state: 'not_found', candidates: [] }, image: await screenshot }),
     upload: async file => { const id = crypto.randomUUID(); assets.set(id, file); return { id, width: 10, height: 10, size: file.size, sha256: '', created_at: now } },

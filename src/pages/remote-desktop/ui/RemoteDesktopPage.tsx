@@ -56,6 +56,7 @@ export function RemoteDesktopPage({ workflow, workflowExchange, aiRuntimeGateway
     ]} />}</div>
     {workflowOpened && <div ref={automation} id="remote-desktop-workflow" className={styles.content} role="region" aria-label={t('desktopWorkflow.workflow')} tabIndex={-1} hidden={view !== 'workflow'} inert={view !== 'workflow'}><WorkflowWorkspace key={workflowResetKey} gateway={workflow} sessions={runtime.sessions} activeSessionId={runtime.activeSessionId ?? undefined} profiles={profiles} onDirtyChange={onDirtyChange}
       exchangeGateway={workflowExchange} aiRuntimeGateway={aiRuntimeGateway} onOpenAnalysisSettings={onOpenAnalysisSettings} active={active && view === 'workflow'} guided={guided}
+      onWindowReady={() => setView('desktops')}
       guideView={guideIntent?.view === 'workflow' ? guideIntent : undefined} appearance={appearance} shortcutSettings={workflowShortcuts} onDetachedChange={onDetachedChange} onReturnToPage={async () => {
         if (onReturnToPage && !await onReturnToPage()) return false
         setView('workflow'); return true

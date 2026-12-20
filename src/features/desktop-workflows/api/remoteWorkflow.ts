@@ -9,6 +9,7 @@ import { remotePreviewStep } from './remotePreview'
 import type { WorkflowSession } from '../model/workspace/types'
 
 export interface RemoteWorkflowCapabilities {
+  control_handoff_version?: number
   access: 'off' | 'run' | 'manage'; analysis: boolean; exchange: boolean; revision: number
   max_schema_version?: number; max_steps?: number; max_depth?: number; step_kinds?: string[]
 }
@@ -137,7 +138,7 @@ export function createRemoteWorkflow(client: RemoteClient, access: RemoteWorkflo
     openPreview: (session_id, connection_generation, target) => call('openPreview', target ? { target } : { session_id, connection_generation }),
     closePreview: id => call('closePreview', { id }),
     restorePreviewWindow: (id, signal) => call('restorePreviewWindow', { id }, signal),
-    executePreviewStep: (id, input, signal) => remotePreviewStep(call, id, input, signal),
+    executePreviewStep: (id, input, signal) => remotePreviewStep(call, id, input, signal, access.control_handoff_version === 1),
     async capture(id, signal, window_scene) {
       const value = await call<Capture>('capture', { id, window_scene }, signal)
       return { metadata: value.metadata, blob: image(value.image) }

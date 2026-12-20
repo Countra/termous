@@ -98,7 +98,7 @@ export function RunDialogView({ remote, launch, environment: { sessions, profile
         : <p role="status" className={styles.hint}>{current?.result ? t('desktopWorkflow.remote.checked', {
           target: current.result.protocol === 'host' ? t('desktopWorkflow.remote.host') : current.result.name + ' · ' + current.result.protocol.toUpperCase(),
         }) : t('desktopWorkflow.remote.checking')}</p>)}
-      {!remote && !mixed && !scoped && !requirements.window && <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>}
+      {!remote && mode === 'host' && !mixed && !scoped && !requirements.window && <Checkbox disabled={busy || unconfirmed} checked={takeover} onChange={(e) => setTakeover(e.target.checked)}>{t('desktopWorkflow.allowTakeover')}</Checkbox>}
       {!scoped && mode === 'profile' && <Checkbox disabled={busy || unconfirmed} checked={keep} onChange={(e) => setKeep(e.target.checked)}>{t('desktopWorkflow.keepConnection')}</Checkbox>}
       </section>
       {definition.parameters.length > 0 && <section className={layout.section}>

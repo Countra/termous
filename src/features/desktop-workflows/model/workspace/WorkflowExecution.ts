@@ -20,7 +20,7 @@ export class WorkflowExecution {
   private launchSerial = 0
   private recentWindows?: { script: string; version: number; targets: Record<string, HostDesktopTarget> }
   environment: WorkflowEnvironment = { sessions: [], profiles: [] }
-  constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void) {}
+  constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void, private readonly beforeStart?: () => Promise<void>) {}
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   readonly getSnapshot = () => this.state
   private update(patch: Partial<WorkflowExecutionState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener() }
@@ -39,7 +39,7 @@ export class WorkflowExecution {
   change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target' | 'windowTargets'>>) => {
     const launch = this.state.launch
     if (!launch || launch.busy || launch.request) return
-    this.update({ launch: { ...launch, ...patch } })
+    this.update({ launch: { ...launch, ...patch, ...(patch.target ? { takeover: false } : {}) } })
   }
   start = async () => {
     let launch = this.state.launch
@@ -61,15 +61,20 @@ export class WorkflowExecution {
     const receipt = this.gateway.remote && launch.request
     const { target, script } = launch
     launch = { ...launch, busy: true, error: undefined, request: launch.request ?? {
-      script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: launch.takeover,
+      script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: target.mode === 'host' && launch.takeover,
+      ...(!this.gateway.remote && target.mode !== 'host' && launch.definition.schema_version < 5 ? { interactive: true } : {}),
       keep_connection: launch.keep, debug: launch.debug, request_id: crypto.randomUUID(),
       ...(launch.definition.schema_version === 5 ? { window_targets: launch.windowTargets }
         : target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
     } }
     this.update({ launch })
+    let submitted = !!receipt
     try {
+      if (!receipt) await this.beforeStart?.()
+      if (serial !== this.launchSerial) return
       if (!this.gateway.remote && hasWindowActivation(launch.definition.steps)) await prepareWorkflowForeground()
       // 已送达的远控启动不能重放，重新确认只查询原请求的回执。
+      submitted = true
       const run = receipt ? await this.gateway.remote!.receipt(receipt.request_id) : await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
       if (launch.windowTargets) this.recentWindows = {
@@ -78,7 +83,7 @@ export class WorkflowExecution {
       }
       this.update({ launch: undefined }); this.launchSerial++; this.started(run)
     } catch (reason) {
-      const rejected = !receipt && wasRequestRejected(reason)
+      const rejected = !submitted || !receipt && wasRequestRejected(reason)
       if (this.launchSerial === serial) this.update({ launch: { ...launch, busy: false, error: workflowFailure(reason), request: rejected ? undefined : launch.request } })
     }
   }
@@ -148,7 +153,7 @@ export class WorkflowExecution {
       if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status } } })
     }
   }
-  control = async (action: 'pause' | 'resume' | 'step' | 'cancel') => {
+  control = async (action: 'pause' | 'resume' | 'step' | 'cancel' | 'handoff') => {
     const id = this.reportID
     if (!id || this.controlling) return
     const key = `${id}:${action}`

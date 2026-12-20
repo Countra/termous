@@ -1,10 +1,11 @@
 import { hostDesktopTargetKey, type HostDesktopSource } from '#common/contracts'
+import { TermousApiError } from '#shared/api'
 import { Alert, Button, ConfigProvider, Select, Spin, Tooltip } from 'antd'
-import { ImagePlus, Monitor, RefreshCw, Scaling, ScanSearch } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Hand, ImagePlus, Monitor, RefreshCw, Scaling, ScanSearch } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Located, OCRObservation, OCRSpan, Point, Preview, Region, Snapshot, Step } from '#entities/desktop-workflow'
-import type { SourceLoadStatus, WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
+import type { EditorPreview, SourceLoadStatus, TrialHold, WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
 import { blankImage, previewRegion, setStepImage, stepImage, type ImageSlot } from '../../model/images'
 import { workflowFailure } from '../../model/failure'
 import { workflowError } from '../../model/messages'
@@ -31,7 +32,7 @@ interface Props {
   enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean
   target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void
   gateway: WorkflowMediaGateway; sessions: WorkflowSession[]; step?: Step
-  stepExecution?: PreviewStepSettings
+  editingID?: string; stepExecution?: PreviewStepSettings
   onChange: (id: string, edit: (step: Step) => Step) => void
   onMediaTask?: (task: Promise<unknown>) => void
   headerActions?: ReactNode; headerStart?: ReactNode; headerEnd?: ReactNode
@@ -42,12 +43,27 @@ const windowMinimizedCode = 'desktop_capture_window_minimized'
 
 export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
   onTargetChange, gateway, sessions, hostSourceStatus, sessionStatus, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
-  headerActions, headerStart, headerEnd, shortcutScope, stepExecution }: Props) {
-  const { t } = useTranslation()
-  const executeStep = usePreviewStepExecution(gateway.executePreviewStep)
+  headerActions, headerStart, headerEnd, shortcutScope, editingID, stepExecution }: Props) {
+  const { t, i18n } = useTranslation()
   const session = desktopTarget.mode === 'session' ? desktopTarget.id : undefined
   const [attachment, setPreview] = useState<Preview>()
   const preview = attachment?.id
+  const [hold, setHold] = useState<TrialHold>()
+  const language = i18n?.language
+  const holdDuration = useMemo(() => {
+    if (!hold) return
+    const seconds = Math.ceil(hold.ms / 1000)
+    const minutes = seconds % 60 === 0
+    return new Intl.NumberFormat(language, {
+      style: 'unit', unit: minutes ? 'minute' : 'second', unitDisplay: 'long',
+    }).format(minutes ? seconds / 60 : seconds)
+  }, [hold, language])
+  const executeStep = usePreviewStepExecution(gateway.executePreviewStep, stepExecution && step, session ? setHold : undefined)
+  useEffect(() => {
+    if (!hold) return
+    const timer = setTimeout(() => setHold(undefined), Math.max(0, hold.until - Date.now()))
+    return () => clearTimeout(timer)
+  }, [hold])
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [url, setURL] = useState<string>()
   const [mode, setMode] = useState<{ context: string; value: PreviewMode }>()
@@ -64,7 +80,9 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
   const [scenePoint, setScenePoint] = useState<{ context: string; point: Point }>()
   const [previewRevision, setPreviewRevision] = useState(0)
   const reportError = useCallback((error: unknown) => {
-    if (workflowFailure(error).code === windowMinimizedCode) {
+    const { code } = workflowFailure(error)
+    if (code === 'desktop_workflow_not_found') setHold(undefined)
+    if (code === windowMinimizedCode) {
       setMinimized(true)
       setSnapshot(undefined)
       setMatched(undefined)
@@ -135,13 +153,22 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
     const controller = new AbortController(); const version = ++epoch.current
     request.current?.abort(); request.current = controller
     working.current = false
-    setPreview(undefined); setSnapshot(undefined); setMatched(undefined); setError(undefined); setMinimized(false)
+    setPreview(undefined); setHold(undefined); setSnapshot(undefined); setMatched(undefined); setError(undefined); setMinimized(false)
     if (!enabled || (!host && (!session || !generation))) { setBusy(false); return () => { closed = true; epoch.current = version + 1; request.current?.abort(); controller.abort() } }
     setBusy(true)
-    void (host ? gateway.openPreview('', 0, host) : gateway.openPreview(session!, generation!)).then(async (value) => {
+    const open = async (): Promise<EditorPreview | undefined> => {
+      if (host) return gateway.openPreview('', 0, host)
+      if (!editingID || !gateway.openEditorPreview) return gateway.openPreview(session!, generation!)
+      // 等本轮挂载稳定后再领取预览，避免严格模式的试挂载提前消费交接。
+      await Promise.resolve()
+      if (!closed) return gateway.openEditorPreview(session!, generation!, editingID)
+    }
+    void open().then(async (value) => {
+      if (!value) return
       id = value.id
       if (closed) return
       setPreview(value)
+      if (value.hold && value.hold.until > Date.now()) setHold(value.hold)
       const shot = await (scenePreview ? gateway.capture(id, controller.signal, true) : gateway.capture(id, controller.signal))
       if (!closed && !controller.signal.aborted) acceptSnapshot(shot)
     }).catch((reason) => { if (!closed && !controller.signal.aborted) reportError(reason) }).finally(() => {
@@ -149,7 +176,7 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
       else close()
     })
     return () => { closed = true; epoch.current = version + 1; request.current?.abort(); controller.abort(); close() }
-  }, [enabled, gateway, session, generation, hostKey, previewRevision, scenePreview, reportError, acceptSnapshot])
+  }, [enabled, gateway, editingID, session, generation, hostKey, previewRevision, scenePreview, reportError, acceptSnapshot])
 
   useEffect(() => {
     if (!snapshot) { setURL(undefined); return }
@@ -316,11 +343,22 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
       <Tooltip title={<>{t('desktopWorkflow.refresh')}{!!refreshBindings?.length && <kbd className={styles['refresh-shortcut']}>{refreshBindings.join(' / ')}</kbd>}</>}>
         <Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!canRefresh} onClick={() => refreshScreenshot()} />
       </Tooltip>
+      {hold && preview && gateway.isTrialHeld?.(hold.request) !== false && <Tooltip title={<>
+        <strong>{t('desktopWorkflow.previewStep.release')}</strong><br />
+        {t('desktopWorkflow.previewStep.held', { duration: holdDuration })}
+      </>}>
+        <Button type="text" aria-label={t('desktopWorkflow.previewStep.release')} disabled={busy} icon={<Hand size={16} className={styles['return-control']} />} onClick={() => void perform(async signal => {
+          const result = await gateway.executePreviewStep?.(preview, { client_request_id: crypto.randomUUID(), release: hold.request }, signal)
+          if (result?.state !== 'released') throw new TermousApiError('归还控制失败', result?.error_code ?? 'desktop_cleanup_uncertain', 409)
+          setHold(undefined)
+        })} />
+      </Tooltip>}
       {step && stepExecution && executeStep && <PreviewStepButton key={`${preview}:${step.id}:${step.kind}`} step={step} settings={stepExecution}
         disabled={!canRefresh || attachment?.state !== 'ready'} localKeyboard={host?.host.kind === 'screen'}
         execute={input => perform(async signal => {
           if (!preview) return
-          const refresh = await executeStep(preview, input, signal)
+          const selection = selectionVersion.current
+          const refresh = await executeStep(preview, input, signal, () => selectionVersion.current === selection)
           signal.throwIfAborted()
           if (refresh === 'expired') setPreviewRevision(value => value + 1)
           else if (refresh === 'refresh') await capturePreview(preview, signal)

@@ -4,7 +4,7 @@ import { TermousApiError } from '#shared/api'
 import type { DetachedClient } from '#shared/detached-window'
 import type { Asset, ImageTarget, Located, Preview, PreviewStepResult, Snapshot } from '#entities/desktop-workflow'
 import { analysisRemoteGateway } from '#entities/screen-analysis'
-import type { WorkflowActions, WorkflowFailure, WorkflowMediaGateway, WorkflowSurfaceModel } from '../workspace/types'
+import type { EditorPreview, WorkflowActions, WorkflowFailure, WorkflowMediaGateway, WorkflowSurfaceModel } from '../workspace/types'
 import { applyWindowSelection } from '../windows'
 
 interface Echo { sequence: number; command: WorkflowDetachedCommand }
@@ -58,7 +58,8 @@ export class WorkflowRemoteAdapter {
       if (!this.interactive) return this.failed('detached_editor_inactive')
       // 只序列化契约声明的业务参数，避免按钮或对话框事件泄漏到 IPC。
       const args = isWorkflowDetachedNoArgumentAction(name) ? [] : suppliedArgs
-      const owner = this.model?.state.draft?.editingID
+      // 确认接管等操作可能排在草稿同步之后，必须绑定用户点击时看到的运行。
+      const owner = name === 'control' ? next.execution.report.value?.run.id : this.model?.state.draft?.editingID
       const input = (workflowDetachedInputs as readonly string[]).includes(name)
       const command: WorkflowDetachedCommand = { name, args, owner, ...(input ? { inputSequence: ++this.sequence } : {}) }
       if (!isWorkflowDetachedCommand(command)) return this.failed('workflow_command_invalid')
@@ -141,7 +142,14 @@ export class WorkflowRemoteAdapter {
       finally { signal.removeEventListener('abort', cancel) }
     }),
     openPreview: (session, generation, target) => this.mediaRequest(target ? { kind: 'open-host', target } : { kind: 'open', session, generation }) as Promise<Preview>,
-    closePreview: async id => { await this.mediaRequest({ kind: 'close', id }) },
+    openEditorPreview: (session, generation, editor) => this.mediaRequest({ kind: 'open', session, generation, editor }) as Promise<EditorPreview>,
+    closePreview: async id => {
+      try { await this.mediaRequest({ kind: 'close', id }) }
+      catch (error) {
+        // 已交还编辑权且通道随窗口关闭时，剩余预览由宿主统一回收。
+        if (this.interactive || !(error instanceof Error) || error.message !== 'detached_disconnected') throw error
+      }
+    },
     restorePreviewWindow: async (id, signal) => {
       signal?.throwIfAborted()
       await this.mediaRequest({ kind: 'restore-window', id })
@@ -149,7 +157,7 @@ export class WorkflowRemoteAdapter {
     },
     executePreviewStep: async (id, input, signal) => {
       signal?.throwIfAborted()
-      try { await this.flushInputs(false) }
+      try { if ('step' in input) await this.flushInputs(false) }
       catch {
         signal?.throwIfAborted()
         this.report()

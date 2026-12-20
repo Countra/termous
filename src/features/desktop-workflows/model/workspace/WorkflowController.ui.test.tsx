@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { WorkflowGateway } from '#entities/desktop-workflow'
 import { screenAnalysisDefaults, type AnalysisRecord, type WorkflowDetachedMedia } from '#common/contracts'
 import type { DetachedClient } from '#shared/detached-window'
 import { WorkflowClient } from '../../api/WorkflowClient'
@@ -39,6 +40,31 @@ function fixture(surface: 'embedded' | 'detached') {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('远控预检前等待本编辑器归还控制，归还期间不允许再执行步骤', async () => {
+  const step = { id: 'type', name: '', kind: 'keyboard.text', action: { text: 'a' } } as const
+  const definition = { schema_version: 1, steps: [step], parameters: [] }
+  let finish!: () => void
+  const execute = vi.fn().mockResolvedValueOnce({ state: 'accepted', hold_ms: 180_000 })
+    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ state: 'released' }) }))
+  const controller = new WorkflowController({
+    remote: { manage: true }, executePreviewStep: execute,
+    get: async () => ({ script: { id: 'script', name: '测试', revision: 1 }, version: { definition } }),
+  } as unknown as WorkflowGateway)
+  try {
+    const actions = controller.getSnapshot().actions
+    expect(await actions.load('script')).toBe(true)
+    const input = { client_request_id: 'trial', schema_version: 1, step }
+    await controller.media.executePreviewStep!('preview', input)
+    actions.openRun(true)
+    expect(execute).toHaveBeenLastCalledWith('preview', { client_request_id: expect.any(String), release: 'trial' })
+    expect(controller.getSnapshot().execution.launch).toBeUndefined()
+    await expect(controller.media.executePreviewStep!('preview', input)).rejects.toMatchObject({ code: 'desktop_workflow_busy' })
+    finish()
+    await vi.waitFor(() => expect(controller.getSnapshot().execution.launch?.debug).toBe(true))
+    expect(execute).toHaveBeenCalledTimes(2)
+  } finally { controller.dispose() }
+})
 
 it.each(['embedded', 'detached'] as const)('%s 通过真实控制器和客户端提交画面分析并读取状态', async surface => {
   const { controller, fetch, media } = fixture(surface)

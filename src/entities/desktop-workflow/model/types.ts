@@ -92,13 +92,16 @@ export interface StepResult {
 }
 interface WindowPresentation { state?: 'normal' | 'maximized' | 'minimized' | ''; foreground: boolean }
 export interface StartInput {
+  interactive?: boolean
   target?: HostDesktopTarget
   window_targets?: WorkflowWindowTarget[]
   script_id: string; version: number; request_id: string; session_id?: string; connection_generation?: number
   profile_id?: string; keep_connection?: boolean; takeover: boolean; debug: boolean
   parameters: Record<string, string | number | boolean>
 }
+export type PreviewCommand = PreviewStepInput | { client_request_id: string; release: string }
 export interface PreviewStepInput {
+  confirmation?: string
   client_request_id: string
   schema_version: number
   step: Step
@@ -106,7 +109,10 @@ export interface PreviewStepInput {
   values?: StartInput['parameters']
 }
 export interface PreviewStepResult {
-  state: 'accepted' | 'not_dispatched' | 'uncertain'
+  state: 'accepted' | 'not_dispatched' | 'uncertain' | 'awaiting_confirmation' | 'released'
+  confirmation?: string
+  impact?: 'viewer' | 'control'
+  hold_ms?: number
   error_code?: string
   cleanup_error?: string
 }
@@ -131,7 +137,7 @@ export interface WorkflowGateway extends AnalysisGateway {
   openPreview(session: string, generation: number, target?: HostDesktopTarget): Promise<Preview>
   closePreview(id: string): Promise<void>
   restorePreviewWindow?(id: string, signal?: AbortSignal): Promise<void>
-  executePreviewStep?(id: string, input: PreviewStepInput, signal?: AbortSignal): Promise<PreviewStepResult>
+  executePreviewStep?(id: string, input: PreviewCommand, signal?: AbortSignal): Promise<PreviewStepResult>
   capture(id: string, signal?: AbortSignal, windowScene?: boolean): Promise<Snapshot>
   windowPoint?(id: string, screenshot: string, point: Point & { window_anchor?: WindowAnchor }, signal?: AbortSignal): Promise<Target>
   match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located>
@@ -142,6 +148,6 @@ export interface WorkflowGateway extends AnalysisGateway {
   run(id: string, signal?: AbortSignal): Promise<{ run: Run; steps: StepResult[] }>
   runDefinition(id: string, signal?: AbortSignal): Promise<Definition>
   start(input: StartInput): Promise<Run>
-  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel'): Promise<Run>
+  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel' | 'handoff'): Promise<Run>
   eventsURL(): string
 }

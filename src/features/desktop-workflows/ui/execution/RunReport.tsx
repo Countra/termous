@@ -25,7 +25,8 @@ export function RunReportView({ remote, gateway, id, active = true, report, onCo
   const run = value && value.run.id === id ? value.run : undefined
   useEffect(() => { setImage(undefined) }, [gateway, id, active, run?.id])
   const definition = report.definition?.runID === id ? report.definition : undefined
-  const waiting = !!run?.pending || run?.phase === 'waiting_unlock' || run?.phase === 'confirm_unlock'
+  const handoff = !remote && (run?.phase === 'waiting_handoff' || run?.phase === 'waiting_viewer_handoff')
+  const waiting = handoff || !!run?.pending || run?.phase === 'waiting_unlock' || run?.phase === 'confirm_unlock'
   const command = onControl
   const viewDesktop = onView
   return <section ref={root} className={styles.report} hidden={!active} inert={!active} aria-label={t('desktopWorkflow.report')}>
@@ -40,6 +41,9 @@ export function RunReportView({ remote, gateway, id, active = true, report, onCo
           {(!remote || remote.access.access === 'manage') && <Button icon={<StepForward size={14} />} disabled={busy || waiting || run.state !== 'paused'} onClick={() => void command('step')}>{t('desktopWorkflow.singleStep')}</Button>}
           <Button icon={<Square size={13} />} danger disabled={busy} onClick={() => void command('cancel')}>{t('desktopWorkflow.cancel')}</Button>
       </>} />
+      {handoff && isRunActive(run.state) && <Alert type="warning" showIcon
+        title={t(run.phase === 'waiting_viewer_handoff' ? 'desktopWorkflow.previewStep.viewer' : 'desktopWorkflow.previewStep.control')}
+        action={<Button type="primary" disabled={busy} onClick={() => void command('handoff')}>{t('desktopWorkflow.previewStep.takeover')}</Button>} />}
       {active && remote && (!waiting || run.pending) && isRunActive(run.state) && <RemoteRunActions key={[run.id, run.pending?.id, run.pending?.revision].join('/')} remote={remote} run={run} refresh={onRefresh} />}
       {run.cleanup_error && <Alert type="warning" title={t('desktopWorkflow.cleanupFailed')} description={workflowError({ code: run.cleanup_error }, t)} />}
       {definition && <div className={styles['definition-hint']} role="status"><span>{t(`desktopWorkflow.definitionStatus.${definition.status}`, { version: run.version })}</span>{['failed', 'unavailable'].includes(definition.status) && <Button type="text" size="small" disabled={loading} onClick={() => void onRefresh()}>{t('desktopWorkflow.refresh')}</Button>}</div>}

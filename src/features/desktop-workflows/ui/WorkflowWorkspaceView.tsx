@@ -216,7 +216,7 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
   const canvasKey = `${draft?.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`
   const shortcutScope = active && !guided && !busy && !catalogOverlay ? root : undefined
   const stepExecution = draft && shortcutScope ? { schemaVersion: draft.definition.schema_version, parameters: draft.definition.parameters } : undefined
-  const renderScreenshot = (canvas: WorkflowCanvasControls, screenActions?: ReactNode) => <ScreenshotEditor remote={!!remote} key={canvasKey} slot={analysisSlot} onSlotChange={setAnalysisSlot}
+  const renderScreenshot = (canvas: WorkflowCanvasControls, screenActions?: ReactNode) => <ScreenshotEditor remote={!!remote} key={canvasKey} editingID={draft?.editingID} slot={analysisSlot} onSlotChange={setAnalysisSlot}
     analysisTransfer={!scopeID && analysisTransfer?.editingID === draft?.editingID ? analysisTransfer : undefined}
     onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} sceneWindow={mixed && !!scopeID} gateway={gateway}
     hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}

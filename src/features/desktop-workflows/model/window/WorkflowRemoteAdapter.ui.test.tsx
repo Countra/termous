@@ -11,7 +11,10 @@ import { WorkflowCatalog } from '../../ui/catalog/WorkflowCatalog'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 function fixture() {
-  const controller = new WorkflowController({} as WorkflowGateway)
+  const controller = new WorkflowController({
+    run: vi.fn(async (id: string) => ({ run: { id }, steps: [] })),
+    runDefinition: vi.fn(),
+  } as unknown as WorkflowGateway)
   controller.actions.create('原始名称')
   const host = new WorkflowSurfaceAdapter(controller)
   const deliver = (command: WorkflowDetachedCommand) => host.handle({
@@ -30,6 +33,23 @@ function fixture() {
   }
   return { controller, host, remote, request, deliver, connect, report }
 }
+
+it('独立窗口的接管只对点击时的运行生效，不能串到后来打开的报告', async () => {
+  const f = fixture()
+  try {
+    const control = vi.spyOn(f.controller.actions, 'control').mockResolvedValue(undefined)
+    f.controller.execution.selectReport('first', true)
+    await waitFor(() => expect(f.controller.getSnapshot().execution.report.value?.run.id).toBe('first'))
+    const first = f.connect()
+    f.controller.execution.selectReport('second', true)
+    await waitFor(() => expect(f.controller.getSnapshot().execution.report.value?.run.id).toBe('second'))
+    const second = f.connect()
+    await expect(first.actions.control('handoff')).rejects.toThrow('workflow_report_unavailable')
+    expect(control).not.toHaveBeenCalled()
+    await second.actions.control('handoff')
+    expect(control).toHaveBeenCalledExactlyOnceWith('handoff')
+  } finally { f.controller.dispose() }
+})
 
 it('实际点击独立窗口目录刷新按钮不把点击事件传入命令', async () => {
   const f = fixture()

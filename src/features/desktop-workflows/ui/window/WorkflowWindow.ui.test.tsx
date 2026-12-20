@@ -1,19 +1,21 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { App, ConfigProvider } from 'antd'
+import { StrictMode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DetachedConnection, DetachedPacket, DetachedOwnerBridge } from '#common/contracts'
 import type { WorkflowGateway } from '#entities/desktop-workflow'
 import type { AIRuntimeGateway } from '#entities/ai-runtime'
 import { DetachedClient } from '#shared/detached-window'
-import { WorkflowWorkspace } from '../WorkflowWorkspace'
+import { WorkflowWorkspace, type WorkflowWorkspaceProps } from '../WorkflowWorkspace'
 import { DetachedWorkflowSurface } from './DetachedWorkflowSurface'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 class SocketFixture { close() {} }
-const wrapper = ({ children }: { children: React.ReactNode }) => <ConfigProvider theme={{ token: { motion: false } }}><App>{children}</App></ConfigProvider>
+const wrapper = ({ children }: { children: React.ReactNode }) => <StrictMode><ConfigProvider theme={{ token: { motion: false } }}><App>{children}</App></ConfigProvider></StrictMode>
 afterEach(() => { delete (window as Window & { termous?: unknown }).termous; vi.unstubAllGlobals() })
 
-function setup(navigate = vi.fn().mockResolvedValue(true), aiRuntimeGateway?: AIRuntimeGateway, active = true) {
+function setup(navigate = vi.fn().mockResolvedValue(true), aiRuntimeGateway?: AIRuntimeGateway, active = true,
+  desktop?: Pick<WorkflowWorkspaceProps, 'sessions' | 'activeSessionId'> & { api: Partial<WorkflowGateway> }) {
   vi.stubGlobal('WebSocket', SocketFixture)
   const listeners = new Set<(packet: DetachedPacket) => void>()
   const connection: DetachedConnection = { module: 'desktop-workflow', instance: 'workspace', generation: 'test' }
@@ -28,9 +30,62 @@ function setup(navigate = vi.fn().mockResolvedValue(true), aiRuntimeGateway?: AI
   }
   Object.defineProperty(window, 'termous', { configurable: true, value: { detachedWindows: bridge } })
   const gateway = { ocrDefaults: vi.fn().mockResolvedValue({text_confidence:.5,ocr_max_side:1600}), list: vi.fn().mockResolvedValue([]), listRuns: vi.fn().mockResolvedValue([]), eventsURL: () => 'ws://fixture/events' } as unknown as WorkflowGateway
-  const host = render(<WorkflowWorkspace gateway={gateway} aiRuntimeGateway={aiRuntimeGateway} active={active} sessions={[]} profiles={[]} onDirtyChange={() => {}} onViewDesktop={() => {}} onReturnToPage={navigate} />, { wrapper })
+  Object.assign(gateway, desktop?.api)
+  const host = render(<WorkflowWorkspace gateway={gateway} aiRuntimeGateway={aiRuntimeGateway} active={active} sessions={desktop?.sessions ?? []} activeSessionId={desktop?.activeSessionId} profiles={[]} onDirtyChange={() => {}} onViewDesktop={() => {}} onReturnToPage={navigate} />, { wrapper })
   return { host, bridge, client, connection, listeners, navigate }
 }
+
+it('单步执行后双向切换窗口复用同一预览，继续执行并归还最新控制权', async () => {
+  const script = { id: 'trial', name: '试跑流程', description: '', tags: [], revision: 1, created_at: '', updated_at: '' }
+  const step = { id: 'key', name: '键盘步骤', kind: 'keyboard.key', action: { code: 'Enter' } }
+  const execute = vi.fn().mockResolvedValueOnce({ state: 'accepted', hold_ms: 180_000 })
+    .mockResolvedValueOnce({ state: 'accepted', hold_ms: 180_000 }).mockResolvedValueOnce({ state: 'released' })
+  const open = vi.fn().mockResolvedValue({ id: 'original', state: 'ready' })
+  const close = vi.fn().mockResolvedValue(undefined)
+  const f = setup(undefined, undefined, true, {
+    activeSessionId: 'desktop',
+    sessions: [{ id: 'desktop', profile_id: 'profile', profile_name: '测试桌面', host_id: 'host', host_name: 'fixture',
+      route: 'direct', route_config_version: 1, protocol: 'vnc', protocol_config_version: 1,
+      vnc: { target_host: '127.0.0.1', port: 5900, shared: true, default_view_only: true, default_display_mode: 'fit' },
+      status: 'ready', phase: 'ready', connection_generation: 1, viewer_attached: false, created_at: '', updated_at: '' }],
+    api: { list: vi.fn().mockResolvedValue([script]), get: vi.fn().mockResolvedValue({ script,
+      version: { definition: { schema_version: 1, parameters: [], steps: [step] } } }),
+      executePreviewStep: execute, openPreview: open, closePreview: close,
+      capture: vi.fn().mockResolvedValue({ blob: new Blob(['画面'], { type: 'image/png' }), metadata: { width: 800, height: 600 } }) },
+  })
+  const host = within(f.host.container)
+  const button = async (view: typeof host, name: string) => waitFor(() => {
+    const current = view.getByRole('button', { name })
+    expect(current).toBeEnabled()
+    return current
+  })
+  let unmountChild: (() => void) | undefined
+  try {
+    fireEvent.click(await host.findByRole('button', { name: /试跑流程/ }))
+    fireEvent.click(await host.findByRole('button', { name: /键盘步骤/ }))
+    fireEvent.click(await button(host, 'desktopWorkflow.previewStep.execute'))
+    await button(host, 'desktopWorkflow.previewStep.release')
+    fireEvent.click(await button(host, 'desktopWorkflow.window.open'))
+    await waitFor(() => expect(f.bridge.open).toHaveBeenCalledOnce())
+    const child = render(<DetachedWorkflowSurface client={f.client} />, { wrapper })
+    unmountChild = child.unmount
+    const detached = within(child.container)
+    await button(detached, 'desktopWorkflow.previewStep.release')
+    expect(execute).toHaveBeenCalledOnce()
+    fireEvent.click(await button(detached, 'desktopWorkflow.previewStep.execute'))
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(2))
+    await button(detached, 'desktopWorkflow.previewStep.release')
+    fireEvent.click(await button(detached, 'desktopWorkflow.window.return'))
+    await waitFor(() => expect(f.bridge.close).toHaveBeenCalledOnce())
+    fireEvent.click(await button(host, 'desktopWorkflow.previewStep.release'))
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(3))
+    expect(execute.mock.calls[2][1].release).toBe(execute.mock.calls[1][1].client_request_id)
+    expect(execute.mock.calls.map(call => call[0])).toEqual(['original', 'original', 'original'])
+    expect(open).toHaveBeenCalledOnce()
+    expect(close).not.toHaveBeenCalled()
+  } finally { unmountChild?.(); f.host.unmount(); f.client.dispose() }
+  expect(close).toHaveBeenCalledExactlyOnceWith('original')
+})
 
 it('主页面未激活且没有连接和草稿时，独立窗口仍通过宿主自动预热', async () => {
   const runtime: AIRuntimeGateway = {

@@ -28,7 +28,7 @@ export function ScopedElementPreview({ gateway, target, step, refresh, onApply, 
   shortcutScope?: RefObject<HTMLDivElement | null>
 }) {
   const { t } = useTranslation()
-  const executeStep = usePreviewStepExecution(executePreviewStep)
+  const executeStep = usePreviewStepExecution(executePreviewStep, stepExecution && step)
   // 由父组件用窗口身份作为 key。标题变化仅更新显示，不重建同一窗口的预览。
   const initialTarget = useRef(target).current
   const autoAnalyze = !!step && isElementStep(step.kind)
