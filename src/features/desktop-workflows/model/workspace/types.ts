@@ -55,7 +55,15 @@ export interface WorkflowState {
   windowSelections?: { editingID: string; targets: Record<string, HostDesktopTarget> }
   presentation: WorkflowPresentation
 }
-export interface WorkflowEnvironment { hostSources?: HostDesktopSource[]; sessions: WorkflowSession[]; profiles: WorkflowProfile[]; activeSessionId?: string }
+export type SourceLoadStatus = 'loading' | 'ready' | 'failed'
+export interface WorkflowEnvironment {
+  hostSources?: HostDesktopSource[]
+  hostSourceStatus?: SourceLoadStatus
+  sessions: WorkflowSession[]
+  sessionStatus?: SourceLoadStatus
+  profiles: WorkflowProfile[]
+  activeSessionId?: string
+}
 export interface WorkflowActions {
   exchange?: (command: ExchangeCommand) => Promise<void>
   create: (name: string) => void

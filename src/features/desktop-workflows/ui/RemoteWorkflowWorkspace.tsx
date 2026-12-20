@@ -84,10 +84,10 @@ function Surface({ client, inventory, deviceName, memory, onViewDesktop, capabil
     if (memory.run) owner.actions.showRun(memory.run)
     return owner
   }, [client, manage, remote, memory, capabilities.exchange])
-  const { data, reload, pagination } = useRemoteWorkflowData(remote, client)
+  const { data, sessionStatus, reload, pagination } = useRemoteWorkflowData(remote, client)
   const model = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
   const { view, selectedRun } = model.state
-  const hostSources = useWorkflowHostSources(remote.gateway, view === 'scripts' && (manage || !!model.execution.launch))
+  const { sources: hostSources, status: hostSourceStatus } = useWorkflowHostSources(remote.gateway, view === 'scripts' && (manage || !!model.execution.launch))
   const profiles = useMemo(() => {
     const result: WorkflowProfile[] = []
     for (const host of inventory.hosts) for (const profile of host.connections) {
@@ -100,8 +100,8 @@ function Surface({ client, inventory, deviceName, memory, onViewDesktop, capabil
   useLayoutEffect(() => {
     controller.reload = reload
     controller.onViewDesktop = onViewDesktop
-    controller.configure({ sessions: data.sessions, hostSources, profiles }, data)
-  }, [controller, data, hostSources, profiles, reload, onViewDesktop])
+    controller.configure({ sessions: data.sessions, sessionStatus, hostSources, hostSourceStatus, profiles }, data)
+  }, [controller, data, sessionStatus, hostSources, hostSourceStatus, profiles, reload, onViewDesktop])
   const selected = data.runs.find(item => item.id === selectedRun)
   useEffect(() => {
     controller.execution.selectReport(selectedRun, view === 'runs')

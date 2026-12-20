@@ -216,6 +216,7 @@ export function WorkflowWorkspaceView({ model, gateway, remote, pagination, head
     analysisTransfer={!scopeID && analysisTransfer?.editingID === draft?.editingID ? analysisTransfer : undefined}
     onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} sceneWindow={mixed && !!scopeID} gateway={gateway}
     hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
+    hostSourceStatus={model.environment.hostSourceStatus} sessionStatus={model.environment.sessionStatus}
     target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target}
     step={step} onMediaTask={onMediaTask} headerActions={screenActions} headerStart={canvas.start} headerEnd={canvas.end}
     stepExecution={canvas.visible ? stepExecution : undefined}

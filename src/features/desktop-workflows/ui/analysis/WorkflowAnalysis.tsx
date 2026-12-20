@@ -10,7 +10,8 @@ import type { Snapshot, Step } from '#entities/desktop-workflow'
 import { findStep, editStep } from '../../model/steps'
 import { stepOCR } from '../../model/ocr'
 import { analysisError } from '../../model/messages'
-import { isTargetAvailable, sessionTarget } from '../../model/target'
+import { isTargetAvailable } from '../../model/target'
+import { WorkflowSourceSelect } from '../shared/WorkflowSourceSelect'
 import type { ImageSlot } from '../../model/images'
 import type { WorkflowMediaGateway, WorkflowSurfaceModel } from '../../model/workspace/types'
 import { useAnalysisRuntime } from '../../model/analysis/useAnalysisRuntime'
@@ -208,9 +209,9 @@ export function WorkflowAnalysis({ remote, elementsOnly, model, gateway, slot, a
       {state.open && active && tab === 'elements' && gateway.elements && <WorkflowElementPanel gateway={gateway.elements} />}
       {state.open && active && tab === 'analysis' && <>
         <div className={styles.toolbar}>
-          <Select className={styles.sessions} aria-label={t('desktopWorkflow.selectSession')} placeholder={t('desktopWorkflow.selectSession')} value={model.target.host ? hostDesktopTargetKey(model.target.host) : model.target.mode === 'session' ? model.target.id : undefined} disabled={busy}
-            options={[...(model.environment.hostSources ?? []).map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t(remote ? 'desktopWorkflow.remote.host' : 'hostDesktop.localDesktop')} · ${source.name}` })), ...model.environment.sessions.filter(s => s.connection_generation > 0 && !['failed', 'stopping'].includes(s.status)).map(s => ({ value: s.id, label: [s.host_name, s.profile_name].filter(Boolean).join(' · ') || s.id }))]}
-            onChange={id => { const source = model.environment.hostSources?.find(source => hostDesktopTargetKey(source.target) === id); model.actions.target(source ? { mode: 'host', id, host: source.target } : sessionTarget(model.environment.sessions, id)) }} />
+          <WorkflowSourceSelect className={styles.sessions} showSessionHost target={model.target} onSelect={model.actions.target} disabled={busy}
+            hostSources={model.environment.hostSources} hostSourceStatus={model.environment.hostSourceStatus}
+            sessions={model.environment.sessions} sessionStatus={model.environment.sessionStatus} />
           <Select className={styles.mode} value={mode} allowClear disabled={busy} placeholder={t('desktopWorkflow.analysisWorkspace.settingsMode')} aria-label={t('settings.screenAnalysis.mode')}
             options={(['combined', 'detector', 'ocr'] as const).map(value => ({ value, label: t(`settings.screenAnalysis.modes.${value}`) }))} onChange={setMode} />
           <Button type="primary" icon={<ScanSearch size={15} />} loading={busy} disabled={!isTargetAvailable(model.target, model.environment.sessions, [], model.environment.hostSources) || !!record && !analysisTerminal(record.state)} onClick={() => void analyze()}>{t('desktopWorkflow.analysisWorkspace.analyze')}</Button>

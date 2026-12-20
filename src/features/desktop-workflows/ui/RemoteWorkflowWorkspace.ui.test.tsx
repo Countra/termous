@@ -189,6 +189,47 @@ it('远程草稿保存回执丢失后复用原编号，重新编辑时再生成�
   second.dispose()
 })
 
+it('会话和执行记录独立更新，慢查询不阻塞另一侧，失效会话及时移除', async () => {
+  vi.useFakeTimers()
+  const session = { id: 'session', profile_name: '工作机', protocol: 'rdp', connection_generation: 1, status: 'ready' } as const
+  const results: Record<string, unknown> = { list: [script], listRuns: [], sessions: [session] }
+  const { remote, client } = fixture(results)
+  let finishHistory!: (runs: Run[]) => void
+  vi.spyOn(remote.gateway, 'listRuns').mockImplementationOnce(() => new Promise(resolve => { finishHistory = resolve }))
+  const view = renderHook(() => useRemoteWorkflowData(remote, client))
+  const tick = async (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  try {
+    await tick(600)
+    expect(view.result.current.sessionStatus).toBe('ready')
+    expect(view.result.current.data.sessions).toEqual([session])
+    expect(view.result.current.data.loading).toBe(true)
+    await act(async () => { finishHistory([]) })
+    let failSessions!: (error: Error) => void
+    vi.spyOn(remote, 'sessions').mockImplementationOnce(() => new Promise((_, reject) => { failSessions = reject }))
+    results.listRuns = [run]
+    await tick(5100)
+    expect(view.result.current.data.runs).toEqual([run])
+    expect(view.result.current.sessionStatus).toBe('ready')
+    await tick(400)
+    expect(view.result.current.sessionStatus).toBe('loading')
+    expect(view.result.current.data.sessions).toEqual([session])
+    await act(async () => { failSessions(new RemoteError('remote_resource_forbidden')) })
+    expect(view.result.current.sessionStatus).toBe('failed')
+    expect(view.result.current.data.sessions).toEqual([])
+    expect(view.result.current.data.runs).toEqual([run])
+    await tick(5000)
+    expect(view.result.current.sessionStatus).toBe('ready')
+    expect(view.result.current.data.sessions).toEqual([session])
+  } finally { view.unmount(); vi.useRealTimers() }
+})
+
+it('来源响应缺少目标身份或连接代次时拒绝进入选择器', async () => {
+  const { remote } = fixture({ hostSources: [{ name: '窗口', read_only: false, target: {} }],
+    sessions: [{ id: 's', protocol: 'rdp', profile_name: '工作机', status: 'ready' }] })
+  await expect(remote.gateway.hostSources!()).rejects.toMatchObject({ code: 'desktop_invalid_response' })
+  await expect(remote.sessions()).rejects.toMatchObject({ code: 'desktop_invalid_response' })
+})
+
 it('加载更早记录按末条与授权版本翻页，失败保留游标，首屏轮询期间不漏项、不重复翻页', async () => {
   const page = (first: number, count = 100) => Array.from({ length: count }, (_, i) => ({ ...run, id: 'r' + (first - i) }))
   const results: Record<string, unknown> = { list: [], listRuns: page(200), sessions: [] }

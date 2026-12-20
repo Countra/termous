@@ -4,11 +4,12 @@ import { ImagePlus, Monitor, RefreshCw, Scaling, ScanSearch } from 'lucide-react
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Located, OCRObservation, OCRSpan, Point, Preview, Region, Snapshot, Step } from '#entities/desktop-workflow'
-import type { WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
+import type { SourceLoadStatus, WorkflowMediaGateway, WorkflowSession } from '../../model/workspace/types'
 import { blankImage, previewRegion, setStepImage, stepImage, type ImageSlot } from '../../model/images'
 import { workflowFailure } from '../../model/failure'
 import { workflowError } from '../../model/messages'
-import { isTargetAvailable, sessionTarget, type WorkflowTarget } from '../../model/target'
+import { isTargetAvailable, type WorkflowTarget } from '../../model/target'
+import { WorkflowSourceSelect } from '../shared/WorkflowSourceSelect'
 import styles from './ScreenshotEditor.module.scss'
 import { PreviewModeControl, type PreviewMode } from './PreviewModeControl'
 import { ScreenshotCanvas } from './ScreenshotCanvas'
@@ -25,6 +26,7 @@ import { usePreviewStepExecution } from './usePreviewStepExecution'
 
 interface Props {
   remote?: boolean; hostSources?: HostDesktopSource[]; slot?: ImageSlot; onSlotChange?: (slot: ImageSlot) => void
+  hostSourceStatus?: SourceLoadStatus; sessionStatus?: SourceLoadStatus
   analysisTransfer?: AnalysisTransfer; onTransferApplied?: () => void
   enabled?: boolean; fixedWindow?: boolean; sceneWindow?: boolean
   target: WorkflowTarget; onTargetChange: (target: WorkflowTarget) => void
@@ -39,7 +41,7 @@ interface Props {
 const windowMinimizedCode = 'desktop_capture_window_minimized'
 
 export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot, onSlotChange, analysisTransfer, onTransferApplied, target: desktopTarget,
-  onTargetChange, gateway, sessions, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
+  onTargetChange, gateway, sessions, hostSourceStatus, sessionStatus, step, onChange, onMediaTask, enabled = true, fixedWindow, sceneWindow,
   headerActions, headerStart, headerEnd, shortcutScope, stepExecution }: Props) {
   const { t } = useTranslation()
   const executeStep = usePreviewStepExecution(gateway.executePreviewStep)
@@ -309,7 +311,8 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
     <header className={styles['screen-toolbar']}>
       {headerStart || <Monitor size={16} className={styles['screen-icon']} aria-hidden />}
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
-        : <Select aria-label={t('desktopWorkflow.selectSession')} className={styles['session-select']} allowClear placeholder={t('desktopWorkflow.selectSession')} value={host ? hostDesktopTargetKey(host) : session || undefined} options={[...hostSources.map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t(remote ? 'desktopWorkflow.remote.host' : 'hostDesktop.localDesktop')} · ${source.name}` })), ...sessions.filter((item) => item.connection_generation > 0 && !['failed', 'stopping'].includes(item.status)).map((item) => ({ value: item.id, label: `${item.profile_name} · ${item.protocol.toUpperCase()} · ${item.id.slice(-8)}` }))]} onSelect={(value) => { const source = hostSources.find(source => hostDesktopTargetKey(source.target) === value); onTargetChange(source ? { mode: 'host', id: value, host: source.target } : sessionTarget(sessions, value)) }} onClear={() => onTargetChange({ mode: 'session' })} />}
+        : <WorkflowSourceSelect className={styles['session-select']} allowClear target={desktopTarget} onSelect={onTargetChange}
+          hostSources={hostSources} hostSourceStatus={hostSourceStatus} sessions={sessions} sessionStatus={sessionStatus} />}
       <Tooltip title={<>{t('desktopWorkflow.refresh')}{!!refreshBindings?.length && <kbd className={styles['refresh-shortcut']}>{refreshBindings.join(' / ')}</kbd>}</>}>
         <Button type="text" aria-label={t('desktopWorkflow.refresh')} icon={<RefreshCw size={15} />} disabled={!canRefresh} onClick={() => refreshScreenshot()} />
       </Tooltip>
@@ -333,7 +336,7 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
       {headerActions && <ConfigProvider componentDisabled={busy}>{headerActions}</ConfigProvider>}
       {headerEnd}
     </header>
-    {session && !generation && <Alert type="warning" title={t('desktopWorkflow.targetUnavailable')} />}
+    {session && !generation && sessionStatus !== 'loading' && <Alert type="warning" title={t('desktopWorkflow.targetUnavailable')} />}
     {(minimized || error != null) && <Alert type={minimized ? 'info' : 'error'}
       title={minimized ? t('desktopWorkflow.errors.desktop_capture_window_minimized') : workflowError(error, t)}
       description={minimized && error != null && errorCode !== windowMinimizedCode ? workflowError(error, t) : undefined}

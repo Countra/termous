@@ -1,4 +1,5 @@
 import { automationRequest, decodeAutomationBytes, encodeAutomationBytes, type AutomationSend } from '#common/remote-automation'
+import { isHostDesktopTarget, type HostDesktopSource } from '#common/contracts'
 import type { Definition, Located, OCRPreview, Run, Snapshot, StartInput, Step, WorkflowExchangeGateway, WorkflowGateway } from '#entities/desktop-workflow'
 import { stepKinds } from '#entities/desktop-workflow'
 import { RemoteError, type RemoteClient } from '#entities/remote-control'
@@ -53,6 +54,12 @@ export function createRemoteWorkflow(client: RemoteClient, access: RemoteWorkflo
       }
       throw error
     }
+  }
+  async function sources(action: 'hostSources' | 'elements.sources', signal?: AbortSignal) {
+    const rows = await call<HostDesktopSource[]>(action, {}, signal)
+    if (!Array.isArray(rows) || rows.some(row => !isHostDesktopTarget(row?.target) ||
+      typeof row.name !== 'string' || typeof row.read_only !== 'boolean')) throw invalid()
+    return rows
   }
   // 素材 ID 不代表访问授权。取图时附带当前版本或报告，交由被控端复核归属。
   const assets = new Map<string, AssetScope>()
@@ -126,7 +133,7 @@ export function createRemoteWorkflow(client: RemoteClient, access: RemoteWorkflo
     validate: definition => call('validate', { definition }),
     upload: async file => call('upload', { data: encodeAutomationBytes(new Uint8Array(await file.arrayBuffer())) }),
     asset: (id, signal) => getImage('asset', { id, input: assets.get(id) }, signal),
-    hostSources: signal => call('hostSources', {}, signal),
+    hostSources: signal => sources('hostSources', signal),
     openPreview: (session_id, connection_generation, target) => call('openPreview', target ? { target } : { session_id, connection_generation }),
     closePreview: id => call('closePreview', { id }),
     restorePreviewWindow: (id, signal) => call('restorePreviewWindow', { id }, signal),
@@ -159,7 +166,7 @@ export function createRemoteWorkflow(client: RemoteClient, access: RemoteWorkflo
     control: (id, requestID, action) => call('control', { id, action, control_revision: revisions.get(id) }, undefined, requestID),
     eventsURL() { throw invalid() },
     elements: {
-      sources: signal => call('elements.sources', {}, signal),
+      sources: signal => sources('elements.sources', signal),
       resolveWindows: (query, signal) => call('elements.resolveWindows', { query }, signal),
       open: target => call('elements.open', { target }),
       close: id => call('elements.close', { id }),
@@ -191,7 +198,14 @@ export function createRemoteWorkflow(client: RemoteClient, access: RemoteWorkflo
       if (!result || typeof result.name !== 'string' || !protocols.includes(result.protocol)) throw invalid()
       return result
     },
-    sessions: (signal?: AbortSignal) => call<WorkflowSession[]>('sessions', {}, signal),
+    async sessions(signal?: AbortSignal) {
+      const rows = await call<WorkflowSession[]>('sessions', {}, signal)
+      if (!Array.isArray(rows) || rows.some(row => typeof row?.id !== 'string' || !row.id ||
+        !Number.isSafeInteger(row.connection_generation) || row.connection_generation <= 0 ||
+        !['rdp', 'vnc'].includes(row.protocol) || typeof row.status !== 'string' ||
+        typeof row.profile_name !== 'string' || (row.host_name !== undefined && typeof row.host_name !== 'string'))) throw invalid()
+      return rows
+    },
     answer: (id: string, input: Answer) => call<void>('answer', { id, input }),
     async preview(id: string, signal: AbortSignal) {
       const value = await call<{ image: string; frame_id: string }>('runPreview', { id }, signal)
