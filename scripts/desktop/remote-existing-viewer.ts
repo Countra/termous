@@ -40,6 +40,31 @@ export async function openExistingViewer(id: string, generation: bigint) {
     const canvas = target.querySelector('canvas')!
     const pixel = canvas.getContext('2d')!.getImageData(300, 200, 1, 1).data
     if (pixel[0] !== 30 || pixel[1] !== 20 || pixel[2] !== 10) throw new Error('local viewer pixels invalid')
+    const before = execution.describe().control
+    const press = (key: string) => {
+      for (const type of ['keydown', 'keyup']) canvas.dispatchEvent(new KeyboardEvent(type, { key, code: 'Key' + key.toUpperCase(), bubbles: true }))
+    }
+    // 合成 RFB 服务收到点击后只更新左上角像素，借用期间人工按键必须被拦截。
+    let observed = false
+    const frame = () => {
+      const control = execution.describe().control
+      if (control && control.owner !== 'local-viewer' && canvas.getContext('2d')!.getImageData(0, 0, 1, 1).data[0] === 255) {
+        observed = true
+        press('b')
+      }
+    }
+    rfb.addEventListener('desktopframe', frame)
+    try { await api('/trial', {}) } finally { rfb.removeEventListener('desktopframe', frame) }
+    const after = execution.describe().control
+    if (!observed || disconnected || !before || after?.owner !== 'local-viewer' || before.id === after.id || after.generation !== before.generation + 2) {
+      throw new Error('local VNC borrow did not preserve the viewer and restore control')
+    }
+    press('a')
+    await until(async () => {
+      const events: { kind: string; keysym?: number; down?: boolean }[] = await (await fetch('/__fixture/events')).json()
+      if (events.some(event => event.kind === 'key' && event.keysym === 98)) throw new Error('manual input during borrow')
+      return events.some(event => event.kind === 'key' && event.keysym === 97 && !event.down)
+    })
     return { close, disconnected: () => disconnected }
   } catch (error) { close(); throw error }
 }

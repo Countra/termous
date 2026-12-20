@@ -167,6 +167,10 @@ void (async () => {
     local = await openExistingViewer(session.id, session.generation)
     local.close()
   }
-  output.textContent = JSON.stringify({ passed: true, checks: ['独立 WebRTC', session.engine === 'rdp' ? 'OpenH264 + libyuv → worker WS → Pion → video 解码、无音频轨道' : 'noVNC Raw/CopyRect/Tight PNG', '执行 DataChannel', '控制申请／释放／重新申请', '程序点击', 'Unicode 输入', '截图分块和 PNG 解码', '附着完整回收', ...(existing ? ['同一会话连续三轮本机／远控交接', '控制端实际像素', '退出后本机画面恢复'] : [])] }, null, 2)
+  output.textContent = JSON.stringify({ passed: true, checks: [
+    '独立 WebRTC', session.engine === 'rdp' ? 'OpenH264 + libyuv → worker WS → Pion → video 解码、无音频轨道' : 'noVNC Raw/CopyRect/Tight PNG',
+    '执行 DataChannel', '控制申请／释放／重新申请', '程序点击', 'Unicode 输入', '截图分块和 PNG 解码', '附着完整回收',
+    ...(existing ? ['本机试跑时原画面持续更新', '借用期间拦截人工输入并在归还后恢复', '同一会话连续三轮本机／远控交接', '控制端实际像素', '退出后本机画面恢复'] : []),
+  ] }, null, 2)
   await api('result?passed=true', {})
 })().catch(async error => { output.textContent = `FAILED: ${step}: ${String(error)}${failure ? `; channel=${failure}` : ''}`; await view?.close(); await api('result?passed=false', {}).catch(() => {}) }).finally(() => { local?.close(); eventsAbort.abort() })
