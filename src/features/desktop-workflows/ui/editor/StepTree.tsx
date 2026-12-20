@@ -1,7 +1,7 @@
 import { Button, Dropdown, Tooltip } from 'antd'
 import { ArrowDown, ArrowUp, CircleDashed, Copy, GripVertical, MoreHorizontal, Power, Trash2, Workflow } from 'lucide-react'
 import { DisclosureIcon } from '#shared/ui'
-import { useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Step, StepKind } from '#entities/desktop-workflow'
 import { AddStepMenu } from './AddStepMenu'
@@ -18,6 +18,7 @@ interface Props {
   onRemove: (id: string) => void; onToggle: (id: string, disabled: boolean) => void
   foldedSteps?: string[]; onFoldChange?: (ids: string[]) => void
   headerAction?: ReactNode
+  followSelection?: boolean
   allows?: (kind: StepKind, parent?: string) => boolean
   mixedWindows?: boolean
   windowHeader?: (step: Step) => ReactNode
@@ -29,6 +30,17 @@ export function StepTree(props: Props) {
   const [drag, setDrag] = useState<string>()
   const [drop, setDrop] = useState<string>()
   const [localFolded, setLocalFolded] = useState<string[]>([])
+  const scroll = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const container = scroll.current
+    if (!props.followSelection || !props.selected || !container) return
+    // 新增步骤可能位于可视区外，只滚动执行链，避免带动画面或外层工作台。
+    const row = container.querySelector('[data-selected]')?.getBoundingClientRect()
+    if (!row) return
+    const bounds = container.getBoundingClientRect()
+    if (row.top < bounds.top) container.scrollTop += row.top - bounds.top
+    else if (row.bottom > bounds.bottom) container.scrollTop += row.bottom - bounds.bottom
+  }, [props.followSelection, props.selected])
   const folded = new Set(props.foldedSteps ?? localFolded)
   const toggleBranch = (id: string) => {
     const next = new Set(folded)
@@ -88,7 +100,7 @@ export function StepTree(props: Props) {
       <div><AddStepMenu compact={!!props.headerAction} allows={kind => props.allows?.(kind) ?? true} onAdd={(kind) => props.onAdd(kind)} />{props.headerAction}</div>
     </header>
     {props.legacyHeader}
-    <div className={styles.scroll}>{props.steps.length ? list(props.steps, 1) : <div className={styles.empty}><Workflow size={28} strokeWidth={1.3} /><strong>{t('desktopWorkflow.addFirstStep')}</strong><p>{t('desktopWorkflow.chainHint')}</p></div>}</div>
+    <div ref={scroll} className={styles.scroll}>{props.steps.length ? list(props.steps, 1) : <div className={styles.empty}><Workflow size={28} strokeWidth={1.3} /><strong>{t('desktopWorkflow.addFirstStep')}</strong><p>{t('desktopWorkflow.chainHint')}</p></div>}</div>
     <Tooltip title={t('desktopWorkflow.chainHint')}><footer className={styles.footer}>{t('desktopWorkflow.chainFooter')}</footer></Tooltip>
   </section>
 }

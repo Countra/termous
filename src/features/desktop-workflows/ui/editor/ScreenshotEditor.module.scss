@@ -9,7 +9,7 @@
   flex-direction: column;
 }
 
-.screen-panel[data-analysis='true'] {
+.screen-panel[data-analysis='true'], [data-remote-editor] .screen-panel {
   overflow-y: auto;
 }
 
@@ -122,4 +122,28 @@ span.session-select {
   margin-left: auto;
   padding-left: 8px;
   border-left: 1px solid var(--border);
+}
+
+@container remote-canvas (width < 380px) {
+  .screen-toolbar, .screen-tools {
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .screen-empty {
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .screen-empty > span {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 12px;
+  }
+
+  .tool-actions {
+    gap: 0;
+    padding-left: 4px;
+  }
 }

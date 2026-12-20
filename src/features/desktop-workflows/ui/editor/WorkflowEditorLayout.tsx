@@ -1,17 +1,18 @@
-import { theme, Tooltip } from 'antd'
-import { PanelRight } from 'lucide-react'
+import { Button, Drawer, theme, Tooltip } from 'antd'
+import { PanelRight, SlidersHorizontal } from 'lucide-react'
 import { PanelToggleButton } from '#shared/ui'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Group, Panel, Separator, useGroupRef, type Layout } from 'react-resizable-panels'
 import { workflowPanelLimits, type WorkflowEditorPanels } from '#common/contracts'
-import { defaultEditorPanels, editorChainMinWidth, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
-import type { WorkflowPresentation } from '../../model/workspace/types'
+import { defaultEditorPanels, editorLayout, editorSeparatorWidth, type EditorPanel } from '../../model/editorLayout'
+import type { LayoutPreferences } from '../../model/workspace/workflowLayoutPreferences'
 import styles from './WorkflowEditorLayout.module.scss'
 
 interface Props {
-  width: number; busy: boolean; presentation: WorkflowPresentation
-  onPresentation: (patch: Partial<WorkflowPresentation>) => void
+  remote?: boolean
+  width: number; busy: boolean; presentation: LayoutPreferences
+  onPresentation: (patch: Partial<LayoutPreferences>) => void
   chain: (collapseControl: ReactNode, onSelected: () => void) => ReactNode
   properties: ReactNode
   children: (openProperties: () => void, canvas: WorkflowCanvasControls) => ReactNode
@@ -29,7 +30,7 @@ type ResizedLayout = { width: number; preferred: WorkflowEditorPanels; sizes: La
 
 const panelMotionDuration = 220
 
-export function WorkflowEditorLayout({ width, busy, presentation, onPresentation, chain, properties, children }: Props) {
+export function WorkflowEditorLayout({ width, busy, remote, presentation, onPresentation, chain, properties, children }: Props) {
   const { t } = useTranslation()
   const { token } = theme.useToken()
   const group = useGroupRef()
@@ -41,9 +42,12 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
   const [panelMotion, setPanelMotion] = useState<PanelMotion>()
   const [resized, setResized] = useState<ResizedLayout>()
   const preferred = presentation.editorPanels ?? defaultEditorPanels
-  const layout = editorLayout(width, preferred, !!presentation.chainCollapsed, presentation.propertiesVisible, selected)
-  const { chainDocked, detailsDocked, compact, centerMin } = layout
-  const canvasVisible = !compact || selected === 'canvas'
+  const [propertiesOpen, setPropertiesOpen] = useState(false)
+  // 抽屉编辑中跨过宽屏断点时保留原表单和焦点，等用户关闭后再恢复停靠偏好。
+  const layout = editorLayout(width, preferred, !!presentation.chainCollapsed, presentation.propertiesVisible && !propertiesOpen, selected, remote)
+  const { chainDocked, detailsDocked, compact, centerMin, chainMin } = layout
+  const floatingProperties = layout.floatingProperties || propertiesOpen
+  const canvasVisible = layout.sizes.canvas > 0
   const motion = token.motion && panelMotion?.width === width ? panelMotion : undefined
   const motionStyle = motion ? {
     '--workflow-panel-duration': `${panelMotionDuration}ms`,
@@ -93,7 +97,7 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
   const setPanelOpen = (side: SidePanel, open: boolean) => {
     startMotion()
     pendingFocus.current = open ? side : `open-${side}`
-    if (compact) {
+    if (compact && !remote) {
       setSelected(open ? side : 'canvas')
     } else {
       onPresentation(side === 'chain' ? { chainCollapsed: !open } : { propertiesVisible: open })
@@ -103,9 +107,13 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
     if (!compact || canvasVisible) return
     startMotion()
     pendingFocus.current = 'canvas'
-    setSelected('canvas')
+    if (remote) onPresentation({ chainCollapsed: true })
+    else setSelected('canvas')
   }
-  const openProperties = () => { if (!detailsDocked) setPanelOpen('details', true) }
+  const openProperties = () => {
+    if (floatingProperties) setPropertiesOpen(true)
+    else if (!detailsDocked) setPanelOpen('details', true)
+  }
   const panelToggle = (side: SidePanel, expanded: boolean) => {
     const label = t(expanded && compact ? 'desktopWorkflow.backToCanvas' : side === 'chain'
       ? expanded ? 'desktopWorkflow.collapseChain' : 'desktopWorkflow.expandChain'
@@ -134,16 +142,16 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         const before = Math.round(previous[side] / 100 * available)
         const after = Math.round(nextSizes[side] / 100 * available)
         if (before === after || !after) return preferred[`${side}Width`]
-        const minimum = side === 'chain' ? editorChainMinWidth : workflowPanelLimits.details.min
+        const minimum = side === 'chain' ? chainMin : workflowPanelLimits.details.min
         return Math.min(workflowPanelLimits[side].max, Math.max(minimum, after))
       }
       const next = { chainWidth: preference('chain'), detailsWidth: preference('details') }
       setResized({ width, preferred: next, sizes: nextSizes })
       if (next.chainWidth !== preferred.chainWidth || next.detailsWidth !== preferred.detailsWidth) onPresentation({ editorPanels: next })
     }}>
-      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? editorChainMinWidth : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0}
+      <Panel id="chain" minSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? chainMin : 0} maxSize={compact ? chainDocked ? '100%' : 0 : chainDocked ? workflowPanelLimits.chain.max : 0}
         className={`${styles.panel} ${styles['side-panel']}`} style={{ overflow: 'clip' }} inert={!chainDocked} aria-hidden={!chainDocked}>
-        {(chainDocked || !!motion?.chainWidth) && <div tabIndex={-1} data-panel-focus="chain" data-panel-anchor="left" className={styles.content}
+        {(remote || chainDocked || !!motion?.chainWidth) && <div tabIndex={-1} data-panel-focus="chain" data-panel-anchor="left" className={styles.content}
           style={motion && { width: compact ? motion.groupWidth : chainWidth || motion.chainWidth }}>
           {chain(panelToggle('chain', true), selectStep)}
         </div>}
@@ -154,7 +162,10 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         role="region" aria-label={t('desktopWorkflow.editorCanvas')} tabIndex={-1} data-panel-focus="canvas">
         {children(openProperties, {
           start: !chainDocked ? panelToggle('chain', false) : undefined,
-          end: !detailsDocked ? panelToggle('details', false) : undefined,
+          end: floatingProperties ? <Tooltip title={t(properties ? 'desktopWorkflow.expandProperties' : 'desktopWorkflow.selectStep')}>
+            <Button type="text" aria-label={t('desktopWorkflow.expandProperties')} aria-haspopup="dialog" disabled={!properties}
+              icon={<SlidersHorizontal size={16} />} onClick={openProperties} />
+          </Tooltip> : !detailsDocked ? panelToggle('details', false) : undefined,
           visible: canvasVisible,
         })}
       </Panel>
@@ -167,5 +178,9 @@ export function WorkflowEditorLayout({ width, busy, presentation, onPresentation
         </header><div className={styles['property-content']}>{properties || <p className={styles.hint}>{t('desktopWorkflow.selectStep')}</p>}</div></aside>}
       </Panel>
     </Group>
+    {floatingProperties && <Drawer open={propertiesOpen} onClose={() => setPropertiesOpen(false)}
+      title={t('desktopWorkflow.properties')} size={360} destroyOnHidden styles={{ body: { padding: 0 } }}>
+      {properties || <p className={styles.hint}>{t('desktopWorkflow.selectStep')}</p>}
+    </Drawer>}
   </div>
 }

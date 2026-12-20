@@ -7,6 +7,7 @@ import type { Run, Script } from '#entities/desktop-workflow'
 import { createRemoteWorkflow } from '../api/remoteWorkflow'
 import { WorkflowExecution } from '../model/workspace/WorkflowExecution'
 import { WorkflowController } from '../model/workspace/WorkflowController'
+import { workflowLayoutStorageKey } from '../model/workspace/workflowLayoutPreferences'
 import { useRemoteWorkflowData } from '../model/useRemoteWorkflowData'
 import { RemoteWorkflowWorkspace } from './RemoteWorkflowWorkspace'
 import { RemoteRunActions } from './execution/RemoteRunActions'
@@ -35,6 +36,115 @@ function fixture(results: Record<string, unknown>) {
   } as unknown as RemoteClient
   return { client, actions, remote: createRemoteWorkflow(client, access) }
 }
+
+function remoteEditor(width: number) {
+  const other = { ...script, id: 'other', name: '另一个流程' }
+  const steps = [{ id: 'wait', name: '等待启动', kind: 'delay', action: {}, delay_ms: 500 }]
+  const results: Record<string, unknown> = {
+    capabilities: { ...access, access: 'manage' }, list: [script, other], sessions: [], listRuns: [], hostSources: [],
+    get: { script, version: { definition: { ...definition, steps }, number: 3 } },
+  }
+  const { client, actions } = fixture(results)
+  const inventory = { automation: 'manage', revision: 4n, hosts: [] } as unknown as Inventory
+  const measure = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(width)
+  const view = render(<ConfigProvider theme={{ token: { motion: false } }}><App>
+    <RemoteWorkflowWorkspace client={client} inventory={inventory} deviceName="目标设备" memory={{}} onViewDesktop={vi.fn()} />
+  </App></ConfigProvider>)
+  return { other, results, actions, resize: (next: number) => { measure.mockReturnValue(next); fireEvent.resize(window) },
+    close: () => { view.unmount(); measure.mockRestore() } }
+}
+
+it('远控选择流程后收起流程库，选中步骤和编辑属性时保留画面及草稿', async () => {
+  const saved = localStorage.getItem(workflowLayoutStorageKey)
+  const view = remoteEditor(620)
+  try {
+    const select = async () => fireEvent.click(await screen.findByRole('button', { name: script.name }))
+    await select()
+    const canvas = await screen.findByRole('region', { name: 'desktopWorkflow.editorCanvas' })
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.expandLibrary' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: /等待启动/ }))
+    expect(screen.getByRole('region', { name: 'desktopWorkflow.steps' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
+    const input = await screen.findByRole('textbox', { name: 'desktopWorkflow.stepName' })
+    fireEvent.change(input, { target: { value: '保留修改' } })
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 27 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseChain' }))
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandLibrary' }))
+    await select()
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.collapseChain' })).toBeVisible()
+    expect(screen.getByText('保留修改')).toBeVisible()
+    expect(view.actions.filter(item => item.action === 'get')).toHaveLength(1)
+    expect(view.actions.some(item => item.action === 'start')).toBe(false)
+    view.resize(1200)
+    expect(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' })).toHaveValue('保留修改')
+    expect(screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })).toBe(canvas)
+    expect(localStorage.getItem(workflowLayoutStorageKey)).toBe(saved)
+  } finally { view.close() }
+})
+
+it('远控单栏选择步骤不收起宽屏执行链，跨断点保留正在编辑的属性抽屉', async () => {
+  const view = remoteEditor(430)
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: script.name }))
+    fireEvent.click(await screen.findByRole('button', { name: /等待启动/ }))
+    const canvas = screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.expandChain' })).toBeVisible()
+    view.resize(1200)
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.collapseChain' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.collapseProperties' }))
+    view.resize(720)
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' }))
+    const input = await screen.findByRole('textbox', { name: 'desktopWorkflow.stepName' })
+    fireEvent.change(input, { target: { value: '继续修改' } })
+    view.resize(1200)
+    expect(screen.getByRole('textbox', { name: 'desktopWorkflow.stepName' })).toBe(input)
+    fireEvent.keyDown(input, { key: 'Escape', keyCode: 27 })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.expandProperties' })).toBeVisible()
+    expect(screen.getByText('继续修改')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })).toBe(canvas)
+  } finally { view.close() }
+})
+
+it('远控流程库可按 Escape 收起，切换执行记录不覆盖本机布局', async () => {
+  const saved = localStorage.getItem(workflowLayoutStorageKey)
+  const view = remoteEditor(740)
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: script.name }))
+    const expand = () => screen.getByRole('button', { name: 'desktopWorkflow.expandLibrary' })
+    fireEvent.click(await screen.findByRole('button', { name: 'desktopWorkflow.expandLibrary' }))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'desktopWorkflow.search' }), { key: 'Escape' })
+    expect(expand()).toHaveFocus()
+    fireEvent.click(expand())
+    fireEvent.click(screen.getByText('desktopWorkflow.executionHistory'))
+    fireEvent.click(expand())
+    fireEvent.click(screen.getByText('desktopWorkflow.analysisWorkspace.workbench'))
+    expect(expand()).toBeVisible()
+    expect(localStorage.getItem(workflowLayoutStorageKey)).toBe(saved)
+    expect(view.actions.filter(item => item.action === 'get')).toHaveLength(1)
+  } finally { view.close() }
+})
+
+it('远控流程加载失败时保留流程库，切换成功后恢复左侧步骤', async () => {
+  const view = remoteEditor(1200)
+  try {
+    fireEvent.click(await screen.findByRole('button', { name: script.name }))
+    fireEvent.click(await screen.findByRole('button', { name: 'desktopWorkflow.collapseChain' }))
+    fireEvent.click(screen.getByRole('button', { name: 'desktopWorkflow.expandLibrary' }))
+    const other = screen.getByRole('button', { name: view.other.name })
+    view.results.get = new RemoteError('remote_request_timeout')
+    fireEvent.click(other)
+    await waitFor(() => expect(other).not.toHaveAttribute('aria-busy'))
+    expect(other).toBeVisible()
+    view.results.get = { script: view.other, version: { definition, number: 3 } }
+    fireEvent.click(other)
+    expect(await screen.findByText('desktopWorkflow.addFirstStep')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'desktopWorkflow.expandLibrary' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'desktopWorkflow.editorCanvas' })).toBeVisible()
+  } finally { view.close() }
+})
 
 it('远控运行级展示可执行版本，不加载编辑器、OCR 设置和分析记录', async () => {
   const { client, actions } = fixture({ capabilities: access, list: [script], sessions: [], listRuns: [], hostSources: [],

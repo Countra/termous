@@ -2,7 +2,7 @@ import { isWorkflowCatalogWidth, isWorkflowEditorPanels } from '#common/contract
 import type { WorkflowPresentation } from './types'
 
 export const workflowLayoutStorageKey = 'termous.ui.desktopWorkflow.layout.v1'
-type LayoutPreferences = Pick<WorkflowPresentation, 'catalogCollapsed' | 'catalogWidth' | 'chainCollapsed' | 'editorPanels' | 'propertiesVisible'>
+export type LayoutPreferences = Pick<WorkflowPresentation, 'catalogCollapsed' | 'catalogWidth' | 'chainCollapsed' | 'editorPanels' | 'propertiesVisible'>
 
 function layoutPreferences(value: unknown): Partial<LayoutPreferences> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {}

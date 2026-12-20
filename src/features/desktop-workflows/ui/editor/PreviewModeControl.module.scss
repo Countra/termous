@@ -48,3 +48,13 @@
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+@container remote-canvas (width < 380px) {
+  .modes button {
+    padding-inline: 5px;
+  }
+
+  .modes svg {
+    display: none;
+  }
+}

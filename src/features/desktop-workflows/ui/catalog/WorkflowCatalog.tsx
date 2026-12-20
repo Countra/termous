@@ -27,6 +27,7 @@ interface Props {
   onSelectRun: (id: string) => void
   onRefresh: () => void
   collapsed: boolean
+  overlay?: boolean
   onToggle: () => void
   queries: { scripts: string; runs: string }
   runFilter: 'all' | 'active'
@@ -70,7 +71,15 @@ export function WorkflowCatalog(props: Props) {
     props.onToggle()
   }
 
-  return <aside id={props.id} className={styles.catalog} data-tour="automation-library" data-collapsed={props.collapsed || undefined} aria-label={heading}>
+  return <aside id={props.id} className={styles.catalog} data-tour="automation-library" data-collapsed={props.collapsed || undefined} aria-label={heading}
+    onKeyDown={event => {
+      if (!props.overlay || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+        !event.currentTarget.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopPropagation()
+      restoreToggleFocus.current = true
+      props.onToggle()
+    }}>
     <div className={styles.rail} hidden={!props.collapsed}>
       <Tooltip title={t('desktopWorkflow.expandLibrary')} placement="right">
         <PanelToggleButton ref={expand} side="left" expanded={false} aria-controls={contentId}

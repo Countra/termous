@@ -177,3 +177,52 @@
     margin-inline: 1px;
   }
 }
+
+@container remote-editor (width < 960px) {
+  .header {
+    gap: 6px;
+    padding: 6px 12px;
+  }
+
+  .identity {
+    flex-basis: 120px;
+    max-width: none;
+  }
+
+  .revision {
+    margin-top: 0;
+  }
+
+  .actions {
+    width: auto;
+    gap: 4px;
+  }
+
+  .actions :global(.ant-btn) {
+    height: 30px;
+    gap: 5px;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+}
+
+@container remote-editor (width < 520px) {
+  .identity {
+    display: flex;
+    flex-basis: 100%;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .revision {
+    flex: none;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .separator {
+    margin-left: auto;
+  }
+}

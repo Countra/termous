@@ -213,6 +213,12 @@
   box-shadow: var(--shadow-soft);
 }
 
+.body[data-overlay][data-library-only] > aside {
+  width: 100%;
+  border-inline-end: 0;
+  box-shadow: none;
+}
+
 .catalog-mask {
   position: absolute;
   inset: 0;
@@ -234,6 +240,10 @@
 
 .body[data-overlay] .main {
   grid-column: 2;
+}
+
+.main[data-remote-editor] {
+  container: remote-editor / inline-size;
 }
 
 .main > :global(.ant-alert) {

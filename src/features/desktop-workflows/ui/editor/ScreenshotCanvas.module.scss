@@ -5,15 +5,21 @@
   flex-direction: column;
 }
 
-.root[data-keep-stage-height='true'] {
+// 远控面板高度不足时让工具区随内容滚动，避免预览被压缩到只剩内边距。
+[data-remote-editor] .root, .root[data-keep-stage-height='true'] {
   min-height: min-content;
   flex-shrink: 0;
 
   .stage {
-    min-height: 220px;
-    flex-basis: 220px;
+    min-height: 144px;
+    flex-basis: 144px;
     flex-shrink: 0;
   }
+}
+
+.root[data-keep-stage-height='true'] .stage {
+  min-height: 220px;
+  flex-basis: 220px;
 }
 
 .stage {
@@ -280,6 +286,24 @@
   margin-left: auto;
   padding-left: 8px;
   border-left: 1px solid var(--border);
+}
+
+@container remote-canvas (width < 420px) {
+  .view-tools {
+    flex-wrap: nowrap;
+    padding-inline: 6px;
+  }
+
+  .history-actions {
+    gap: 0;
+    padding-left: 4px;
+  }
+}
+
+@container remote-canvas (width < 320px) {
+  .view-hint:has(+ .history-actions) {
+    display: none;
+  }
 }
 
 .measurement {

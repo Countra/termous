@@ -16,7 +16,7 @@ const remoteSaveRequests = new WeakMap<NonNullable<WorkflowState['draft']>, stri
 
 export class WorkflowController {
   private state: WorkflowState = { dirty: false, view: 'scripts', busy: false,
-    presentation: { propertiesVisible: true, ...readWorkflowLayoutPreferences(), queries: { scripts: '', runs: '' }, runFilter: 'all' } }
+    presentation: { propertiesVisible: true, queries: { scripts: '', runs: '' }, runFilter: 'all' } }
   private data: Pick<WorkflowSurfaceModel, 'scripts' | 'runs' | 'loading' | 'dataError'> = { scripts: [], runs: [], loading: true }
   private environment: WorkflowEnvironment = { sessions: [], profiles: [] }
   private listeners = new Set<() => void>()
@@ -36,6 +36,7 @@ export class WorkflowController {
   onRuntimeSettings?: () => Promise<void>
 
   constructor(private readonly gateway: WorkflowGateway, exchangeGateway?: WorkflowExchangeGateway, files?: WorkflowFileBridge) {
+    if (!gateway.remote) Object.assign(this.state.presentation, readWorkflowLayoutPreferences())
     this.history = new WorkflowHistoryController(gateway, history => this.update({ history }))
     this.exchange = new WorkflowExchangeController(exchangeGateway, files, gateway, {
       context: () => ({ draft: this.state.draft, dirty: this.state.dirty, token: `${this.serial}:${this.edits}:${this.state.draft?.editingID}` }),
@@ -243,8 +244,8 @@ export class WorkflowController {
     presentation: patch => {
       const previous = this.state.presentation
       const presentation = { ...previous, ...patch }
-      // 主窗口统一落盘，独立窗口沿用已有命令回传，避免两端分别保存旧快照。
-      saveWorkflowLayoutPreferences(previous, presentation)
+      // 本机布局由主窗口统一落盘。远控编辑器和执行记录只在当前连接内共享偏好。
+      if (!this.gateway.remote) saveWorkflowLayoutPreferences(previous, presentation)
       this.update({ presentation })
     },
   }
