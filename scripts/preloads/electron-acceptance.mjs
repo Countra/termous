@@ -41,6 +41,15 @@ async function create(entry, sandbox = true) {
   return window
 }
 
+async function checkTransferSelection(window, bridge) {
+  // 页面即使构造了本地路径，也不能绕过真实的拖放或粘贴事件创建授权。
+  for (const source of ['drop', 'clipboard']) {
+    const response = await window.webContents.executeJavaScript(`window[${JSON.stringify(bridge)}].remoteFileTransfer.send(
+      { generation: 'account', connection_id: 'peer', connection_generation: '1' }, ${JSON.stringify(source)}, ['/fixture.txt'])`)
+    assert.deepEqual(response, { ok: false, code: 'share_file_selection_invalid' })
+  }
+}
+
 async function main() {
   if (!preloads || !path.isAbsolute(preloads)) throw new Error('preload 验收需要正式产物目录的绝对路径')
   const profile = path.join(output, 'profile')
@@ -54,12 +63,14 @@ async function main() {
       const window = await create(entry)
       const result = await window.webContents.executeJavaScript(`window[${JSON.stringify(bridge)}][${JSON.stringify(probe)}]()`)
       assert.deepEqual(result, { fixture: entry })
+      if (entry === 'remote-preload') await checkTransferSelection(window, bridge)
       window.destroy()
     } catch (error) {
       throw new Error(`${entry} 沙箱桥接验收失败`, { cause: error })
     } finally { ipcMain.removeHandler(channel) }
   }
   const window = await create('preload', false)
+  await checkTransferSelection(window, 'termous')
   const trusted = event => !window.isDestroyed() && event.sender === window.webContents && event.senderFrame === event.sender.mainFrame
   let release
   let writeStarted

@@ -1,9 +1,51 @@
+.events { display: contents; }
+
+.sender {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-inline-start: auto;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.drop {
+  position: absolute;
+  z-index: 5;
+  inset: 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  overflow: hidden;
+  padding: 20px;
+  border: 2px dashed var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--app-bg-elevated) 94%, var(--accent));
+  color: var(--text-primary);
+  font-weight: 600;
+  pointer-events: none;
+  text-align: center;
+
+  > svg { color: var(--accent); }
+
+  > span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 .modal:global(.ant-modal) {
   max-width: calc(100vw - 24px);
   padding-bottom: 0;
 }
 
 .modal .surface {
+  position: relative;
   display: flex;
   max-height: calc(100dvh - 32px);
   flex-direction: column;

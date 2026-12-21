@@ -26,11 +26,23 @@ export function registerDirectTransferIPC(core: RemoteCore,
       case 'destination':
         return core.request(`${base}/destination?${query}`)
       case 'send': {
-        const paths = await pick(event, ['openFile', 'multiSelections'])
-        if (!paths) return null
+        const source = id === undefined ? 'picker' : id
+        if (source !== 'picker' && source !== 'drop' && source !== 'clipboard') throw new RemoteCoreError('remote_ipc_forbidden')
+        if (source !== 'picker') {
+          // 从文件管理器拖入时焦点可能仍在源窗口，粘贴则必须来自当前焦点窗口。
+          const owner = BrowserWindow.fromWebContents(event.sender)
+          if (!owner?.isVisible() || !owner.isEnabled() || owner.isMinimized() || source === 'clipboard' && !owner.isFocused()) {
+            throw new RemoteCoreError('remote_ipc_forbidden')
+          }
+        }
+        const paths = source === 'picker' ? await pick(event, ['openFile', 'multiSelections']) : value
+        if (source === 'picker' && paths === null) return null
+        if (!Array.isArray(paths) || !paths.length || paths.length > 128 ||
+          paths.some(path => typeof path !== 'string' || path.includes('\0') || !isAbsolute(path))) {
+          throw new RemoteCoreError('share_file_selection_invalid')
+        }
         await authorize(event, generation, parent)
-        if (paths.length > 128) throw new RemoteCoreError('share_file_selection_invalid')
-        const grant = await core.request<{ id: string }>('/local-file-grants', { source: 'picker', paths })
+        const grant = await core.request<{ id: string }>('/local-file-grants', { source, paths })
         try {
           await authorize(event, generation, parent)
           const input = { ...parent, request_id: randomUUID(), grant_id: grant.id }

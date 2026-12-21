@@ -443,7 +443,8 @@ test('同名设备的直传入口只标识活跃连接并打开选中的连接',
   const view = vi.fn<RemoteFileTransferBridge['view']>().mockResolvedValue(ok({ available: true, tasks: [] }))
   const result = deferred<RemoteResult<RemoteTransferDestination>>()
   const destination = vi.fn<RemoteFileTransferBridge['destination']>().mockReturnValue(result.promise)
-  bridge.transfer = { view, destination, directory: async () => ok({ path: '/home/local/Downloads', default: true }) }
+  const send = vi.fn<RemoteFileTransferBridge['send']>().mockResolvedValue(ok(null))
+  bridge.transfer = { view, destination, send, directory: async () => ok({ path: '/home/local/Downloads', default: true }) }
   onTestFinished(() => { bridge.transfer = undefined; localStorage.removeItem(directoryPreference) })
   renderConnections()
 
@@ -462,6 +463,20 @@ test('同名设备的直传入口只标识活跃连接并打开选中的连接',
   expect(await within(localFolder).findByText('/home/local/Downloads')).toBeInTheDocument()
   expect(within(remoteFolder).getByText('正在读取目录…')).toBeInTheDocument()
   expect(await within(dialog).findByRole('button', { name: '发送文件' })).toBeEnabled()
+  const files = [new File(['one'], 'one.txt'), new File(['two'], 'two.txt')]
+  const dataTransfer = { files, types: ['Files'], dropEffect: 'none' }
+  fireEvent.dragOver(localFolder, { dataTransfer })
+  expect(within(dialog).getByText('松开发送给 开发电脑')).toBeInTheDocument()
+  await act(async () => { fireEvent.drop(localFolder, { dataTransfer }) })
+  expect(send).toHaveBeenCalledWith(selected, 'drop')
+  expect(within(dialog).queryByText('松开发送给 开发电脑')).not.toBeInTheDocument()
+  fireEvent.paste(document.body, { clipboardData: { files } })
+  fireEvent.paste(dialog, { clipboardData: { files: [], types: ['text/plain'] } })
+  expect(send).toHaveBeenCalledTimes(1)
+  await act(async () => { fireEvent.paste(dialog, { clipboardData: { files } }) })
+  expect(send).toHaveBeenLastCalledWith(selected, 'clipboard')
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: '发送文件' })) })
+  expect(send).toHaveBeenLastCalledWith(selected)
   const path = 'D:\\Team projects\\December releases\\Remote delivery\\Final archives'
   await act(async () => result.resolve(ok({ path })))
   expect(within(remoteFolder).getByText(path)).toBeInTheDocument()

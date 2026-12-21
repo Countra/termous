@@ -35,7 +35,7 @@ export interface RemoteTransferDestination {
 export interface RemoteFileTransferBridge {
   view(parent: RemoteTransferParent): Promise<RemoteResult<RemoteTransferSnapshot>>
   destination(parent: RemoteTransferParent): Promise<RemoteResult<RemoteTransferDestination>>
-  send(parent: RemoteTransferParent): Promise<RemoteResult<RemoteTransferTask | null>>
+  send(parent: RemoteTransferParent, source?: 'drop' | 'clipboard'): Promise<RemoteResult<RemoteTransferTask | null>>
   action(parent: RemoteTransferParent, id: string, action: DeviceShareTaskAction): Promise<RemoteResult<RemoteTransferTask>>
   delete(parent: RemoteTransferParent, id: string): Promise<RemoteResult<{ deleted: boolean }>>
   reveal(parent: RemoteTransferParent, id: string, file?: string): Promise<RemoteResult<{ selected: boolean }>>

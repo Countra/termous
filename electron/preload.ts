@@ -33,7 +33,7 @@ import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
 import { desktopPermissionChannels, settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
 import { createDesktopFileBridge } from './desktopFilesPreload'
 import { createDeviceSharingBridge } from './device-sharing/preload'
-import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { directTransferPanel, remoteFileTransferBridge } from './remoteControl/directTransferPreload'
 import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 import { createDetachedOwnerBridge } from './detached-windows/preload'
 import { terminalCompletionIPCChannels } from './terminalCompletion/ipc.ts'
@@ -66,6 +66,7 @@ function cacheDroppedFilePaths(event: DragEvent) {
     return
   }
   event.preventDefault()
+  if (directTransferPanel(event.target)) return
   const files = event.dataTransfer?.files ?? []
   const uriText = [
     event.dataTransfer?.getData('text/uri-list') ?? '',
