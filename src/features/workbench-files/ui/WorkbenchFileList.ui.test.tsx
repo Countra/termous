@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ShortcutRuntimeProvider } from '#app/shortcut-runtime'
-import type { RemoteFileEntry } from '#entities/file'
+import type { FileSession, RemoteFileEntry } from '#entities/file'
+import { useWorkbenchFileMove } from '../model/useWorkbenchFileMove'
 import type { ShortcutSettings } from '#entities/shortcuts'
 import { clipboardCapabilitiesFixture } from '../../../test/systemClipboard'
 import { WorkbenchFileList } from './WorkbenchFileList'
@@ -36,6 +37,9 @@ const entries: RemoteFileEntry[] = [
 ]
 
 interface FileListHarnessProps {
+  onMove?: (session: FileSession, paths: string[], target: string) => void
+  generation?: number
+  onUpload?: (target: string) => void
   listEntries?: RemoteFileEntry[]
   interactionDisabled?: boolean
   navigationPending?: boolean
@@ -49,6 +53,9 @@ interface FileListHarnessProps {
 }
 
 function FileListHarness({
+  onMove,
+  generation = 1,
+  onUpload,
   listEntries = entries,
   interactionDisabled = false,
   navigationPending = false,
@@ -62,6 +69,10 @@ function FileListHarness({
 }: FileListHarnessProps) {
   const [selectedPaths, setSelectedPaths] = useState(initialSelectedPaths)
   const listRef = useRef<HTMLDivElement>(null)
+  const fileMove = useWorkbenchFileMove({
+    id: 'files', host_id: 'host', origin: 'app', current_path: '/workspace', started_at: '',
+    status: 'connected', connection_generation: generation,
+  }, '/workspace', listEntries, !onMove, onMove ?? (() => undefined))
   const handleSelectPaths = useCallback((paths: string[]) => {
     setSelectedPaths(paths)
     onSelectPaths?.(paths)
@@ -69,7 +80,9 @@ function FileListHarness({
 
   return (
     <ShortcutRuntimeProvider settings={shortcutSettings}>
+      {onMove && <button {...fileMove.targetProps('/')}>根目录</button>}
       <WorkbenchFileList
+        fileMove={fileMove}
         onPaste={onPaste}
         onCopyToSystem={onCopyToSystem}
         entries={listEntries}
@@ -88,7 +101,7 @@ function FileListHarness({
         onSelectPaths={handleSelectPaths}
         onOpen={async () => true}
         onScroll={() => undefined}
-        onUploadDrop={() => undefined}
+        onUploadDrop={target => onUpload?.(target)}
         onUploadFiles={() => undefined}
         onRevealSettled={onRevealSettled}
       />
@@ -137,6 +150,54 @@ describe('工作台文件列表定位', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('多选移动到目录、目录拖到根路径，拒绝自身和重连前的拖拽，保留外部上传', () => {
+    const folder: RemoteFileEntry = { ...entries[0], path: '/workspace/docs', name: 'docs', kind: 'directory' }
+    const move = vi.fn()
+    const upload = vi.fn()
+    const paths = entries.map(entry => entry.path)
+    const tree = (generation: number) => <FileListHarness revealPath={null} generation={generation}
+      listEntries={[...entries, folder]} initialSelectedPaths={paths} onMove={move} onUpload={upload} />
+    const view = render(tree(1))
+    const data = new Map<string, string>()
+    const drag = { dataTransfer: {
+      get types() { return [...data.keys()] },
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type),
+      dropEffect: '',
+    } }
+    const docs = screen.getByRole('option', { name: 'docs' })
+    const root = screen.getByText('根目录')
+    fireEvent.dragStart(screen.getByRole('option', { name: 'first.txt' }), drag)
+    fireEvent.dragOver(docs, drag)
+    expect(docs).toHaveAttribute('data-move-target', 'true')
+    expect(drag.dataTransfer.dropEffect).toBe('move')
+    fireEvent.drop(docs, drag)
+    expect(move).toHaveBeenCalledWith(expect.objectContaining({ id: 'files' }), paths, folder.path)
+    fireEvent.dragStart(docs, drag)
+    fireEvent.dragOver(docs, drag)
+    expect(docs).not.toHaveAttribute('data-move-target')
+    fireEvent.drop(docs, drag)
+    expect(move).toHaveBeenCalledTimes(1)
+    fireEvent.dragOver(root, drag)
+    expect(root).toHaveAttribute('data-move-target', 'true')
+    fireEvent.drop(root, { dataTransfer: { ...drag.dataTransfer, getData: () => 'other-panel' } })
+    expect(move).toHaveBeenCalledTimes(1)
+    fireEvent.drop(root, drag)
+    expect(root).not.toHaveAttribute('data-move-target')
+    expect(move).toHaveBeenLastCalledWith(expect.anything(), [folder.path], '/')
+    fireEvent.dragStart(docs, drag)
+    view.rerender(tree(2))
+    fireEvent.drop(root, drag)
+    expect(move).toHaveBeenCalledTimes(2)
+    fireEvent.dragStart(screen.getByRole('option', { name: 'first.txt' }), drag)
+    view.rerender(<FileListHarness revealPath={null} generation={2}
+      listEntries={[folder]} onMove={move} onUpload={upload} />)
+    fireEvent.drop(root, drag)
+    expect(move).toHaveBeenCalledTimes(2)
+    fireEvent.drop(docs, { dataTransfer: { types: ['Files'] } })
+    expect(upload).toHaveBeenCalledWith(folder.path)
   })
 
   it('目标存在时选中并滚动聚焦，清空后可再次定位同一路径', () => {

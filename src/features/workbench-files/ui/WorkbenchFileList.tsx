@@ -8,6 +8,7 @@ import { formatBytes, formatDate } from '#shared/format'
 import { uiStyles } from '#shared/ui'
 import { useShortcutRuntime } from '#entities/shortcuts'
 import { isLocalFileDrag } from '../model/workbenchFileDrag'
+import type { useWorkbenchFileMove } from '../model/useWorkbenchFileMove'
 import {
   resolveWorkbenchFileSelection,
   type WorkbenchFileSelectionModifiers,
@@ -17,6 +18,7 @@ import styles from './WorkbenchFileList.module.scss'
 const scopedClassName = (className: string) => `${className} ${styles[className]}`
 
 interface WorkbenchFileListProps {
+  fileMove?: ReturnType<typeof useWorkbenchFileMove>
   onPaste?: () => void
   onCopyToSystem?: (paths: string[]) => void
   entries: RemoteFileEntry[]
@@ -51,6 +53,7 @@ interface FileNameTooltipState {
 }
 
 export function WorkbenchFileList({
+  fileMove,
   entries,
   onCopyToSystem,
   onPaste,
@@ -486,6 +489,19 @@ export function WorkbenchFileList({
                 ].filter(Boolean).join(' ')}
                 data-workbench-file-path={entry.path}
                 data-workbench-file-kind={entry.kind}
+                draggable={Boolean(fileMove?.enabled && !interactionLocked)}
+                onDragStart={(event) => {
+                  if (interactionLocked || !fileMove?.enabled) {
+                    event.preventDefault()
+                    return
+                  }
+                  hideNameTooltip()
+                  const paths = selected ? [...selectedPaths] : [entry.path]
+                  if (!selected) onSelectPaths(paths)
+                  fileMove.start(event, paths)
+                }}
+                onDragEnd={fileMove?.clear}
+                {...(directory && !interactionLocked ? fileMove?.targetProps(entry.path) : undefined)}
                 role="option"
                 tabIndex={!interactionLocked && entry.path === tabbablePath ? 0 : -1}
                 aria-selected={selected}
