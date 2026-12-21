@@ -39,6 +39,7 @@ import {
   useRemoteDesktopRuntime,
 } from '#features/remote-desktop'
 import { useRemoteDesktopFullscreen } from '../model/useRemoteDesktopFullscreen.ts'
+import { rdpSessionEnd } from '../model/sessionEnd'
 import { RemoteDesktopStatusBar } from './RemoteDesktopStatusBar.tsx'
 import { RemoteDesktopSessionTabs, type RemoteDesktopSessionTabsProps } from './RemoteDesktopSessionTabs.tsx'
 import styles from './RemoteDesktopWorkspace.module.scss'
@@ -448,6 +449,14 @@ function ToolbarButton({
 
 function ViewerOverlay({ session, viewerState }: { session: RemoteDesktopSession; viewerState: RemoteDesktopViewerState | undefined }) {
   const { t } = useTranslation()
+  const endReason = rdpSessionEnd(session)
+  if (endReason) return (
+    <div className={styles.overlay} role="status">
+      <span className={styles['overlay-icon']}><Unplug size={24} /></span>
+      <strong>{t('remoteDesktop.disconnected')}</strong>
+      <p>{t(endReason)}</p>
+    </div>
+  )
   if (viewerState?.connection === 'connected') return null
   const busy = viewerState
     ? viewerState.connection === 'loading' || viewerState.connection === 'connecting'

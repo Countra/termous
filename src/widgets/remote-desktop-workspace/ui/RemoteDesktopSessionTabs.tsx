@@ -15,6 +15,7 @@ import {
 } from '#features/session-tabs'
 import { SessionSwitcher, SessionTabButton, SessionTabStrip, termousNotificationClassName, type SessionSwitcherItem } from '#shared/ui'
 import { RemoteDesktopSessionTab, type RemoteDesktopTabAction } from './RemoteDesktopSessionTab'
+import { rdpSessionEnd } from '../model/sessionEnd'
 import styles from './RemoteDesktopWorkspace.module.scss'
 
 export const remoteDesktopTabPreferencesKey = 'termous.ui.remoteDesktop.sessionTabPreferences.v1'
@@ -73,7 +74,7 @@ export function RemoteDesktopSessionTabs({
       detail: profileName,
       context: session.automation ? `${protocol} · ${t('remoteDesktop.automation.active')}` : protocol,
       status: tabStatuses[state],
-      statusLabel: t(`remoteDesktop.status.${state}`),
+      statusLabel: t(rdpSessionEnd(session) ? 'remoteDesktop.disconnected' : `remoteDesktop.status.${state}`),
       disabled: session.status === 'stopping',
     }
     return { session, preference, item }

@@ -2433,6 +2433,9 @@
       "sendQueue": "Pending outbound"
     },
     "preparingViewer": "Preparing the remote desktop data channel.",
+    "disconnected": "Disconnected",
+    "sessionReplaced": "Another sign-in took over this desktop. Reconnect manually to continue.",
+    "sessionEnded": "The host ended this session. Reconnect manually to continue.",
     "credentialsTitle": "{{protocol}} authentication",
     "credentialsHint": "These credentials are used for this connection and are not automatically saved to the credential store.",
     "credentials": {
@@ -6219,8 +6222,8 @@
     "sshKeepaliveHint": "Check SSH connections periodically to detect disconnections.",
     "forwardAutoReconnect": "Auto reconnect",
     "forwardAutoReconnectHint": "Retry background forwards up to 3 times. Session forwards are not recreated.",
-    "remoteDesktopAutoReconnect": "SSH tunnel recovery",
-    "remoteDesktopAutoReconnectHint": "Rebuild interrupted SSH tunnels. Direct connections and desktop sessions are not resumed.",
+    "remoteDesktopAutoReconnect": "Reconnect automatically",
+    "remoteDesktopAutoReconnectHint": "Restore RDP connections or SSH tunnels after network interruptions. Reconnect manually if another sign-in takes over or the host ends the session.",
     "connectionLimits": "Reconnecting does not restore terminal state, file operations or existing TCP connections.",
     "completionTitle": "Smart completion",
     "completionEnabled": "Enable smart completion",

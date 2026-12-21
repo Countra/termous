@@ -2428,6 +2428,9 @@
       "sendQueue": "待发送数据"
     },
     "preparingViewer": "正在准备远程桌面数据通道。",
+    "disconnected": "已断开",
+    "sessionReplaced": "其他登录已接管此桌面。如需继续，请手动重连。",
+    "sessionEnded": "主机已结束此会话。如需继续，请手动重连。",
     "credentialsTitle": "{{protocol}} 身份验证",
     "credentialsHint": "本次输入仅用于连接认证，不会自动保存到凭据库。",
     "credentials": {
@@ -6185,8 +6188,8 @@
     "sshKeepaliveHint": "定期检测 SSH 连接，及时发现断线。",
     "forwardAutoReconnect": "自动重连",
     "forwardAutoReconnectHint": "意外断开后最多重试 3 次，不自动重建会话转发。",
-    "remoteDesktopAutoReconnect": "SSH 隧道恢复",
-    "remoteDesktopAutoReconnectHint": "隧道中断后尝试重建；不适用于直连，也不续接桌面会话。",
+    "remoteDesktopAutoReconnect": "断线自动重连",
+    "remoteDesktopAutoReconnectHint": "网络中断后尝试恢复 RDP 连接或 SSH 隧道。其他登录接管或主机主动断开后，需手动重连。",
     "connectionLimits": "重连不会恢复终端状态、文件操作或已建立的 TCP 连接。",
     "completionTitle": "智能补全",
     "completionEnabled": "启用智能补全",
