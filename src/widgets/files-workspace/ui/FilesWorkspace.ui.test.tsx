@@ -221,6 +221,39 @@ it('文件路径栏从当前文件 Profile 打开笔记，缺少 Profile 时收�
 })
 
 describe('文件工作区系统粘贴', () => {
+  it.each(['copy', 'cut'] as const)('文件列表 %s 快捷键保留选区，粘贴只提交对应的应用内任务', async mode => {
+    capabilities.disconnect()
+    capabilities = clipboardCapabilitiesFixture('unsupported', 'unsupported')
+    const { api } = renderWorkspace(true, {
+      entries: [{ name: 'notes.txt', path: '/srv/notes.txt', kind: 'file', size: 1, is_hidden: false }],
+      automaticRemoteRequestsEnabled: true,
+    })
+    api.createRemoteCopyTransfer.mockResolvedValue({
+      id: 'clipboard-copy', status: 'queued', type: 'remote_copy', file_session_id: session.id, target_path: '/srv',
+    })
+    api.createFileSessionMoveOperation.mockRejectedValue(new Error('不能移动到原目录'))
+    const checkbox = await screen.findByRole('checkbox', { name: 'Select row' })
+    act(() => checkbox.focus())
+    fireEvent.click(checkbox)
+    expect(fireEvent.keyDown(checkbox, { key: ' ', code: 'Space' })).toBe(true)
+    expect(fireEvent.keyDown(checkbox, { key: 'Delete', code: 'Delete' })).toBe(true)
+    const key = mode === 'copy' ? 'c' : 'x'
+    expect(fireEvent.keyDown(checkbox, { key, code: 'Key' + key.toUpperCase(), ctrlKey: true })).toBe(false)
+    expect(api.createFileSessionMoveOperation).not.toHaveBeenCalled()
+    expect(api.createRemoteCopyTransfer).not.toHaveBeenCalled()
+    fireEvent.keyDown(checkbox, { key: 'v', code: 'KeyV', ctrlKey: true })
+    if (mode === 'copy') {
+      await waitFor(() => expect(api.createRemoteCopyTransfer).toHaveBeenCalledWith(expect.objectContaining({
+        source_paths: ['/srv/notes.txt'], target_dir: '/srv', overwrite_policy: 'rename',
+      })))
+      expect(api.createFileSessionMoveOperation).not.toHaveBeenCalled()
+    } else {
+      await waitFor(() => expect(api.createFileSessionMoveOperation).toHaveBeenCalledWith(session.id, 1, ['/srv/notes.txt'], '/srv', 'rename'))
+      expect(api.createRemoteCopyTransfer).not.toHaveBeenCalled()
+    }
+    expect(api.createFileSessionUploadTransfer).not.toHaveBeenCalled()
+  })
+
   it('空目录聚焦后 Ctrl+V 导入系统文件并创建一次上传，输入框和组合输入不触发', async () => {
     capabilities.disconnect()
     capabilities = clipboardCapabilitiesFixture('ready', 'unsupported')

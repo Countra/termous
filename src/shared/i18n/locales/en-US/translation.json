@@ -6318,9 +6318,17 @@
           "name": "Reconnect session",
           "description": "Reconnects the current disconnected SSH session."
         },
+        "files_copy": {
+          "name": "Copy files",
+          "description": "Copy selected files and folders for pasting in the app."
+        },
+        "files_cut": {
+          "name": "Cut files",
+          "description": "Move selected files and folders when you paste them."
+        },
         "files_paste": {
           "name": "Paste files",
-          "description": "Upload files from the system clipboard to this folder, or paste files copied in the app."
+          "description": "Paste items copied or cut in the app, or upload files from the system clipboard."
         },
         "files_copy_to_system": {
           "name": "Copy to system clipboard",
@@ -6328,7 +6336,7 @@
         },
         "files_select_all": {
           "name": "Select all files",
-          "description": "Selects every item in the standalone file list."
+          "description": "Select all items in the current file list."
         },
         "files_open_focused": {
           "name": "Open focused item",

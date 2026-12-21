@@ -18,6 +18,8 @@ export const SHORTCUT_ACTION_IDS = [
   'terminal.search.open',
   'terminal.select_all',
   'terminal.session.reconnect',
+  'files.copy',
+  'files.cut',
   'files.copy_to_system',
   'files.paste',
   'files.select_all',

@@ -83,6 +83,7 @@ import {
 import type { AppTheme as ThemeMode, TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
 import type { FileAccessProfile } from '#entities/file-access-profile'
+import { fileOperationCapabilities } from '#entities/file'
 import { supportsSessionTool, type Session } from '#entities/session'
 import type {
   FileBookmark,
@@ -1102,6 +1103,16 @@ function WorkbenchFilesPanelContent({
     setDeleteTarget({ fileSessionId: files.fileSession.id, connectionGeneration: files.fileSession.connection_generation ?? 0, path: entry.path })
   }
 
+  const copySelection = (mode: RemoteClipboard['mode'], paths: string[]) => {
+    const source = files.fileSession
+    const capabilities = fileOperationCapabilities(source)
+    if (!source || !enabled || directoryNavigationLocked || !paths.length ||
+      !(mode === 'cut' ? capabilities.rename : capabilities.transfer)) return false
+    setRemoteClipboard({ mode, sessionKey: workbenchFileSessionKey(source), paths, systemStamp: captureFileClipboard() })
+    notification.success({ title: t(mode === 'cut' ? 'files.cutReady' : 'files.copyReady'), duration: 2, className: termousNotificationClassName })
+    return true
+  }
+
   const menuFor = (entry: RemoteFileEntry): MenuProps => ({
     items: buildRemoteFileActionMenu(entry, t, {
       mountDirectory: directoryMount.available(entry, files.viewState?.selectedPaths ?? []),
@@ -1191,16 +1202,8 @@ function WorkbenchFilesPanelContent({
         openFile: (target) => void openEntry(target),
         download: (target) => void downloadPaths([target.path]),
         sendToHost: openRemoteCopy,
-        copy: () => {
-          if (files.fileSession) {
-            setRemoteClipboard({ mode: 'copy', sessionKey: workbenchFileSessionKey(files.fileSession), paths: actionPaths, systemStamp: captureFileClipboard() })
-          }
-        },
-        cut: () => {
-          if (files.fileSession) {
-            setRemoteClipboard({ mode: 'cut', sessionKey: workbenchFileSessionKey(files.fileSession), paths: actionPaths, systemStamp: captureFileClipboard() })
-          }
-        },
+        copy: () => copySelection('copy', actionPaths),
+        cut: () => copySelection('cut', actionPaths),
         copyAbsolutePath: () => void runAction(
           () => writeClipboardText(formatRemoteFilePathsForClipboard(actionPaths)),
           t('files.absolutePathCopied', { count: actionPaths.length }),
@@ -1852,6 +1855,7 @@ function WorkbenchFilesPanelContent({
       </div>
       <WorkbenchFileList
         fileMove={fileMove}
+        onCopySelection={copySelection}
         onCopyToSystem={systemClipboard.visible
           ? paths => { if (files.fileSession) void systemClipboard.copy(files.fileSession, paths) }
           : undefined}
@@ -1862,7 +1866,7 @@ function WorkbenchFilesPanelContent({
         initialPlaceholder={initialDirectoryPlaceholder}
         initialPending={initialDirectoryPending}
         navigationPending={directoryChanging}
-        interactionDisabled={!files.connected}
+        interactionDisabled={!enabled || closing || !files.connected}
         pendingPath={pendingDirectoryPath}
         listRef={files.listRef}
         onPaste={() => void paste()}

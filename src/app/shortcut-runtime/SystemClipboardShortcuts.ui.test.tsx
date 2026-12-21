@@ -16,7 +16,7 @@ test('系统复制的快捷键显示和执行跟随能力，通用粘贴保持�
       const b = runtime.registerHandler('files', 'files.paste', paste)
       return () => { a(); b(); context() }
     }, [runtime])
-    const dispatch = (key: string) => runtime.dispatch(new KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}`, ctrlKey: true }))
+    const dispatch = (key: string) => runtime.dispatch(new KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}`, ctrlKey: true, shiftKey: key === 'c' }))
     return <><button onClick={() => dispatch('c')}>copy</button><button onClick={() => dispatch('v')}>paste</button>{labels.has('files.copy_to_system') && <span>系统复制快捷键</span>}</>
   }
   const view = render(<ShortcutRuntimeProvider settings={defaultShortcutSettings}><Probe /></ShortcutRuntimeProvider>)

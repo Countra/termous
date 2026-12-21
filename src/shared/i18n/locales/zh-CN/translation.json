@@ -6284,9 +6284,17 @@
           "name": "重新连接会话",
           "description": "重新连接当前已断开的 SSH 会话。"
         },
+        "files_copy": {
+          "name": "复制文件",
+          "description": "复制所选文件或文件夹，在应用内粘贴。"
+        },
+        "files_cut": {
+          "name": "剪切文件",
+          "description": "粘贴时将所选文件或文件夹移至目标目录。"
+        },
         "files_paste": {
           "name": "粘贴文件",
-          "description": "将系统复制的文件上传到当前目录，或粘贴应用内复制的文件。"
+          "description": "粘贴应用内复制或剪切的项目，或上传系统剪贴板中的文件。"
         },
         "files_copy_to_system": {
           "name": "复制到系统剪贴板",
@@ -6294,7 +6302,7 @@
         },
         "files_select_all": {
           "name": "全选文件",
-          "description": "选择独立文件列表中的全部条目。"
+          "description": "选择当前文件列表中的全部条目。"
         },
         "files_open_focused": {
           "name": "打开聚焦条目",

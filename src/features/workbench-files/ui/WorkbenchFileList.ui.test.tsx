@@ -41,10 +41,12 @@ interface FileListHarnessProps {
   generation?: number
   onUpload?: (target: string) => void
   listEntries?: RemoteFileEntry[]
+  listingPath?: string
   interactionDisabled?: boolean
   navigationPending?: boolean
   initialPlaceholder?: boolean
   onPaste?: () => void
+  onCopySelection?: (mode: 'copy' | 'cut', paths: string[]) => boolean
   onCopyToSystem?: (paths: string[]) => void
   revealPath: string | null
   initialSelectedPaths?: string[]
@@ -57,10 +59,12 @@ function FileListHarness({
   generation = 1,
   onUpload,
   listEntries = entries,
+  listingPath = '/workspace',
   interactionDisabled = false,
   navigationPending = false,
   initialPlaceholder = false,
   onPaste,
+  onCopySelection,
   onCopyToSystem,
   revealPath,
   initialSelectedPaths = [],
@@ -84,11 +88,12 @@ function FileListHarness({
       <WorkbenchFileList
         fileMove={fileMove}
         onPaste={onPaste}
+        onCopySelection={onCopySelection}
         onCopyToSystem={onCopyToSystem}
         entries={listEntries}
         interactionDisabled={interactionDisabled}
         selectedPaths={selectedPaths}
-        listingPath="/workspace"
+        listingPath={listingPath}
         loading={false}
         initialPlaceholder={initialPlaceholder}
         initialPending={false}
@@ -244,23 +249,62 @@ describe('工作台文件列表定位', () => {
     expect(onRevealSettled).toHaveBeenCalledTimes(2)
   })
 
-  it('Ctrl+C 优先复制多选，未选择时复制焦点项，并忽略输入法组合按键', (context) => {
+  it('目录加载和键盘导航期间切回终端，迟到的聚焦不会抢占终端', () => {
+    const folder: RemoteFileEntry = { ...entries[0], kind: 'directory', name: 'dir', path: '/workspace/dir' }
+    const view = render(<><textarea /><FileListHarness revealPath={null} listEntries={[folder, ...entries]} /></>)
+    const terminal = screen.getByRole('textbox')
+    const row = screen.getByRole('option', { name: 'dir' })
+    act(() => row.focus())
+    fireEvent.keyDown(row, { key: 'ArrowDown', code: 'ArrowDown' })
+    act(() => terminal.focus())
+    flushAnimationFrames()
+    expect(terminal).toHaveFocus()
+    act(() => row.focus())
+    fireEvent.click(row)
+    act(() => terminal.focus())
+    view.rerender(<><textarea /><FileListHarness revealPath={null} listingPath={folder.path} listEntries={[]} /></>)
+    expect(terminal).toHaveFocus()
+  })
+
+  it('系统剪贴板不可用时仍可全选、复制、剪切，焦点离开文件区后不拦截终端按键', () => {
+    const copy = vi.fn(() => true)
+    render(<><textarea aria-label="终端" /><FileListHarness revealPath={null} onCopySelection={copy} /></>)
+    const row = screen.getByRole('option', { name: 'target.txt' })
+    act(() => row.focus())
+    const c = { key: 'c', code: 'KeyC', ctrlKey: true }
+    fireEvent.keyDown(row, { ...c, isComposing: true })
+    fireEvent.keyDown(row, { ...c, repeat: true })
+    expect(copy).not.toHaveBeenCalled()
+    expect(fireEvent.keyDown(row, c)).toBe(false)
+    expect(copy).toHaveBeenCalledWith('copy', ['/workspace/target.txt'])
+    fireEvent.keyDown(row, { key: 'a', code: 'KeyA', ctrlKey: true })
+    fireEvent.keyDown(row, { key: 'x', code: 'KeyX', ctrlKey: true })
+    expect(copy).toHaveBeenLastCalledWith('cut', entries.map(entry => entry.path))
+    const terminal = screen.getByRole('textbox')
+    act(() => terminal.focus())
+    expect(fireEvent.keyDown(terminal, c)).toBe(true)
+    expect(fireEvent.keyDown(row, c)).toBe(true)
+    expect(copy).toHaveBeenCalledTimes(2)
+  })
+
+  it('Ctrl+Shift+C 优先复制多选到系统，未选择时复制焦点项，并忽略输入法组合按键', (context) => {
     const capabilities = clipboardCapabilitiesFixture('unsupported', 'ready')
     context.onTestFinished(() => capabilities.disconnect())
     const copy = vi.fn()
     const view = render(<FileListHarness revealPath={null} initialSelectedPaths={entries.map(entry => entry.path)} onCopyToSystem={copy} />)
     const row = screen.getByRole('option', { name: 'target.txt' })
     act(() => row.focus())
-    fireEvent.keyDown(row, { key: 'c', code: 'KeyC', ctrlKey: true, isComposing: true })
-    expect(copy).not.toHaveBeenCalled()
+    fireEvent.keyDown(row, { key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true, isComposing: true })
     fireEvent.keyDown(row, { key: 'c', code: 'KeyC', ctrlKey: true })
+    expect(copy).not.toHaveBeenCalled()
+    fireEvent.keyDown(row, { key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true })
     expect(copy).toHaveBeenCalledWith(entries.map(entry => entry.path))
     view.unmount()
     copy.mockClear()
     render(<FileListHarness revealPath={null} onCopyToSystem={copy} />)
     const focused = screen.getByRole('option', { name: 'target.txt' })
     act(() => focused.focus())
-    fireEvent.keyDown(focused, { key: 'c', code: 'KeyC', ctrlKey: true })
+    fireEvent.keyDown(focused, { key: 'C', code: 'KeyC', ctrlKey: true, shiftKey: true })
     expect(copy).toHaveBeenCalledWith(['/workspace/target.txt'])
   })
 

@@ -20,6 +20,7 @@ const scopedClassName = (className: string) => `${className} ${styles[className]
 interface WorkbenchFileListProps {
   fileMove?: ReturnType<typeof useWorkbenchFileMove>
   onPaste?: () => void
+  onCopySelection?: (mode: 'copy' | 'cut', paths: string[]) => boolean
   onCopyToSystem?: (paths: string[]) => void
   entries: RemoteFileEntry[]
   selectedPaths: string[]
@@ -55,6 +56,7 @@ interface FileNameTooltipState {
 export function WorkbenchFileList({
   fileMove,
   entries,
+  onCopySelection,
   onCopyToSystem,
   onPaste,
   selectedPaths,
@@ -123,6 +125,7 @@ export function WorkbenchFileList({
   }
 
   const focusPath = useCallback((path: string) => {
+    const previousFocus = document.activeElement
     if (focusFrameRef.current !== null) {
       window.cancelAnimationFrame(focusFrameRef.current)
     }
@@ -130,7 +133,7 @@ export function WorkbenchFileList({
       focusFrameRef.current = null
       const row = rowRefs.current.get(path)
       const list = listRef.current
-      if (!row || !list) {
+      if (!row || !list || (document.activeElement !== previousFocus && document.activeElement !== document.body)) {
         return
       }
       row.focus({ preventScroll: true })
@@ -224,6 +227,8 @@ export function WorkbenchFileList({
   }
 
   const shortcutStateRef = useRef({
+    onCopySelection,
+    onSelectPaths,
     onPaste,
     onCopyToSystem,
     interactionLocked,
@@ -234,6 +239,8 @@ export function WorkbenchFileList({
     hideNameTooltip,
   })
   shortcutStateRef.current = {
+    onCopySelection,
+    onSelectPaths,
     onPaste,
     onCopyToSystem,
     interactionLocked,
@@ -278,15 +285,29 @@ export function WorkbenchFileList({
         return 'handled'
       },
     )
-    const disposeCopy = systemCopyVisible ? shortcutRuntime.registerHandler(shortcutContextId, 'files.copy_to_system', () => {
+    const disposeSelectAll = shortcutRuntime.registerHandler(shortcutContextId, 'files.select_all', () => {
       const current = shortcutStateRef.current
-      if (current.interactionLocked || !current.onCopyToSystem) return 'fallthrough'
-      const paths = [...current.selectedPathSet]
-      const selected = paths.length ? paths : current.focusedPath ? [current.focusedPath] : []
-      if (!selected.length) return 'fallthrough'
-      current.onCopyToSystem(selected)
+      if (current.interactionLocked || !current.entries.length) return 'fallthrough'
+      selectionAnchorPathRef.current = current.entries[0].path
+      current.onSelectPaths(current.entries.map(entry => entry.path))
       return 'handled'
-    }) : () => {}
+    })
+    const copySelection = (mode: 'copy' | 'cut' | 'system') => {
+      const current = shortcutStateRef.current
+      if (current.interactionLocked) return 'fallthrough'
+      const paths = current.entries.filter(entry => current.selectedPathSet.size
+        ? current.selectedPathSet.has(entry.path) : entry.path === current.focusedPath).map(entry => entry.path)
+      if (!paths.length) return 'fallthrough'
+      if (mode !== 'system') return current.onCopySelection?.(mode, paths) ? 'handled' : 'fallthrough'
+      if (!current.onCopyToSystem) return 'fallthrough'
+      current.onCopyToSystem(paths)
+      return 'handled'
+    }
+    const disposeCopy = shortcutRuntime.registerHandler(shortcutContextId, 'files.copy', () => copySelection('copy'))
+    const disposeCut = shortcutRuntime.registerHandler(shortcutContextId, 'files.cut', () => copySelection('cut'))
+    const disposeSystemCopy = systemCopyVisible
+      ? shortcutRuntime.registerHandler(shortcutContextId, 'files.copy_to_system', () => copySelection('system'))
+      : undefined
     const disposePaste = shortcutRuntime.registerHandler(shortcutContextId, 'files.paste', () => {
       const current = shortcutStateRef.current
       if (current.interactionLocked || !current.onPaste) return 'fallthrough'
@@ -295,7 +316,10 @@ export function WorkbenchFileList({
     })
     return () => {
       disposePaste()
+      disposeSystemCopy?.()
+      disposeCut()
       disposeCopy()
+      disposeSelectAll()
       disposeHandler()
       disposeContext()
     }
@@ -353,6 +377,8 @@ export function WorkbenchFileList({
       return
     }
     pendingDirectoryFocusPathRef.current = null
+    // 原目录行卸载后焦点会落到 body，若已切回终端则不能再抢回焦点。
+    if (document.activeElement !== document.body && !listRef.current?.contains(document.activeElement)) return
     const firstEntry = entries[0]
     if (firstEntry) {
       rowRefs.current.get(firstEntry.path)?.focus({ preventScroll: true })

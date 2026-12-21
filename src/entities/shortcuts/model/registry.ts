@@ -67,9 +67,11 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('terminal.search.open', 'terminal', 'terminal.active', []),
   action('terminal.select_all', 'terminal', 'terminal.active', []),
   action('terminal.session.reconnect', 'terminal', 'terminal.disconnected', []),
-  action('files.copy_to_system', 'files', 'files.list', [chord('KeyC', 'c', ['primary'])]),
+  action('files.copy', 'files', 'files.list', [chord('KeyC', 'c', ['primary'])]),
+  action('files.cut', 'files', 'files.list', [chord('KeyX', 'x', ['primary'])]),
+  action('files.copy_to_system', 'files', 'files.list', [chord('KeyC', 'C', ['primary', 'shift'])]),
   action('files.paste', 'files', 'files.list', [chord('KeyV', 'v', ['primary'])]),
-  action('files.select_all', 'files', 'files.standalone', [
+  action('files.select_all', 'files', 'files.list', [
     chord('KeyA', 'a', ['primary']),
   ]),
   action('files.open_focused', 'files', 'files.list', [
