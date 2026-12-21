@@ -652,6 +652,38 @@ test('桌面候选网关只转交 ICE 事件并保留解除订阅能力', async 
   expect(listeners.size).toBe(0)
 })
 
+test('首帧失败保留实际画面路径，并将验证、权限和清理问题分别处理', async () => {
+  fixture.firstFrame = false
+  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
+  const client = desktopClient()
+  Object.assign(client.connection, { capabilities: ['desktop-startup-recovery-v1'], stats: { path: 'relay' } })
+  const page = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  act(() => {
+    fixture.events?.stage?.('video_rebind')
+    fixture.events?.media?.({ attachmentId: 'a', mediaGeneration: 1n, sampledAt: Date.now(), path: 'direct', localRelayProtocol: 'none' })
+    fixture.events?.media?.(undefined)
+    fixture.events?.status('closed', 'desktop_video_decode_timeout')
+  })
+  expect(screen.getByText('主连接 · 云中继')).toBeInTheDocument()
+  expect(screen.getByText('画面连接 · 直连')).toBeInTheDocument()
+  expect(screen.getByText('最后阶段 · 正在恢复画面')).toBeInTheDocument()
+  expect(screen.getByText('桌面画面未能确认，请重新加入。')).toBeVisible()
+  expect(screen.getByRole('button', { name: '重新加入' })).toBeEnabled()
+  act(() => fixture.events?.status('closed', 'desktop_authentication_failed'))
+  expect(screen.getByRole('button', { name: '重新验证' })).toBeEnabled()
+  act(() => fixture.events?.status('closed', 'remote_permission_denied'))
+  expect(screen.getByText(/未获查看授权/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '重新加入' })).not.toBeInTheDocument()
+  act(() => fixture.events?.status('closed', 'desktop_cleanup_uncertain'))
+  expect(screen.getByText(/清理未完成/)).toBeVisible()
+  page.rerender(<RemoteDesktop client={client} session={session} active={false} />)
+  page.rerender(<RemoteDesktop client={client} session={session} active />)
+  expect(await screen.findByText(/清理未完成/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: '重新加入' })).not.toBeInTheDocument()
+  expect(fixture.start).toHaveBeenCalledOnce()
+})
+
 test('桌面网络配置错误展示具体原因和错误码，且不回显任意异常正文', async () => {
   const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n, state: 'streaming' })
   render(<RemoteDesktop client={desktopClient()} session={session} active />, { wrapper: WithoutMotion })

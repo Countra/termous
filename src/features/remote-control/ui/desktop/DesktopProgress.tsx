@@ -17,6 +17,7 @@ const stageLabels = {
   startup_status: ['正在核对上次连接', 'Checking the previous connection'],
   viewing: ['已显示画面', 'Displaying desktop'],
   ice_restart: ['正在恢复画面通道', 'Restoring display channel'],
+  video_rebind: ['正在恢复画面', 'Restoring video playback'],
 } satisfies Record<DesktopDiagnosticStage, string[]>
 
 function label(stage: DesktopDiagnosticStage, engine: string, zh: boolean) {
@@ -40,13 +41,14 @@ export function DesktopProgress({ stage, engine, zh, initial }: {
   return <p aria-live="polite">{shown && shown !== 'viewing' ? label(shown, engine, zh) : initial}</p>
 }
 
-export function DesktopFailureDetails({ stage, engine, zh, path, elapsed, code, first }: {
-  stage?: DesktopDiagnosticStage; engine: string; zh: boolean; path?: string; elapsed: number; code: string; first?: string
+export function DesktopFailureDetails({ stage, engine, zh, path, mediaPath, elapsed, code, first }: {
+  stage?: DesktopDiagnosticStage; engine: string; zh: boolean; path?: string; mediaPath?: string; elapsed: number; code: string; first?: string
 }) {
-  const network = path === 'relay' ? (zh ? '云中继' : 'Relay') : path === 'direct' ? (zh ? '直连' : 'Direct') : '—'
+  const network = (value?: string) => value === 'relay' ? (zh ? '云中继' : 'Relay') : value === 'direct' ? (zh ? '直连' : 'Direct') : '—'
   return <details>
     <summary>{zh ? '连接详情' : 'Connection details'}</summary>
-    <p>{zh ? '主连接' : 'Control connection'} · {network}</p>
+    <p>{zh ? '主连接' : 'Control connection'} · {network(path)}</p>
+    <p>{zh ? '画面连接' : 'Display connection'} · {network(mediaPath)}</p>
     {stage && <p>{zh ? '最后阶段' : 'Last stage'} · {label(stage, engine, zh)}</p>}
     <p>{zh ? '用时' : 'Elapsed'} · {(elapsed / 1000).toFixed(1)} s</p>
     {first && first !== code && <p>{zh ? '首次故障' : 'Initial failure'} · {first}</p>}

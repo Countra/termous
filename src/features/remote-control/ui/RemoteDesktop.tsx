@@ -12,7 +12,7 @@ import type { RemoteLocalTask } from '#common/contracts'
 import type { RemoteClient, Session } from '#entities/remote-control'
 import { termousPopconfirmProps } from '#shared/ui'
 import { bindDesktopInput } from '../model/desktopInput'
-import { desktopCopy, desktopErrorText, desktopTargetError } from '../model/desktopCopy'
+import { desktopCopy, desktopErrorText, desktopRetryAllowed, desktopTargetError } from '../model/desktopCopy'
 import styles from './RemoteDesktop.module.scss'
 import { DesktopCursorOverlay } from './DesktopCursorOverlay'
 import { type CursorState, updateCursor } from '../model/desktopCursor'
@@ -63,6 +63,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const [presentationEpoch, setPresentationEpoch] = useState(0)
   const [resolution, setResolution] = useState<DesktopResolutionState>()
   const [sample, setSample] = useState<DesktopMediaSnapshot>()
+  const mediaPath = useRef<DesktopMediaSnapshot['path']>('unknown')
   const [receiver, setReceiver] = useState<H264ReceiverState>()
   const mediaCallback = useRef(onMediaDetails)
   mediaCallback.current = onMediaDetails
@@ -162,7 +163,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         if (phase === 'closed') {
           setElapsed(recovery.elapsed)
           if (lastView.current && lastView.current.operationId === view.startupOperationId) {
-            if (reason === 'desktop_startup_uncertain' || reason === 'desktop_vnc_exclusive_confirmation') lastView.current.gate = reason
+            if (reason && (!desktopRetryAllowed(reason) || reason === 'desktop_vnc_exclusive_confirmation')) lastView.current.gate = reason
             else if (view.exclusiveVnc && reason !== 'desktop_vnc_target_timeout') lastView.current.gate = 'desktop_vnc_exclusive_confirmation'
           }
           if (hostTarget && reason) onHostClosed?.(reason)
@@ -182,12 +183,17 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
       },
       audio: value => { if (alive) setAudio({ session: view, value }) },
       clipboard: value => { if (alive) setRemoteClipboard(value) },
-      media: value => { if (alive) setSample(value) },
+      media: value => {
+        if (!alive) return
+        if (value) mediaPath.current = value.path
+        setSample(value)
+      },
       receiver: value => { if (alive) setReceiver(value) },
       cursor: value => { if (alive) setCursor(previous => updateCursor(previous, value)) },
       challenge: challenge => new Promise(resolve => { if (!alive) { resolve({ accept: false }); return }; reply.current?.({ accept: false }); const timer = setTimeout(() => { reply.current = undefined; setChallenge(undefined); resolve({ accept: false }) }, 90_000); reply.current = value => { clearTimeout(timer); resolve(value) }; setPassword(''); setUsername(''); setChallenge(challenge) }),
     }, preference, hostTarget)
     nativeNext.current = false
+    mediaPath.current = 'unknown'
     runtime.current = view
     setPresentationEpoch(value => value + 1)
     pending.current = false
@@ -418,15 +424,16 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
             {holdsControl ? copy.restoreWindow : copy.acquireAndRestoreWindow}
           </Button>)}
         {running && ['connecting', 'idle', 'recovering'].includes(phase) ? <>
-          <DesktopProgress stage={stage} engine={engine} zh={zh} initial={phase === 'recovering' ? copy.routeWaiting : engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint} />
+          <DesktopProgress stage={stage} engine={engine} zh={zh} initial={phase === 'recovering' ? (zh ? '正在恢复画面' : 'Restoring the display') : engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint} />
           <Button onClick={cancelStart}>{copy.cancel}</Button>
         </> : null}
         {running && phase === 'closed' ? <>
           <p>{errorText}</p>
-          <DesktopFailureDetails stage={lastStage.current ?? stage} engine={engine} zh={zh} path={client.connection.stats?.path} elapsed={elapsed} code={errorCode} first={recovery.firstFailure} />
+          <DesktopFailureDetails stage={lastStage.current ?? stage} engine={engine} zh={zh} path={client.connection.stats?.path} mediaPath={mediaPath.current} elapsed={elapsed} code={errorCode} first={recovery.firstFailure} />
           {error === 'desktop_startup_uncertain' ? <Button loading={working} onClick={() => void act(recheck)}>{copy.checkPrevious}</Button>
+            : !desktopRetryAllowed(errorCode) ? null
             : error === 'desktop_vnc_exclusive_confirmation' || engine === 'vnc' && error !== 'desktop_vnc_target_timeout' && (runtime.current?.exclusiveVnc || lastView.current?.exclusive) ? <Popconfirm {...termousPopconfirmProps} title={copy.vncExclusive} okText={copy.joinAgain} cancelText={copy.cancel} onConfirm={manualRetry}><Button disabled={working}>{copy.retry}</Button></Popconfirm>
-              : <Button icon={<RotateCcw size={14} />} disabled={working} onClick={manualRetry}>{copy.retry}</Button>}
+              : <Button icon={<RotateCcw size={14} />} disabled={working} onClick={manualRetry}>{errorText === copy.authenticationFailed ? copy.verifyAgain : copy.retry}</Button>}
           {error === 'desktop_h264_unsupported' && <Button loading={working} onClick={() => void act(reconnectNative)}>{zh ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button>}
           {active && error === 'desktop_control_locked' && <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={replaceViewer}><Button>{copy.replace}</Button></Popconfirm>}
         </> : null}

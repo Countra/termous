@@ -90,6 +90,77 @@ function recoveryPeer(transport = 'h264') {
   return { peer, change, events, channel }
 }
 
+test('视频只挂载当前接收轨，先轨道后流、混合流和换轨均不误用别的轨道', () => {
+  const { peer, events } = recoveryPeer()
+  class Stream {
+    constructor(readonly tracks: MediaStreamTrack[]) {}
+    getTracks() { return this.tracks }
+    getVideoTracks() { return this.tracks.filter(track => track.kind === 'video') }
+  }
+  vi.stubGlobal('MediaStream', Stream)
+  const track = (kind = 'video') => Object.assign(new EventTarget(), { kind, readyState: 'live' }) as MediaStreamTrack
+  const audio = track('audio'), old = track(), first = track(), mixed = track(), next = track()
+  const receiver = { track: first }
+  Object.defineProperty(peer.pc, 'getReceivers', { value: () => [receiver] })
+  const notify = (value: MediaStreamTrack, streams: Stream[], current = receiver) => {
+    receiver.track = value
+    peer.pc.ontrack?.call(peer.pc, { track: value, receiver: current, streams } as unknown as RTCTrackEvent)
+  }
+  try {
+    notify(first, [])
+    notify(first, [new Stream([first])])
+    notify(mixed, [new Stream([old, mixed, audio])])
+    notify(next, [new Stream([old])])
+    first.dispatchEvent(new Event('ended'))
+    expect(events.closed).not.toHaveBeenCalled()
+    expect(events.track.mock.calls.map(([value]) => value.getTracks())).toEqual([[first], [mixed], [next]])
+    const exact = new Stream([old])
+    notify(old, [exact])
+    exact.tracks.push(next, audio)
+    expect(events.track).toHaveBeenLastCalledWith(new Stream([old]))
+    notify(next, [], { track: next })
+    expect(events.track).toHaveBeenCalledTimes(4)
+    expect(events.closed).toHaveBeenCalledExactlyOnceWith('desktop_invalid_track')
+  } finally { peer.close() }
+})
+
+test('首帧前立即建立基线且只有一个在途采样，暂停作废旧结果，就绪后恢复两秒节拍', async () => {
+  const { peer, events, channel } = recoveryPeer()
+  let phase = 'startup'
+  const media = vi.fn()
+  Object.assign(events, { videoSampling: () => phase, media })
+  let done!: (report: RTCStatsReport) => void
+  const stats = vi.spyOn(peer.pc, 'getStats').mockImplementationOnce(() => new Promise(resolve => { done = resolve }))
+  try {
+    channel.readyState = 'connecting'
+    const track = Object.assign(new EventTarget(), { id: 'first', kind: 'video', readyState: 'live' })
+    const receiver = { track }
+    vi.stubGlobal('MediaStream', class {})
+    Object.defineProperty(peer.pc, 'getReceivers', { value: () => [receiver] })
+    peer.pc.ontrack?.call(peer.pc, { receiver, track, streams: [] } as unknown as RTCTrackEvent)
+    expect(stats).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(stats).toHaveBeenCalledOnce()
+    expect(channel.send).not.toHaveBeenCalled()
+    channel.readyState = 'open'
+    phase = 'paused'
+    peer.resetVideoSampling()
+    done(new Map() as RTCStatsReport)
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(media).not.toHaveBeenCalled()
+    expect(stats).toHaveBeenCalledOnce()
+    phase = 'startup'
+    peer.resetVideoSampling()
+    await vi.advanceTimersByTimeAsync(750)
+    expect(stats).toHaveBeenCalledTimes(3)
+    phase = 'playing'
+    await vi.advanceTimersByTimeAsync(750 + 1_999)
+    expect(stats).toHaveBeenCalledTimes(4)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(stats).toHaveBeenCalledTimes(5)
+  } finally { peer.close() }
+})
+
 test('迟到统计不能确认新配置，缓存尺寸不能冒充新增解码帧', async () => {
   const { peer, channel } = recoveryPeer()
   const state = (configRevision: bigint) => create(DesktopPacketSchema, { state: { presentation: { configRevision, capabilities: { video: true } } } }).state!.presentation!

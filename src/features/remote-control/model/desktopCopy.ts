@@ -22,7 +22,9 @@ const en = {
   videoDeliveryFailed: 'The desktop could not send a complete picture. Check the host load and network, then rejoin.',
   videoEncodingFailed: 'The host could not encode the desktop picture. Check the host load and rejoin.',
   authenticationFailed: 'Desktop authentication failed or was cancelled. Check the credentials and server certificate.',
-  firstFrameTimeout: 'The desktop connected but no picture arrived. Check the host and rejoin.',
+  firstFrameTimeout: 'The desktop connected but the first picture was not displayed in time. Check the host and rejoin.',
+  videoPlaybackFailed: 'The picture could not be displayed. Rejoin to try again.',
+  verifyAgain: 'Verify again',
 	videoConfirmationFailed: 'The desktop picture could not be confirmed. Rejoin to try again.',
 	videoConfigurationFailed: 'Desktop video settings could not be applied or restored. Rejoin to try again.',
 	 hdrUnavailable: 'The host system cannot capture this HDR source.',
@@ -63,7 +65,9 @@ const zh: typeof en = {
   videoDeliveryFailed: '桌面未能发送完整画面，请检查被控端负载和网络后重新加入。',
   videoEncodingFailed: '被控端未能编码桌面画面，请检查被控端负载后重新加入。',
   authenticationFailed: '桌面认证失败或已取消，请检查凭据及服务器证书。',
-  firstFrameTimeout: '桌面已连接，但未收到画面，请检查被控端后重新加入。',
+  firstFrameTimeout: '桌面已连接，首帧未能及时显示，请检查被控端后重新加入。',
+  videoPlaybackFailed: '画面未能显示，请重新加入。',
+  verifyAgain: '重新验证',
 	videoConfirmationFailed: '桌面画面未能确认，请重新加入。',
 	videoConfigurationFailed: '无法应用或恢复画质设置，请重新加入。',
 	 hdrUnavailable: '当前系统环境不支持此来源的 HDR 采集。',
@@ -82,6 +86,13 @@ const zh: typeof en = {
 }
 export function desktopCopy(chinese: boolean) { return chinese ? zh : en }
 export type DesktopCopy = typeof en
+
+export function desktopRetryAllowed(code: string) {
+  return !code.includes('uncertain') && ![
+    'remote_permission_denied', 'remote_permission_expired', 'remote_resource_forbidden', 'remote_host_key_changed',
+    'desktop_access_restricted', 'desktop_access_denied', 'desktop_capture_permission_denied', 'desktop_capture_cleanup_pending',
+  ].includes(code)
+}
 
 // 会话清单沿用 Core 的大写应用错误码，观看请求使用小写协议错误码。
 export function desktopTargetError(raw: string, engine: string, copy: DesktopCopy) {
@@ -113,10 +124,10 @@ export function desktopErrorText(code: string, copy: typeof en): string {
   if (code === 'desktop_video_startup_timeout') return copy.firstFrameTimeout
   if (['desktop_authentication_failed', 'desktop_authentication_cancelled', 'desktop_certificate_invalid', 'desktop_certificate_rejected'].includes(code)) return copy.authenticationFailed
   if (code === 'desktop_first_frame_timeout') return copy.firstFrameTimeout
-  if (code === 'desktop_access_restricted' || code === 'desktop_access_denied') return copy.restricted
+  if (['desktop_access_restricted', 'desktop_access_denied', 'remote_permission_denied', 'remote_permission_expired', 'remote_resource_forbidden'].includes(code)) return copy.restricted
   if (code === 'desktop_stream_recovery_timeout') return copy.switchTimeout
   if (code === 'desktop_continuity_unsupported' || code === 'desktop_presentation_receipt_unsupported') return copy.switchVersion
-  if (code === 'desktop_capture_cleanup_pending') return copy.switchCleanup
+  if (code === 'desktop_capture_cleanup_pending' || code === 'desktop_cleanup_uncertain') return copy.switchCleanup
   if (code === 'desktop_window_paused') return copy.windowPaused
   if (code === 'desktop_session_paused') return copy.sessionPaused
   if (code === 'desktop_session_locked') return copy.sessionLocked
@@ -137,7 +148,8 @@ export function desktopErrorText(code: string, copy: typeof en): string {
   if (['desktop_negotiation_timeout', 'desktop_ice_ack_invalid', 'desktop_ice_candidate_invalid', 'desktop_ice_capacity', 'desktop_peer_failed', 'desktop_offer_failed', 'desktop_signaling_failed', 'desktop_answer_failed', 'desktop_invalid_sdp'].includes(code)) return copy.negotiationFailed
   if (['desktop_network_failed', 'desktop_ice_signaling_failed', 'desktop_ice_ack_timeout', 'desktop_ice_candidate_failed', 'desktop_connection_timeout', 'desktop_connection_failed', 'desktop_channel_timeout', 'desktop_disconnected', 'desktop_channel_failed', 'desktop_media_failed', 'desktop_recovery_timeout'].includes(code)) return copy.networkFailed
   if (['desktop_not_ready', 'desktop_target_failed', 'desktop_source_closed', 'desktop_prepare_timeout'].includes(code)) return copy.targetFailed
-  if (['desktop_viewer_failed', 'desktop_video_playback_failed'].includes(code)) return copy.viewerFailed
+  if (code === 'desktop_invalid_track' || code === 'desktop_video_playback_failed') return copy.videoPlaybackFailed
+  if (code === 'desktop_viewer_failed') return copy.viewerFailed
   if (code.includes('stale')) return copy.stale
   return copy.failed
 }
