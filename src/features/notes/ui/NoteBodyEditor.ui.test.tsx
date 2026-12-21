@@ -150,11 +150,15 @@ it('编辑时选中正文原有的转发类型，切换为动态后只写入监�
   const change = vi.fn<(body: string) => void>()
   function Editor() {
     const [value, setValue] = useState(original)
-    return <NoteDocumentEditor value={value} disabled={false} resources={[{kind: 'ssh_profile', id: 'profile', label: 'Development'}]}
+    return <NoteDocumentEditor value={value} disabled={false} defaultSshId="current" resources={[
+      {kind: 'ssh_profile', id: 'current', label: 'Current'}, {kind: 'ssh_profile', id: 'profile', label: 'Development'},
+    ]}
       onChange={body => {setValue(body); change(body)}} />
   }
   render(<Editor />)
-  expect(screen.getByText(/notes.forward.remote.*\[::1\]:8080/)).toBeInTheDocument()
+  expect(screen.getByText('notes.forward.remote')).toBeVisible()
+  expect(screen.getByText('[::1]:8080').parentElement).toHaveTextContent('notes.forward.sshListener')
+  expect(screen.getByText('127.0.0.1:80').parentElement).toHaveTextContent('notes.forward.deviceTarget')
   fireEvent.click(screen.getByRole('button', {name: 'notes.edit'}))
   const dialog = within(await screen.findByRole('dialog'))
   expect(dialog.getByText('notes.forward.editTitle')).toBeInTheDocument()
@@ -184,5 +188,6 @@ it('编辑时选中正文原有的转发类型，切换为动态后只写入监�
     version: 1, mode: 'dynamic', name: '开发后台', ssh_profile_id: 'profile', bind_host: '::1', bind_port: 8080,
   })
   expect(body).not.toMatch(/target_host|target_port/)
-  expect(screen.getByText(/notes.forward.dynamic.*\[::1\]:8080/)).toBeInTheDocument()
+  expect(screen.getByText('[::1]:8080').parentElement).toHaveTextContent('notes.forward.socksListener')
+  expect(screen.queryByText('127.0.0.1:80')).not.toBeInTheDocument()
 })

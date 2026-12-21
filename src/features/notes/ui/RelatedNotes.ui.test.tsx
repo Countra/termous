@@ -13,7 +13,7 @@ afterEach(() => localStorage.removeItem('termous.notes.editor'))
 
 it('在当前连接范围内搜索笔记，分页和返回保留关键词，清除后恢复列表', async () => {
   const original: Note = { id: 'original', title: '部署手册', body: '部署流程', references: [{ kind: 'host', id: 'host-a' }],
-    tags: [], group_id: '', revision: 1, updated_at: '' }
+    tags: [], group_id: '', revision: 1, updated_at: '2026-12-18T10:00:00Z' }
   const first = { ...original, id: 'first', title: '值班手册', body: '执行健康检查' }
   const second = { ...original, id: 'second', title: '回滚手册', tags: ['发布', '容器', '健康检查'] }
   const list = vi.fn<NoteGateway['list']>(async ({ q, offset }) => {
@@ -26,7 +26,9 @@ it('在当前连接范围内搜索笔记，分页和返回保留关键词，清�
   }
   const filter = { kind: 'ssh_profile', resource_id: 'profile-a', host_id: 'host-a', q: '健康检查' }
   render(<App><RelatedNotes api={api} hostId="host-a" sshId="profile-a" resources={[]} syncEpoch={0} /></App>)
-  await screen.findByRole('button', { name: original.title })
+  const untagged = await screen.findByRole('button', { name: original.title })
+  expect(untagged.querySelector('time')).toHaveAttribute('datetime', original.updated_at)
+  expect(untagged.querySelector('strong')?.nextElementSibling?.tagName).toBe('TIME')
   const searchField = () => screen.getByRole('textbox', { name: 'notes.search' })
   fireEvent.change(searchField(), { target: { value: ' 健康检查 ' } })
   expect(screen.queryByRole('button', { name: original.title })).not.toBeInTheDocument()
@@ -106,6 +108,41 @@ it('填入前发现笔记已删除时立即释放旧正文，重新打开需重�
   expect(returned).toHaveFocus()
   fireEvent.click(returned)
   expect(screen.queryByText('pwd')).toBeNull()
+})
+
+it('插入转发时等待当前连接的配置，手动切换后不被资源刷新覆盖', async () => {
+  const api: NoteGateway = {
+    list: vi.fn(async () => ({ items: [] })), get: vi.fn(), save: vi.fn(), place: vi.fn(), remove: vi.fn(),
+    groups: vi.fn(), saveGroup: vi.fn(), removeGroup: vi.fn(),
+  }
+  const current = { kind: 'ssh_profile' as const, id: 'profile-a', label: 'Current SSH', hostId: 'host-a' }
+  const other = { ...current, id: 'profile-b', label: 'Other SSH' }
+  const tree = (ready: boolean, otherAvailable = true) => <App><RelatedNotes api={api} hostId="host-a" sshId={current.id}
+    resources={[...(otherAvailable ? [other] : []), ...(ready ? [current] : [])]} syncEpoch={0} /></App>
+  const view = render(tree(false))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.new' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'notes.editor.insert' }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: 'notes.forward.title' }))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(dialog.queryByText(other.label)).not.toBeInTheDocument()
+  view.rerender(tree(true))
+  expect(dialog.getByTitle(current.label)).toHaveTextContent(current.label)
+  fireEvent.mouseDown(dialog.getByRole('combobox'))
+  fireEvent.click(await screen.findByText(other.label))
+  view.rerender(tree(true))
+  expect(dialog.getByTitle(other.label)).toHaveTextContent(other.label)
+  fireEvent.click(dialog.getByRole('radio', { name: 'notes.forward.dynamic' }))
+  fireEvent.change(dialog.getByRole('spinbutton', { name: 'forwards.localBindPort' }), { target: { value: '1080' } })
+  view.rerender(tree(true, false))
+  expect(dialog.getByText('notes.forward.profileUnavailable')).toBeInTheDocument()
+  expect(dialog.getByRole('button', { name: 'notes.forward.insert' })).toBeDisabled()
+  expect(dialog.queryByTitle(current.label)).not.toBeInTheDocument()
+  view.rerender(tree(true))
+  fireEvent.click(dialog.getByRole('button', { name: 'notes.forward.insert' }))
+  expect(await screen.findByText('127.0.0.1:1080')).toBeVisible()
+  fireEvent.click(screen.getByRole('radio', { name: 'Markdown' }))
+  const source = EditorView.findFromDOM(screen.getByRole('textbox', { name: 'notes.body' }).closest('.cm-editor') as HTMLElement)!
+  expect(source.state.doc.toString()).toMatch(/"ssh_profile_id":\s*"profile-b"/)
 })
 
 it('从空状态新建笔记，两种编辑模式共用草稿并默认关联当前 SSH 配置', async () => {

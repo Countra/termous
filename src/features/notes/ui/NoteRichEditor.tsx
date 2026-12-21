@@ -15,6 +15,8 @@ import {noteRichSchema} from '../model/rich/schema'
 import {writeRich} from '../model/rich/write'
 import styles from './NoteRichEditor.module.scss'
 
+type ForwardLabels = Record<ForwardMode, {title: string; listen: string; target?: string}>
+
 export type RichHandle = { view: EditorView; run: (command: Command) => boolean }
 
 export function NoteRichEditor({body, label, active, disabled, editor, onChange, onActivity, openForward, openSource, onError, editLabels}: {
@@ -25,7 +27,7 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
   openForward: (at: number, payload: string) => void
   openSource: () => void
   onError: (value: boolean) => void
-  editLabels: {forward: string; source: string; forwardModes: Record<ForwardMode, string>}
+  editLabels: {forward: string; source: string; forwardModes: ForwardLabels}
 }) {
   const mount = useRef<HTMLDivElement>(null)
   const projected = useRef<RichProjection>(undefined)
@@ -152,25 +154,44 @@ export function NoteRichEditor({body, label, active, disabled, editor, onChange,
   </div>
 }
 
-function retainedBlock(node: Node, label: string, action: () => void, forwardModes?: Record<ForwardMode, string>): NodeView {
+function retainedBlock(node: Node, label: string, action: () => void, forwardModes?: ForwardLabels): NodeView {
   const dom = document.createElement('div')
   dom.contentEditable = 'false'
-  dom.className = styles.retained
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = label
   button.onclick = action
-  const content = document.createElement('code')
   const spec = node.type.name === 'forward_block' ? parseForwardSpec(node.attrs.payload) : undefined
-  if (spec) {
-    const listener = formatNoteForwardEndpoint(spec.bind_host, spec.bind_port)
-    const target = spec.mode !== 'dynamic' && spec.target_host && spec.target_port
-      ? formatNoteForwardEndpoint(spec.target_host, spec.target_port) : undefined
-    const route = target ? `${listener} → ${target}` : listener
-    content.textContent = [spec.name, forwardModes?.[spec.mode], route].filter(Boolean).join(' · ')
+  if (spec && forwardModes) {
+    dom.className = styles.forward
+    const labels = forwardModes[spec.mode]
+    const header = document.createElement('div')
+    const mode = document.createElement('span')
+    mode.textContent = labels.title
+    const name = document.createElement('strong')
+    name.textContent = spec.name
+    name.title = spec.name
+    header.append(mode, name, button)
+    dom.append(header, endpoint(labels.listen, formatNoteForwardEndpoint(spec.bind_host, spec.bind_port)))
+    if (labels.target && spec.target_host && spec.target_port) {
+      dom.append(endpoint(labels.target, formatNoteForwardEndpoint(spec.target_host, spec.target_port)))
+    }
   } else {
+    dom.className = styles.retained
+    const content = document.createElement('code')
     content.textContent = node.attrs.markdown
+    dom.append(content, button)
   }
-  dom.append(content, button)
   return {dom, stopEvent: event => event.target === button}
+}
+
+function endpoint(label: string, address: string) {
+  const row = document.createElement('div')
+  row.className = styles.endpoint
+  const caption = document.createElement('span')
+  caption.textContent = label
+  const code = document.createElement('code')
+  code.textContent = address
+  row.append(caption, code)
+  return row
 }

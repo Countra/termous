@@ -132,7 +132,9 @@
 }
 
 .list {
+  container: notes-list / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   margin: 0;
   padding: 0 1px;
@@ -170,10 +172,10 @@
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 53px;
+  min-height: 44px;
   align-items: center;
   gap: 8px;
-  padding: 6px 2px 6px 5px;
+  padding: 8px 3px 8px 5px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -193,7 +195,7 @@
 .row-icon {
   display: grid;
   width: 26px;
-  height: 29px;
+  height: 28px;
   flex: none;
   place-items: center;
   border-radius: 6px;
@@ -211,7 +213,9 @@
   display: grid;
   min-width: 0;
   flex: 1;
-  gap: 3px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
 }
 
 .row-copy > strong, .tag {
@@ -226,19 +230,13 @@
   line-height: 1.35;
 }
 
-.meta {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 7px;
+.row-copy > time, .tags {
   color: var(--text-secondary);
   font-size: 11px;
   line-height: 1.35;
 }
 
-.meta > time {
-  flex: none;
-  margin-inline-start: auto;
+.row-copy > time {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -246,10 +244,18 @@
 .tags {
   display: flex;
   min-width: 0;
-  max-block-size: calc(1lh + 2px);
-  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
   gap: 4px;
   overflow: hidden;
+}
+
+.tags > :not(.tag) { flex: none; }
+
+@container notes-list (width < 274px) {
+  .row-copy { grid-template-columns: auto minmax(0, 1fr); }
+  .row-copy > strong { grid-column: 1 / -1; }
+  .row-copy > time + .tags { grid-column: 2; }
 }
 
 .tag {

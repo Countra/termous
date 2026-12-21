@@ -25,11 +25,10 @@ export function RelatedNotesList({ items, query, onOpen }: {
           <span className={styles['row-icon']} aria-hidden="true"><FileText size={16} strokeWidth={1.7} /></span>
           <span className={styles['row-copy']}>
             <strong title={item.title}>{highlightMatch(item.title, pattern)}</strong>
-            {(date || displayedTags.length > 0) && <span className={styles.meta}>
-              {displayedTags.length > 0 && <span className={styles.tags} title={tags.join(' · ')}>
-                {displayedTags.map(tag => <span key={tag} className={styles.tag}>{highlightMatch(tag, pattern)}</span>)}
-              </span>}
-              {date && <time dateTime={item.updated_at}>{date}</time>}
+            {date && <time dateTime={item.updated_at}>{date}</time>}
+            {displayedTags.length > 0 && <span className={styles.tags} title={tags.join(' · ')}>
+              {displayedTags.map(tag => <span key={tag} className={styles.tag}>{highlightMatch(tag, pattern)}</span>)}
+              {tags.length > displayedTags.length && <span>+{tags.length - displayedTags.length}</span>}
             </span>}
           </span>
         </button>
