@@ -37,6 +37,33 @@ function showSessions() {
   fireEvent.click(screen.getByRole('tab', { name: '会话' }))
 }
 
+test('新建桌面回执丢失按原操作号对账，不重复创建或从同配置的现有会话猜测', async () => {
+  const inventory = { hosts: [{ id: 'host', name: '主机', connections: [{ id: 'profile', name: '配置', kind: 'desktop', engine: 'rdp', available: true }] }] }
+  const connection = { id: 'parent', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop-startup-recovery-v1'] }
+  const create = vi.fn(), status = vi.fn()
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    request: async (value: { createSession?: unknown; desktop?: unknown }) => {
+      if (value.createSession) {
+        create(value.createSession)
+        return { ok: false, code: 'remote_request_timeout', uncertain: true }
+      }
+      if (value.desktop) {
+        status(value.desktop)
+        return { ok: true, value: { session: { id: 'created', profileId: 'profile', kind: 'desktop', engine: 'rdp' } } }
+      }
+      return { ok: true, value: { inventory } }
+    },
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  fireEvent.click(await within(screen.getByRole('complementary')).findByRole('button', { name: '打开桌面 · 主机 · 配置' }))
+  expect(await screen.findByTestId('session')).toHaveTextContent('parent:created')
+  expect(create).toHaveBeenCalledOnce()
+  expect(status).toHaveBeenCalledExactlyOnceWith({ action: 'created_status', previousOperationId: create.mock.calls[0]![0].operationId, profileId: 'profile' })
+})
+
 test('主机排序保留搜索和最近选择，旧清单及无记录主机维持相对顺序', async () => {
   const key = 'termous.remote-workbench.host-sort.v1'
   const hosts = [{ name: 'Node10', recentRank: 2 }, { name: 'Node2' }, { name: 'Node1', recentRank: 1 }, { name: 'Node20' }].map(host => ({

@@ -1,6 +1,6 @@
 import { create, fromJson, toJson, type MessageInitShape } from '@bufbuild/protobuf'
 import { DesktopRequestSchema, type DesktopICEEvent, type DesktopStreamState } from '@termous/remote-protocol/desktop-protocol'
-import { RemoteDesktopSession } from '@termous/remote-protocol/desktop'
+import { desktopStartupCapability, RemoteDesktopSession, type DesktopStartupRetry } from '@termous/remote-protocol/desktop'
 import { ResponseSchema, SessionSchema, EventSchema } from '@termous/remote-protocol'
 import { openExistingViewer } from './remote-existing-viewer.ts'
 
@@ -51,7 +51,12 @@ void (async () => {
   }
   let session = fromJson(SessionSchema, await api('session'))
   for (let i = 0; !['ready', 'streaming'].includes(session.state); i++) { if (i > 100) throw new Error('not ready'); await wait(); session = fromJson(SessionSchema, await api('session')) }
-  const existing = session.engine === 'vnc' && new URLSearchParams(location.search).has('existing')
+  const options = new URLSearchParams(location.search)
+  const existing = session.engine === 'vnc' && options.has('existing')
+  const checkStartup = !options.has('legacy_startup')
+  const dropResponse = checkStartup && options.has('drop_attach')
+  let droppedId = ''
+  let recovery: DesktopStartupRetry | undefined
   if (existing) local = await openExistingViewer(session.id, session.generation)
   let attachment: MessageInitShape<typeof DesktopRequestSchema> = {}
   const request = async (input: MessageInitShape<typeof DesktopRequestSchema>) => {
@@ -59,21 +64,40 @@ void (async () => {
     if (response.error) throw new Error(`${input.action}: ${response.error.code}`)
     if (response.result.case !== 'desktop') throw new Error('wrong response')
     const r = response.result.value
+    // 只丢弃首次已经提交的响应，真实保留被控端的旧观看供对账和回收。
+    if (dropResponse && !droppedId && input.action === 'attach' && r.attachment) {
+      droppedId = r.attachment.id
+      throw new Error('remote_request_timeout')
+    }
+    if (input.action === 'retry_attach') {
+      assert(input.attachmentId === droppedId && r.attachment && r.attachment.id !== droppedId, 'wrong attachment replaced')
+    }
     if (r.attachment) attachment = { sessionId: session.id, connectionGeneration: session.generation, attachmentId: r.attachment.id, mediaGeneration: r.attachment.mediaGeneration }
     return r
   }
   let phase = ''
   const createViewer = () => new RemoteDesktopSession({ request, ice: async () => api('ice'), protocol: session.engine === 'rdp' ? 'rdp' : 'vnc',
-    capabilities: ['desktop-trickle-ice-v1', 'desktop-presentation-v1', 'desktop-video-limits-v2', 'desktop-video-stability-v1'],
+    capabilities: ['desktop-trickle-ice-v1', 'desktop-presentation-v1', 'desktop-video-limits-v2', 'desktop-video-stability-v1',
+      ...(checkStartup ? [desktopStartupCapability] : [])],
     onICE: listener => { iceListeners.add(listener); return () => iceListeners.delete(listener) },
     onStreamState: listener => { streamListeners.add(listener); return () => streamListeners.delete(listener) },
   }, session.id, session.generation, {
-    state: () => {}, status: (value, reason) => { phase = value; if (reason) { failure = reason; output.textContent = `FAILED: ${reason}` } }, clipboard: () => {}, challenge: async () => ({ accept: false }),
+    state: () => {}, status: (value, reason) => { phase = value; if (reason) failure = reason }, clipboard: () => {}, challenge: async () => ({ accept: false }),
+    retryStartup: retry => {
+      if (!dropResponse || recovery || retry.attachmentId !== droppedId) return false
+      recovery = retry
+      return true
+    },
   })
-  const startViewer = async (current: RemoteDesktopSession) => {
+  const startViewer = async (current: RemoteDesktopSession, retry?: DesktopStartupRetry) => {
     phase = ''
-    await current.start(document.querySelector('#desktop')!, document.querySelector('#video')!)
+    await current.start(document.querySelector('#desktop')!, document.querySelector('#video')!, false, undefined, retry)
     for (let i = 0; phase !== 'viewing'; i++) { if (phase === 'closed' || i > 160) throw new Error(`viewer not ready: ${phase}`); await wait() }
+    if (checkStartup) {
+      const { startup } = await request({ action: 'startup_status', sessionId: session.id, connectionGeneration: session.generation, previousOperationId: current.startupOperationId })
+      assert(startup?.ready && !startup.retryable && startup.cleanup === 'active' && startup.attachmentId === attachment.attachmentId &&
+        startup.mediaGeneration === attachment.mediaGeneration, 'startup receipt does not match the displayed session')
+    }
     if (!current.owned) await current.acquire(false)
   }
   const checkVNCPixels = () => {
@@ -82,8 +106,16 @@ void (async () => {
     assert(pixel[0] === 30 && pixel[1] === 20 && pixel[2] === 10, 'remote VNC pixels invalid')
     document.querySelector<HTMLElement>('#desktop')!.dataset.lastFrame = canvas.toDataURL('image/png')
   }
+  if (dropResponse) {
+    step = 'lost_attachment'
+    view = createViewer()
+    await view.start(document.querySelector('#desktop')!, document.querySelector('#video')!)
+    for (let i = 0; !recovery; i++) { if (phase === 'closed' || i > 160) throw new Error('missing startup recovery'); await wait() }
+    assert(recovery.operationId === view.startupOperationId, 'wrong startup operation')
+    await view.close()
+  }
   view = createViewer()
-  await startViewer(view)
+  await startViewer(view, recovery)
   assert(view.owned, 'control acquisition')
   if (existing) assert(local?.disconnected(), 'local stream not handed off')
   if (session.engine === 'vnc') checkVNCPixels()
@@ -168,6 +200,8 @@ void (async () => {
     local.close()
   }
   output.textContent = JSON.stringify({ passed: true, checks: [
+    ...(dropResponse ? ['首次加入回执丢失后核对原请求并重新加入'] : []),
+    ...(checkStartup ? ['首帧与宿主观看状态一致'] : []),
     '独立 WebRTC', session.engine === 'rdp' ? 'OpenH264 + libyuv → worker WS → Pion → video 解码、无音频轨道' : 'noVNC Raw/CopyRect/Tight PNG',
     '执行 DataChannel', '控制申请／释放／重新申请', '程序点击', 'Unicode 输入', '截图分块和 PNG 解码', '附着完整回收',
     ...(existing ? ['本机试跑时原画面持续更新', '借用期间拦截人工输入并在归还后恢复', '同一会话连续三轮本机／远控交接', '控制端实际像素', '退出后本机画面恢复'] : []),

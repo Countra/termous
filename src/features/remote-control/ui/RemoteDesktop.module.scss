@@ -76,6 +76,21 @@
     text-align: center;
   }
 
+  details {
+    max-width: 100%;
+    color: var(--text-muted);
+    font-size: 12px;
+    text-align: center;
+
+    summary {
+      cursor: pointer;
+      padding: 4px;
+      user-select: none;
+    }
+
+    &[open] summary { margin-bottom: 6px; }
+  }
+
   p {
     margin: 0;
     color: var(--text-secondary);

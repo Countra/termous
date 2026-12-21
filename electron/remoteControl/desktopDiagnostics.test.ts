@@ -11,6 +11,9 @@ test('常态拒绝调试事件及伪造等级，连通与失败摘要保留独�
   const failure = log.accept({ ...input, event: 'failed', error_code: 'desktop_connection_timeout' }, false, 2)
   assert.deepEqual(failure, { event: 'failed', stage: 'create_offer', attempt_id: 'attempt', error_code: 'desktop_connection_timeout' })
   assert.ok(log.accept({ ...input, event: 'connected' }, false, 2))
+  assert.deepEqual(log.accept({ ...input, event: 'viewing', stage: 'viewing', network_path: 'relay' }, false, 3), {
+    attempt_id: 'attempt', stage: 'viewing', event: 'viewing', network_path: 'relay',
+  })
   assert.ok(log.accept(input, true, 60_001))
   assert.equal(log.accept({ ...input, attempt_id: 'invalid\nsecret' }, true, 60_002), undefined)
 })

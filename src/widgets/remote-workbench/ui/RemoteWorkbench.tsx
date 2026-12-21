@@ -21,6 +21,7 @@ import { RemoteWorkflowLoading, RemoteWorkflowWorkspace, type RemoteWorkflowMemo
 import { automationCapability } from '#common/remote-automation'
 import { RemoteCodingWorkspace } from '#features/coding-agent'
 import { forwardingCapability } from '../model/forwarding'
+import { createWorkbenchSession } from '../model/createSession'
 import { RemoteForwarding } from './RemoteForwarding'
 import { NoteForwardContext, NoteForwardMonitor } from '#entities/note'
 import { noteForwardingCapability, remoteNoteForwarding } from '../model/noteForwarding'
@@ -341,7 +342,7 @@ export function RemoteWorkbench({ bridge, bootstrap, renderAgent }: { bridge: Re
     if (!client || liveClient.current !== client || busy || closed || connecting) return
     setBusy(true); setError(undefined)
     try {
-      const result = await client.request({ operation: { case: 'createSession', value: { operationId: crypto.randomUUID(), profileId, kind, columns: 100, rows: 30 } } })
+      const result = await createWorkbenchSession(client, profileId, kind, () => liveClient.current === client)
       if (liveClient.current !== client) return
       if (result.result.case === 'session') {
         const session = result.result.value

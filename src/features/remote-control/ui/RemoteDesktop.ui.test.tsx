@@ -15,6 +15,9 @@ function WithoutMotion({ children }: PropsWithChildren) { return <ConfigProvider
 function desktopClient(request = vi.fn()) { return { request, bridge: {}, connection: { id: 'parent' }, presentations: new DesktopPresentationPreferences() } as unknown as RemoteClient }
 
 const audioFixture = vi.hoisted(() => ({ ready: true, set: vi.fn(), suspend: vi.fn() }))
+const handoffs = vi.hoisted(() => vi.fn())
+const recoveryFixture = vi.hoisted(() => ({ exclusive: false, resume: undefined as { attachmentId: string; deadline: number } | undefined }))
+beforeEach(() => { handoffs.mockReset(); recoveryFixture.exclusive = false; recoveryFixture.resume = undefined })
 beforeEach(() => { audioFixture.ready = true; audioFixture.set.mockReset(); audioFixture.suspend.mockReset() })
 const fixture = vi.hoisted(() => ({ events: undefined as DesktopSessionEvents | undefined, gateways: [] as DesktopGateway[], firstFrame: true, controlAvailable: true, cleanupConfirmed: true, start: vi.fn(), close: vi.fn(), input: vi.fn(), display: vi.fn(), openFileExchange: vi.fn(), readClipboard: vi.fn() }))
 beforeEach(() => { fixture.gateways = []; fixture.firstFrame = true; fixture.controlAvailable = true; fixture.cleanupConfirmed = true; fixture.start.mockReset(); fixture.close.mockReset().mockResolvedValue(undefined); fixture.input.mockReset(); fixture.display.mockReset(); fixture.openFileExchange.mockReset(); fixture.readClipboard.mockReset() })
@@ -33,9 +36,14 @@ vi.mock('@termous/remote-protocol/desktop', async (importOriginal) => ({
     get controlAvailable() { return fixture.controlAvailable }
     controlGeneration = 1n
     get cleanupConfirmed() { return fixture.cleanupConfirmed }
+    get exclusiveVnc() { return recoveryFixture.exclusive }
+    get resumeIntent() { return recoveryFixture.resume }
     dimensions = { width: 1920, height: 1080 }
     constructor(gateway: DesktopGateway, _id: string, _generation: bigint, events: DesktopSessionEvents) { fixture.events = events; fixture.gateways.push(gateway) }
-    start(_target: unknown, _video: unknown, replace: boolean) {
+    startupOperationId = ''
+    start(_target: unknown, _video: unknown, replace: boolean, resume?: unknown, retry?: unknown) {
+      if (fixture.gateways[fixture.gateways.length - 1]?.capabilities?.includes('desktop-startup-recovery-v1')) this.startupOperationId = 'attempt-' + fixture.gateways.length
+      handoffs(resume, retry)
       fixture.start(replace)
       fixture.events?.state(create(DesktopStateSchema, { width: 1920, height: 1080, capabilities: ['resize', 'pointer', 'keyboard', 'text', 'clipboard', 'ctrl_alt_del', 'files'] }))
       if (fixture.firstFrame) fixture.events?.status('viewing')
@@ -51,6 +59,101 @@ vi.mock('@termous/remote-protocol/desktop', async (importOriginal) => ({
     readClipboard = fixture.readClipboard
   },
 }))
+
+test('首次恢复仅交接一次并保留原期限，取消后旧回调不能重新加入', async () => {
+  fixture.firstFrame = false
+  const client = desktopClient()
+  const session = create(SessionSchema, { id: 'rdp', kind: 'desktop', engine: 'rdp', generation: 1n })
+  render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  const retry = { operationId: 'attempt-1', attachmentId: 'viewer', deadline: performance.now() + 30_000, fallback: true }
+  const old = fixture.events!
+  act(() => { expect(old.retryStartup?.(retry, 'desktop_connection_timeout')).toBe(true) })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+  expect(handoffs.mock.lastCall).toEqual([undefined, retry])
+  expect(fixture.events?.retryStartup?.(retry, 'desktop_connection_timeout')).toBe(false)
+  fireEvent.click(screen.getByRole('button', { name: /取\s*消/ }))
+  expect(old.retryStartup?.(retry, 'desktop_connection_timeout')).toBe(false)
+  expect(fixture.start).toHaveBeenCalledTimes(2)
+})
+
+test('RDP 调整尺寸后沿用已确认的观看，不重新发起普通加入', async () => {
+  const client = desktopClient()
+  Object.assign(client.connection, { capabilities: ['desktop-startup-recovery-v1', 'desktop-resume-v1'] })
+  const session = create(SessionSchema, { id: 'rdp', kind: 'desktop', engine: 'rdp', generation: 1n })
+  render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  recoveryFixture.resume = { attachmentId: 'viewer', deadline: performance.now() + 30_000 }
+  act(() => fixture.events?.status('closed', 'desktop_display_changed'))
+  await waitFor(() => expect(handoffs.mock.lastCall).toEqual([recoveryFixture.resume, undefined]))
+  expect(fixture.start).toHaveBeenLastCalledWith(false)
+})
+
+test('独占 VNC 首帧失败后离开并返回标签页，必须明确确认才能再次加入', async () => {
+  fixture.firstFrame = false
+  const client = desktopClient()
+  Object.assign(client.connection, { capabilities: ['desktop-startup-recovery-v1'] })
+  const session = create(SessionSchema, { id: 'vnc', kind: 'desktop', engine: 'vnc', generation: 1n })
+  const page = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  recoveryFixture.exclusive = true
+  act(() => fixture.events?.status('closed', 'desktop_first_frame_timeout'))
+  page.rerender(<RemoteDesktop client={client} session={session} active={false} />)
+  page.rerender(<RemoteDesktop client={client} session={session} active />)
+  fireEvent.click(await screen.findByRole('button', { name: '重新加入' }))
+  const confirm = await screen.findByRole('button', { name: '确认重新连接' })
+  expect(fixture.start).toHaveBeenCalledOnce()
+  fireEvent.click(confirm)
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledTimes(2))
+})
+
+test.each([true, false])('会话自动换代只按原操作号复核，从不直接创建新观看（许可 %s）', async retryable => {
+  fixture.firstFrame = false
+  const client = desktopClient()
+  Object.assign(client.connection, { capabilities: ['desktop-startup-recovery-v1'] })
+  client.desktop = vi.fn().mockResolvedValue({ startup: { cleanup: 'released', code: 'desktop_source_closed', attachmentId: 'viewer', retryable } })
+  const session = create(SessionSchema, { id: 'rdp', kind: 'desktop', engine: 'rdp', generation: 1n })
+  const page = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  page.rerender(<RemoteDesktop client={client} session={{ ...session, generation: 2n }} active />)
+  await waitFor(() => expect(client.desktop).toHaveBeenCalledExactlyOnceWith({
+    action: 'startup_status', previousOperationId: 'attempt-1', sessionId: 'rdp', connectionGeneration: 2n,
+  }))
+  if (retryable) await waitFor(() => expect(handoffs.mock.lastCall?.[1]).toMatchObject({ operationId: 'attempt-1', attachmentId: 'viewer' }))
+  else {
+    expect(await screen.findByText('desktop_source_closed')).toBeInTheDocument()
+    expect(fixture.start).toHaveBeenCalledOnce()
+  }
+})
+
+test.each([
+  ['rdp', 'REMOTE_DESKTOP_TARGET_CONNECT_FAILED', '无法连接 RDP 主机。'],
+  ['vnc', 'REMOTE_DESKTOP_TARGET_CONNECT_FAILED', '无法连接 VNC 主机。'],
+  ['rdp', 'SSH_CONNECT_FAILED', '无法建立 SSH 隧道，请检查跳板机连接和登录凭据。'],
+])('目标会话失败和媒体故障分别显示 %s %s', (engine, errorCode, label) => {
+  const session = create(SessionSchema, { id: engine, kind: 'desktop', engine, errorCode, generation: 1n, state: 'failed' })
+  render(<RemoteDesktop client={desktopClient()} session={session} active />, { wrapper: WithoutMotion })
+  expect(screen.getByText(label)).toBeVisible()
+  expect(fixture.start).not.toHaveBeenCalled()
+})
+
+test('零代次路由只核对当前跳板主机指纹，确认前不加入桌面', async () => {
+  const changed = vi.fn()
+  const challenge = { kind: 'host_key', id: 'route', host: 'example.invalid', port: 22, fingerprint: 'sample' }
+  const session = create(SessionSchema, { id: 'rdp', kind: 'desktop', engine: 'rdp', generation: 0n, hostKeyChallengeId: 'route' })
+  const client = desktopClient(vi.fn().mockResolvedValue({ result: { case: 'session', value: session } }))
+  Object.assign(client.connection, { capabilities: ['desktop-startup-recovery-v1'] })
+  client.desktop = vi.fn().mockResolvedValue({ challenge })
+  render(<RemoteDesktop client={client} session={session} active changed={changed} />, { wrapper: WithoutMotion })
+  expect(await screen.findByText('sample')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '本次信任' }))
+  await waitFor(() => expect(changed).toHaveBeenCalledOnce())
+  expect(client.desktop).toHaveBeenLastCalledWith({
+    action: 'route_challenge', sessionId: 'rdp', connectionGeneration: 0n,
+    challengeId: 'route', decision: 'accept_once', fingerprint: 'sample',
+  })
+  expect(fixture.start).not.toHaveBeenCalled()
+})
 
 test('锁屏到恢复期间保持原视频容器和暂停提示，避免把恢复原因重复显示为错误', async () => {
   const client = desktopClient()
@@ -513,6 +616,24 @@ test('连接结束立即撤销尚未回答的证书挑战', async () => {
   act(() => fixture.events?.status('closed', 'desktop_disconnected'))
   await expect(reply).resolves.toEqual({ accept: false })
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
+test('切换标签时先取消会话，再唤醒未回答的验证，避免代替用户提交拒绝', async () => {
+  const events: string[] = []
+  fixture.firstFrame = false
+  fixture.close.mockImplementation(async () => { events.push('closed') })
+  const client = desktopClient()
+  const session = create(SessionSchema, { id: 'desktop', kind: 'desktop', engine: 'rdp', generation: 1n })
+  const page = render(<RemoteDesktop client={client} session={session} active />, { wrapper: WithoutMotion })
+  await waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+  let answered!: Promise<void>
+  act(() => {
+    answered = fixture.events!.challenge({ kind: 'vnc_certificate', fingerprint: 'sample' }).then(() => { events.push('answered') })
+  })
+  page.rerender(<RemoteDesktop client={client} session={session} active={false} />)
+  await answered
+  expect(events).toEqual(['closed', 'answered'])
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 test('桌面候选网关只转交 ICE 事件并保留解除订阅能力', async () => {
