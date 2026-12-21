@@ -16,6 +16,8 @@ export function unwrap<T>(value: RemoteResult<T>): T {
 }
 
 export class RemoteClient {
+  // 初始连接快照保持不变，故障详情使用同一连接最近一次观测的路径。
+  controlPath?: string
   activeDesktop?: RemoteDesktopSession
   pendingDesktop?: DesktopResume
   readonly presentations: DesktopPresentationPreferences

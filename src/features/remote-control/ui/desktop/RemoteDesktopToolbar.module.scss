@@ -48,6 +48,7 @@
     border-radius: 50%;
     background: var(--warning);
   }
+  &[data-busy='true'] i { background: var(--accent); }
   &[data-viewing='true'] i { background: var(--success); }
 }
 

@@ -230,47 +230,6 @@
   color: var(--text-secondary);
 }
 
-.empty {
-  display: flex;
-  align-self: center;
-  align-items: center;
-  flex-direction: column;
-  gap: 16px;
-  padding: 40px;
-  text-align: center;
-
-  > p {
-    max-width: 340px;
-    line-height: 1.8;
-    overflow-wrap: anywhere;
-  }
-}
-
-.empty-icon {
-  display: grid;
-  width: 64px;
-  height: 64px;
-  place-items: center;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--surface);
-  color: var(--text-muted);
-
-  &[data-failed="true"] { color: var(--warning); }
-}
-
-.empty h1 {
-  margin: 4px 0 0;
-  font-size: 23px;
-  font-weight: 600;
-  letter-spacing: -0.6px;
-}
-
-.empty p {
-  margin: 0;
-  color: var(--text-secondary);
-}
-
 .footer {
   display: flex;
   height: 30px;

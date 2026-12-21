@@ -1,6 +1,6 @@
 import type { RemoteDesktopMediaChanged } from '#entities/remote-desktop'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Button, Spin, Tooltip } from 'antd'
+import { Button, Tooltip } from 'antd'
 import { Info, Monitor, RefreshCw, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { desktopWindowControlCapability, matchesDesktopResume, type DesktopSource } from '@termous/remote-protocol/desktop'
@@ -8,6 +8,7 @@ import type { RemoteClient } from '#entities/remote-control'
 import { FeedbackMessage, SelectControl } from '#shared/ui'
 import { RemoteDesktop } from './RemoteDesktop'
 import { sameSource, sourceFailure, sourceFailureMessage, validSourceList, type SourceFailure } from '../model/desktopSourceStatus'
+import { RemoteConnectionPanel } from './RemoteConnectionPanel'
 import styles from './RemoteHostDesktop.module.scss'
 
 interface HostDesktopProps { onMediaDetails?: RemoteDesktopMediaChanged; client: RemoteClient; active: boolean }
@@ -127,16 +128,16 @@ function SourceView({ client, active, onMediaDetails }: HostDesktopProps) {
     </div>
     {error && target ? <FeedbackMessage type="warning" title={sourceFailureMessage(error, zh)} onClose={() => setError(undefined)} /> : null}
     <div className={styles.content}>
-      {target ? <RemoteDesktop title={selected?.title} key={`${target.instanceId}:${target.sourceId}:${target.sourceGeneration}`} client={client} onMediaDetails={onMediaDetails} target={target} onHostClosed={accessLost} active={active} /> : <div className={styles.empty}>
-        <span className={styles['empty-icon']}>{loading ? <Spin /> : <Monitor size={25} />}</span>
-        <strong role="status">{loading ? loadingLabel : sources.length ? chooseLabel
+      {target ? <RemoteDesktop title={selected?.title} key={`${target.instanceId}:${target.sourceId}:${target.sourceGeneration}`} client={client} onMediaDetails={onMediaDetails} target={target} onHostClosed={accessLost} active={active} /> : <RemoteConnectionPanel
+        state={loading ? 'busy' : error ? 'failed' : 'idle'}
+        title={loading ? loadingLabel : sources.length ? chooseLabel
           : error ? (zh ? '画面来源暂不可用' : 'Sources unavailable')
-          : (zh ? '暂无可用来源' : 'No sources available')}</strong>
-        {error ? <><p>{sourceFailureMessage(error, zh)}</p>
-          {!sources.length && <Button disabled={!active} onClick={() => void load()}>{zh ? '重新获取' : 'Try again'}</Button>}</>
-          : !loading && <>{sources.length > 0 && <p>{zh ? '选择显示器或窗口开始观看' : 'Select a display or window to view'}</p>}
-            <small>{hint}</small></>}
-      </div>}
+          : (zh ? '暂无可用来源' : 'No sources available')}
+        message={loading ? undefined : error ? sourceFailureMessage(error, zh)
+          : sources.length ? (zh ? '选择显示器或窗口开始观看' : 'Select a display or window to view') : hint}>
+        {!loading && (error ? !sources.length && <Button type="primary" disabled={!active} onClick={() => void load()}>{zh ? '重新获取' : 'Try again'}</Button>
+          : sources.length > 0 && <small>{hint}</small>)}
+      </RemoteConnectionPanel>}
     </div>
   </section>
 }

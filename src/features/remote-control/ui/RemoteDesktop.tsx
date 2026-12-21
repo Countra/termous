@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, ConfigProvider, Input, Modal, Popconfirm, Spin } from 'antd'
-import { CircleAlert, Monitor, RotateCcw, ShieldCheck } from 'lucide-react'
+import { Button, ConfigProvider, Input, Modal, Popconfirm } from 'antd'
+import { RotateCcw, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { RemoteDesktopSession, recoverableMediaFailure, type DesktopResume, type DesktopSessionEvents, type DesktopState, type DesktopTarget, type DesktopMediaSnapshot, type H264ReceiverState } from '@termous/remote-protocol/desktop'
 import { desktopStartupCapability, type DesktopStartupRetry, type DesktopDiagnosticStage } from '@termous/remote-protocol/desktop'
@@ -12,7 +12,7 @@ import type { RemoteLocalTask } from '#common/contracts'
 import type { RemoteClient, Session } from '#entities/remote-control'
 import { termousPopconfirmProps } from '#shared/ui'
 import { bindDesktopInput } from '../model/desktopInput'
-import { desktopCopy, desktopErrorText, desktopRetryAllowed, desktopTargetError } from '../model/desktopCopy'
+import { desktopCopy, desktopErrorText, desktopFailureTitle, desktopRetryAllowed, desktopTargetError } from '../model/desktopCopy'
 import styles from './RemoteDesktop.module.scss'
 import { DesktopCursorOverlay } from './DesktopCursorOverlay'
 import { type CursorState, updateCursor } from '../model/desktopCursor'
@@ -22,6 +22,7 @@ import { DesktopMediaStatusBar } from './desktop/DesktopMediaStatusBar'
 import { DesktopAudioButton } from './desktop/DesktopAudioButton'
 import { DesktopWindowActions } from './desktop/DesktopWindowActions'
 import { DesktopRouteWait } from './desktop/DesktopRouteWait'
+import { RemoteConnectionPanel, RemoteFailureDetails } from './RemoteConnectionPanel'
 import { DesktopProgress, DesktopFailureDetails } from './desktop/DesktopProgress'
 import { DirectTransferAction } from './direct-transfer/DirectTransferAction'
 import { desktopAudioPreference } from '../model/desktopAudioPreference'
@@ -98,6 +99,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const targetReady = hostTarget ? true : generation > 0n && !targetFailed && !waitingKey
   const keepViewing = engine === 'vnc' && retainedVnc?.client === client && retainedVnc.entry === entry
   const running = targetReady && !cancelledHere && (active || keepViewing)
+  const [routeFailed, setRouteFailed] = useState(false)
   const waitingRoute = !running && active && !cancelledHere && !targetFailed && !!session && (!generation || waitingKey)
   const canRetry = useRef(false)
   canRetry.current = running && active && visible
@@ -134,6 +136,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     if (!continuing && (!previous || previous.generation === generation)) {
       recovery.begin()
       lastStage.current = undefined
+      setElapsed(0)
     }
     setStage(undefined)
     const view = new RemoteDesktopSession({ receiverPolicy: nativeNext.current ? 'native' : client.bridge?.desktopReceiverPolicy, capabilities: client.connection?.capabilities, onICE: listener => client.onEvent(event => { if (event.value.case === 'desktopIce') listener(event.value.value) }), protocol: engine === 'rdp' || engine === 'vnc' ? engine : undefined, onStreamState: listener => client.onEvent(event => { if (event.value.case === 'desktopStreamState') listener(event.value.value) }), request: value => client.desktop(value), ice: () => client.desktopICE(), diagnostic: client.bridge.desktopDiagnostic ? value => client.bridge.desktopDiagnostic!(client.connection.id, value) : undefined, diagnosticDebug: client.bridge.debugMode }, id, generation, {
@@ -297,7 +300,9 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     if (pending.current) return
     const view = runtime.current
     pending.current = true
-    setWorking(true); setError('')
+    setWorking(true)
+    // 核对上次连接或等待清理时保留原异常和操作门禁，避免短暂显示普通重试。
+    if (phase !== 'closed') setError('')
     try { await action() } catch (error) { if (runtime.current === view) setError(error instanceof Error ? error.message : 'desktop_operation_failed') } finally { if (runtime.current === view) { pending.current = false; setWorking(false) } }
   }
   const answer = (accept: boolean) => { const respond = reply.current; reply.current = undefined; setChallenge(undefined); respond?.({ accept, password, username }); setPassword(''); setUsername('') }
@@ -306,9 +311,10 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
     replaceNext.current = { client, entry }
     manualRetry()
   }
+  const previousOperationId = runtime.current?.startupOperationId ||
+    (lastView.current?.client === client && lastView.current.id === id && lastView.current.engine === engine ? lastView.current.operationId : undefined)
   const recheck = async () => {
     const view = runtime.current
-    const previousOperationId = view?.startupOperationId || lastView.current?.operationId
     if (!previousOperationId) return
     try {
       const { startup } = await client.desktop({ action: 'startup_status', previousOperationId,
@@ -375,8 +381,14 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const controlOccupied = !holdsControl && !!state?.control
   const pausedStatus = pauseReason || error
   const controllerStatus = holdsControl ? copy.control : state?.control ? ['local', 'local-viewer'].includes(state.control.owner) ? copy.local : copy.other : copy.watching
-  const status = targetFailed || phase === 'closed' ? copy.failed
-    : waitingRoute ? copy.connecting
+  const failed = running && phase === 'closed'
+  const starting = running && ['connecting', 'idle', 'recovering'].includes(phase)
+  const busy = starting || waitingRoute && !routeFailed || restoring
+  const targetError = targetFailed && session.state === 'failed' ? session.errorCode.toLowerCase() : undefined
+  const status = targetError !== undefined ? desktopFailureTitle(targetError || 'desktop_target_failed', engine, zh)
+    : targetFailed ? copy.failed
+    : failed ? desktopFailureTitle(error, engine, zh)
+    : waitingRoute ? routeFailed ? copy.routeUnavailable : copy.connecting
     : !running ? copy.paused
     : phase === 'viewing' ? controllerStatus
     : phase === 'recovering' || restoring ? copy.recovering
@@ -387,7 +399,7 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
   const certificate = challenge && (challenge.kind === 'certificate' || challenge.kind === 'vnc_certificate' || challenge.kind === 'ssh_certificate')
   const media = { connectionId: client.connection.id, title: title || session?.name || copy.hostDesktop, transport: engine === 'vnc' ? 'rfb' as const : 'h264' as const, phase: running && active ? phase : 'idle', presentation, receiver, sample }
   return <ConfigProvider getPopupContainer={getContainer}><div className={styles.desktop} ref={root}>
-    <RemoteDesktopToolbar copy={copy} label={engine === 'host' ? hostTarget?.sourceKind === 'window' ? windowManagement ? (zh ? '窗口' : 'Window') : copy.viewOnlyWindow : copy.hostDesktop : engine.toUpperCase()} status={status} viewing={running && phase === 'viewing'}
+    <RemoteDesktopToolbar copy={copy} label={engine === 'host' ? hostTarget?.sourceKind === 'window' ? windowManagement ? (zh ? '窗口' : 'Window') : copy.viewOnlyWindow : copy.hostDesktop : engine.toUpperCase()} status={status} busy={busy} viewing={running && phase === 'viewing'}
       holdsControl={holdsControl} controlAvailable={windowManagement && holdsControl || windowManagementAvailable || phase === 'viewing' && runtime.current?.controlAvailable === true && state?.capabilities.includes('pointer') === true} working={working}
       keyboardAvailable={owned && state?.capabilities.includes('text') === true} clipboardAvailable={owned && state?.capabilities.includes('clipboard') === true}
       fit={fit} fullscreen={fullscreen} onControl={() => void act(() => holdsControl ? runtime.current!.release() : runtime.current!.acquire(true))}
@@ -406,38 +418,37 @@ export function RemoteDesktop({ title, onMediaDetails, client, session, target: 
         onResize={(width, height) => void act(() => runtime.current!.resize(width, height))} />}
     />
     {error && !pauseNotice && error !== 'window_minimized' && phase !== 'closed' ? <div className={styles.notice} role="alert">{errorText}</div> : null}
-    <div className={styles.surface} data-paused={hostTarget && phase === 'paused' || undefined}>
+    <div className={styles.surface} data-paused={phase !== 'viewing' || !running || undefined}>
       <div ref={canvas} className={styles.canvas} hidden={engine !== 'vnc'} />
       <video ref={video} className={`${styles.video} ${!fit ? styles.actual : ''}`} hidden={engine === 'vnc'}  tabIndex={0} muted playsInline aria-label={copy.desktop} />
       {popupNotice && phase === 'viewing' ? <div className={`${styles.notice} ${styles['popup-notice']}`} role="status">{popupNotice}</div> : null}
       {engine === 'rdp' && phase === 'viewing' ? <DesktopCursorOverlay cursor={cursor} video={video} source={runtime.current?.dimensions} owned={owned} fit={fit} /> : null}
       {phase !== 'viewing' || !running ? <div className={styles.overlay}>
-        <div className={styles['overlay-content']}>
-        <span className={styles['state-icon']} data-failed={targetFailed || phase === 'closed'}>{waitingRoute || restoring || running && !['closed', 'paused'].includes(phase) ? <Spin /> : targetFailed || phase === 'closed' ? <CircleAlert size={24} /> : <Monitor size={24} />}</span>
-        <strong>{status}</strong>
-        {targetFailed ? session.state === 'failed' && <p>{desktopTargetError(session.errorCode, engine, copy)}</p>
-          : waitingRoute ? <DesktopRouteWait client={client} session={session} changed={changed} copy={copy} container={getContainer}
-            key={JSON.stringify([client.connection.id, id, String(generation), session.hostKeyChallengeId])} onCancel={cancelStart} />
-            : cancelledHere ? <Button onClick={manualRetry}>{copy.join}</Button> : null}
-        {minimized && state?.window?.state === 'minimized' && windowManagementAvailable && (controlOccupied ? <p>{copy.controlConflict}</p>
-          : <Button type="primary" loading={working} onClick={() => void act(() => runtime.current!.restoreMinimizedWindow())}>
-            {holdsControl ? copy.restoreWindow : copy.acquireAndRestoreWindow}
-          </Button>)}
-        {running && ['connecting', 'idle', 'recovering'].includes(phase) ? <>
-          <DesktopProgress stage={stage} engine={engine} zh={zh} initial={phase === 'recovering' ? (zh ? '正在恢复画面' : 'Restoring the display') : engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint} />
-          <Button onClick={cancelStart}>{copy.cancel}</Button>
-        </> : null}
-        {running && phase === 'closed' ? <>
-          <p>{errorText}</p>
-          <DesktopFailureDetails stage={lastStage.current ?? stage} engine={engine} zh={zh} path={client.connection.stats?.path} mediaPath={mediaPath.current} elapsed={elapsed} code={errorCode} first={recovery.firstFailure} />
-          {error === 'desktop_startup_uncertain' ? <Button loading={working} onClick={() => void act(recheck)}>{copy.checkPrevious}</Button>
-            : !desktopRetryAllowed(errorCode) ? null
-            : error === 'desktop_vnc_exclusive_confirmation' || engine === 'vnc' && error !== 'desktop_vnc_target_timeout' && (runtime.current?.exclusiveVnc || lastView.current?.exclusive) ? <Popconfirm {...termousPopconfirmProps} title={copy.vncExclusive} okText={copy.joinAgain} cancelText={copy.cancel} onConfirm={manualRetry}><Button disabled={working}>{copy.retry}</Button></Popconfirm>
-              : <Button icon={<RotateCcw size={14} />} disabled={working} onClick={manualRetry}>{errorText === copy.authenticationFailed ? copy.verifyAgain : copy.retry}</Button>}
-          {error === 'desktop_h264_unsupported' && <Button loading={working} onClick={() => void act(reconnectNative)}>{zh ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button>}
-          {active && error === 'desktop_control_locked' && <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={replaceViewer}><Button>{copy.replace}</Button></Popconfirm>}
-        </> : null}
-        </div>
+        {waitingRoute ? <DesktopRouteWait client={client} session={session} changed={changed} copy={copy} zh={zh} container={getContainer} onFailureChange={setRouteFailed}
+          key={JSON.stringify([client.connection.id, id, String(generation), session.hostKeyChallengeId])} onCancel={cancelStart} />
+          : <RemoteConnectionPanel state={failed || targetError !== undefined ? 'failed' : busy ? 'busy' : targetFailed || cancelledHere ? 'idle' : 'paused'}
+            title={status}
+            message={targetError !== undefined ? desktopTargetError(targetError, engine, copy)
+              : starting ? <DesktopProgress key={attempt} stage={stage} engine={engine} zh={zh} initial={phase === 'recovering' ? (zh ? '正在恢复画面' : 'Restoring the display') : engine === 'vnc' ? copy.vncConnectingHint : copy.connectingHint} />
+              : failed ? errorText : undefined}
+            details={failed ? <DesktopFailureDetails stage={lastStage.current ?? stage} zh={zh} path={client.controlPath ?? client.connection.stats?.path}
+              mediaPath={mediaPath.current} elapsed={elapsed} code={errorCode} first={recovery.firstFailure} />
+              : targetError ? <RemoteFailureDetails zh={zh} code={targetError} /> : null}>
+            {!targetFailed && cancelledHere && <Button type="primary" onClick={manualRetry}>{copy.join}</Button>}
+            {minimized && state?.window?.state === 'minimized' && windowManagementAvailable && (controlOccupied ? <p>{copy.controlConflict}</p>
+              : <Button type="primary" loading={working} onClick={() => void act(() => runtime.current!.restoreMinimizedWindow())}>
+                {holdsControl ? copy.restoreWindow : copy.acquireAndRestoreWindow}
+              </Button>)}
+            {starting && <Button onClick={cancelStart}>{copy.cancel}</Button>}
+            {failed ? <>
+              {error === 'desktop_startup_uncertain' && previousOperationId ? <Button type="primary" loading={working} onClick={() => void act(recheck)}>{copy.checkPrevious}</Button>
+                : !desktopRetryAllowed(errorCode) ? null
+                : error === 'desktop_vnc_exclusive_confirmation' || engine === 'vnc' && error !== 'desktop_vnc_target_timeout' && (runtime.current?.exclusiveVnc || lastView.current?.exclusive) ? <Popconfirm {...termousPopconfirmProps} title={copy.vncExclusive} okText={copy.joinAgain} cancelText={copy.cancel} onConfirm={manualRetry}><Button type="primary" disabled={working}>{copy.retry}</Button></Popconfirm>
+                  : <Button type="primary" icon={<RotateCcw size={14} />} disabled={working} onClick={manualRetry}>{errorText === copy.authenticationFailed ? copy.verifyAgain : copy.retry}</Button>}
+              {error === 'desktop_h264_unsupported' && <Button loading={working} onClick={() => void act(reconnectNative)}>{zh ? '以兼容模式重新连接' : 'Reconnect with native capabilities'}</Button>}
+              {active && error === 'desktop_control_locked' && <Popconfirm {...termousPopconfirmProps} title={copy.replace} description={copy.replaceHint} onConfirm={replaceViewer}><Button>{copy.replace}</Button></Popconfirm>}
+            </> : null}
+          </RemoteConnectionPanel>}
       </div> : null}
     </div>
     <DesktopMediaStatusBar value={media} targetSize={state} copy={copy} zh={i18n.language?.startsWith('zh') ?? false} getContainer={getContainer} />

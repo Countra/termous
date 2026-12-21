@@ -5,10 +5,11 @@ import { SelectControl } from '#shared/ui'
 import type { DesktopCopy } from '../../model/desktopCopy'
 import styles from './RemoteDesktopToolbar.module.scss'
 
-export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, audio, presentation, windowActions, directTransfer }: {
+export function RemoteDesktopToolbar({ copy, label, status, busy, viewing, holdsControl, controlAvailable, working, keyboardAvailable, clipboardAvailable, fit, fullscreen, onControl, onScale, onTool, onFullscreen, files, audio, presentation, windowActions, directTransfer }: {
   copy: DesktopCopy
   label: string
   status: string
+  busy: boolean
   viewing: boolean
   holdsControl: boolean
   controlAvailable: boolean
@@ -32,7 +33,7 @@ export function RemoteDesktopToolbar({ copy, label, status, viewing, holdsContro
     <div className={styles.identity}>
       <Monitor size={16} className={styles.monitor} aria-hidden="true" />
       <span className={styles.protocol}>{label}</span>
-      <span className={styles.status} data-viewing={viewing} role="status"><i aria-hidden="true" />{status}</span>
+      <span className={styles.status} data-viewing={viewing} data-busy={busy} role="status"><i aria-hidden="true" />{status}</span>
     </div>
     <div className={styles.actions}>
       <Button size="small" className={styles.control} type={holdsControl ? 'default' : 'primary'} icon={holdsControl ? <MousePointerBan size={14} /> : <MousePointer2 size={14} />} disabled={!controlAvailable || working} loading={working} onClick={onControl}>{holdsControl ? copy.release : copy.take}</Button>

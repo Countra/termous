@@ -68,6 +68,7 @@ const en = {
   startAgent: 'Open AI assistant', agentEntryHint: 'Remote conversations and tools',
   controlledComputer: 'Controlled computer', latency: 'Latency', sendRate: 'Upload speed', receiveRate: 'Download speed',
   connectionPath: 'Connection', transport: 'Transport', security: 'Security', addressFamily: 'Address type', relayTransport: 'Relay transport',
+  accessExpired: 'Remote access is no longer valid. Check device trust and permissions before reconnecting.',
   encrypted: 'Encrypted connection', disconnectHint: 'Disconnecting keeps remote sessions open.',
   closeView: 'Close view',
   sessionList: 'Session list',
@@ -245,6 +246,7 @@ const zh: typeof en = {
   startAgent: '进入 AI 助手', agentEntryHint: '远端对话与工具',
   controlledComputer: '被控电脑', latency: '延迟', sendRate: '上传速度', receiveRate: '下载速度',
   connectionPath: '连接方式', transport: '传输协议', security: '连接安全', addressFamily: '地址类型', relayTransport: '中继协议',
+  accessExpired: '远程连接授权已失效，请确认设备信任和远控权限后重连。',
   encrypted: '加密连接', disconnectHint: '断开连接，远端会话仍保留。',
   closeView: '关闭视图',
   sessionList: '会话列表',
@@ -385,6 +387,8 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown, fallback = cop
   if (code === 'remote_agent_restarted') return copy.agentRestarted
   if (code === 'remote_profile_changed') return copy.changedProfile
   if (code === 'remote_session_identity_changed') return copy.sessionNeedsReconnect
+  if (code === 'remote_permission_expired' || code === 'remote_lease_expired') return copy.accessExpired
+  if (code === 'remote_permission_denied') return copy.denied
   if (code === 'remote_resource_forbidden') return copy.accessRemoved
   if (['ssh_access_profile_not_found', 'file_access_profile_not_found', 'remote_desktop_profile_not_found'].includes(code)) return copy.profileUnavailable
   if (['session_not_found', 'sftp_file_session_not_found', 'remote_desktop_session_not_found'].includes(code)) return copy.sessionUnavailable

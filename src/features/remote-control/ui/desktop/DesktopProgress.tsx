@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { DesktopDiagnosticStage } from '@termous/remote-protocol/desktop'
+import { RemoteFailureDetails } from '../RemoteConnectionPanel'
 
 const stageLabels = {
   attach: ['正在加入桌面', 'Joining desktop'],
@@ -10,7 +11,7 @@ const stageLabels = {
   exchange_answer: ['正在协商画面连接', 'Negotiating display connection'],
   apply_answer: ['正在连接画面通道', 'Connecting display channel'],
   channels_ready: ['画面通道已连接', 'Display channel connected'],
-  vnc_authentication: ['正在连接 VNC 主机', 'Connecting to VNC host'],
+  vnc_authentication: ['正在验证 VNC 身份', 'Verifying VNC credentials'],
   first_frame: ['正在接收首帧', 'Waiting for the first frame'],
   register_executor: ['正在确认 VNC 会话', 'Confirming VNC session'],
   presentation_confirm: ['正在确认画面', 'Confirming video playback'],
@@ -19,6 +20,23 @@ const stageLabels = {
   ice_restart: ['正在恢复画面通道', 'Restoring display channel'],
   video_rebind: ['正在恢复画面', 'Restoring video playback'],
 } satisfies Record<DesktopDiagnosticStage, string[]>
+
+function stageName(stage: DesktopDiagnosticStage, zh: boolean) {
+  switch (stage) {
+    case 'attach': return zh ? '加入桌面' : 'Join desktop'
+    case 'target': return zh ? '连接目标' : 'Connect to host'
+    case 'ice_configuration': return zh ? '获取网络配置' : 'Network configuration'
+    case 'vnc_authentication': return zh ? 'VNC 身份验证' : 'VNC authentication'
+    case 'first_frame': return zh ? '接收首帧' : 'First frame'
+    case 'register_executor': return zh ? '准备 VNC 操作通道' : 'VNC controls'
+    case 'presentation_confirm': return zh ? '确认画面显示' : 'Display confirmation'
+    case 'startup_status': return zh ? '核对上次连接' : 'Check previous connection'
+    case 'viewing': return zh ? '观看桌面' : 'Viewing'
+    case 'ice_restart': return zh ? '恢复画面通道' : 'Restore display channel'
+    case 'video_rebind': return zh ? '恢复画面' : 'Restore display'
+    default: return zh ? '建立画面通道' : 'Display channel'
+  }
+}
 
 function label(stage: DesktopDiagnosticStage, engine: string, zh: boolean) {
   if (stage === 'first_frame') {
@@ -38,20 +56,17 @@ export function DesktopProgress({ stage, engine, zh, initial }: {
     const timer = setTimeout(() => setShown(stage), 350)
     return () => clearTimeout(timer)
   }, [stage])
-  return <p aria-live="polite">{shown && shown !== 'viewing' ? label(shown, engine, zh) : initial}</p>
+  return <span aria-live="polite">{shown && shown !== 'viewing' ? label(shown, engine, zh) : initial}</span>
 }
 
-export function DesktopFailureDetails({ stage, engine, zh, path, mediaPath, elapsed, code, first }: {
-  stage?: DesktopDiagnosticStage; engine: string; zh: boolean; path?: string; mediaPath?: string; elapsed: number; code: string; first?: string
+export function DesktopFailureDetails({ stage, zh, path, mediaPath, elapsed, code, first }: {
+  stage?: DesktopDiagnosticStage; zh: boolean; path?: string; mediaPath?: string; elapsed: number; code: string; first?: string
 }) {
-  const network = (value?: string) => value === 'relay' ? (zh ? '云中继' : 'Relay') : value === 'direct' ? (zh ? '直连' : 'Direct') : '—'
-  return <details>
-    <summary>{zh ? '连接详情' : 'Connection details'}</summary>
-    <p>{zh ? '主连接' : 'Control connection'} · {network(path)}</p>
-    <p>{zh ? '画面连接' : 'Display connection'} · {network(mediaPath)}</p>
-    {stage && <p>{zh ? '最后阶段' : 'Last stage'} · {label(stage, engine, zh)}</p>}
-    <p>{zh ? '用时' : 'Elapsed'} · {(elapsed / 1000).toFixed(1)} s</p>
-    {first && first !== code && <p>{zh ? '首次故障' : 'Initial failure'} · {first}</p>}
-    <code>{code}</code>
-  </details>
+  const network = (value?: string) => value === 'relay' ? (zh ? '云中继' : 'Cloud relay') : value === 'direct' ? (zh ? '直连' : 'Direct') : (zh ? '未确认' : 'Unknown')
+  return <RemoteFailureDetails key={code} zh={zh} code={code} first={first}>
+    {stage && <div><dt>{zh ? '最后阶段' : 'Last stage'}</dt><dd>{stageName(stage, zh)}</dd></div>}
+    <div><dt>{zh ? '主连接' : 'Control path'}</dt><dd>{network(path)}</dd></div>
+    <div><dt>{zh ? '画面连接' : 'Display path'}</dt><dd>{network(mediaPath)}</dd></div>
+    {elapsed > 0 && <div><dt>{zh ? '连接用时' : 'Elapsed'}</dt><dd>{(elapsed / 1000).toFixed(1)} s</dd></div>}
+  </RemoteFailureDetails>
 }

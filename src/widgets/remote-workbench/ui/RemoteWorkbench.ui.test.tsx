@@ -717,6 +717,29 @@ test.each([true, false])('重连后旧创建及断开回执不能覆盖新连接
   expect(create).toBeEnabled()
 })
 
+test.each(['initial', 'poll', 'error'])('授权过期后停止读取资源，保留断开原因（%s）', async mode => {
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
+  const read = vi.fn<RemoteWindowBridge['connection']>()
+  if (mode !== 'initial') read.mockResolvedValueOnce({ ok: true, value: connection })
+  read.mockResolvedValue(mode === 'error' ? { ok: false, code: 'remote_lease_expired' } :
+    { ok: true, value: { ...connection, state: 'permission_expired' } })
+  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: {} } })
+  const stop = vi.fn()
+  const bridge = { connection: read, request, subscribe: () => stop, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const page = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('heading', { name: '已断开' })).toBeVisible()
+    expect(main.getByRole('alert')).toHaveTextContent('远程连接授权已失效')
+    expect(main.getByRole('button', { name: '重新连接' })).toBeEnabled()
+    expect(read).toHaveBeenCalledTimes(mode === 'initial' ? 1 : 2)
+    expect(request).toHaveBeenCalledTimes(mode === 'initial' ? 0 : 1)
+    expect(stop).toHaveBeenCalledTimes(mode === 'initial' ? 0 : 1)
+  } finally { page.unmount(); vi.useRealTimers() }
+})
+
 test('连接失败在中央呈现原因，重连成功后清除失败状态', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
   const reconnect = vi.fn<RemoteWindowBridge['reconnect']>().mockResolvedValue({ ok: true, value: connection })
@@ -726,6 +749,8 @@ test('连接失败在中央呈现原因，重连成功后清除失败状态', as
   const main = screen.getByRole('main')
   expect(await within(main).findByRole('heading', { name: '连接未成功' })).toBeVisible()
   expect(within(main).getByRole('alert')).toHaveTextContent('远控服务不可达')
+  fireEvent.click(within(main).getByText('连接详情'))
+  expect(within(main).getByText('remote_signaling_unavailable')).toBeVisible()
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(request).not.toHaveBeenCalled()
   fireEvent.click(within(main).getByRole('button', { name: '重新连接' }))

@@ -36,7 +36,7 @@ test('离开页面后迟到的来源不触发连接，重新进入只使用本�
     .mockResolvedValue({ sources: [display('current')] })
   const client = { desktop: request } as unknown as RemoteClient
   const view = render(<RemoteHostDesktop client={client} active />)
-  expect(screen.getByRole('status')).toHaveTextContent('正在获取画面来源')
+  expect(screen.getByRole('heading', { name: '正在获取画面来源' })).toBeVisible()
   expect(screen.queryByText('选择画面来源')).toBeNull()
   view.rerender(<RemoteHostDesktop client={client} active={false} />)
   await act(async () => finish({ sources: [display('old')] }))

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Button, Modal } from 'antd'
 import { desktopStartupCapability, type DesktopChallenge } from '@termous/remote-protocol/desktop'
 import { isTransientRemoteReadError, RemoteError, type RemoteClient, type Session } from '#entities/remote-control'
-import { type DesktopCopy, desktopErrorText } from '../../model/desktopCopy'
+import { type DesktopCopy, desktopRetryAllowed, desktopTargetError } from '../../model/desktopCopy'
+import { RemoteConnectionPanel, RemoteFailureDetails } from '../RemoteConnectionPanel'
 import styles from '../RemoteDesktop.module.scss'
 
 interface Props {
@@ -10,15 +11,21 @@ interface Props {
   session: Session
   changed(): void
   copy: DesktopCopy
+  zh: boolean
   container(): HTMLElement
   onCancel(): void
+  onFailureChange(failed: boolean): void
 }
 
 // 路由可能先等待跳板机验证，再产生首个有效桌面代次。此处不能提前发起媒体加入。
-export function DesktopRouteWait({ client, session, changed, copy, container, onCancel }: Props) {
+export function DesktopRouteWait({ client, session, changed, copy, zh, container, onCancel, onFailureChange }: Props) {
   const { id, generation, hostKeyChallengeId } = session
   const [challenge, setChallenge] = useState<DesktopChallenge>()
   const [error, setError] = useState('')
+  useEffect(() => {
+    onFailureChange(!!error)
+    return () => onFailureChange(false)
+  }, [error, onFailureChange])
   const [submitting, setSubmitting] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const refresh = useRef(changed)
@@ -59,7 +66,7 @@ export function DesktopRouteWait({ client, session, changed, copy, container, on
           const result = await client.request({ operation: { case: 'session', value: { action: 'read', sessionId: id, generation } } })
           if (!current) return
           const state = result.result.case === 'session' ? result.result.value : undefined
-          if (state?.id !== id || state.generation !== generation || state.hostKeyChallengeId !== hostKeyChallengeId || ['failed', 'stopping'].includes(state.state)) {
+          if (state?.id !== id || state.generation !== generation || state.hostKeyChallengeId !== hostKeyChallengeId || ['failed', 'closed', 'stopping'].includes(state.state)) {
             updated()
           }
         }
@@ -101,9 +108,13 @@ export function DesktopRouteWait({ client, session, changed, copy, container, on
     }
   }
   return <>
-    <p>{error ? desktopErrorText(error, copy) : hostKeyChallengeId && !decided.current ? copy.routeVerification : copy.routeWaiting}</p>
-    {error && !decided.current && <Button onClick={() => setAttempt(value => value + 1)}>{copy.retry}</Button>}
-    <Button onClick={onCancel}>{copy.cancel}</Button>
+    <RemoteConnectionPanel state={error ? 'failed' : 'busy'}
+      title={error ? copy.routeUnavailable : copy.connecting}
+      message={error ? desktopTargetError(error, session.engine, copy) : hostKeyChallengeId && !decided.current ? copy.routeVerification : copy.routeWaiting}
+      details={error && <RemoteFailureDetails zh={zh} code={error} />}>
+      {error && desktopRetryAllowed(error) && !decided.current && <Button type="primary" onClick={() => setAttempt(value => value + 1)}>{copy.retry}</Button>}
+      <Button onClick={onCancel}>{copy.cancel}</Button>
+    </RemoteConnectionPanel>
     <Modal open={!!challenge} title={`SSH · ${copy.challenge}`} getContainer={container} mask={{ closable: false }} confirmLoading={submitting}
       onOk={() => void decide(true)} onCancel={() => void decide(false)} okText={copy.once} cancelText={copy.reject}>
       <div className={styles.certificate}><strong>{challenge?.host}:{challenge?.port}</strong><span>{copy.fingerprint}</span><code>{challenge?.fingerprint}</code></div>
