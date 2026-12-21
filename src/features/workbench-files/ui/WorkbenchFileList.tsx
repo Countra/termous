@@ -21,6 +21,7 @@ interface WorkbenchFileListProps {
   fileMove?: ReturnType<typeof useWorkbenchFileMove>
   onPaste?: () => void
   onCopySelection?: (mode: 'copy' | 'cut', paths: string[]) => boolean
+  onDeleteSelection?: (paths: string[]) => boolean
   onCopyToSystem?: (paths: string[]) => void
   entries: RemoteFileEntry[]
   selectedPaths: string[]
@@ -57,6 +58,7 @@ export function WorkbenchFileList({
   fileMove,
   entries,
   onCopySelection,
+  onDeleteSelection,
   onCopyToSystem,
   onPaste,
   selectedPaths,
@@ -227,6 +229,8 @@ export function WorkbenchFileList({
   }
 
   const shortcutStateRef = useRef({
+    onDeleteSelection,
+    loading,
     onCopySelection,
     onSelectPaths,
     onPaste,
@@ -239,6 +243,8 @@ export function WorkbenchFileList({
     hideNameTooltip,
   })
   shortcutStateRef.current = {
+    onDeleteSelection,
+    loading,
     onCopySelection,
     onSelectPaths,
     onPaste,
@@ -303,6 +309,14 @@ export function WorkbenchFileList({
       current.onCopyToSystem(paths)
       return 'handled'
     }
+    const disposeDelete = shortcutRuntime.registerHandler(shortcutContextId, 'files.delete_selection', () => {
+      const current = shortcutStateRef.current
+      if (current.interactionLocked || current.loading || !current.selectedPathSet.size) return 'fallthrough'
+      // 进入目录时首行会自动聚焦，删除只接受完整、仍可见的显式选区。
+      const paths = current.entries.filter(entry => current.selectedPathSet.has(entry.path)).map(entry => entry.path)
+      if (paths.length !== current.selectedPathSet.size) return 'fallthrough'
+      return current.onDeleteSelection?.(paths) ? 'handled' : 'fallthrough'
+    })
     const disposeCopy = shortcutRuntime.registerHandler(shortcutContextId, 'files.copy', () => copySelection('copy'))
     const disposeCut = shortcutRuntime.registerHandler(shortcutContextId, 'files.cut', () => copySelection('cut'))
     const disposeSystemCopy = systemCopyVisible
@@ -318,6 +332,7 @@ export function WorkbenchFileList({
       disposePaste()
       disposeSystemCopy?.()
       disposeCut()
+      disposeDelete()
       disposeCopy()
       disposeSelectAll()
       disposeHandler()

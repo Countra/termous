@@ -80,7 +80,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('files.rename_focused', 'files', 'files.standalone', [
     chord('F2', 'F2'),
   ]),
-  action('files.delete_selection', 'files', 'files.standalone', [
+  action('files.delete_selection', 'files', 'files.list', [
     chord('Delete', 'Delete'),
   ]),
   action('files.editor.save', 'editor', 'files.editor', [

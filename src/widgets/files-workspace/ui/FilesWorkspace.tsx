@@ -2004,10 +2004,11 @@ function FilesWorkspaceContent({
   }
 
   const confirmDelete = (paths = selectedPaths) => {
-    if (!activeFileSessionId || !fileActionsEnabled || paths.length === 0 || !operationCapabilities.remove) {
-      return
+    if (!activeFileSessionId || !fileActionsEnabled || paths.length === 0 || !operationCapabilities.remove || deleteSource) {
+      return false
     }
     setDeleteSource({ fileSessionId: activeFileSessionId, generation: activeFileSessionConnectionGeneration, paths: [...paths] })
+    return true
   }
 
   const pickFiles = async () => {
@@ -2753,6 +2754,7 @@ function FilesWorkspaceContent({
     return 'handled' as const
   }
   const filesShortcutStateRef = useRef({
+    loading,
     pasteFromClipboard,
     copySelection,
     fileActionsEnabled,
@@ -2766,6 +2768,7 @@ function FilesWorkspaceContent({
     confirmDelete,
   })
   filesShortcutStateRef.current = {
+    loading,
     pasteFromClipboard,
     copySelection,
     fileActionsEnabled,
@@ -2837,14 +2840,10 @@ function FilesWorkspaceContent({
       }),
       shortcutRuntime.registerHandler(filesShortcutContextId, 'files.delete_selection', () => {
         const current = filesShortcutStateRef.current
-        const entry = focusedEntry()
-        if (!current.fileActionsEnabled || !entry) return 'fallthrough'
-        current.confirmDelete(
-          current.selectedPaths.includes(entry.path)
-            ? current.selectedPaths
-            : [entry.path],
-        )
-        return 'handled'
+        if (current.loading || !current.selectedPaths.length || document.activeElement instanceof HTMLInputElement) return 'fallthrough'
+        const visible = new Set(current.orderedEntryPaths)
+        if (!current.selectedPaths.every(path => visible.has(path))) return 'fallthrough'
+        return current.confirmDelete(current.selectedPaths) ? 'handled' : 'fallthrough'
       }),
     ]
     return () => {
@@ -4300,10 +4299,11 @@ function FilesWorkspaceContent({
         </div>
       ) : null}
       <UploadConflictDialog {...uploadConflictDecision.dialogProps} />
-      {deleteSource ? <FileDeleteOperationModal api={api} count={deleteSource.paths.length} onClose={() => setDeleteSource(null)} onStart={async () => {
-        if (!isCurrentFileListingAvailable(deleteSource.fileSessionId, deleteSource.generation)) {
+      {deleteSource ? <FileDeleteOperationModal api={api} paths={deleteSource.paths} onClose={() => setDeleteSource(null)} onStart={async () => {
+        if (activeFileSessionId !== deleteSource.fileSessionId || !isCurrentFileListingAvailable(deleteSource.fileSessionId, deleteSource.generation)) {
           throw new Error(t('files.connectionRequired'))
         }
+        if (!operationCapabilities.remove) throw new Error(t('files.deletion.unavailable'))
         return api.createFileSessionDeleteOperation(deleteSource.fileSessionId, deleteSource.generation, deleteSource.paths)
       }} onFinished={(task) => {
         const session = fileSessionsRef.current.find((item) => item.id === task.file_session_id)

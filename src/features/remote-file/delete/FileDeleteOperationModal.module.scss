@@ -20,6 +20,19 @@
   padding: 12px 0 2px;
 }
 
+.targets {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.7;
+  list-style: none;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .summary {
   display: flex;
   align-items: center;

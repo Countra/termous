@@ -390,6 +390,28 @@ describe('目录总大小详情入口', () => {
 })
 
 describe('主机下不同存储引擎的能力边界', () => {
+  it('Delete 不默认删除首行，选中后可核对路径并取消', async () => {
+    const { api, container } = renderWorkspace(true, {
+      activeSession: { ...session, capabilities: ['browse', 'planned_delete'] },
+      entries: [{ name: 'notes.txt', path: '/srv/notes.txt', kind: 'file', size: 1, is_hidden: false }],
+      automaticRemoteRequestsEnabled: true,
+    })
+    const checkbox = await screen.findByRole('checkbox', { name: 'Select row' })
+    const shell = container.querySelector<HTMLElement>('[data-shortcut-adapter="files-page"]')!
+    const key = { key: 'Delete', code: 'Delete' }
+    act(() => shell.focus())
+    fireEvent.keyDown(shell, key)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(checkbox)
+    act(() => shell.focus())
+    expect(fireEvent.keyDown(shell, key)).toBe(false)
+    const dialog = within(await screen.findByRole('dialog'))
+    await waitFor(() => expect(dialog.getByText('/srv/notes.txt')).toBeVisible())
+    fireEvent.click(dialog.getByRole('button', { name: 'app.cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(api.createFileSessionDeleteOperation).not.toHaveBeenCalled()
+  })
+
   it('删除确认期间会话换代，只显示一次原因且不提交旧连接任务', async () => {
     const { api, props, rerenderWorkspace } = renderWorkspace(true, {
       activeSession: { ...session, capabilities: ['browse', 'planned_delete'] },

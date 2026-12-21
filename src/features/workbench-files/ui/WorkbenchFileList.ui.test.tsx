@@ -47,6 +47,7 @@ interface FileListHarnessProps {
   initialPlaceholder?: boolean
   onPaste?: () => void
   onCopySelection?: (mode: 'copy' | 'cut', paths: string[]) => boolean
+  onDeleteSelection?: (paths: string[]) => boolean
   onCopyToSystem?: (paths: string[]) => void
   revealPath: string | null
   initialSelectedPaths?: string[]
@@ -65,6 +66,7 @@ function FileListHarness({
   initialPlaceholder = false,
   onPaste,
   onCopySelection,
+  onDeleteSelection,
   onCopyToSystem,
   revealPath,
   initialSelectedPaths = [],
@@ -89,6 +91,7 @@ function FileListHarness({
         fileMove={fileMove}
         onPaste={onPaste}
         onCopySelection={onCopySelection}
+        onDeleteSelection={onDeleteSelection}
         onCopyToSystem={onCopyToSystem}
         entries={listEntries}
         interactionDisabled={interactionDisabled}
@@ -264,6 +267,37 @@ describe('工作台文件列表定位', () => {
     act(() => terminal.focus())
     view.rerender(<><textarea /><FileListHarness revealPath={null} listingPath={folder.path} listEntries={[]} /></>)
     expect(terminal).toHaveFocus()
+  })
+
+  it('Delete 只确认显式选区，不响应单纯聚焦、长按、组合输入或终端按键', () => {
+    const remove = vi.fn(() => true)
+    render(<><textarea /><FileListHarness revealPath={null} onDeleteSelection={remove} /></>)
+    const row = screen.getByRole('option', { name: 'target.txt' })
+    const key = { key: 'Delete', code: 'Delete' }
+    act(() => row.focus())
+    fireEvent.keyDown(row, key)
+    fireEvent.keyDown(row, { key: 'a', code: 'KeyA', ctrlKey: true })
+    fireEvent.keyDown(row, { ...key, isComposing: true })
+    fireEvent.keyDown(row, { ...key, repeat: true })
+    fireEvent.keyDown(row, { ...key, shiftKey: true })
+    expect(remove).not.toHaveBeenCalled()
+    expect(fireEvent.keyDown(row, key)).toBe(false)
+    fireEvent.keyDown(row, { ...key, repeat: true })
+    fireEvent.keyUp(row, key)
+    const terminal = screen.getByRole('textbox')
+    act(() => terminal.focus())
+    expect(fireEvent.keyDown(terminal, key)).toBe(true)
+    expect(fireEvent.keyDown(row, key)).toBe(true)
+    expect(remove).toHaveBeenCalledExactlyOnceWith(entries.map(entry => entry.path))
+  })
+
+  it('选区包含失效路径时不部分删除', () => {
+    const remove = vi.fn(() => true)
+    render(<FileListHarness revealPath={null} initialSelectedPaths={[entries[0].path, '/gone']} onDeleteSelection={remove} />)
+    const list = screen.getByRole('listbox')
+    act(() => list.focus())
+    fireEvent.keyDown(list, { key: 'Delete', code: 'Delete' })
+    expect(remove).not.toHaveBeenCalled()
   })
 
   it('系统剪贴板不可用时仍可全选、复制、剪切，焦点离开文件区后不拦截终端按键', () => {

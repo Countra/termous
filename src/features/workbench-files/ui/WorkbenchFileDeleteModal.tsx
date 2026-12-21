@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next'
-import type { FileSession } from '#entities/file'
+import { fileOperationCapabilities, type FileSession } from '#entities/file'
 import type { FileGateway } from '#features/files'
 import { FileDeleteOperationModal } from '#features/remote-file'
 
 export interface WorkbenchFileDeleteTarget {
   fileSessionId: string
   connectionGeneration: number
-  path: string
+  paths: string[]
 }
 
 interface Props {
@@ -27,11 +27,12 @@ export function WorkbenchFileDeleteModal({ api, target, currentSession, disabled
 
   return <FileDeleteOperationModal
     api={api}
-    count={1}
+    paths={target.paths}
     onClose={onClose}
     onStart={async () => {
       if (!sessionCurrent) throw new Error(t('files.connectionRequired'))
-      return api.createFileSessionDeleteOperation(target.fileSessionId, target.connectionGeneration, [target.path])
+      if (!fileOperationCapabilities(currentSession).remove) throw new Error(t('files.deletion.unavailable'))
+      return api.createFileSessionDeleteOperation(target.fileSessionId, target.connectionGeneration, target.paths)
     }}
     onFinished={(task) => {
       // 失败或取消也可能已删除部分条目，但不能刷新重连后或切换后的会话。

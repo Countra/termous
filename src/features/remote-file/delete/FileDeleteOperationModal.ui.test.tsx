@@ -27,7 +27,7 @@ function setup() {
   const onStart = vi.fn().mockResolvedValue(running)
   const onFinished = vi.fn()
   const onClose = vi.fn()
-  const view = render(<ConfigProvider theme={{ token: { motion: false } }}><FileDeleteOperationModal count={2} api={api} onStart={onStart} onFinished={onFinished} onClose={onClose} /></ConfigProvider>)
+  const view = render(<ConfigProvider theme={{ token: { motion: false } }}><FileDeleteOperationModal paths={['/work/a', '/work/b']} api={api} onStart={onStart} onFinished={onFinished} onClose={onClose} /></ConfigProvider>)
   return { api, onStart, onFinished, onClose, view }
 }
 

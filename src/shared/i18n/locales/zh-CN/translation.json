@@ -5369,6 +5369,7 @@
       "title": "删除文件",
       "confirmTitle": "删除选中的 {{count}} 个项目？",
       "confirmDescription": "文件和目录将永久删除，无法恢复。",
+      "unavailable": "当前连接不允许删除文件。",
       "waiting": "等待删除",
       "queued": "已选择 {{count}} 项，等待执行",
       "progress": "已删除 {{completed}} 项",
@@ -6314,7 +6315,7 @@
         },
         "files_delete_selection": {
           "name": "删除所选条目",
-          "description": "删除独立文件列表中的当前选择。"
+          "description": "确认后删除当前文件列表中选中的文件或文件夹。"
         },
         "files_editor_save": {
           "name": "保存远程文件",

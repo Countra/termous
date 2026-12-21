@@ -160,11 +160,8 @@ test('文件快捷键通过真实运行时驱动选择和命令合同', () => {
     return 'handled'
   })
   runtime.registerHandler(contextId, 'files.delete_selection', () => {
-    if (!fileActionsEnabled || !state.focusedPath) return 'fallthrough'
-    const selected = state.selectedPaths.includes(state.focusedPath)
-      ? state.selectedPaths
-      : [state.focusedPath]
-    commands.push(`delete:${selected.join(',')}`)
+    if (!fileActionsEnabled || !state.selectedPaths.length) return 'fallthrough'
+    commands.push(`delete:${state.selectedPaths.join(',')}`)
     return 'handled'
   })
 

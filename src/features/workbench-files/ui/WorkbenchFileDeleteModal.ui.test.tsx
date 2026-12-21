@@ -19,7 +19,7 @@ const running: FileOperationTask = {
   created_at: session.started_at,
 }
 
-function setup() {
+function setup(paths = ['/work/tree']) {
   const api = {
     createFileSessionDeleteOperation: vi.fn().mockResolvedValue(running),
     deleteFileSessionFiles: vi.fn(),
@@ -30,7 +30,7 @@ function setup() {
   } as unknown as FileGateway
   const onRefresh = vi.fn()
   const onClose = vi.fn()
-  const target = { fileSessionId: session.id, connectionGeneration: 7, path: '/work/tree' }
+  const target = { fileSessionId: session.id, connectionGeneration: 7, paths }
   const element = (currentSession: FileSession | null = session, disabled = false) => (
     <ConfigProvider theme={{ token: { motion: false } }}>
       <WorkbenchFileDeleteModal api={api} target={target} currentSession={currentSession} disabled={disabled}
@@ -42,6 +42,28 @@ function setup() {
 }
 
 afterEach(() => { vi.useRealTimers() })
+
+it('多选先展示路径，确认后只提交一次批量任务', async () => {
+  const paths = ['/work/tree', '/work/a.txt', '/work/b', '/work/c', '/work/d', '/work/e']
+  const { api } = setup(paths)
+  await waitFor(() => {
+    for (const path of paths.slice(0, 5)) expect(screen.getByText(path)).toBeVisible()
+  })
+  expect(screen.queryByText('/work/e')).toBeNull()
+  fireEvent.click(screen.getByText('2'))
+  expect(screen.getByText('/work/e')).toBeVisible()
+  expect(api.createFileSessionDeleteOperation).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'app.delete' }))
+  await waitFor(() => expect(api.createFileSessionDeleteOperation).toHaveBeenCalledExactlyOnceWith(session.id, 7, paths))
+})
+
+it('确认前撤销删除能力时不提交', async () => {
+  const { api, rerender } = setup()
+  rerender({ ...session, capabilities: ['browse'] })
+  fireEvent.click(screen.getByRole('button', { name: 'app.delete' }))
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('files.deletion.unavailable'))
+  expect(api.createFileSessionDeleteOperation).not.toHaveBeenCalled()
+})
 
 it('工作站确认后创建后台删除任务，长时间运行仍保持进度且不调用同步删除', async () => {
   vi.useFakeTimers()

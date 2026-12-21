@@ -5400,6 +5400,7 @@
       "confirmTitle_one": "Delete {{count}} selected item?",
       "confirmTitle_other": "Delete {{count}} selected items?",
       "confirmDescription": "Files and folders will be permanently deleted.",
+      "unavailable": "This connection does not allow file deletion.",
       "waiting": "Waiting to delete",
       "queued": "{{count}} selected · Waiting to run",
       "progress": "{{completed}} items deleted",
@@ -6348,7 +6349,7 @@
         },
         "files_delete_selection": {
           "name": "Delete selected items",
-          "description": "Deletes the current selection from the standalone file list."
+          "description": "Ask for confirmation before deleting selected files or folders in the current list."
         },
         "files_editor_save": {
           "name": "Save remote file",

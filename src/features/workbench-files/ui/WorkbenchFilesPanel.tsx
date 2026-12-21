@@ -1098,9 +1098,12 @@ function WorkbenchFilesPanelContent({
     setRenameTarget({ entry, fileSessionId: files.fileSession.id, connectionGeneration: files.fileSession.connection_generation ?? 0 })
   }
 
-  const deleteEntry = (entry: RemoteFileEntry) => {
-    if (!files.connected || closing || !files.fileSession || deleteTarget) return
-    setDeleteTarget({ fileSessionId: files.fileSession.id, connectionGeneration: files.fileSession.connection_generation ?? 0, path: entry.path })
+  const confirmDelete = (paths: string[]) => {
+    const source = files.fileSession
+    if (!enabled || directoryNavigationLocked || directoryLoading || deleteTarget || !source || !paths.length
+      || startingMove || moveTask || pastePending || !fileOperationCapabilities(source).remove) return false
+    setDeleteTarget({ fileSessionId: source.id, connectionGeneration: source.connection_generation ?? 0, paths: [...paths] })
+    return true
   }
 
   const copySelection = (mode: RemoteClipboard['mode'], paths: string[]) => {
@@ -1117,6 +1120,7 @@ function WorkbenchFilesPanelContent({
     items: buildRemoteFileActionMenu(entry, t, {
       mountDirectory: directoryMount.available(entry, files.viewState?.selectedPaths ?? []),
       includeAdvancedRename: false,
+      capabilities: files.fileSession?.capabilities,
       systemCopy: systemClipboard.visible,
       systemCopyUnavailable: systemClipboard.available ? undefined : t(systemClipboardReasonKey(systemClipboard.reason)),
     }),
@@ -1211,7 +1215,7 @@ function WorkbenchFilesPanelContent({
         permissions: setPermissionEntry,
         rename: renameEntry,
         advancedRename: openAdvancedRename,
-        delete: deleteEntry,
+        delete: target => confirmDelete([target.path]),
       }
       runRemoteFileAction(entry, String(key), handlers)
     },
@@ -1383,7 +1387,7 @@ function WorkbenchFilesPanelContent({
     api={api}
     target={deleteTarget}
     currentSession={files.fileSession}
-    disabled={closing || session?.kind !== 'ssh' || session.status !== 'connected'}
+    disabled={!enabled || closing || session?.kind !== 'ssh' || session.status !== 'connected'}
     onClose={() => setDeleteTarget(null)}
     onRefresh={() => { void files.loadDirectory(currentPath) }}
   /> : null
@@ -1856,6 +1860,7 @@ function WorkbenchFilesPanelContent({
       <WorkbenchFileList
         fileMove={fileMove}
         onCopySelection={copySelection}
+        onDeleteSelection={confirmDelete}
         onCopyToSystem={systemClipboard.visible
           ? paths => { if (files.fileSession) void systemClipboard.copy(files.fileSession, paths) }
           : undefined}
