@@ -55,6 +55,7 @@ export function resolveEffectiveShortcutBindings(
   return effective.map(entry => {
     if (entry.source !== 'default' || ![
       'app.search.open', 'workflow.preview.refresh', 'files.copy', 'files.cut', 'files.copy_to_system',
+      'terminal.completion.execute',
     ].includes(entry.actionId)) return entry
     const bindings = entry.bindings.filter(chord => !customized.some(other => shortcutScopesOverlap(entry.scope, other.scope)
       && other.bindings.some(value => !getShortcutReservation(other.actionId, value, platform)

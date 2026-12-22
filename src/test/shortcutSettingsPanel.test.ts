@@ -33,7 +33,7 @@ test('快捷键设置行稳定按目录分组并区分默认未绑定与主动�
     [
       ['global', 2],
       ['terminal', 5],
-      ['completion', 5],
+      ['completion', 6],
       ['files', 8],
       ['editor', 2],
       ['workflow', 1],

@@ -32,6 +32,7 @@ test('动作注册表稳定包含已批准的动作、作用域和默认键位',
       ['terminal.completion.previous', 'terminal.completion.visible', ['|ArrowUp']],
       ['terminal.completion.next', 'terminal.completion.visible', ['|ArrowDown']],
       ['terminal.completion.accept', 'terminal.completion.visible', ['|Tab']],
+      ['terminal.completion.execute', 'terminal.completion.visible', ['control|Enter']],
       ['terminal.ai_completion.open', 'terminal.active', ['primary+shift|KeyA']],
       ['terminal.search.open', 'terminal.active', []],
       ['terminal.select_all', 'terminal.active', []],
@@ -151,6 +152,24 @@ test('稀疏覆盖区分继承默认、显式解绑和恢复默认', () => {
 
   const index = compileShortcutIndex(disabled, 'win32')
   assert.equal(index.byChord.has('control+shift|KeyH'), false)
+})
+
+test('补全执行不能绑定到日常输入和编辑键，已自定义的填入组合优先', () => {
+  const action = 'terminal.completion.execute'
+  for (const chord of [
+    createShortcutChord('KeyA', 'a'),
+    createShortcutChord('KeyA', 'A', ['shift']),
+    createShortcutChord('Space', ' '),
+    createShortcutChord('Backspace', 'Backspace'),
+  ]) {
+    assert.equal(getShortcutReservation(action, chord, 'win32')?.id, 'terminal_execution')
+  }
+  assert.equal(getShortcutReservation(action, createShortcutChord('F6', 'F6'), 'win32'), null)
+  const custom = setShortcutBindingOverride({}, 'terminal.completion.accept', [
+    createShortcutChord('Enter', 'Enter', ['control']),
+  ])
+  const index = compileShortcutIndex(custom, 'win32')
+  assert.deepEqual(index.byChord.get('control|Enter')?.map(entry => entry.actionId), ['terminal.completion.accept'])
 })
 
 test('保留键覆盖固定入口与各上下文原生交互，同时放行批准默认键', () => {

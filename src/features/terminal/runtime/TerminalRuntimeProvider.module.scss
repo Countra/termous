@@ -54,6 +54,19 @@
   background-color: var(--terminal-active-bg);
 }
 
+// 保留 xterm 原有的拖拽热区，只收窄滑块的可见部分。
+.pane :global(.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider) {
+  box-sizing: border-box;
+  border: solid transparent;
+  border-width: 2px 5px;
+  border-radius: 7px;
+  background-clip: padding-box;
+}
+
+.pane :global(.xterm .xterm-scrollable-element > .scrollbar.vertical:hover > .slider) {
+  border-inline-width: 4px;
+}
+
 .pane :global(.xterm-find-result-decoration) {
   border-radius: 2px;
   outline-offset: -1px;

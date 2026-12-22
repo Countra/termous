@@ -319,11 +319,14 @@ describe('AI 面板打开期间的终端自动焦点', () => {
 describe('终端补全确认键', () => {
   it.each([
     { name: 'Tab 填入候选后缀', key: 'Tab', candidate: 'git status', handled: true, sent: [' status'] },
+    { name: 'Ctrl+Enter 一次填入后缀并执行', key: 'Enter', ctrlKey: true, candidate: 'git status', handled: true, sent: [' status\r'] },
+    { name: 'Ctrl+Enter 完整匹配时只提交一次', key: 'Enter', ctrlKey: true, candidate: 'git', handled: true, sent: ['\r'] },
+    { name: '无候选时 Ctrl+Enter 交给终端', key: 'Enter', ctrlKey: true, candidate: null, handled: false, sent: ['\r'] },
     { name: 'Enter 执行当前输入', key: 'Enter', candidate: 'git status', handled: false, sent: ['\r'] },
     { name: '空结果时 Tab 交给 Shell', key: 'Tab', candidate: null, handled: false, sent: ['\t'] },
     { name: 'Tab 接受完全匹配的候选时保持原输入', key: 'Tab', candidate: 'git', handled: true, sent: [] },
     { name: '备用屏幕切换期间 Tab 交给终端程序', key: 'Tab', candidate: 'git status', alternate: true, handled: false, sent: ['\t'] },
-  ])('$name', async ({ key, candidate, alternate, handled, sent }) => {
+  ])('$name', async ({ key, ctrlKey, candidate, alternate, handled, sent }) => {
     vi.useFakeTimers()
     const runtimeRef = createRef<TerminalRuntimeContextValue>()
     const query = vi.fn<TerminalGateway['querySessionCompletions']>(async (_id, request) => ({
@@ -360,7 +363,7 @@ describe('终端补全确认键', () => {
       if (alternate) terminalMock.buffer!.active.type = 'alternate'
       transportMock.sendInput.mockClear()
       const press = (type: 'keydown' | 'keyup', repeat = false) => {
-        const event = new KeyboardEvent(type, { key, code: key, repeat, cancelable: true })
+        const event = new KeyboardEvent(type, { key, code: key, ctrlKey, repeat, cancelable: true })
         const forwarded = terminalMock.keyHandler!(event)
         // 模拟 xterm 将未被接管的按键翻译成 PTY 输入。
         if (forwarded && type === 'keydown') terminalMock.onData!(key === 'Enter' ? '\r' : '\t')

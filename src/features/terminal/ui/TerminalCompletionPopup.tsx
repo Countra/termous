@@ -59,7 +59,8 @@ export function TerminalCompletionPopup({
     shortcutLabels.get('terminal.completion.next')?.[0],
   ].filter((value, index, values): value is string => Boolean(value) && values.indexOf(value) === index)
   const acceptShortcut = shortcutLabels.get('terminal.completion.accept')?.[0]
-  const showShortcutFooter = navigationShortcuts.length > 0 || Boolean(acceptShortcut) || Boolean(onOpenAi)
+  const executeShortcut = shortcutLabels.get('terminal.completion.execute')?.[0]
+  const showShortcutFooter = navigationShortcuts.length > 0 || Boolean(acceptShortcut || executeShortcut || onOpenAi)
   const popupRef = useRef<HTMLDivElement>(null)
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -206,7 +207,7 @@ export function TerminalCompletionPopup({
             <Sparkles size={12} aria-hidden="true" />{t('terminal.aiCompletion.title')}
           </button> : null}
           {navigationShortcuts.length > 0 ? (
-            <span className={styles['terminal-completion-shortcut']}>
+            <span className={`${styles['terminal-completion-shortcut']} ${styles.navigation}`}>
               <kbd>{navigationShortcuts.join(' / ')}</kbd>
               <span>{t('terminal.completion.shortcuts.navigate')}</span>
             </span>
@@ -215,6 +216,12 @@ export function TerminalCompletionPopup({
             <span className={styles['terminal-completion-shortcut']}>
               <kbd>{acceptShortcut}</kbd>
               <span>{t('terminal.completion.shortcuts.select')}</span>
+            </span>
+          ) : null}
+          {executeShortcut ? (
+            <span className={styles['terminal-completion-shortcut']}>
+              <kbd>{executeShortcut}</kbd>
+              <span>{t('terminal.completion.shortcuts.execute')}</span>
             </span>
           ) : null}
         </div>

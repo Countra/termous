@@ -61,6 +61,9 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('terminal.completion.accept', 'completion', 'terminal.completion.visible', [
     chord('Tab', 'Tab'),
   ]),
+  action('terminal.completion.execute', 'completion', 'terminal.completion.visible', [
+    chord('Enter', 'Enter', ['control']),
+  ]),
   action('terminal.ai_completion.open', 'completion', 'terminal.active', [
     chord('KeyA', 'A', ['primary', 'shift']),
   ]),

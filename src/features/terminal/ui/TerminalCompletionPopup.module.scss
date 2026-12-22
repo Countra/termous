@@ -24,6 +24,7 @@
 
 .terminal-completion-popup.has-shortcut-footer {
   grid-template-rows: minmax(0, 1fr) 29px;
+  container-type: inline-size;
 }
 
 .terminal-completion-options {
@@ -51,9 +52,22 @@
 .terminal-completion-shortcut {
   display: inline-flex;
   min-width: 0;
+  overflow: hidden;
   align-items: center;
   gap: 4px;
   white-space: nowrap;
+}
+
+@container (width < 340px) {
+  .terminal-completion-shortcuts .navigation {
+    display: none;
+  }
+}
+
+@container (width < 260px) {
+  .terminal-completion-shortcut > span {
+    display: none;
+  }
 }
 
 .ai-entry {

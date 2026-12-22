@@ -3812,7 +3812,8 @@
       "inputUncertain": "The current command line cannot be tracked reliably. Press Ctrl+C to return to a new prompt, then retype the command.",
       "shortcuts": {
         "navigate": "Navigate",
-        "select": "Select"
+        "select": "Insert",
+        "execute": "Insert & run"
       },
       "status": {
         "reconnect_required": "Smart completion was updated and requires a reconnect",
@@ -6307,6 +6308,10 @@
           "name": "Accept completion suggestion",
           "description": "Accepts the current suggestion. A non-exact match is inserted without running the command."
         },
+        "terminal_completion_execute": {
+          "name": "Insert and run",
+          "description": "Insert the selected suggestion and run the entire command line."
+        },
         "terminal_ai_completion_open": {
           "name": "Open AI command completion",
           "description": "Describe a task in the current terminal and generate a command with the default AI model."
@@ -6435,6 +6440,7 @@
         "file_selection": "Space toggles the selection state of file items.",
         "terminal_search": "Enter and Shift+Enter are reserved by terminal search and input flows.",
         "terminal_interrupt": "Without a terminal selection, Ctrl+C must continue to send a remote interrupt.",
+        "terminal_execution": "To prevent accidental execution, use a shortcut with Ctrl, Alt or Meta, or a function key from F1 to F24.",
         "code_editor": "This shortcut is reserved by the remote text editor."
       }
     },

@@ -353,6 +353,7 @@ test('快捷键动作目录、作用域和管理交互拥有完整双语文案',
     'file_selection',
     'terminal_search',
     'terminal_interrupt',
+    'terminal_execution',
     'code_editor',
   ]) {
     assertBilingualString(`settings.shortcuts.reserved.${reason}`)

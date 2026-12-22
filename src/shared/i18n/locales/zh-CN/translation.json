@@ -3804,7 +3804,8 @@
       "inputUncertain": "当前命令行状态无法确认。请按 Ctrl+C 返回新的提示符，再重新输入命令。",
       "shortcuts": {
         "navigate": "切换",
-        "select": "选择"
+        "select": "填入",
+        "execute": "填入并执行"
       },
       "status": {
         "reconnect_required": "智能补全组件已更新，重新连接后生效",
@@ -6270,8 +6271,12 @@
           "description": "智能补全打开时切换到下一个候选。"
         },
         "terminal_completion_accept": {
-          "name": "接受补全候选",
+          "name": "填入补全候选",
           "description": "确认当前候选；非完整匹配只插入内容，不直接执行命令。"
+        },
+        "terminal_completion_execute": {
+          "name": "填入并执行",
+          "description": "填入当前选中的候选并执行整行命令。"
         },
         "terminal_ai_completion_open": {
           "name": "打开 AI 命令补全",
@@ -6401,6 +6406,7 @@
         "file_selection": "Space 用于切换文件条目的选择状态。",
         "terminal_search": "Enter 与 Shift+Enter 由终端查找和输入流程保留。",
         "terminal_interrupt": "终端没有选区时，Ctrl+C 必须继续发送远端中断。",
+        "terminal_execution": "为避免误执行，请使用含 Ctrl、Alt 或 Meta 的组合键，或选用 F1 至 F24。",
         "code_editor": "该组合由远程文本编辑器保留。"
       }
     },
