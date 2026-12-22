@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button, Modal } from 'antd'
 import { desktopStartupCapability, type DesktopChallenge } from '@termous/remote-protocol/desktop'
 import { isTransientRemoteReadError, RemoteError, type RemoteClient, type Session } from '#entities/remote-control'
@@ -22,8 +22,10 @@ export function DesktopRouteWait({ client, session, changed, copy, zh, container
   const { id, generation, hostKeyChallengeId } = session
   const [challenge, setChallenge] = useState<DesktopChallenge>()
   const [error, setError] = useState('')
-  useEffect(() => {
-    onFailureChange(!!error)
+  // 仅在失败期间覆盖工具栏的连接状态，重试或切换验证请求时在绘制前恢复。
+  useLayoutEffect(() => {
+    if (!error) return
+    onFailureChange(true)
     return () => onFailureChange(false)
   }, [error, onFailureChange])
   const [submitting, setSubmitting] = useState(false)
