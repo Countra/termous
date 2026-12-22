@@ -11,6 +11,7 @@ import { PanelToggleButton } from './PanelToggleButton'
 export interface FeatureSidePanelTab<Key extends string> {
   key: Key
   label: ReactNode
+  tourAnchor?: string
   icon: ReactNode
   children: ReactNode
   forceRender?: boolean
@@ -102,6 +103,7 @@ export function FeatureSidePanel<Key extends string>({
                   activeKey === item.key ? `${styles['is-active']} is-active` : '',
                 ].filter(Boolean).join(' ')}
                 aria-label={String(item.label)}
+                data-tour={item.tourAnchor}
                 icon={item.icon}
                 onClick={() => {
                   onActiveKeyChange(item.key)
@@ -129,7 +131,7 @@ export function FeatureSidePanel<Key extends string>({
           onChange={(key) => onActiveKeyChange(key as Key)}
           items={tabs.map((item) => ({
             key: item.key,
-            label: item.label,
+            label: item.tourAnchor ? <span data-tour={item.tourAnchor}>{item.label}</span> : item.label,
             children: item.children,
             forceRender: item.forceRender,
           }))}

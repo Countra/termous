@@ -60,7 +60,7 @@ export function PreviewStepButton({ step, settings, disabled, localKeyboard, exe
     : localKeyboard && kind.startsWith('keyboard.') ? 'desktopWorkflow.previewStep.localKeyboard' : 'desktopWorkflow.previewStep.hint')
   return <>
     <Tooltip title={hint}>
-      <Button type="default" size="small" icon={<Play size={14} aria-hidden />} aria-label={title}
+      <Button data-tour="automation-trial" type="default" size="small" icon={<Play size={14} aria-hidden />} aria-label={title}
         disabled={blocked} loading={running} onClick={click}>{title}</Button>
     </Tooltip>
     {prompt && <Modal open width={420} title={title} okText={title} onCancel={() => setPrompt(undefined)}

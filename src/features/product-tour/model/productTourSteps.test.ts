@@ -14,12 +14,12 @@ test('专题引导使用独立内容版本', () => {
   assert.equal(PRODUCT_TOUR_VERSION, 8)
   const permanent = [productTourBasics, ...productTourFeatureTopics]
   assert.deepEqual(Object.fromEntries(permanent.map(({ id, version }) => [id, version])), {
-    basics: 8, connections: 8, commands: 1, files: 6, notes: 1, desktop: 8, automation: 7,
-    agent: 7, codingAgent: 2, extensions: 7, cloud: 7, remote: 8, sharing: 1, tools: 8,
+    basics: 8, connections: 8, workstation: 1, commands: 1, files: 7, notes: 1, desktop: 9, automation: 8,
+    agent: 7, codingAgent: 2, extensions: 7, cloud: 7, remote: 9, sharing: 2, tools: 8,
   })
   const counts = {
-    basics: 13, connections: 11, commands: 5, files: 10, notes: 4, desktop: 8, automation: 10,
-    agent: 11, codingAgent: 5, extensions: 6, cloud: 6, remote: 6, sharing: 4, tools: 8,
+    basics: 13, connections: 11, workstation: 6, commands: 5, files: 11, notes: 4, desktop: 8, automation: 12,
+    agent: 11, codingAgent: 5, extensions: 6, cloud: 6, remote: 8, sharing: 4, tools: 8,
   }
   for (const [id, count] of Object.entries(counts)) {
     assert.equal(permanent.find(topic => topic.id === id)?.steps.length, count, id)
@@ -124,7 +124,11 @@ test('专题步骤唯一、完整且不允许在讲解期间触发业务操作',
 test('新功能速览复用专题步骤，不依赖编程智能体或自动打开业务编辑器', () => {
   const highlights = buildProductTourSteps(translate, 'highlights')
   assert.ok(Number.isSafeInteger(productTourHighlights.version) && productTourHighlights.version > 0)
-  assert.ok(highlights.length > 0)
+  assert.deepEqual(highlights.map(step => step.id), [
+    'terminalCompletion', 'workbenchFiles', 'workbenchNotes', 'commandConsole', 'deviceSharing', 'fileDelivery',
+    'hostEnvironments', 'mountDevelopment', 'remoteAutomation', 'remoteViewing', 'automationSource', 'automationTrial',
+    'automationVersions', 'settingsUpdates',
+  ])
   const details = new Set<string>(productTourFeatureTopics.flatMap(topic => [...topic.steps]))
   for (const step of highlights) {
     assert.ok(details.has(step.id), step.id)

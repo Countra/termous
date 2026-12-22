@@ -70,12 +70,14 @@ export function WorkbenchDetailsPanel({
         },
         {
           key: 'files',
+          tourAnchor: 'workbench-files',
           label: t('workbench.detailsTabs.files'),
           icon: <FolderOpen size={17} aria-hidden="true" />,
           children: panels.files,
         },
         {
           key: 'notes',
+          tourAnchor: 'workbench-notes',
           label: t('notes.title'),
           icon: <NotebookPen size={17} aria-hidden="true" />,
           children: panels.notes,

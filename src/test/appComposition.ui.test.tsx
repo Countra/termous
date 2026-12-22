@@ -513,7 +513,7 @@ vi.mock('#pages/files', () => ({
               {anchor}
             </button>
           ))}
-          <div data-tour="files-mount-directory" onContextMenu={() => void testState.action()} />
+          <div data-tour="files-mount-directory" data-shortcut-adapter="files-page" onContextMenu={() => void testState.action()} />
         </> : null}
       </div>
     )
@@ -1421,7 +1421,7 @@ describe('应用运行时组合合同', () => {
     render(<App />)
     const filesSteps = buildProductTourSteps((key) => key).filter((step) => step.route === 'files')
     expect(filesSteps.map((step) => step.id)).toEqual([
-      'files', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers', 'filesMountDirectory',
+      'files', 'filesBookmarks', 'filesLocalDirectory', 'filesTransfers', 'filesClipboard', 'filesMountDirectory',
     ])
 
     act(() => testState.productTourProps?.onSessionChange?.(true))
@@ -1474,6 +1474,25 @@ describe('应用运行时组合合同', () => {
     await act(async () => { expect(await testState.productTourProps?.onPrepareStep(notifications, signal)).toBe(true) })
     expect(screen.queryByTestId('account-auth-dialog')).not.toBeInTheDocument()
     expect(screen.getByTestId('workbench').closest('[data-provider="app-shell"]')).toHaveAttribute('data-content-inert', 'false')
+    expect(testState.action).not.toHaveBeenCalled()
+  })
+
+  it('未登录时往返速览的远控授权与观看步骤，正确切换引导弹层和工作站', async () => {
+    testState.apiReady = true
+    render(<App />)
+    act(() => testState.productTourProps?.onSessionChange?.(true))
+    const steps = buildProductTourSteps(key => key, 'highlights')
+    const signal = new AbortController().signal
+    for (const id of ['remoteAutomation', 'remoteViewing', 'remoteAutomation', 'remoteViewing']) {
+      const step = steps.find(candidate => candidate.id === id)!
+      await act(async () => { expect(await testState.productTourProps?.onPrepareStep(step, signal)).toBe(true) })
+      if (id === 'remoteAutomation') {
+        expect(screen.getByTestId('account-auth-dialog')).toHaveAttribute('data-guided', 'true')
+      } else {
+        expect(screen.queryByTestId('account-auth-dialog')).not.toBeInTheDocument()
+        expect(screen.getByTestId('workbench').closest('[data-provider="app-shell"]')).toHaveAttribute('data-content-inert', 'false')
+      }
+    }
     expect(testState.action).not.toHaveBeenCalled()
   })
 

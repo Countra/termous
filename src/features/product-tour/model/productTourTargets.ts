@@ -5,7 +5,12 @@ export function findProductTourTarget(selector: string): HTMLElement | undefined
     if (element.closest('[hidden], [inert], [aria-hidden="true"], [aria-disabled="true"]') || element.matches(':disabled')) return false
     const style = window.getComputedStyle(element)
     const rect = element.getBoundingClientRect()
-    return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0
+    if (style.display === 'none' || style.visibility === 'hidden' || rect.width <= 0 || rect.height <= 0) return false
+    // 工作站的标签栏通过平移隐藏溢出项，离屏标签仍保留尺寸。回退到侧栏，避免切换用户的活动页签。
+    const viewport = element.closest('[data-tour="workbench-tools"] .ant-tabs-nav-wrap')
+    if (!viewport) return true
+    const bounds = viewport.getBoundingClientRect()
+    return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1
   })
 }
 

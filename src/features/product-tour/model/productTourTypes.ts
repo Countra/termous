@@ -14,6 +14,7 @@ export type ProductTourStepId =
   | 'workbench'
   | 'workbenchStatus'
   | 'workbenchTools'
+  | 'terminalCompletion' | 'workbenchFiles' | 'workbenchNotes'
   | 'commandConsole'
   | 'commandEnvironment'
   | 'files'
@@ -21,6 +22,7 @@ export type ProductTourStepId =
   | 'filesLocalDirectory'
   | 'filesTransfers'
   | 'filesMountDirectory'
+  | 'filesClipboard'
   | 'mounts'
   | 'mountDevelopment'
   | 'mountsRuntime'
@@ -38,6 +40,7 @@ export type ProductTourStepId =
   | 'finish'
   | 'desktop' | 'desktopConnect' | 'desktopTools' | 'desktopFiles' | 'desktopPresentation' | 'desktopQuality' | 'settingsDesktop'
   | 'automationEntry' | 'automationLibrary' | 'automationEditor' | 'automationChain' | 'automationPreview' | 'automationAnalysis'
+  | 'automationSource' | 'automationTrial'
   | 'automationExchange' | 'automationVersions' | 'automationHistory' | 'automationWindow'
   | 'settingsModels' | 'agent' | 'agentContext' | 'agentEnvironment' | 'agentApproval' | 'agentWindow' | 'agentHostDesktop' | 'agentWorkspace' | 'agentExtensions'
   | 'extensionsMcp' | 'extensionsInstallation' | 'extensionsSkills' | 'extensionsSearch' | 'settingsNetwork'
@@ -45,6 +48,7 @@ export type ProductTourStepId =
   | 'codingAgent' | 'codingAgentSessions' | 'codingAgentMessages' | 'codingAgentReceipts' | 'codingAgentCrossDevice'
   | 'account' | 'cloudSync' | 'cloudDeviceName' | 'cloudSecurity' | 'cloudSessions' | 'notifications'
   | 'remoteDevices' | 'remotePermissions' | 'remoteConnections' | 'localConnections'
+  | 'remoteViewing' | 'remoteAutomation'
   | 'deviceSharing' | 'fileDelivery' | 'transferDirectory'
 
 type ProductTourRoute =

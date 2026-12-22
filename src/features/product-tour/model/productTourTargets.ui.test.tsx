@@ -36,6 +36,28 @@ it.each(['hidden', 'inert', 'aria-hidden', 'disabled', 'aria-disabled'] as const
   expect(resolveProductTourTarget(step)).toEqual({ element: detail, description: step.description })
 })
 
+it.each([
+  ['workbenchFiles', 'workbench-tools', 'workbench-files'],
+  ['workbenchNotes', 'workbench-tools', 'workbench-notes'],
+  ['automationSource', 'automation-workspace', 'automation-source'],
+  ['automationTrial', 'automation-workspace', 'automation-trial'],
+  ['remoteAutomation', 'account-workspace', 'remote-access'],
+])('%s 在入口缺失、隐藏或禁用时只讲解外层区域', (id, parent, anchor) => {
+  const item = buildProductTourSteps(key => key, 'highlights').find(candidate => candidate.id === id)!
+  const panel = document.querySelector('section')!
+  panel.dataset.tour = parent
+  const button = panel.querySelector('button')!
+  button.dataset.tour = anchor
+  expect(resolveProductTourTarget(item)).toEqual({ element: button, description: item.description })
+  button.disabled = true
+  expect(resolveProductTourTarget(item)).toEqual({ element: panel, description: item.fallbackDescription })
+  button.disabled = false
+  button.hidden = true
+  expect(resolveProductTourTarget(item).element).toBe(panel)
+  button.remove()
+  expect(resolveProductTourTarget(item).element).toBe(panel)
+})
+
 it('排除缓存页签与不可见父级，所有目标不可用时居中说明', () => {
   const workspace = document.querySelector('section')!
   workspace.setAttribute('aria-hidden', 'true')

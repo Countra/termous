@@ -4,6 +4,17 @@ const notes = '[data-tour="notes-workspace"]'
 const coding = '[data-tour="coding-agent-workspace"]'
 
 export const productTourWorkspaceSteps: ProductTourStepBlueprint[] = [
+  { id: 'terminalCompletion', route: 'workbench', element: '[data-tour="workbench-terminal"]', side: 'bottom', align: 'start' },
+  {
+    id: 'workbenchFiles', route: 'workbench',
+    element: '[data-tour="workbench-tools"] [data-tour="workbench-files"]', fallbackElement: '[data-tour="workbench-tools"]',
+    side: 'left', align: 'start',
+  },
+  {
+    id: 'workbenchNotes', route: 'workbench',
+    element: '[data-tour="workbench-tools"] [data-tour="workbench-notes"]', fallbackElement: '[data-tour="workbench-tools"]',
+    side: 'left', align: 'start',
+  },
   { id: 'globalSearch', element: '[data-tour="global-search"]', side: 'bottom', align: 'end' },
   {
     id: 'hostEnvironments', route: 'hosts', preparation: 'hostCatalog',
@@ -17,6 +28,10 @@ export const productTourWorkspaceSteps: ProductTourStepBlueprint[] = [
     id: 'commandEnvironment', route: 'workbench',
     element: '[data-tour="command-environment"]', fallbackElement: '[data-tour="command-console"]',
     side: 'top', align: 'start',
+  },
+  {
+    id: 'filesClipboard', route: 'files',
+    element: '[data-tour="files-workspace"] [data-shortcut-adapter="files-page"]', fallbackElement: '[data-tour="files-workspace"]',
   },
   {
     id: 'filesMountDirectory', route: 'files',

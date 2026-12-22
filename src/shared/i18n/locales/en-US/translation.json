@@ -7964,6 +7964,20 @@
         "title": "Switch terminal sessions",
         "description": "Switch between local terminals and SSH sessions with the tabs. Type in the terminal or open the Command console at the bottom right to see results by target."
       },
+      "terminalCompletion": {
+        "title": "Insert or run a command",
+        "description": "In a supported SSH shell, press Ctrl+J for suggestions and ↑ or ↓ to choose one. By default, Tab inserts it and Ctrl+Enter inserts it and runs the entire line. Esc dismisses suggestions."
+      },
+      "workbenchFiles": {
+        "title": "Move and copy remote files",
+        "description": "Drag files or folders to a folder or a parent breadcrumb to move them. Copies in the same folder get numbered names. File shortcuts require list focus. Delete asks for confirmation.",
+        "fallbackDescription": "Connect over SSH and open Files on the right. Drag items to a folder or a parent breadcrumb to move them. Copies pasted in the same folder get numbered names."
+      },
+      "workbenchNotes": {
+        "title": "Save a forward in a session note",
+        "description": "In a note, choose Insert → Temporary port forward. Keep the current SSH profile or choose another. Save the note, then confirm the forward in reading mode to start it.",
+        "fallbackDescription": "Connect over SSH and open Notes on the right. Insert a temporary port forward and check the selected SSH profile, listening port and destination before saving."
+      },
       "workbenchStatus": {
         "title": "Check session status",
         "description": "Once connected, the status bar shows the target, connection duration and terminal size. Select the session on the left for connection details, including any metrics hidden in a narrow window."
@@ -7989,6 +8003,11 @@
         "title": "Mount just one directory",
         "description": "Right-click a folder or the empty area of the file list and choose Mount this directory. The mount is temporary by default. Save the configuration to reuse it later.",
         "fallbackDescription": "Open a file connection that supports mounting. Right-click a folder or the empty area of its file list and choose Mount this directory. Use it temporarily or save the configuration."
+      },
+      "filesClipboard": {
+        "title": "Choose the right clipboard",
+        "description": "Focus the file list. By default, Ctrl+C copies, Ctrl+X cuts and Ctrl+V pastes. Use Ctrl+Shift+C to copy to the system clipboard. On macOS use ⌘ instead of Ctrl.",
+        "fallbackDescription": "Select items in the file list in Files or the SSH workspace. Copying to the system clipboard depends on platform and connection support."
       },
       "filesBookmarks": {
         "title": "Bookmark remote paths",
@@ -8069,7 +8088,7 @@
       },
       "desktopConnect": {
         "title": "Connect and switch desktops",
-        "description": "Connect opens the desktop connection page; the session bar’s + lists saved profiles. Switch between session tabs to change desktops."
+        "description": "Use Connect or + to open a desktop. Switch sessions with the tabs. If another login takes over RDP or the host ends it, automatic retries stop. Reconnect manually if needed."
       },
       "desktopTools": {
         "title": "Find desktop tools and retained sessions",
@@ -8107,9 +8126,19 @@
         "fallbackDescription": "Open a workflow and expand the execution chain to arrange its steps. Select a target window in a window group before using window controls."
       },
       "automationPreview": {
-        "title": "Set parameters from the screen",
-        "description": "Refresh the screenshot and pick a point or region to set coordinates, templates and areas. Zoom preserves the original coordinates. Run step acts on the desktop, so verify the target first.",
-        "fallbackDescription": "Open a workflow and select an available desktop to capture its screen and choose points or regions."
+        "title": "Set step parameters on the image",
+        "description": "Refresh the screenshot, then pick a point or draw a region for coordinates, templates or areas. Zooming keeps the original coordinates.",
+        "fallbackDescription": "Open a workflow and select an available desktop to capture an image, pick a point or draw a region."
+      },
+      "automationSource": {
+        "title": "Find a screen source",
+        "description": "Filter by display, window or session, or search by name or protocol. For a window group, choose the window in the group itself.",
+        "fallbackDescription": "Open a workflow and filter sources above the preview. Search for a window by name or enter RDP or VNC to find a session."
+      },
+      "automationTrial": {
+        "title": "Test a single step",
+        "description": "Run step acts on the real target and refreshes the preview. Review any takeover prompt. If control is held, release it manually or wait for automatic release after 3 idle minutes.",
+        "fallbackDescription": "Select a supported step and wait for the preview. Running it affects the real target and may interrupt another operator. You can release control afterwards."
       },
       "automationHistory": {
         "title": "Execution history",
@@ -8117,9 +8146,9 @@
         "fallbackDescription": "Execution history contains step states and diagnostics. If the workspace is detached, view it in its separate window."
       },
       "automationWindow": {
-        "title": "Detach automation",
-        "description": "Open automation in a separate window while keeping workflows and execution state. Focus that window or return it to the main app at any time.",
-        "fallbackDescription": "The desktop app supports a separate automation window. Use the placeholder to focus it or bring it back when already detached."
+        "title": "Open automation separately",
+        "description": "The main window returns to Remote Desktop. Continue editing and running workflows in the separate window or move the workspace back.",
+        "fallbackDescription": "If automation is already open separately, use the placeholder to focus that window or move it back."
       },
       "settingsModels": {
         "title": "Configure model providers",
@@ -8222,26 +8251,35 @@
         "fallbackDescription": "Sign in, trust this device and connect to an online device with remote control enabled. The right panel of an authorized SSH session shows system information, monitoring and processes."
       },
       "remotePermissions": {
-        "title": "Choose what others can access",
-        "description": "On the target computer, open Manage access, review permissions and turn on Allow remote control. Choose Custom for selected SSH connections, files and desktops.",
-        "fallbackDescription": "Sign in to the same account on the target computer and authorize it. Go to Account → Devices → Manage access and turn on Allow remote control."
+        "title": "Allow remote control",
+        "description": "On the target computer, open Manage access, choose resources and enable remote control. On macOS, viewing requires screen recording permission. Keyboard and mouse input also require Accessibility.",
+        "fallbackDescription": "Sign in to the same account and trust the target computer. Open Account → Devices → Manage access on that computer to enable remote control."
       },
       "localConnections": {
         "title": "Manage local connections",
         "description": "Use Manage local connections to configure services on this device. Check the remote access scope separately. Adding a connection does not grant custom access to it.",
         "fallbackDescription": "Once trusted, open Manage local connections in Devices to configure services on this device and review remote permissions."
       },
+      "remoteAutomation": {
+        "title": "Allow remote desktop automation",
+        "description": "Under Manage access, grant permission to run or manage workflows. Full control includes management. Grant access to the target desktop too, then open Desktop automation in the remote workspace.",
+        "fallbackDescription": "On the target computer, grant access to automation and the target desktop under Account → Devices. Open Desktop automation after connecting to run or edit workflows as permitted."
+      },
+      "remoteViewing": {
+        "title": "View a display or a window",
+        "description": "Open Device desktop to watch the first available display or switch to a single window. Take control when needed. Display and quality adjusts scaling and quality for this session."
+      },
       "remoteConnections": {
         "title": "Connect from the top bar",
-        "description": "Open Remote connections and choose an online device under Online devices. Switch to Current connections to return to an open remote workspace or disconnect."
+        "description": "Choose a device in Remote connections → Online devices. If Connect is disabled, check the hint beside it. Use Current connections to return to the workspace or disconnect."
       },
       "deviceSharing": {
         "title": "Share text or files",
         "description": "In Sharing, choose New share, select trusted devices and set an expiry. Recipients can collect files under Received while the sender is online. Stop sharing under My shares."
       },
       "fileDelivery": {
-        "title": "Send files directly",
-        "description": "When both devices support File delivery, open it in the remote workspace or select the device’s delivery icon under Remote connections → Current connections. Either side can send files. They save automatically in the receiver’s transfer folder."
+        "title": "Drag or paste files to send",
+        "description": "If both devices support File delivery, open it in the remote workspace or from Current connections. Drop or paste files, check the destination and send. Files are saved automatically."
       },
       "transferDirectory": {
         "title": "Choose where files arrive",
@@ -8330,7 +8368,11 @@
       },
       "highlights": {
         "title": "What’s new",
-        "description": "SSH presets, file delivery, mounts and workflows"
+        "description": "SSH shortcuts, sharing, transfers and remote automation"
+      },
+      "workstation": {
+        "title": "SSH workspace",
+        "description": "Suggestions, file moves, note forwards and session tools"
       },
       "connections": {
         "title": "Hosts & connections",
@@ -8369,8 +8411,8 @@
         "description": "Device trust, sign-in sessions, encrypted sync and backups"
       },
       "remote": {
-        "title": "Device remote control",
-        "description": "Access, local services and SSH monitoring"
+        "title": "Remote control",
+        "description": "Access, device desktops, automation and SSH monitoring"
       },
       "sharing": {
         "title": "Sharing & file delivery",

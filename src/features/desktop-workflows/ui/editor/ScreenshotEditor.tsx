@@ -335,7 +335,7 @@ export function ScreenshotEditor({ remote, hostSources = [], slot: externalSlot,
   const restoreLabel = t('desktopWorkflow.kinds.window_restore')
   const canvasKey = [url, step?.id, activeSlot, selectionMode, ocrEditing].join(':')
   return <section data-tour="automation-preview" data-analysis={!!currentOCR} className={styles['screen-panel']} aria-label={t('desktopWorkflow.screen')}>
-    <header className={styles['screen-toolbar']}>
+    <header className={styles['screen-toolbar']} data-tour="automation-source">
       {headerStart || <Monitor size={16} className={styles['screen-icon']} aria-hidden />}
       {fixedWindow ? <span className={styles['session-select']} title={host?.host.title}>{host?.host.title || t(host ? 'desktopWorkflow.elements.untitledWindow' : 'desktopWorkflow.windows.pickFirst')}</span>
         : <WorkflowSourceSelect className={styles['session-select']} allowClear target={desktopTarget} onSelect={onTargetChange}

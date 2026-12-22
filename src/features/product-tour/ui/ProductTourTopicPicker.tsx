@@ -9,6 +9,7 @@ import { productTourBasics, productTourFeatureTopics, type ProductTourTopicId } 
 import styles from './ProductTourTopicPicker.module.scss'
 
 const icons = {
+  workstation: Laptop,
   connections: Network, commands: SquareTerminal, files: FolderOpen, notes: NotebookPen, desktop: Monitor,
   automation: Workflow, agent: Bot, codingAgent: CodeXml, extensions: Puzzle, cloud: Cloud, remote: Laptop, sharing: Share2, tools: Wrench,
 }

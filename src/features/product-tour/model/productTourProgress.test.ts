@@ -37,6 +37,7 @@ test('内容更新仅影响对应专题的完成标记，旧用户不会重复�
   storage.setItem('termous.ui.productTour.topic.basics', '7')
   storage.setItem('termous.ui.productTour.topic.files', '5')
   storage.setItem('termous.ui.productTour.topic.notes', '1')
+  storage.setItem('termous.ui.productTour.topic.highlights', '1')
   const progress = createProductTourProgress(() => storage)
   assert.equal(progress.shouldOfferBasics(), false)
   assert.equal(hasCompletedCurrentProductTour(progress.forTopic('basics'), getProductTourTopic('basics').version), false)
