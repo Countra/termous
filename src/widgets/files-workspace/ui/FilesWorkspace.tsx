@@ -2004,10 +2004,11 @@ function FilesWorkspaceContent({
   }
 
   const confirmDelete = (paths = selectedPaths) => {
-    if (!activeFileSessionId || !fileActionsEnabled || paths.length === 0 || !operationCapabilities.remove) {
-      return
+    if (!activeFileSessionId || !fileActionsEnabled || paths.length === 0 || !operationCapabilities.remove || deleteSource) {
+      return false
     }
     setDeleteSource({ fileSessionId: activeFileSessionId, generation: activeFileSessionConnectionGeneration, paths: [...paths] })
+    return true
   }
 
   const pickFiles = async () => {
@@ -2024,9 +2025,9 @@ function FilesWorkspaceContent({
     await uploadLocalPaths('picker', paths ?? [])
   }
 
-  const copySelected = (mode: 'copy' | 'cut') => {
-    if (selectedPaths.length === 0 || !activeFileSession || !fileActionsEnabled || (mode === 'cut' ? !operationCapabilities.rename : !operationCapabilities.transfer)) {
-      return
+  const copySelected = (mode: 'copy' | 'cut', paths = selectedPaths) => {
+    if (paths.length === 0 || !activeFileSession || !fileActionsEnabled || (mode === 'cut' ? !operationCapabilities.rename : !operationCapabilities.transfer)) {
+      return 'fallthrough' as const
     }
     setRemoteClipboard({
       systemStamp: captureFileClipboard(),
@@ -2034,9 +2035,10 @@ function FilesWorkspaceContent({
       fileSessionId: activeFileSession.id,
       hostId: activeFileSession.host_id,
       connectionGeneration: activeFileSession.connection_generation ?? 0,
-      paths: selectedPaths,
+      paths,
     })
     notification.success({ title: mode === 'cut' ? t('files.cutReady') : t('files.copyReady'), duration: 2 })
+    return 'handled' as const
   }
 
   const enterEntry = (entry: RemoteFileEntry) => {
@@ -2744,15 +2746,17 @@ function FilesWorkspaceContent({
     workspaceViewState.focusedPath,
   ])
 
-  const copyToSystem = () => {
-    const paths = selectedPaths.length ? selectedPaths : workspaceViewState.focusedPath ? [workspaceViewState.focusedPath] : []
+  const copySelection = (mode: 'copy' | 'cut' | 'system') => {
+    const paths = selectedPaths.length ? selectedPaths : activeEntry ? [activeEntry.path] : []
+    if (mode !== 'system') return copySelected(mode, paths)
     if (!systemClipboard.available || !activeFileSession || !fileActionsEnabled || !paths.length) return 'fallthrough' as const
     void systemClipboard.copy(activeFileSession, paths)
     return 'handled' as const
   }
   const filesShortcutStateRef = useRef({
+    loading,
     pasteFromClipboard,
-    copyToSystem,
+    copySelection,
     fileActionsEnabled,
     entries,
     focusedPath: workspaceViewState.focusedPath,
@@ -2764,8 +2768,9 @@ function FilesWorkspaceContent({
     confirmDelete,
   })
   filesShortcutStateRef.current = {
+    loading,
     pasteFromClipboard,
-    copyToSystem,
+    copySelection,
     fileActionsEnabled,
     entries,
     focusedPath: workspaceViewState.focusedPath,
@@ -2802,7 +2807,9 @@ function FilesWorkspaceContent({
     }
     const disposeHandlers = [
       shortcutRuntime.registerHandler(filesShortcutContextId, 'files.paste', () => { void filesShortcutStateRef.current.pasteFromClipboard(); return 'handled' }),
-      ...(systemClipboard.visible ? [shortcutRuntime.registerHandler(filesShortcutContextId, 'files.copy_to_system', () => filesShortcutStateRef.current.copyToSystem())] : []),
+      shortcutRuntime.registerHandler(filesShortcutContextId, 'files.copy', () => filesShortcutStateRef.current.copySelection('copy')),
+      shortcutRuntime.registerHandler(filesShortcutContextId, 'files.cut', () => filesShortcutStateRef.current.copySelection('cut')),
+      ...(systemClipboard.visible ? [shortcutRuntime.registerHandler(filesShortcutContextId, 'files.copy_to_system', () => filesShortcutStateRef.current.copySelection('system'))] : []),
       shortcutRuntime.registerHandler(filesShortcutContextId, 'files.select_all', () => {
         const current = filesShortcutStateRef.current
         const entry = focusedEntry()
@@ -2833,14 +2840,10 @@ function FilesWorkspaceContent({
       }),
       shortcutRuntime.registerHandler(filesShortcutContextId, 'files.delete_selection', () => {
         const current = filesShortcutStateRef.current
-        const entry = focusedEntry()
-        if (!current.fileActionsEnabled || !entry) return 'fallthrough'
-        current.confirmDelete(
-          current.selectedPaths.includes(entry.path)
-            ? current.selectedPaths
-            : [entry.path],
-        )
-        return 'handled'
+        if (current.loading || !current.selectedPaths.length || document.activeElement instanceof HTMLInputElement) return 'fallthrough'
+        const visible = new Set(current.orderedEntryPaths)
+        if (!current.selectedPaths.every(path => visible.has(path))) return 'fallthrough'
+        return current.confirmDelete(current.selectedPaths) ? 'handled' : 'fallthrough'
       }),
     ]
     return () => {
@@ -2854,8 +2857,10 @@ function FilesWorkspaceContent({
       return
     }
     const target = event.target
+    const selectionCheckbox = target instanceof HTMLInputElement && target.type === 'checkbox'
+      && target.closest('.ant-table-selection-column')
     if (
-      target instanceof Element
+      !selectionCheckbox && target instanceof Element
       && target.closest(
         'button, input, textarea, select, a, .ant-table-thead, [contenteditable="true"], [role="checkbox"], [role="columnheader"], [role="menuitem"], [role="separator"]',
       )
@@ -2866,12 +2871,18 @@ function FilesWorkspaceContent({
       const result = shortcutRuntime.dispatch(event.nativeEvent, {
         adapterId: 'files-page',
         contextIds: [filesShortcutContextId],
+        requiredBindingScope: selectionCheckbox ? 'files.list' : undefined,
         editable: false,
       })
       if (result.result === 'handled' || result.result === 'blocked') {
         event.preventDefault()
         event.stopPropagation()
       }
+    }
+    // 勾选多行后焦点仍在复选框，保留原生空格选择，不触发打开、重命名或删除。
+    if (selectionCheckbox) {
+      if (event.key !== ' ' && event.key !== 'Enter' && (event.ctrlKey || event.metaKey)) dispatchFileShortcut()
+      return
     }
     // 粘贴等目录级操作不依赖文件行；空目录也必须进入统一快捷键分发。
     if (entries.length === 0) {
@@ -3591,7 +3602,7 @@ function FilesWorkspaceContent({
                     title={systemClipboard.available ? undefined : t(systemClipboardReasonKey(systemClipboard.reason))}
                     disabled={!systemClipboard.available || systemClipboard.cancelling || !fileActionsEnabled || systemClipboard.state.phase === 'preparing'}
                     icon={<Copy size={15} />}
-                    onClick={copyToSystem}
+                    onClick={() => copySelection('system')}
                   >
                     {t('files.systemClipboard.copy')}
                   </Button>
@@ -4288,10 +4299,11 @@ function FilesWorkspaceContent({
         </div>
       ) : null}
       <UploadConflictDialog {...uploadConflictDecision.dialogProps} />
-      {deleteSource ? <FileDeleteOperationModal api={api} count={deleteSource.paths.length} onClose={() => setDeleteSource(null)} onStart={async () => {
-        if (!isCurrentFileListingAvailable(deleteSource.fileSessionId, deleteSource.generation)) {
+      {deleteSource ? <FileDeleteOperationModal api={api} paths={deleteSource.paths} onClose={() => setDeleteSource(null)} onStart={async () => {
+        if (activeFileSessionId !== deleteSource.fileSessionId || !isCurrentFileListingAvailable(deleteSource.fileSessionId, deleteSource.generation)) {
           throw new Error(t('files.connectionRequired'))
         }
+        if (!operationCapabilities.remove) throw new Error(t('files.deletion.unavailable'))
         return api.createFileSessionDeleteOperation(deleteSource.fileSessionId, deleteSource.generation, deleteSource.paths)
       }} onFinished={(task) => {
         const session = fileSessionsRef.current.find((item) => item.id === task.file_session_id)

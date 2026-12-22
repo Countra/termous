@@ -27,17 +27,17 @@ export interface WorkflowWorkspaceProps {
   shortcutSettings?: ShortcutSettings
   onDirtyChange: (dirty: boolean) => void; onViewDesktop: (session: string) => void | Promise<void>
   onReturnToPage?: () => Promise<boolean>; onDetachedChange?: (detached: boolean) => void
+  onWindowReady?: () => void
   active?: boolean; guided?: boolean
   guideView?: { key: number; workflowView?: 'scripts' | 'runs' }
 }
 
 export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, onOpenAnalysisSettings, sessions, activeSessionId, profiles, headerActions, appearance, shortcutSettings,
-  onDirtyChange, onViewDesktop, onReturnToPage, onDetachedChange, active = true, guided, guideView }: WorkflowWorkspaceProps) {
+  onDirtyChange, onViewDesktop, onReturnToPage, onDetachedChange, onWindowReady, active = true, guided, guideView }: WorkflowWorkspaceProps) {
   const { t, i18n } = useTranslation()
   const root = useRef<HTMLDivElement>(null)
   const placeholder = useRef<HTMLElement>(null)
   const data = useWorkflowData(gateway)
-  const hostSources = useWorkflowHostSources(gateway, active)
   const { reload, scripts, runs, loading, error: dataError } = data
   const controller = useMemo(() => new WorkflowController(gateway, exchangeGateway, getTermousBridge()?.workflowFiles), [gateway, exchangeGateway])
   const model = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot)
@@ -58,11 +58,14 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
   const windowState = useDetachedOwner(identity, {
     snapshot: () => publisher.snapshot(), command: packet => adapter.handle(packet), retainResponse: packet => adapter.retainResponse(packet),
     prepare: async () => { await waitComposition(); await controller.settleMedia(); adapter.inputSequence = 0 },
-    returned: () => {}, finishReturn: () => finishDetachedMotion(placeholder.current),
+    opened: () => { adapter.previews.offer('detached'); onWindowReady?.() },
+    returned: () => adapter.previews.offer('embedded'), finishReturn: () => finishDetachedMotion(placeholder.current),
     navigate: () => onReturnToPage?.() ?? Promise.resolve(true), cancelFeedback: () => {},
   }, environment, true)
   const detached = windowState.phase === 'detached' || windowState.phase === 'returning'
   const background = windowState.phase !== 'embedded'
+  // 主页面切回桌面后，独立窗口仍通过宿主获取画面来源。
+  const { sources: hostSources, status: hostSourceStatus } = useWorkflowHostSources(gateway, active || background)
   const handledGuideView = useRef<number | null>(null)
   useEffect(() => {
     if (!guideView || handledGuideView.current === guideView.key) return
@@ -87,11 +90,11 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
     controller.onRuntimeSettings = async () => { await reveal(); await onOpenAnalysisSettings?.() }
     controller.reload = () => { void reload() }; controller.onViewDesktop = async id => { await reveal(); await onViewDesktop(id) }
     // 独立窗口只接收选择目标所需的摘要，不传递连接配置、凭据或媒体票据。
-    controller.configure({ activeSessionId, hostSources,
+    controller.configure({ activeSessionId, hostSources, hostSourceStatus,
       sessions: sessions.map(({ id, host_name, profile_name, protocol, connection_generation, status }) => ({ id, host_name, profile_name, protocol, connection_generation, status })),
       profiles: profiles.map(({ id, name, protocol }) => ({ id, name, protocol })),
     }, { scripts, runs, loading, dataError: dataError ? workflowFailure(dataError) : undefined })
-  }, [controller, hostSources, sessions, activeSessionId, profiles, onViewDesktop, scripts, runs, loading, dataError, reload, reveal, aiRuntimeGateway, onOpenAnalysisSettings])
+  }, [controller, hostSources, hostSourceStatus, sessions, activeSessionId, profiles, onViewDesktop, scripts, runs, loading, dataError, reload, reveal, aiRuntimeGateway, onOpenAnalysisSettings])
   useEffect(() => { controller.execution.selectReport(model.state.selectedRun, model.state.view === 'runs') }, [controller, model.state.selectedRun, model.state.view, data.revision])
   useLayoutEffect(() => {
     if (!background) { publisher.clear(); return }
@@ -102,11 +105,13 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
   })
   useEffect(() => {
     if (background) return
+    adapter.previews.cancel('detached')
     void adapter.media.reset().catch(() => { console.warn('[termous:workflow] 独立窗口截图观察清理失败，将由预览租约回收') })
   }, [adapter, background])
   useEffect(() => {
     controller.activate()
     return () => {
+      adapter.previews.cancel()
       controller.dispose()
       void adapter.media.reset().catch(() => { console.warn('[termous:workflow] 独立窗口截图观察清理失败，将由预览租约回收') })
     }
@@ -116,7 +121,7 @@ export function WorkflowWorkspace({ gateway, exchangeGateway, aiRuntimeGateway, 
       action={<Button size="small" onClick={() => { if (background) void windowState.focus(); else void windowState.open(root.current) }}>{t(background ? 'desktopWorkflow.window.focus' : 'app.retry')}</Button>} />}
     {(!detached || windowState.restoring) && <div className={styles.content} data-motion={windowState.restoring ? 'restoring' : undefined}
       inert={windowState.restoring || windowState.phase === 'opening' && windowState.frozen}>
-      <WorkflowWorkspaceView model={model} gateway={controller.media} headerActions={headerActions} onMediaTask={controller.trackMediaTask} active={active && !background} guided={guided}
+      <WorkflowWorkspaceView model={model} gateway={adapter.embedded} headerActions={headerActions} onMediaTask={controller.trackMediaTask} active={active && !background} guided={guided}
         windowAction={windowState.available ? <DetachedWindowButton data-tour="automation-window" label={t('desktopWorkflow.window.open')} busy={windowState.phase === 'opening'} onClick={() => void windowState.open(root.current)} /> : undefined} />
     </div>}
     {detached && <DetachedWindowPlaceholder ref={placeholder} capture={windowState.capture} busy={windowState.phase === 'returning'} restoring={windowState.restoring} headerActions={headerActions}

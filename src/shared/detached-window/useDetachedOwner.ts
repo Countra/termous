@@ -9,6 +9,7 @@ export interface DetachedHostAdapter {
   snapshot: () => unknown
   command: (packet: DetachedPacket) => Promise<unknown>
   prepare: () => Promise<void>
+  opened?: () => void
   returned: (presentation: unknown) => void
   finishReturn?: () => Promise<void>
   navigate: () => Promise<boolean>
@@ -87,6 +88,7 @@ export function useDetachedOwner(identity: DetachedIdentity, adapter: DetachedHo
         setLifecycle('detached')
         bridge.send({ connection, kind: 'appearance', payload: current.current.appearance })
         bridge.send({ connection, kind: 'ready' })
+        current.current.adapter.opened?.()
         return
       }
       peer.accept(packet, async request => {

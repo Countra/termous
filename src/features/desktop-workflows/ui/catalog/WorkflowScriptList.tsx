@@ -1,5 +1,5 @@
 import { Tooltip } from 'antd'
-import { Bot, ChevronRight, LoaderCircle, Workflow } from 'lucide-react'
+import { Bot, ChevronRight, LoaderCircle, Monitor, Workflow } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
 import type { Script } from '#entities/desktop-workflow'
 import { termousPopupProps } from '#shared/ui'
@@ -56,7 +56,8 @@ export function WorkflowScriptList({ scripts, selected, pendingID, busy, preview
       const current = selected === script.id
       const pending = pendingID === script.id
       const open = !pending && preview.open?.id === script.id
-      const Icon = (script.creator?.origin ?? script.origin) === 'mcp' ? Bot : Workflow
+      const origin = script.creator?.origin ?? script.origin
+      const Icon = origin === 'mcp' ? Bot : origin === 'remote' ? Monitor : Workflow
       const version = `v${script.revision}`
       const summary = script.tags?.join(' · ') || script.description.trim() || version
 

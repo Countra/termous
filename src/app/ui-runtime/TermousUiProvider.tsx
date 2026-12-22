@@ -7,7 +7,6 @@ import 'antd/dist/reset.css'
 import { i18n, type Language } from '#shared/i18n'
 import { createAntdTheme, type ThemeMode } from '#shared/theme'
 import { DisclosureIcon, termousNotificationClassNames, termousPopconfirmProps, termousPopupProps } from '#shared/ui'
-import styles from './TermousUiProvider.module.scss'
 
 interface TermousUiProviderProps {
   children: ReactNode
@@ -29,9 +28,7 @@ const collapseConfig: Pick<CollapseProps, 'expandIcon'> = {
   expandIcon: ({ isActive }) => <DisclosureIcon expanded={!!isActive} />,
 }
 
-const modalConfig = { classNames: { container: styles['overlay-panel'] } }
 const drawerConfig = {
-  classNames: { section: styles['overlay-panel'] },
   styles: { wrapper: { boxShadow: 'var(--shadow-soft)' } },
 }
 
@@ -57,7 +54,6 @@ export function TermousUiProvider({ children, language, theme }: TermousUiProvid
       theme={antdTheme}
       button={{ autoInsertSpace: false }}
       collapse={collapseConfig}
-      modal={modalConfig}
       drawer={drawerConfig}
       dropdown={dropdownConfig}
       menu={nestedPopupConfig}

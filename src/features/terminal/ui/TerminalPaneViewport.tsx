@@ -155,7 +155,8 @@ export function TerminalPaneViewport({
     aiCompletionEnabled
     || shortcutLabels.get('terminal.completion.previous')?.length
     || shortcutLabels.get('terminal.completion.next')?.length
-    || shortcutLabels.get('terminal.completion.accept')?.length,
+    || shortcutLabels.get('terminal.completion.accept')?.length
+    || shortcutLabels.get('terminal.completion.execute')?.length,
   )
   const completionPopupId = `terminal-completion-${paneId}`
   const completion = useSessionCompletionSnapshot(sessionId)

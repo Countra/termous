@@ -424,6 +424,12 @@
   outline: none;
 }
 
+.workbench-files-crumb:not(:disabled)[data-move-target] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
 .workbench-files-crumb.is-current {
   color: var(--text-primary);
   font-weight: 600;

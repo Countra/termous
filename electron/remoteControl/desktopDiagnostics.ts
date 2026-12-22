@@ -13,7 +13,7 @@ export class DesktopDiagnosticLog {
     if (now - this.windowStarted >= 60_000) {
       this.windowStarted = now; this.progress = 0; this.terminal = 0
     }
-    if (value.event === 'failed' || value.event === 'connected') {
+    if (value.event === 'failed' || value.event === 'connected' || value.event === 'viewing') {
       if (this.terminal++ >= 24) return
     } else if (this.progress++ >= 240) return
     return value

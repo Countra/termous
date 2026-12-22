@@ -4,7 +4,7 @@ import styles from './DesktopPresentationControls.module.scss'
 
 export function DesktopQualityField({ label, description, children }: {
   label: string
-  description?: string
+  description?: ReactNode
   children(attributes: { id: string; 'aria-describedby'?: string }): ReactNode
 }) {
   const id = useId()

@@ -88,6 +88,14 @@ export function getShortcutReservation(
     if (matches(resolved, 'KeyC', ['control'])) {
       return reserve('terminal_interrupt')
     }
+    // 候选会在输入时自动出现，普通打字、退格或移动光标不能直接提交命令。
+    if (
+      actionId === 'terminal.completion.execute'
+      && hasOnlyOptionalShift(resolved)
+      && !/^F(?:[1-9]|1\d|2[0-4])$/.test(resolved.code)
+    ) {
+      return reserve('terminal_execution')
+    }
   }
 
   if (

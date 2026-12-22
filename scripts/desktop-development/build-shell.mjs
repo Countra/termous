@@ -2,11 +2,13 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
+import { macSigning } from '../build/macos-signing.mjs'
 
 const require = createRequire(import.meta.url)
 
 export async function buildDevelopmentShell(webRoot, stage, version) {
   const identity = identities.development
+  const signing = macSigning('development')
   const { build, Platform, Arch } = require('electron-builder')
   const platform = { win32: Platform.WINDOWS, darwin: Platform.MAC, linux: Platform.LINUX }[process.platform]
   if (!platform) throw new Error('当前平台不支持桌面开发壳')
@@ -17,7 +19,8 @@ export async function buildDevelopmentShell(webRoot, stage, version) {
     directories: { app: path.join(stage, 'app'), output: path.join(stage, 'output'), buildResources: path.join(webRoot, identity.iconDirectory) },
     files: ['package.json', 'bootstrap.mjs'], extraResources: [{ from: path.join(webRoot, identity.iconDirectory, 'icon.png'), to: 'icon.png' }],
     win: { icon: path.join(webRoot, identity.iconDirectory, 'icon.ico') },
-    mac: { icon: path.join(webRoot, identity.iconDirectory, 'icon.icns'), identity: null, notarize: false },
+    afterPack: signing.afterPack,
+    mac: { ...signing.mac, icon: path.join(webRoot, identity.iconDirectory, 'icon.icns') },
     linux: { icon: path.join(webRoot, identity.iconDirectory, 'icon.png'), syncDesktopName: true },
   } })
 }

@@ -48,8 +48,8 @@ export interface Parameter {
   sensitive?: boolean; default?: string | number | boolean
 }
 export interface Definition { schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7; parameters: Parameter[]; steps: Step[] }
-export interface Author { origin: 'app' | 'mcp'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' }
-export interface Script { origin?: 'app' | 'mcp'; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
+export interface Author { origin: 'app' | 'mcp' | 'remote'; client_id?: string; client_name?: string; client_source?: 'external' | 'builtin_agent' | 'remote' }
+export interface Script { origin?: Author['origin']; creator?: Author; id: string; name: string; description: string; tags: string[]; revision: number; created_at: string; updated_at: string }
 export interface Version { author?: Author; name?: string; description?: string; tags?: string[]; script_id: string; number: number; definition: Definition; created_at: string }
 export interface VersionSummary { number: number; author: Author; name: string; created_at: string; protected: boolean }
 export interface VersionHistory {
@@ -63,11 +63,19 @@ export interface VersionHistory {
 export interface SaveInput { expected_revision: number; name: string; description: string; tags: string[]; definition: Definition }
 export interface Diagnostic { step_id?: string; field: string; code: string }
 export interface Asset { id: string; run_id?: string; sha256: string; width: number; height: number; size: number; created_at: string }
+export interface WorkflowChallenge {
+  id: string
+  kind: 'handoff' | 'unlock' | 'ssh_certificate' | 'certificate' | 'credentials' | 'vnc_credentials' | 'vnc_verification'
+  fields?: ('username' | 'password' | 'target')[]
+  fingerprint?: string; target?: string; expires_at?: string; revision: number
+}
 export interface Run {
+  control_revision?: number
+  pending?: WorkflowChallenge
   target?: HostDesktopTarget
   window_targets?: { scope_id: string; scope_name?: string; target: HostDesktopTarget; rule?: WindowRule; mode: 'window_read' | 'window_write' | 'window_observe' | 'window_control' }[]
   window_scope_id?: string
-	 origin?: 'app' | 'mcp'; initiator?: Author
+  origin?: Author['origin']; initiator?: Author
   id: string; script_id: string; version: number; name: string; state: string; phase: string
   mode?: 'window_read' | 'window_write' | 'window_observe' | 'window_control'
   session_id?: string; target_name?: string; protocol?: string; step_id?: string
@@ -84,13 +92,16 @@ export interface StepResult {
 }
 interface WindowPresentation { state?: 'normal' | 'maximized' | 'minimized' | ''; foreground: boolean }
 export interface StartInput {
+  interactive?: boolean
   target?: HostDesktopTarget
   window_targets?: WorkflowWindowTarget[]
   script_id: string; version: number; request_id: string; session_id?: string; connection_generation?: number
   profile_id?: string; keep_connection?: boolean; takeover: boolean; debug: boolean
   parameters: Record<string, string | number | boolean>
 }
+export type PreviewCommand = PreviewStepInput | { client_request_id: string; release: string }
 export interface PreviewStepInput {
+  confirmation?: string
   client_request_id: string
   schema_version: number
   step: Step
@@ -98,7 +109,10 @@ export interface PreviewStepInput {
   values?: StartInput['parameters']
 }
 export interface PreviewStepResult {
-  state: 'accepted' | 'not_dispatched' | 'uncertain'
+  state: 'accepted' | 'not_dispatched' | 'uncertain' | 'awaiting_confirmation' | 'released'
+  confirmation?: string
+  impact?: 'viewer' | 'control'
+  hold_ms?: number
   error_code?: string
   cleanup_error?: string
 }
@@ -106,10 +120,11 @@ export interface Candidate extends Region { score: number; scale: number }
 export interface Located { capture: { metadata: DesktopSnapshotMetadata }; result: { state: string; candidates: Candidate[] }; image: Blob }
 
 export interface WorkflowGateway extends AnalysisGateway {
+  remote?: { manage: boolean; receipt(id: string): Promise<Run> }
   elements?: WorkflowElementGateway
   list(signal?: AbortSignal): Promise<Script[]>
   get(id: string, signal?: AbortSignal): Promise<{ script: Script; version: Version }>
-  save(id: string | undefined, input: SaveInput): Promise<Script>
+  save(id: string | undefined, input: SaveInput, operationID?: string): Promise<Script>
   remove(id: string, revision: number): Promise<void>
   versionHistory(id: string, before?: number, signal?: AbortSignal): Promise<VersionHistory>
   version(id: string, number: number, signal?: AbortSignal): Promise<Version>
@@ -122,7 +137,7 @@ export interface WorkflowGateway extends AnalysisGateway {
   openPreview(session: string, generation: number, target?: HostDesktopTarget): Promise<Preview>
   closePreview(id: string): Promise<void>
   restorePreviewWindow?(id: string, signal?: AbortSignal): Promise<void>
-  executePreviewStep?(id: string, input: PreviewStepInput, signal?: AbortSignal): Promise<PreviewStepResult>
+  executePreviewStep?(id: string, input: PreviewCommand, signal?: AbortSignal): Promise<PreviewStepResult>
   capture(id: string, signal?: AbortSignal, windowScene?: boolean): Promise<Snapshot>
   windowPoint?(id: string, screenshot: string, point: Point & { window_anchor?: WindowAnchor }, signal?: AbortSignal): Promise<Target>
   match(id: string, target: ImageTarget, signal?: AbortSignal): Promise<Located>
@@ -133,6 +148,6 @@ export interface WorkflowGateway extends AnalysisGateway {
   run(id: string, signal?: AbortSignal): Promise<{ run: Run; steps: StepResult[] }>
   runDefinition(id: string, signal?: AbortSignal): Promise<Definition>
   start(input: StartInput): Promise<Run>
-  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel'): Promise<Run>
+  control(id: string, requestID: string, action: 'pause' | 'resume' | 'step' | 'cancel' | 'handoff'): Promise<Run>
   eventsURL(): string
 }

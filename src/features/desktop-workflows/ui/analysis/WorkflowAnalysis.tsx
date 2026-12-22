@@ -10,7 +10,8 @@ import type { Snapshot, Step } from '#entities/desktop-workflow'
 import { findStep, editStep } from '../../model/steps'
 import { stepOCR } from '../../model/ocr'
 import { analysisError } from '../../model/messages'
-import { isTargetAvailable, sessionTarget } from '../../model/target'
+import { isTargetAvailable } from '../../model/target'
+import { WorkflowSourceSelect } from '../shared/WorkflowSourceSelect'
 import type { ImageSlot } from '../../model/images'
 import type { WorkflowMediaGateway, WorkflowSurfaceModel } from '../../model/workspace/types'
 import { useAnalysisRuntime } from '../../model/analysis/useAnalysisRuntime'
@@ -25,10 +26,10 @@ import { workflowDefinitionForEdit } from '../../model/elements/steps'
 const initial: AnalysisPresentation = { open: false, layer: 'elements', filter: {}, history: false }
 type Context = { editingID: string; step: Step; slot: ImageSlot; target: string }
 export interface AnalysisTransfer { editingID: string; stepID: string; slot: ImageSlot; snapshot: Snapshot }
-export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMediaTask, onApplied, scopedWindow }: {
+export function WorkflowAnalysis({ remote, elementsOnly, model, gateway, slot, active, guided, onMediaTask, onApplied, scopedWindow }: {
   model: WorkflowSurfaceModel; gateway: WorkflowMediaGateway; slot: ImageSlot; active: boolean; guided: boolean
   onMediaTask: (task: Promise<unknown>) => void; onApplied: (value: AnalysisTransfer) => void
-  scopedWindow?: boolean
+  scopedWindow?: boolean; remote?: boolean; elementsOnly?: boolean
 }) {
   const { t } = useTranslation(); const { modal, message } = App.useApp()
   const feedbackKey = useId()
@@ -37,12 +38,13 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     // 已销毁的消息可能仍在退出动画中，新一轮提示使用新的键。
     message.destroy(`${feedbackKey}:${feedbackRevision.current++}`)
   }, [message, feedbackKey])
-  const runtime = useAnalysisRuntime(gateway, active && !guided)
+  const runtime = useAnalysisRuntime(gateway, active && !guided && !remote)
   const presentation = model.state.presentation.analysis ?? initial
   const state = useMemo(() => ({ ...presentation, filter: analysisMinimumFilter(presentation.filter) }), [presentation])
   const session = useRef<AnalysisSession | undefined>(undefined)
   const [busy, setBusy] = useState(false)
-  const [tab, setTab] = useState<'analysis' | 'elements'>('analysis')
+  const [tab, setTab] = useState<'analysis' | 'elements'>(elementsOnly ? 'elements' : 'analysis')
+  const title = t(elementsOnly ? 'desktopWorkflow.elements.title' : 'desktopWorkflow.analysisWorkspace.title')
   const [applying, setApplying] = useState(false)
   const cancelPending = useRef(false)
   const [expired, setExpired] = useState(false)
@@ -96,7 +98,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     latest.current = { ...current, state: next }
     current.model.actions.presentation({ analysis: next })
   }, [])
-  const query = useVisibleQuery(`${state.id}:${revision}`, signal => gateway.getAnalysis(state.id!, signal), state.open && active && !!state.id, value => !analysisTerminal(value.state))
+  const query = useVisibleQuery(`${state.id}:${revision}`, signal => gateway.getAnalysis(state.id!, signal), !elementsOnly && state.open && active && !!state.id, value => !analysisTerminal(value.state))
   const record = query.data?.id === state.id ? query.data : undefined
   useAnalysisError(state.open && active ? query.error ?? record?.error : undefined, reportError, query.error ? query.reload : undefined)
   useEffect(() => {
@@ -106,7 +108,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
   }, [record?.id, record?.action_expires_at])
   const open = () => {
     closing.current = false
-    setTab('analysis')
+    setTab(elementsOnly ? 'elements' : 'analysis')
     const draft = model.state.draft; const step = findStep(draft?.definition.steps ?? [], model.state.selected)
     context.current = !scopedWindow && draft && step && model.state.view === 'scripts' ? { editingID: draft.editingID, step: structuredClone(step), slot, target: targetKey } : undefined
     setPanel(undefined); setCrop(undefined); change({ open: true })
@@ -189,9 +191,9 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
     } })
   }
   return <>
-    <span data-tour="automation-analysis"><Button size="small" type="text" icon={<ScanSearch size={15} />} onClick={open} disabled={guided}>{t('desktopWorkflow.analysisWorkspace.title')}</Button></span>
+    <span data-tour="automation-analysis"><Button size="small" type="text" icon={<ScanSearch size={15} />} onClick={open} disabled={guided}>{title}</Button></span>
     <Modal open={state.open && active} width="min(1600px, calc(100vw - 48px))" centered footer={null} title={<div className={styles.title}>
-      <span>{t('desktopWorkflow.analysisWorkspace.title')}</span>
+      <span>{title}</span>
       {tab === 'analysis' && validContext && <Tooltip title={applicationHint()}><div className={styles.apply}>
         <Button size="small" disabled={busy || !eligible || !validContext.step.kind.startsWith('pointer.')} onClick={() => void apply('point')}>{t('desktopWorkflow.analysis.usePoint')}</Button>
         <Button size="small" disabled={busy || !eligible} onClick={() => void apply('template')}>{t('desktopWorkflow.analysis.useTemplate')}</Button>
@@ -199,7 +201,7 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
       </div></Tooltip>}
     </div>}
       classNames={{ container: styles.dialog, body: styles.body, header: styles.header }} onCancel={close} mask={{ closable: false }} destroyOnHidden closable={!applying} keyboard={!applying}>
-      {state.open && active && gateway.elements && <div className={styles.tabs}>
+      {!elementsOnly && state.open && active && gateway.elements && <div className={styles.tabs}>
         <Segmented<'analysis' | 'elements'> aria-label={t('desktopWorkflow.analysisWorkspace.title')}
           value={tab} disabled={applying} onChange={setTab}
           options={[{ value: 'analysis', label: t('desktopWorkflow.analysisWorkspace.title') }, { value: 'elements', label: t('desktopWorkflow.elements.title') }]} />
@@ -207,13 +209,13 @@ export function WorkflowAnalysis({ model, gateway, slot, active, guided, onMedia
       {state.open && active && tab === 'elements' && gateway.elements && <WorkflowElementPanel gateway={gateway.elements} />}
       {state.open && active && tab === 'analysis' && <>
         <div className={styles.toolbar}>
-          <Select className={styles.sessions} aria-label={t('desktopWorkflow.selectSession')} placeholder={t('desktopWorkflow.selectSession')} value={model.target.host ? hostDesktopTargetKey(model.target.host) : model.target.mode === 'session' ? model.target.id : undefined} disabled={busy}
-            options={[...(model.environment.hostSources ?? []).map(source => ({ value: hostDesktopTargetKey(source.target), label: `${t('hostDesktop.localDesktop')} · ${source.name}` })), ...model.environment.sessions.filter(s => s.connection_generation > 0 && !['failed', 'stopping'].includes(s.status)).map(s => ({ value: s.id, label: [s.host_name, s.profile_name].filter(Boolean).join(' · ') || s.id }))]}
-            onChange={id => { const source = model.environment.hostSources?.find(source => hostDesktopTargetKey(source.target) === id); model.actions.target(source ? { mode: 'host', id, host: source.target } : sessionTarget(model.environment.sessions, id)) }} />
+          <WorkflowSourceSelect className={styles.sessions} showSessionHost target={model.target} onSelect={model.actions.target} disabled={busy}
+            hostSources={model.environment.hostSources} hostSourceStatus={model.environment.hostSourceStatus}
+            sessions={model.environment.sessions} sessionStatus={model.environment.sessionStatus} />
           <Select className={styles.mode} value={mode} allowClear disabled={busy} placeholder={t('desktopWorkflow.analysisWorkspace.settingsMode')} aria-label={t('settings.screenAnalysis.mode')}
             options={(['combined', 'detector', 'ocr'] as const).map(value => ({ value, label: t(`settings.screenAnalysis.modes.${value}`) }))} onChange={setMode} />
           <Button type="primary" icon={<ScanSearch size={15} />} loading={busy} disabled={!isTargetAvailable(model.target, model.environment.sessions, [], model.environment.hostSources) || !!record && !analysisTerminal(record.state)} onClick={() => void analyze()}>{t('desktopWorkflow.analysisWorkspace.analyze')}</Button>
-          <div className={styles.spacer} /><AnalysisRuntimeStatusView gateway={gateway} state={runtime} onError={reportError} />
+          <div className={styles.spacer} />{!remote && <AnalysisRuntimeStatusView gateway={gateway} state={runtime} onError={reportError} />}
           <Dropdown trigger={['click']} placement="bottomRight" classNames={{ root: contextActionMenuPopupClassName }} menu={{ rootClassName: contextActionMenuPopupClassName, items: [
             { key: 'parameters', icon: <RotateCw size={14} />, label: t('analysisCenter.reanalyze'), disabled: busy || !record?.sha256 || !analysisTerminal(record.state) },
             { key: 'export', icon: <Download size={14} />, label: t('desktopWorkflow.analysisWorkspace.export'), disabled: !record?.sha256 },

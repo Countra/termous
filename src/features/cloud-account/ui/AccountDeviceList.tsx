@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Table, Tag, Tooltip } from 'antd'
-import { Laptop, RefreshCw, ShieldMinus, Trash2 } from 'lucide-react'
+import { Clock3, Laptop, RefreshCw, ShieldCheck, ShieldMinus, ShieldOff, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { CloudDevice, CloudManagedDevice, CloudStatus } from '#common/contracts'
 import { DevicePlatformIcon, type CloudGateway } from '#entities/cloud'
@@ -21,6 +21,14 @@ interface Props {
   renderDeviceActions?(device: CloudDevice): ReactNode
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
   onRemove(device: CloudManagedDevice, action: 'revoke' | 'delete', trigger: HTMLElement): void
+}
+
+export function DeviceTrustStatus({ status }: { status: CloudDevice['status'] }) {
+  const { t } = useTranslation()
+  const Icon = status === 'active' ? ShieldCheck : status === 'pending' ? Clock3 : ShieldOff
+  return <span className={styles['device-trust']} data-status={status}>
+    <Icon size={13} aria-hidden="true" />{t(`cloud.deviceStates.${status}`)}
+  </span>
 }
 
 export function AccountDeviceList({
@@ -84,7 +92,7 @@ export function AccountDeviceList({
                   {local && 'user_id' in device
                     ? <AccountDeviceName api={api} generation={status.generation} device={device} busy={busy} run={run} onChanged={registered.load} />
                     : <Tooltip title={device.name}><strong>{device.name}</strong></Tooltip>}
-                  {local && <Tag className={`${styles['status-tag']} ${styles['local-device']}`}>{t('cloud.localDevice')}</Tag>}
+                  {local && <Tag className={styles['local-device']}>{t('cloud.localDevice')}</Tag>}
                 </div>
                 <small><Tooltip title={device.id}><span className={styles.identifier}>{device.id}</span></Tooltip></small>
               </div>
@@ -93,7 +101,7 @@ export function AccountDeviceList({
         },
         {
           title: t('cloud.deviceColumns.authorization'), key: 'status', width: 104,
-          render: (_, device) => <Tag className={styles['status-tag']} color={device.status === 'active' ? 'success' : device.status === 'pending' ? 'warning' : undefined}>{t(`cloud.deviceStates.${device.status}`)}</Tag>,
+          render: (_, device) => <DeviceTrustStatus status={device.status} />,
         },
         {
           title: t('cloud.deviceColumns.created'), key: 'created', width: 136,
@@ -105,18 +113,20 @@ export function AccountDeviceList({
         },
         {
           // 自动表格布局保留操作所需的最小宽度，剩余空间分给设备名称。
-          title: t('cloud.deviceColumns.actions'), key: 'actions', width: 1,
+          title: t('cloud.deviceColumns.actions'), key: 'actions', width: 1, align: showingRevoked ? 'center' : undefined,
           render: (_, device) => <div className={styles['device-actions']}>
             {!showingRevoked && 'user_id' in device && renderDeviceActions?.(device)}
-            {device.id !== status.device_id && <>
+            {device.id !== status.device_id && <span className={styles['device-management']}>
               {!showingRevoked && <Button size="small" type="text" className={styles['device-action']} data-device-action="revoke"
                 icon={<ShieldMinus size={14} aria-hidden="true" />}
                 disabled={busy || device.status !== 'active' || !membershipInitialized || !canManage}
                 onClick={event => onRemove(device, 'revoke', event.currentTarget)}>{t('cloud.revoke')}</Button>}
-              {canManage && <Button size="small" type="text" className={styles['device-action']} data-device-action="delete"
-                icon={<Trash2 size={14} aria-hidden="true" />} disabled={busy || showingRevoked && loading}
-                onClick={event => onRemove(device, 'delete', event.currentTarget)}>{t('app.delete')}</Button>}
-            </>}
+              {canManage && <Tooltip title={t('cloud.deleteDevice')} trigger={['hover', 'focus']}>
+                <Button size="small" type="text" className={styles['device-action']} data-device-action="delete"
+                  icon={<Trash2 size={15} aria-hidden="true" />} aria-label={t('app.delete')} aria-description={device.name}
+                  disabled={busy || showingRevoked && loading} onClick={event => onRemove(device, 'delete', event.currentTarget)} />
+              </Tooltip>}
+            </span>}
           </div>,
         },
       ]} />

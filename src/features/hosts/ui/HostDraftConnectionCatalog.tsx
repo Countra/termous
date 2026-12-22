@@ -2,7 +2,8 @@ import { Button, Tooltip } from 'antd'
 import { Check, FileKey2, FolderSync, MonitorPlay, Pencil, Plus, Star, Trash2 } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HostCreationConnectionKind, HostCreationDraft, HostCreationValidation } from '../model/hostCreation.ts'
+import { getFileAccessProfileEditor } from '#features/manage-file-access'
+import { hostCreationFileCount, projectHostCreationSSH, type HostCreationConnectionKind, type HostCreationDraft, type HostCreationValidation } from '../model/hostCreation.ts'
 import { formatHostCreationEndpoint } from '../model/hostCreationProjection.ts'
 import styles from './HostCreation.module.scss'
 
@@ -15,15 +16,17 @@ interface Props {
   draft: HostCreationDraft
   validation: HostCreationValidation
   busy: boolean
-  onAdd: (kind: 'ssh' | 'remote_desktop') => void
+  onAdd: (kind: HostCreationConnectionKind) => void
   onEdit: (selection: HostDraftConnectionSelection) => void
-  onDelete: (kind: 'ssh' | 'remote_desktop', id: string) => void
+  onDelete: (kind: HostCreationConnectionKind, id: string) => void
   onSetDefault: (kind: HostCreationConnectionKind, id: string) => void
 }
 
 export function HostDraftConnectionCatalog({ draft, validation, busy, onAdd, onEdit, onDelete, onSetDefault }: Props) {
   const { t } = useTranslation()
-  const renderRow = (kind: HostCreationConnectionKind, id: string, name: string, detail: string, isDefault: boolean) => {
+  const fileCount = hostCreationFileCount(draft)
+  const localSSH = projectHostCreationSSH(draft)
+  const renderRow = (kind: HostCreationConnectionKind, id: string, name: string, detail: string, isDefault: boolean, companion = false) => {
     const incomplete = validation.incomplete[kind].includes(id)
     const title = name.trim() || t('hosts.creation.unnamed')
     return (
@@ -43,7 +46,7 @@ export function HostDraftConnectionCatalog({ draft, validation, busy, onAdd, onE
             <Button type="text" size="small" disabled={busy} icon={<Pencil size={14} />}
               aria-label={t('hosts.creation.editAction', { name: title })} onClick={() => onEdit({ kind, id })} />
           </Tooltip>
-          {kind !== 'file' ? <Tooltip title={t('app.delete')}>
+          {!companion ? <Tooltip title={t('app.delete')}>
             <Button type="text" size="small" danger disabled={busy} icon={<Trash2 size={14} />}
               aria-label={t('hosts.creation.deleteAction', { name: title })} onClick={() => onDelete(kind, id)} />
           </Tooltip> : null}
@@ -54,15 +57,21 @@ export function HostDraftConnectionCatalog({ draft, validation, busy, onAdd, onE
   return (
     <div className={styles.catalog}>
       <DraftSection title={t('hosts.access.ssh.title')} icon={<FileKey2 size={16} />} count={draft.ssh.length}
-        empty={t('hosts.access.ssh.empty')} action={<Button size="small" disabled={busy || draft.ssh.length >= 32}
+        empty={t('hosts.access.ssh.empty')} action={<Button size="small" disabled={busy || fileCount >= 32}
           icon={<Plus size={14} />} onClick={() => onAdd('ssh')}>{t('hosts.access.ssh.add')}</Button>}>
         {draft.ssh.map((item) => renderRow('ssh', item.id, item.draft.name,
           item.draft.address ? `${item.draft.username}@${formatHostCreationEndpoint(item.draft.address, item.draft.port)}` : '', item.isDefault))}
       </DraftSection>
-      <DraftSection title={t('hosts.access.file.title')} icon={<FolderSync size={16} />} count={draft.ssh.length}
-        empty={t('hosts.creation.fileEmpty')}>
+      <DraftSection title={t('hosts.access.file.title')} icon={<FolderSync size={16} />} count={fileCount}
+        empty={t('hosts.creation.fileEmpty')} action={<Button size="small" disabled={busy || fileCount >= 32}
+          icon={<Plus size={14} />} onClick={() => onAdd('file')}>{t('hosts.access.file.add')}</Button>}>
         {draft.ssh.map((item) => renderRow('file', item.id, item.fileName,
-          `SFTP · ${item.draft.name.trim() || t('hosts.creation.unnamed')}`, item.fileIsDefault))}
+          `SFTP · ${item.draft.name.trim() || t('hosts.creation.unnamed')} · ${t('hosts.creation.companion')}`, item.fileIsDefault, true))}
+        {draft.files.map((item) => {
+          const editor = getFileAccessProfileEditor(item.draft.engine)
+          const detail = validation.incomplete.file.includes(item.id) ? editor?.label : editor?.summary(item.draft, localSSH)
+          return renderRow('file', item.id, item.draft.name, detail ?? item.draft.engine, item.isDefault)
+        })}
       </DraftSection>
       <DraftSection title={t('hosts.access.desktop.title')} icon={<MonitorPlay size={16} />} count={draft.remoteDesktops.length}
         empty={t('hosts.access.desktop.empty')} action={<Button size="small" disabled={busy || draft.remoteDesktops.length >= 32}

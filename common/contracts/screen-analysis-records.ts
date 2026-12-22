@@ -32,7 +32,7 @@ export interface AnalysisSnapshotMetadata {
 }
 export interface AnalysisRecord {
   id: string; state: AnalysisState; stage: string; source: { kind: 'preview' | 'analysis' | 'attachment'; id: string; name?: string }
-  creator: { origin: 'local' | 'mcp' | 'agent'; client_id?: string; name?: string }
+  creator: { origin: 'local' | 'mcp' | 'agent' | 'remote'; client_id?: string; name?: string }
   parameters: ScreenAnalysisParameters; parameter_source: 'settings' | 'request_override' | 'reanalysis'; settings_revision?: number
   session_id?: string; metadata?: AnalysisSnapshotMetadata; sha256?: string; image?: AnalysisImage
   created_at: string; finished_at?: string; expires_at: string; action_expires_at?: string; error?: string

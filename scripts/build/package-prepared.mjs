@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build, Platform, Arch } from 'electron-builder'
 import { requireManagedPath } from './output-paths.mjs'
 import { verifyNsisRuntime, withNsisCompatibility } from './nsis-runtime.mjs'
-import { sanitizePublishEnvironment, validatePackageArtifacts } from '../ci/build-local-package.mjs'
+import { sanitizePublishEnvironment, verifyPackageArtifacts } from '../ci/build-local-package.mjs'
 import { requireReleaseVersion } from '../ci/release-manifest-contract.mjs'
 
 const webDirectory = fileURLToPath(new URL('../../', import.meta.url))
@@ -89,7 +89,7 @@ export async function packagePrepared(file, verifyOnly = false) {
       },
     }))
   }
-  return validatePackageArtifacts({ outputDirectory: layout.output,
+  return verifyPackageArtifacts({ outputDirectory: layout.output,
     platform: target.platform, arch: target.arch, version: layout.version,
     servicePayloadDirectory: layout.service_payload })
 }

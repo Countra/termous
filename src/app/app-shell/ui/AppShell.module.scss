@@ -104,6 +104,53 @@
   padding: 2px 0 14px;
 }
 
+// macOS 的原生按钮覆盖在网页上方。为其保留与工作区顶栏等高的拖动区。
+.app-shell[data-window-chrome="macos"] {
+  --sidebar-collapsed: 88px;
+
+  .sidebar {
+    min-height: 0;
+    padding-top: 0;
+  }
+
+  .sidebar::before {
+    content: "";
+    flex: 0 0 var(--topbar-height);
+    margin-inline: -10px;
+    -webkit-app-region: drag;
+  }
+
+  .brand-row {
+    padding-block: 4px 12px;
+    -webkit-app-region: drag;
+    user-select: none;
+  }
+
+  // 较矮窗口先压缩行高，再让导航独立滚动，保留底部账户及帮助入口。
+  .primary-nav {
+    min-height: 0;
+    grid-auto-rows: minmax(36px, 42px);
+    overflow: hidden auto;
+    margin-inline: -10px;
+    padding-inline: 10px;
+  }
+
+  // 固定折叠态的图标列，让常驻滚动条使用右侧余量。
+  &.is-collapsed .primary-nav {
+    grid-template-columns: 44px;
+    padding-inline: calc((var(--sidebar-collapsed) - 44px) / 2) 0;
+  }
+
+  .nav-item:global(.ant-btn) {
+    min-height: 0;
+    height: 100%;
+  }
+
+  .nav-item:global(.ant-btn):focus-visible {
+    outline-offset: -2px;
+  }
+}
+
 .primary-nav {
   --nav-row-height: 42px;
   --nav-row-gap: 4px;
@@ -469,6 +516,10 @@
   .window-chrome {
     gap: 8px;
     padding-inline-start: 10px;
+  }
+
+  .app-shell[data-window-chrome="macos"] .window-chrome {
+    padding-left: var(--macos-controls-inset);
   }
 }
 

@@ -17,7 +17,14 @@ export interface DesktopAutomationBootstrap {
   shared: boolean
   streamURL: string
   credentialAvailable: boolean
+  remoteAutomation?: boolean
 }
+
+export type DesktopAutomationChallenge =
+  | { kind: 'credentials'; fields: ('username' | 'password' | 'target')[] }
+  | { kind: 'verification'; type: string; fingerprint: string }
+
+export interface DesktopAutomationAnswer { accept: boolean; username?: string; password?: string; target?: string }
 
 // 宿主只能访问自己的会话；接口不接受路径、URL、全局令牌或任意脚本。
 export interface DesktopAutomationBridge {
@@ -25,6 +32,7 @@ export interface DesktopAutomationBridge {
   onPointer(listener: (event: DesktopPointerEvent) => void): () => void
   bootstrap(): Promise<DesktopAutomationBootstrap>
   credentials(): Promise<{ password: string }>
+  challenge(input: DesktopAutomationChallenge): Promise<DesktopAutomationAnswer>
   executor(): Promise<{ url: string; ticket: string }>
   state(state: 'waiting_user_action' | 'preparing' | 'failed'): Promise<void>
 }

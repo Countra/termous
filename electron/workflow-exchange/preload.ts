@@ -1,9 +1,10 @@
 import { ipcRenderer } from 'electron'
-import { workflowExchangeChannels as channels, type WorkflowFileBridge, type WorkflowFileProgress } from '#common/contracts'
+import { remoteWorkflowExchangeChannels, workflowExchangeChannels, type WorkflowFileBridge, type WorkflowFileProgress } from '#common/contracts'
 
-export function createWorkflowFileBridge(): WorkflowFileBridge {
+export function createWorkflowFileBridge(remote = false): WorkflowFileBridge {
+  const channels = remote ? remoteWorkflowExchangeChannels : workflowExchangeChannels
   return {
-    run: request => ipcRenderer.invoke(channels.run, request),
+    run: (request, connectionId) => ipcRenderer.invoke(channels.run, request, remote ? connectionId : undefined),
     openDirectory: request => ipcRenderer.invoke(channels.openDirectory, request),
     cancel: id => ipcRenderer.invoke(channels.cancel, id),
     onProgress: listener => {

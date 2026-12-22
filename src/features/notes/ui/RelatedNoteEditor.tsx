@@ -14,6 +14,7 @@ interface RelatedNoteEditorProps {
   api: NoteGateway
   initial: NoteEditState
   resources: NoteResource[]
+  defaultSshId?: string
   scopeName: string
   active: boolean
   onClose: () => void
@@ -21,7 +22,7 @@ interface RelatedNoteEditorProps {
   onOpenFullEditor?: (request: NoteEditorRequest) => void
 }
 
-export function RelatedNoteEditor({ api, initial, resources, scopeName, active, onClose, onSaved, onOpenFullEditor }: RelatedNoteEditorProps) {
+export function RelatedNoteEditor({ api, initial, resources, defaultSshId, scopeName, active, onClose, onSaved, onOpenFullEditor }: RelatedNoteEditorProps) {
   const { t } = useTranslation()
   const [edit, setEdit] = useState(initial)
   const { draft, original, dirty } = edit
@@ -76,7 +77,7 @@ export function RelatedNoteEditor({ api, initial, resources, scopeName, active, 
       </header>
       {noteSave.feedback && <Alert className={styles.feedback} showIcon {...noteSave.feedback} />}
       <div className={styles.scroll} data-note-document-scroll>
-        <NoteEditor draft={draft} resources={resources} busy={saving} change={change} variant="workbench" saveInput={noteSave.input} />
+        <NoteEditor draft={draft} defaultSshId={defaultSshId} resources={resources} busy={saving} change={change} variant="workbench" saveInput={noteSave.input} />
       </div>
     </section>
     {active && noteSave.exitDialog && <NoteExitDialog {...noteSave.exitDialog} />}

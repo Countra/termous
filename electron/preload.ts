@@ -30,10 +30,10 @@ import type {
   WindowCloseBehavior,
 } from '#common/contracts'
 import { agentRuntimeIPCChannels } from './agent/contracts/ipcChannels.ts'
-import { settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
+import { desktopPermissionChannels, settingsIPCChannels, skillInstallIPCChannels } from '#common/contracts'
 import { createDesktopFileBridge } from './desktopFilesPreload'
 import { createDeviceSharingBridge } from './device-sharing/preload'
-import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
+import { directTransferPanel, remoteFileTransferBridge } from './remoteControl/directTransferPreload'
 import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 import { createDetachedOwnerBridge } from './detached-windows/preload'
 import { terminalCompletionIPCChannels } from './terminalCompletion/ipc.ts'
@@ -66,6 +66,7 @@ function cacheDroppedFilePaths(event: DragEvent) {
     return
   }
   event.preventDefault()
+  if (directTransferPanel(event.target)) return
   const files = event.dataTransfer?.files ?? []
   const uriText = [
     event.dataTransfer?.getData('text/uri-list') ?? '',
@@ -166,6 +167,20 @@ const bridge = {
   getConfig: () => ipcRenderer.invoke('core:get-config'),
   getBuildInfo: async () => decodeAppBuildInfo(await ipcRenderer.invoke('app:get-build-info')),
   platform: process.platform,
+  desktopPermissions: process.platform === 'darwin' ? {
+    check: input => ipcRenderer.invoke(desktopPermissionChannels.inspect, 'check', input),
+    recheck: () => navigator.userActivation?.isActive
+      ? ipcRenderer.invoke(desktopPermissionChannels.inspect, 'recheck', true)
+      : Promise.resolve({ screen: 'unavailable', input: 'unavailable', error: 'invalid' } as const),
+    request: permission => {
+      if (!navigator.userActivation?.isActive || (permission !== 'screen' && permission !== 'input')) {
+        return Promise.resolve({ screen: 'unavailable', input: 'unavailable', error: 'invalid' } as const)
+      }
+      return ipcRenderer.invoke(desktopPermissionChannels.inspect, permission === 'screen' ? 'request_screen' : 'request_input', true)
+    },
+    openSettings: permission => navigator.userActivation?.isActive
+      ? ipcRenderer.invoke(desktopPermissionChannels.openSettings, permission) : Promise.resolve(false),
+  } : undefined,
   core: {
     status: () => ipcRenderer.invoke('core:status'),
     getFatal: () => ipcRenderer.invoke('core:get-fatal'),

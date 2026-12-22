@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  addHostCreationFile,
   addHostCreationRemoteDesktop,
   addHostCreationSSH,
   createHostCreationDraft,
@@ -9,6 +10,7 @@ import {
   projectHostCreationSSH,
   removeHostCreationConnection,
   setHostCreationDefault,
+  updateHostCreationFile,
   updateHostCreationRemoteDesktop,
   updateHostCreationSSH,
   validateHostCreationDraft,
@@ -97,6 +99,51 @@ describe('host creation aggregate draft', () => {
     expect(state.ssh[0]).toMatchObject({ id: second.id, isDefault: true, fileIsDefault: true })
     expect(validateHostCreationDraft(state, dependencies).issues).toEqual([])
     expect(second.draft.ssh).toHaveLength(2)
+  })
+
+  it('先添加独立文件再添加 SSH，保留默认项并在删除时跨来源补位', () => {
+    const file = addHostCreationFile(hostDraft())
+    const draft = file.draft.files[0].draft
+    if (draft.engine !== 's3') throw new Error('无 SSH 时应默认进入独立协议')
+    const ready = updateHostCreationFile(file.draft, file.id, {
+      ...draft, name: ' 资源 ', endpoint: 'https://s3.example.org', bucket: 'assets',
+      access_key: 'key', secret_key: ' keep spaces ',
+    })
+    expect(validateHostCreationDraft(ready, dependencies).issues).toEqual([])
+    const ssh = addSSH(ready)
+    expect(normalizeHostProvisionInput(ssh.draft)).toMatchObject({
+      files: [{ name: '资源', is_default: true, secret_values: { access_key: 'key', secret_key: ' keep spaces ' } }],
+      ssh: [{ is_default: true, file_is_default: false }],
+    })
+    const switched = setHostCreationDefault(ssh.draft, 'file', ssh.id)
+    expect(switched.files[0].isDefault).toBe(false)
+    expect(removeHostCreationConnection(switched, 'ssh', ssh.id).draft.files[0].isDefault).toBe(true)
+    expect(removeHostCreationConnection(ssh.draft, 'file', file.id).draft.ssh[0].fileIsDefault).toBe(true)
+    expect(removeHostCreationConnection(switched, 'file', ssh.id).draft).toBe(switched)
+    const duplicate = { ...switched, files: ready.files }
+    expect(validateHostCreationDraft(duplicate, dependencies).firstIssue).toMatchObject({ kind: 'file', code: 'exactly_one' })
+  })
+
+  it('独立 SFTP 只绑定本次草稿中的 SSH，改绑后才允许删除原 SSH', () => {
+    const first = addSSH(hostDraft())
+    const second = addSSH(first.draft)
+    const file = addHostCreationFile(second.draft)
+    const draft = file.draft.files[0].draft
+    if (draft.engine !== 'sftp') throw new Error('存在 SSH 时应默认绑定 SFTP')
+    expect(normalizeHostProvisionInput(file.draft).files).toEqual([{
+      draft_id: file.id, name: 'SFTP', engine: 'sftp', engine_config_version: 1,
+      config: { ssh_profile_id: first.id }, is_default: false,
+    }])
+    expect(removeHostCreationConnection(file.draft, 'ssh', first.id)).toEqual({
+      draft: file.draft, blockedBy: [{ kind: 'file', id: file.id }],
+    })
+    const rebound = updateHostCreationFile(file.draft, file.id, { ...draft, ssh_profile_id: second.id })
+    const removed = removeHostCreationConnection(rebound, 'ssh', first.id)
+    expect(removed.draft.ssh).toHaveLength(1)
+    expect(validateHostCreationDraft(removed.draft, dependencies).issues).toEqual([])
+    const invalid = updateHostCreationFile(rebound, file.id, { ...draft, ssh_profile_id: 'external' })
+    expect(validateHostCreationDraft(invalid, dependencies).incomplete.file).toEqual([file.id])
+    expect(() => normalizeHostProvisionInput(invalid)).toThrow('文件配置引用的本地 SSH 草稿不存在')
   })
 
   it('keeps desktop defaults independent and rejects corrupted default groups', () => {

@@ -1,4 +1,5 @@
 import { getSFTPAccessConfig } from '#entities/file-access-profile'
+import type { SSHAccessProfile } from '#entities/ssh-access-profile'
 import { SFTPProfileEditor } from '../engines/sftp/SFTPProfileEditor.tsx'
 export type { FileAccessProfileEditorDefinition } from './types.ts'
 import { s3Editor } from '../engines/s3/definition.ts'
@@ -54,7 +55,8 @@ const sftpEditor: FileAccessProfileEditorDefinition = {
   },
   summary: (draft, sshProfiles) => {
     const profile = sshProfiles.find((item) => item.id === requireSFTP(draft).ssh_profile_id)
-    return profile?.name || profile?.address || requireSFTP(draft).ssh_profile_id
+    const target = profile?.name || profile?.address
+    return target ? `SFTP · ${target}` : 'SFTP'
   },
   toCreateInput: (draft) => ({
     host_id: draft.host_id,
@@ -85,6 +87,13 @@ export function getFileAccessProfileEditor(engine: string, configVersion?: numbe
 
 export function listFileAccessProfileEditors() {
   return [...definitions.values()]
+}
+
+export function createFileAccessProfileDraft(hostId: string, sshProfiles: SSHAccessProfile[], defaultAddress?: string) {
+  // 没有可绑定的 SSH 时直接进入可独立配置的协议，仍允许手动选择 SFTP。
+  const hasSSH = sshProfiles.some((profile) => profile.host_id === hostId)
+  const definition = hasSSH ? sftpEditor : s3Editor
+  return definition.createDraft(hostId, sshProfiles, defaultAddress)
 }
 
 export function fileAccessProfileEditorDraftsEqual(

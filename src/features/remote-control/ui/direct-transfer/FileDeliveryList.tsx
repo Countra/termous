@@ -38,7 +38,10 @@ export function FileDeliveryList({ tasks, section, onSection, send, ...actions }
         <Radio.Button value="current">{t('remoteFileTransfer.current')}<span>{current.length}</span></Radio.Button>
         <Radio.Button value="history">{t('remoteFileTransfer.history')}<span>{history.length}</span></Radio.Button>
       </Radio.Group>
-      {send}
+      <div className={styles.sender}>
+        {actions.ready && <span>{t('remoteFileTransfer.hint')}</span>}
+        {send}
+      </div>
     </div>
     {selected.length ? <ul className={styles.list} key={section}>
       {selected.map(task => <FileDeliveryRow key={task.id} task={task} {...actions} />)}
@@ -63,7 +66,7 @@ function FileDeliveryRow({ task, ready, busy, recovering, errorText, onAction, o
     t(`deviceSharing.taskStates.${phase || state}`, { defaultValue: t('deviceSharing.taskStates.pending') })
   const total = Math.max(0, Number(task.total_bytes) || 0)
   const bytes = Math.max(0, Number(task.bytes) || 0)
-  const progress = completed ? 100 : total > 0 ? Math.min(99, Math.floor(100 * bytes / total)) : 0
+  const progress = completed ? 100 : total > 0 ? Math.min(99.9, 100 * bytes / total) : 0
   const moving = state === 'running' && !phase
   const speed = moving ? task.receive_speed_bps ?? task.speed_bps ?? 0 : 0
   const eta = moving ? formatShareRemaining(task.remaining_seconds, i18n.resolvedLanguage) : undefined
@@ -115,6 +118,7 @@ function FileDeliveryRow({ task, ready, busy, recovering, errorText, onAction, o
     <div className={styles.detail}>
       {!historical && <Progress percent={progress} size="small" showInfo={false} aria-label={t('deviceSharing.progress')} />}
       <div className={styles.metrics}>
+        {!historical && total > 0 && <span>{Math.floor(progress)}%</span>}
         <span>{completed ? formatBytes(total) : `${formatBytes(bytes)} / ${formatBytes(total)}`}</span>
         {speed > 0 && <span className={styles.rate}>{formatBytes(speed)}/s</span>}
         {eta && <span>{t('deviceSharing.timeRemaining', { duration: eta })}</span>}

@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { assertShellStopped, withShellPreparation } from './cache.mjs'
 import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
+import { inspectMacBundle, verifyMacBundle } from '../build/macos-bundle.mjs'
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const require = createRequire(import.meta.url)
@@ -20,6 +21,11 @@ export function shellExecutable(directory, platform = process.platform, arch = p
 
 export async function shellFingerprint(root, version, platform, arch, builderVersion = require('electron-builder/package.json').version) {
   const hash = createHash('sha256').update(JSON.stringify({ root, version, platform, arch, identity, builderVersion }))
+  if (platform === 'darwin') {
+    for (const file of ['macos-electron.plist', 'macos-signing.mjs', 'macos-bundle.mjs']) {
+      hash.update(await readFile(path.join(root, 'scripts/build', file)))
+    }
+  }
   for (const file of ['scripts/desktop-development/bootstrap.mjs', 'scripts/desktop-development/prepare.mjs', 'scripts/desktop-development/build-shell.mjs', 'scripts/desktop-development/cache.mjs', ...['png', 'ico', 'icns'].map(ext => `${identity.iconDirectory}/icon.${ext}`)]) {
     hash.update(await readFile(path.join(root, file)))
   }
@@ -37,6 +43,9 @@ async function validateShell(directory) {
   if (metadata.termousDesktopChannel !== 'development' || metadata.productName !== identity.name || metadata.main !== 'bootstrap.mjs') throw new Error('开发壳身份校验失败')
   await stat(path.join(resources, 'app/bootstrap.mjs'))
   await stat(path.join(resources, 'icon.png'))
+  if (process.platform === 'darwin') {
+    await verifyMacBundle(await inspectMacBundle(path.resolve(resources, '../..'), 'development'))
+  }
   return executable
 }
 

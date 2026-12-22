@@ -1,7 +1,9 @@
 import { validateFileAccessProfileMetadataInput } from '#entities/file-access-profile'
 import { validateHostAssetInput } from '#entities/host-asset'
 import { validateSSHAccessProfileDraft } from '#entities/ssh-access-profile'
+import { getFileAccessProfileEditor } from '#features/manage-file-access'
 import { validateRemoteDesktopAccessProfileDraft, validateVNCTargetAuthDraft } from '#features/manage-remote-desktop'
+import { projectHostCreationSSH } from './hostCreationProjection.ts'
 import type {
   HostCreationDependencies,
   HostCreationDraft,
@@ -47,6 +49,13 @@ export function validateHostCreationDraft(
     addErrors('ssh', item.id, errors)
     addErrors('file', item.id, validateFileAccessProfileMetadataInput({ name: item.fileName }))
   }
+  if (state.files.length) {
+    const localSSH = projectHostCreationSSH(state)
+    for (const item of state.files) {
+      const editor = getFileAccessProfileEditor(item.draft.engine)
+      addErrors('file', item.id, editor?.validate(item.draft, localSSH) ?? { engine: 'unsupported' })
+    }
+  }
   for (const item of state.remoteDesktops) {
     // 隧道端点属于新主机，只能引用同一草稿的 SSH；其他主机仍可作为 SSH 跳板。
     const normalizedReference = { ...item.draft, ssh_profile_id: item.draft.ssh_profile_id.trim() }
@@ -79,7 +88,10 @@ function hasJumpCycle(start: string, jumps: ReadonlyMap<string, string>) {
 function validateDefaults(state: HostCreationDraft, issues: HostCreationIssue[]) {
   const groups = [
     { kind: 'ssh' as const, items: state.ssh.map((item) => ({ id: item.id, selected: item.isDefault })) },
-    { kind: 'file' as const, items: state.ssh.map((item) => ({ id: item.id, selected: item.fileIsDefault })) },
+    { kind: 'file' as const, items: [
+      ...state.ssh.map((item) => ({ id: item.id, selected: item.fileIsDefault })),
+      ...state.files.map((item) => ({ id: item.id, selected: item.isDefault })),
+    ] },
     { kind: 'remote_desktop' as const, items: state.remoteDesktops.map((item) => ({ id: item.id, selected: item.isDefault })) },
   ]
   for (const { kind, items } of groups) {

@@ -43,6 +43,7 @@ export interface DesktopIndicatorState {
   language: AppLanguage
   control: DesktopControlPresentation | null
   instance_id: string
+  badgeOnLeft?: boolean
   windowPointer?: DesktopControlPoint
 }
 // 浮层没有通用请求或输入能力；收回只能引用它已看到的当前状态。

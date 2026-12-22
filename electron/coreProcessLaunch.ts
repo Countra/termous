@@ -24,6 +24,7 @@ export interface ManagedCoreLaunchOptions extends ManagedCoreArgumentsOptions {
   token: string
   environment: NodeJS.ProcessEnv
   parentPid: number
+  desktopPermissions?: boolean
   startupInstance?: string
   onStartupEvent?: (event: CoreStartupEvent) => void
   onStartupProtocolError?: (reason: 'invalid_message' | 'oversized_message') => void
@@ -69,12 +70,17 @@ export function spawnManagedCoreProcess(
     logDirectory,
     environment,
     parentPid,
+    desktopPermissions,
     startupInstance,
     onStartupEvent,
     onStartupProtocolError,
   }: ManagedCoreLaunchOptions,
   spawnProcess: ManagedCoreSpawn = spawn,
 ) {
+  const inherited = { ...environment }
+  delete inherited.TERMOUS_DESKTOP_PERMISSIONS
+  // 正式 Mac 包的授权申请与采集必须使用包内同一个工作进程。
+  if (packaged && desktopPermissions) delete inherited.TERMOUS_DESKTOP_BINARY
   const child = spawnProcess(binaryPath, buildManagedCoreArguments({
     addr,
     packaged,
@@ -82,7 +88,8 @@ export function spawnManagedCoreProcess(
   }), {
     cwd: path.dirname(binaryPath),
     env: {
-      ...environment,
+      ...inherited,
+      ...(desktopPermissions ? { TERMOUS_DESKTOP_PERMISSIONS: '1' } : {}),
       TERMOUS_ADDR: addr,
       TERMOUS_API_TOKEN: token,
       TERMOUS_REQUIRE_HEARTBEAT: '1',
@@ -92,7 +99,7 @@ export function spawnManagedCoreProcess(
       TERMOUS_STARTUP_INSTANCE: startupInstance ?? '',
     },
     windowsHide: true,
-    stdio: 'pipe',
+    stdio: desktopPermissions ? ['pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
   })
 
   // 两条输出管道始终消费，状态协议只接受所属 Core 的结构化事件。

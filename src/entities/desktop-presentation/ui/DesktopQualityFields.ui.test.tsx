@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { DesktopQualityFields } from './DesktopQualityFields.tsx'
 import { DesktopQualityDefaultsEditor } from './DesktopQualityDefaultsEditor.tsx'
-import { presentationDefaults, videoDefaultCapabilities } from '@termous/remote-protocol/presentation'
+import { presentationDefaults, validatePresentation, videoDefaultCapabilities } from '@termous/remote-protocol/presentation'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ i18n: { language: 'zh-CN' } }) }))
 test('像素能力只展示更新上限，不提供视频码率', () => {
@@ -52,6 +52,53 @@ test('1440p 帧率输入使用当前档位的组合限制', () => {
   render(<DesktopQualityFields settings={{ kind: 'video', size: '1440p', bitrate: 8_000_000, framerate: 30 }} capabilities={caps} onChange={vi.fn()} />)
   expect(screen.getByRole('spinbutton', { name: '帧率上限' })).toHaveAttribute('aria-valuemax', '40')
   expect(screen.getByRole('spinbutton', { name: '码率上限' })).toHaveAttribute('aria-valuemax', '24')
+})
+
+test('会话只提交符合精度的参数，保留回车与失焦时的数值修正', () => {
+  const changed = vi.fn()
+  const settings = presentationDefaults('balanced').video
+  render(<DesktopQualityFields session settings={settings} capabilities={videoDefaultCapabilities} onChange={changed} />)
+  const fps = screen.getByRole('spinbutton', { name: '帧率上限' })
+  fireEvent.change(fps, { target: { value: '17.5' } })
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.blur(fps)
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ ...settings, framerate: 18 })
+  changed.mockClear()
+  const bitrate = screen.getByRole('spinbutton', { name: '码率上限' })
+  fireEvent.change(bitrate, { target: { value: '4.22' } })
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.keyDown(bitrate, { key: 'Enter' })
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ ...settings, bitrate: 4_200_000 })
+})
+
+test('同一上限对应的像素方案只保留一项，选中状态与实际参数一致', () => {
+  const changed = vi.fn()
+  render(<DesktopQualityFields session settings={{ kind: 'pixels', updateRateLimit: 20 }}
+    capabilities={{ kind: 'pixels', available: true, maxUpdateRate: 20 }} onChange={changed} />)
+  expect(screen.getAllByRole('radio')).toHaveLength(2)
+  expect(screen.getByRole('radio', { name: '均衡' })).toBeChecked()
+  expect(screen.queryByText('自定义')).toBeNull()
+  expect(changed).not.toHaveBeenCalled()
+})
+
+test('更改视频分辨率上限时匹配档位约束，能力降级后的手动微调仍符合协议', async () => {
+  const user = userEvent.setup(), changed = vi.fn()
+  const settings = presentationDefaults('clear').video
+  const caps = { ...videoDefaultCapabilities, videoLimitsVersion: 2, videoModes: [
+    { maxWidth: 1280, maxHeight: 720, maxBitrate: 6_000_000, maxFramerate: 30 },
+    { maxWidth: 1920, maxHeight: 1080, maxBitrate: 24_000_000, maxFramerate: 60 },
+  ] }
+  const view = render(<DesktopQualityFields session settings={settings} capabilities={caps} onChange={changed} />)
+  await user.click(screen.getByRole('combobox', { name: '分辨率上限' }))
+  await user.click(screen.getByText('720p', { selector: '.ant-select-item-option-content' }))
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ kind: 'video', size: '720p', framerate: 30, bitrate: 6_000_000 })
+  changed.mockClear()
+  const fixed = { ...caps, dynamicSize: false, maxFramerate: 30 }
+  view.rerender(<DesktopQualityFields session settings={{ ...settings, size: '1440p' }} capabilities={fixed} onChange={changed} />)
+  expect(changed).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByRole('spinbutton', { name: '码率上限' }), { target: { value: '3.2' } })
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ kind: 'video', size: 'auto', framerate: 30, bitrate: 3_200_000 })
+  expect(() => validatePresentation(changed.mock.lastCall?.[0], fixed)).not.toThrow()
 })
 
 test('自动保留 60fps 请求上限，实际最高分辨率档位可以只支持 30fps', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Modal, Table } from 'antd'
+import { Alert, Button, Modal, Pagination, Table } from 'antd'
 import { Check, CircleSlash, CircleX, Clock3, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { FileOperationTask } from '#entities/file'
@@ -7,6 +7,8 @@ import { confirmDialogStyles, modalSurfaceStyles } from '#shared/ui'
 import type { FileOperationGateway } from '../model/fileOperationGateway'
 import { isFileOperationTerminal, observeFileOperation } from '../model/observeFileOperation'
 import styles from './FileDeleteOperationModal.module.scss'
+
+const previewPageSize = 5
 
 interface DeleteResult {
   items: { path: string; status: 'deleted' | 'failed' | 'not_executed' | 'uncertain'; message?: string }[]
@@ -17,7 +19,7 @@ interface DeleteResult {
 }
 
 interface Props {
-  count: number
+  paths: string[]
   api: FileOperationGateway
   onStart: () => Promise<FileOperationTask>
   onClose: () => void
@@ -25,7 +27,9 @@ interface Props {
 }
 
 // 提交只发生在用户确认时；查询断线只恢复观察，不重放删除请求。
-export function FileDeleteOperationModal({ count, api, onStart, onClose, onFinished }: Props) {
+export function FileDeleteOperationModal({ paths, api, onStart, onClose, onFinished }: Props) {
+  const count = paths.length
+  const [page, setPage] = useState(1)
   const { t } = useTranslation()
   const [initialTask, setInitialTask] = useState<FileOperationTask | null>(null)
   const [task, setTask] = useState<FileOperationTask | null>(null)
@@ -133,6 +137,13 @@ export function FileDeleteOperationModal({ count, api, onStart, onClose, onFinis
           <p>{task ? description : t('files.deletion.confirmDescription')}</p>
         </div>
       </section>
+      {!task && <>
+        <ul className={styles.targets}>
+          {paths.slice((page - 1) * previewPageSize, page * previewPageSize).map(path => <li key={path}><bdi>{path}</bdi></li>)}
+        </ul>
+        <Pagination size="small" current={page} pageSize={previewPageSize} total={count}
+          hideOnSinglePage showSizeChanger={false} onChange={setPage} />
+      </>}
       {failures.length > 0 ? <Table size="small" className={styles.table} rowKey="path" dataSource={failures}
         pagination={{ pageSize: 5, showSizeChanger: false, hideOnSinglePage: true }} scroll={{ y: 200 }}
         columns={[

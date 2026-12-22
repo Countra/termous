@@ -321,3 +321,40 @@
   font-size: 10px;
   text-align: center;
 }
+
+@container remote-editor (width < 960px) {
+  .panel-header, .panel-header > div:first-child {
+    gap: 4px;
+  }
+
+  .panel-header {
+    padding-inline: 8px;
+  }
+
+  .scroll {
+    padding: 8px 6px;
+  }
+
+  .step {
+    min-height: 54px;
+    gap: 4px;
+    padding: 6px 4px;
+  }
+
+  .step-label {
+    gap: 6px;
+  }
+
+  .node {
+    padding-bottom: 10px;
+  }
+
+  .node:not(:last-child)::after {
+    left: 39px;
+    height: 10px;
+  }
+
+  .footer {
+    display: none;
+  }
+}

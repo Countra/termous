@@ -47,6 +47,19 @@ test('伴生 SFTP 仅在主机和 SSH Profile 唯一匹配时返回', () => {
   )
 })
 
+test('同一 SSH 的独立默认 SFTP 不替代工作站伴生配置，冲突归属不自动选择', () => {
+  const independent = profile('independent', 0, true, 'ssh-a')
+  const companion = {
+    ...profile('companion', 1, false, 'ssh-a'),
+    lifecycle_owner: { kind: 'ssh_profile', id: 'ssh-a' },
+  }
+  const select = (profiles: FileAccessProfile[]) => selectCompanionSFTPFileAccessProfile(profiles, 'hst_1', 'ssh-a')
+  assert.equal(select([independent, companion]), companion)
+  assert.equal(selectDefaultFileAccessProfile([independent, companion], 'hst_1'), independent)
+  assert.equal(select([companion, { ...companion, id: 'duplicate' }]), undefined)
+  assert.equal(select([{ ...companion, lifecycle_owner: { kind: 'ssh_profile', id: 'ssh-b' } }]), undefined)
+})
+
 test('文件访问公共投影隐藏 SFTP 私有配置', () => {
   const source = profile('file-primary', 0, true, 'ssh-primary')
   const projection = projectFileAccessProfile(source)

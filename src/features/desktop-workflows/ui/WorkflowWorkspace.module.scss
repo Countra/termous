@@ -14,6 +14,12 @@
   scrollbar-color: var(--border-strong) transparent;
 }
 
+.workspace[data-remote] {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .workspace-header, .header-navigation, .workspace-title, .workspace-actions {
   display: flex;
   min-width: 0;
@@ -161,6 +167,15 @@
   justify-content: flex-end;
 }
 
+.remote-device {
+  max-width: min(18vw, 200px);
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .header-extension {
   display: flex;
   padding-left: 12px;
@@ -204,6 +219,12 @@
   box-shadow: var(--shadow-soft);
 }
 
+.body[data-overlay][data-library-only] > aside {
+  width: 100%;
+  border-inline-end: 0;
+  box-shadow: none;
+}
+
 .catalog-mask {
   position: absolute;
   inset: 0;
@@ -227,6 +248,10 @@
   grid-column: 2;
 }
 
+.main[data-remote-editor] {
+  container: remote-editor / inline-size;
+}
+
 .main > :global(.ant-alert) {
   flex: 0 0 auto;
   border-radius: 0;
@@ -238,6 +263,11 @@
   flex: 1;
   overflow: auto;
   background: color-mix(in srgb, var(--app-bg) 24%, var(--surface));
+}
+
+.workspace[data-remote] .overview-scroll {
+  display: block;
+  scrollbar-gutter: stable;
 }
 
 @container workflow (width <= 700px) {

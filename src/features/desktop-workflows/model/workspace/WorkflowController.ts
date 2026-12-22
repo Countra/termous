@@ -1,3 +1,4 @@
+import { TermousApiError } from '#shared/api'
 import { bindAnalysisGateway } from '#entities/screen-analysis'
 import type { WorkflowGateway, WorkflowExchangeGateway } from '#entities/desktop-workflow'
 import type { WorkflowFileBridge } from '#common/contracts'
@@ -8,18 +9,23 @@ import { applyWindowSelection, legacyWindowScope, rememberedWindows } from '../w
 import { sessionTarget } from '../target'
 import { prepareWorkflowForeground, WorkflowExecution } from './WorkflowExecution'
 import { workflowFailure, type WorkflowActions, type WorkflowEnvironment, type WorkflowState, type WorkflowSurfaceModel } from './types'
-import type { WorkflowMediaGateway } from './types'
+import type { TrialHold, WorkflowMediaGateway } from './types'
 import { readWorkflowLayoutPreferences, saveWorkflowLayoutPreferences } from './workflowLayoutPreferences'
+
+// 草稿修改和另存都会生成新对象。仅原草稿重试（含重连）复用请求号，不缓存表单或凭据。
+const remoteSaveRequests = new WeakMap<NonNullable<WorkflowState['draft']>, string>()
 
 export class WorkflowController {
   private state: WorkflowState = { dirty: false, view: 'scripts', busy: false,
-    presentation: { propertiesVisible: true, ...readWorkflowLayoutPreferences(), queries: { scripts: '', runs: '' }, runFilter: 'all' } }
-  private data: Pick<WorkflowSurfaceModel, 'scripts' | 'runs' | 'loading' | 'dataError'> = { scripts: [], runs: [], loading: true }
+    presentation: { propertiesVisible: true, queries: { scripts: '', runs: '' }, runFilter: 'all' } }
+  private data: Pick<WorkflowSurfaceModel, 'scripts' | 'runs' | 'loading' | 'dataError' | 'catalogStatus'> = { scripts: [], runs: [], loading: true }
   private environment: WorkflowEnvironment = { sessions: [], profiles: [] }
   private listeners = new Set<() => void>()
   private snapshot: WorkflowSurfaceModel
   private serial = 0
   private edits = 0
+  private held?: TrialHold & { id: string }
+  private executing = false
   private scriptRequest?: AbortController
   private mediaTasks = new Set<Promise<unknown>>()
   readonly execution: WorkflowExecution
@@ -33,6 +39,7 @@ export class WorkflowController {
   onRuntimeSettings?: () => Promise<void>
 
   constructor(private readonly gateway: WorkflowGateway, exchangeGateway?: WorkflowExchangeGateway, files?: WorkflowFileBridge) {
+    if (!gateway.remote) Object.assign(this.state.presentation, readWorkflowLayoutPreferences())
     this.history = new WorkflowHistoryController(gateway, history => this.update({ history }))
     this.exchange = new WorkflowExchangeController(exchangeGateway, files, gateway, {
       context: () => ({ draft: this.state.draft, dirty: this.state.dirty, token: `${this.serial}:${this.edits}:${this.state.draft?.editingID}` }),
@@ -50,6 +57,7 @@ export class WorkflowController {
     this.state.exchange = this.exchange.getSnapshot()
     // 原生类字段先于参数属性赋值；在构造函数内绑定，避免捕获未初始化的 gateway。
     this.media = {
+      isTrialHeld: request => this.held?.request === request && this.held.until > Date.now(),
       elements: gateway.elements,
       importAsset: (...args) => this.exchange.asset(...args),
       runtimeStatus: async () => this.runtimeStatus?.() ?? {},
@@ -57,13 +65,24 @@ export class WorkflowController {
       openRuntimeSettings: async () => { await this.onRuntimeSettings?.() },
       ...bindAnalysisGateway(gateway),
       ocrDefaults: (...args) => this.gateway.ocrDefaults(...args), previewOCR: (...args) => this.gateway.previewOCR(...args), ocrReport: (...args) => this.gateway.ocrReport(...args),
-      openPreview: (...args) => this.gateway.openPreview(...args), closePreview: id => this.gateway.closePreview(id),
+      openPreview: (...args) => this.gateway.openPreview(...args), closePreview: id => {
+        if (this.held?.id === id) this.held = undefined
+        return this.gateway.closePreview(id)
+      },
       restorePreviewWindow: gateway.restorePreviewWindow?.bind(gateway),
       executePreviewStep: gateway.executePreviewStep && (async (id, input, signal) => {
         signal?.throwIfAborted()
-        if (input.step.kind === 'window.activate') await prepareWorkflowForeground()
-        signal?.throwIfAborted()
-        return gateway.executePreviewStep!(id, input, signal)
+        if (this.executing || this.execution.getSnapshot().launch) throw new TermousApiError('试运行忙', 'desktop_workflow_busy', 409)
+        this.executing = true
+        try {
+          if (!gateway.remote && 'step' in input && input.step.kind === 'window.activate') await prepareWorkflowForeground()
+          signal?.throwIfAborted()
+          const result = await gateway.executePreviewStep!(id, input, signal)
+          if (!signal?.aborted && result.state === 'accepted' && result.hold_ms && result.hold_ms > 0) {
+            this.held = { id, request: input.client_request_id, ms: result.hold_ms, until: Date.now() + result.hold_ms }
+          } else if (this.held?.id === id) this.held = undefined
+          return result
+        } finally { this.executing = false }
       }),
       capture: (...args) => this.gateway.capture(...args), windowPoint: this.gateway.windowPoint?.bind(this.gateway), match: (...args) => this.gateway.match(...args), asset: (...args) => this.gateway.asset(...args),
       upload: blob => {
@@ -71,9 +90,25 @@ export class WorkflowController {
         return task
       },
     }
-    this.execution = new WorkflowExecution(gateway, run => { this.showRun(run.id); this.reload() })
+    this.execution = new WorkflowExecution(gateway, run => { this.showRun(run.id); this.reload() }, () => this.releaseTrial())
     this.execution.subscribe(() => this.publish())
     this.snapshot = this.project()
+  }
+  transferableTrial(id: string): TrialHold | undefined {
+    if (this.executing || this.held?.id !== id || this.held.until <= Date.now()) return
+    const { request, ms, until } = this.held
+    return { request, ms, until }
+  }
+  private async releaseTrial() {
+    if (this.executing) throw new TermousApiError('试运行忙', 'desktop_workflow_busy', 409)
+    const previous = this.held
+    if (!previous || previous.until <= Date.now()) return
+    this.executing = true
+    try {
+      const result = await this.gateway.executePreviewStep?.(previous.id, { client_request_id: crypto.randomUUID(), release: previous.request })
+      if (result?.state !== 'released') throw new TermousApiError('归还控制失败', 'desktop_cleanup_uncertain', 409)
+      if (previous === this.held) this.held = undefined
+    } finally { this.executing = false }
   }
   readonly trackMediaTask = (task: Promise<unknown>) => {
     this.mediaTasks.add(task)
@@ -95,6 +130,10 @@ export class WorkflowController {
       return
     }
     this.publish()
+  }
+  restoreRemoteDraft(draft: WorkflowState['draft']) {
+    if (!this.gateway.remote?.manage || !draft || this.state.draft) return
+    this.update({ draft, dirty: true })
   }
   configure(environment: WorkflowEnvironment, data: typeof this.data) {
     this.environment = environment; this.execution.environment = environment; this.data = data; this.publish()
@@ -174,8 +213,11 @@ export class WorkflowController {
       if (!draft) return
       const edits = this.edits
       await this.work(async () => {
-        const script = await this.gateway.save(draft.script?.id, { expected_revision: draft.script?.revision ?? 0,
-          name: draft.name, description: draft.description, tags: draft.tags, definition: draft.definition })
+        const input = { expected_revision: draft.script?.revision ?? 0,
+          name: draft.name, description: draft.description, tags: draft.tags, definition: draft.definition }
+        const requestID = this.gateway.remote ? remoteSaveRequests.get(draft) ?? crypto.randomUUID() : undefined
+        if (requestID) remoteSaveRequests.set(draft, requestID)
+        const script = requestID ? await this.gateway.save(draft.script?.id, input, requestID) : await this.gateway.save(draft.script?.id, input)
         // 保存期间模板上传仍可能完成，只更新版本信息，保留之后的草稿修改。
         if (this.state.draft?.editingID === draft.editingID) this.update({ draft: { ...this.state.draft, script }, dirty: this.edits !== edits })
         this.reload()
@@ -218,9 +260,20 @@ export class WorkflowController {
     openRun: debug => {
       const draft = this.state.draft
       if (!draft?.script || this.state.dirty || this.state.busy || this.execution.getSnapshot().launch) return
-      const target = this.snapshot.target
-      this.update({ chosenTarget: target })
-      this.execution.open(draft.script, draft.definition, target, debug, rememberedWindows(this.state)?.[legacyWindowScope])
+      const open = () => {
+        if (draft !== this.state.draft || !draft.script || this.state.view !== 'scripts') return
+        const target = this.snapshot.target
+        this.update({ chosenTarget: target })
+        this.execution.open(draft.script, draft.definition, target, debug, rememberedWindows(this.state)?.[legacyWindowScope])
+      }
+      // 远控弹窗会立即预检目标。先归还自己的试跑，避免被判为另一任务占用。
+      if (this.executing || (this.gateway.remote && this.held)) {
+        const serial = this.serial
+        void this.work(async () => {
+          await this.releaseTrial()
+          if (serial === this.serial) open()
+        })
+      } else open()
     },
     closeRun: () => this.execution.close(),
     changeRun: patch => this.execution.change(patch),
@@ -233,8 +286,8 @@ export class WorkflowController {
     presentation: patch => {
       const previous = this.state.presentation
       const presentation = { ...previous, ...patch }
-      // 主窗口统一落盘，独立窗口沿用已有命令回传，避免两端分别保存旧快照。
-      saveWorkflowLayoutPreferences(previous, presentation)
+      // 本机布局由主窗口统一落盘。远控编辑器和执行记录只在当前连接内共享偏好。
+      if (!this.gateway.remote) saveWorkflowLayoutPreferences(previous, presentation)
       this.update({ presentation })
     },
   }

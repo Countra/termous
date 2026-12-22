@@ -16,7 +16,6 @@ import {
   Square,
   SquareTerminal,
   Undo2,
-  X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -707,7 +706,7 @@ function DockerLogsModal({ open, containerName, logs, loading, error, tail, coll
       width="min(1120px, calc(100vw - 80px))"
       footer={null}
       title={null}
-      closable={false}
+      closable={{ 'aria-label': t('app.close') }}
       onCancel={onClose}
     >
       <article className={styles['docker-logs-view']}>
@@ -721,13 +720,10 @@ function DockerLogsModal({ open, containerName, logs, loading, error, tail, coll
               <span>{containerName}</span>
             </div>
           </div>
-          <div className={styles['docker-logs-header-actions']}>
-            <span className={[styles['docker-logs-state'], styles[headerStatusClass]].filter(Boolean).join(' ')}>
-              {loading ? <LoaderCircle size={13} /> : error ? <AlertTriangle size={13} /> : <FileText size={13} />}
-              {headerStatusText}
-            </span>
-            <Button type="text" className={styles['docker-logs-close']} icon={<X size={16} />} onClick={onClose} aria-label={t('app.close')} />
-          </div>
+          <span className={[styles['docker-logs-state'], styles[headerStatusClass]].filter(Boolean).join(' ')}>
+            {loading ? <LoaderCircle size={13} /> : error ? <AlertTriangle size={13} /> : <FileText size={13} />}
+            {headerStatusText}
+          </span>
         </header>
         <section className={styles['docker-logs-shell']}>
           <div className={styles['docker-logs-control-surface']}>
@@ -755,7 +751,7 @@ function DockerLogsModal({ open, containerName, logs, loading, error, tail, coll
               </div>
               <Select
                 className={styles['docker-log-tail-select']}
-                popupClassName={`${customSelectStyles['select-dropdown']} termous-select-dropdown`}
+                classNames={{ popup: { root: `${customSelectStyles['select-dropdown']} termous-select-dropdown` } }}
                 value={normalizedTail}
                 options={getDockerLogTailOptions(normalizedTail)}
                 onChange={(value) => onRefresh(value)}

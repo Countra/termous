@@ -1,0 +1,77 @@
+.loading {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  text-align: center;
+}
+
+.flow {
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+
+.mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, currentcolor 28%, transparent);
+  border-radius: 14px;
+  background: var(--accent-soft);
+}
+
+.track {
+  display: flex;
+  width: 46px;
+  height: 6px;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(var(--border-strong), var(--border-strong)) center / 100% 1px no-repeat;
+
+  &::before {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentcolor;
+    content: '';
+  }
+
+  &:last-child::before { margin-left: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading { animation: appear 160ms ease-out 120ms backwards; }
+
+  .track::before { animation: travel 1.8s ease-in-out infinite; }
+
+  .track:last-child::before {
+    margin-left: 0;
+    animation-delay: -0.9s;
+  }
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+@keyframes travel {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+
+  20%, 30% { opacity: 1; }
+
+  50%, 100% {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}

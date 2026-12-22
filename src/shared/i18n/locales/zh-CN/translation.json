@@ -37,7 +37,7 @@
       "readFailed": "无法读取在线设备",
       "refreshFailed": "在线状态更新失败",
       "empty": "暂无可远控设备",
-      "emptyHint": "在要连接的设备上开启远程控制，并保持设备在线。",
+      "emptyHint": "在目标电脑打开「账号 → 设备 → 管理访问范围」，开启「允许远程控制」并保持在线。",
       "manage": "管理设备",
       "refresh": "刷新在线设备",
       "count": "{{count}} 台可连接",
@@ -522,9 +522,9 @@
     "email": "邮箱",
     "password": "密码",
     "passwordRequired": "请输入密码",
-    "passwordRule": "密码长度须为 {{min}}–{{max}} 字节。例如，A 和 1 各占 1 字节，“中”占 3 字节。",
-    "passwordTooShort": "密码长度不得少于 {{min}} 字节。",
-    "passwordTooLong": "密码长度不得超过 {{max}} 字节。",
+    "passwordRule": "建议使用至少 12 个字符，混合字母、数字和符号。",
+    "passwordTooShort": "密码太短，请再输入几个字符。",
+    "passwordTooLong": "密码太长，请缩短后重试。",
     "loginSuccess": "登录成功",
     "loginWelcome": "欢迎使用 Termous。",
     "loginWelcomeAccount": "欢迎你，{{email}}",
@@ -2428,6 +2428,9 @@
       "sendQueue": "待发送数据"
     },
     "preparingViewer": "正在准备远程桌面数据通道。",
+    "disconnected": "已断开",
+    "sessionReplaced": "其他登录已接管此桌面。如需继续，请手动重连。",
+    "sessionEnded": "主机已结束此会话。如需继续，请手动重连。",
     "credentialsTitle": "{{protocol}} 身份验证",
     "credentialsHint": "本次输入仅用于连接认证，不会自动保存到凭据库。",
     "credentials": {
@@ -3801,7 +3804,8 @@
       "inputUncertain": "当前命令行状态无法确认。请按 Ctrl+C 返回新的提示符，再重新输入命令。",
       "shortcuts": {
         "navigate": "切换",
-        "select": "选择"
+        "select": "填入",
+        "execute": "填入并执行"
       },
       "status": {
         "reconnect_required": "智能补全组件已更新，重新连接后生效",
@@ -4163,10 +4167,11 @@
       "incomplete": "未完成",
       "unnamed": "未命名连接",
       "backToConnections": "返回连接列表",
-      "fileEmpty": "添加 SSH 后自动生成 SFTP 配置",
+      "fileEmpty": "可单独添加文件配置。添加 SSH 时会自动创建 SFTP。",
+      "companion": "随 SSH 创建",
       "fixIncomplete": "请补全标记的主机或连接配置后，再统一保存。",
       "invalid": "请检查此项配置",
-      "deleteBlocked": "其他连接仍引用此 SSH，请先修改相关连接的路由后再删除。",
+      "deleteBlocked": "其他配置仍在使用此 SSH，请先更改或移除关联。",
       "discardDescription": "将放弃主机信息及全部连接草稿，已填写的内容不会保存。",
       "defaultAction": "将 {{name}} 设为默认",
       "editAction": "编辑 {{name}}",
@@ -5369,6 +5374,7 @@
       "title": "删除文件",
       "confirmTitle": "删除选中的 {{count}} 个项目？",
       "confirmDescription": "文件和目录将永久删除，无法恢复。",
+      "unavailable": "当前连接不允许删除文件。",
       "waiting": "等待删除",
       "queued": "已选择 {{count}} 项，等待执行",
       "progress": "已删除 {{completed}} 项",
@@ -5939,7 +5945,7 @@
   "settings": {
     "remoteConnectionTitle": "远程控制",
     "remoteConnectionMode": "连接方式",
-    "remoteConnectionHint": "应用于本机发起的新连接。",
+    "remoteConnectionHint": "仅影响本机发起的新连接。要允许其他设备连接本机，请前往「账号 → 设备 → 管理访问范围」。",
     "remoteConnectionAuto": "自动（优先直连）",
     "remoteConnectionRelay": "仅中继",
     "screenAnalysis": {
@@ -6184,8 +6190,8 @@
     "sshKeepaliveHint": "定期检测 SSH 连接，及时发现断线。",
     "forwardAutoReconnect": "自动重连",
     "forwardAutoReconnectHint": "意外断开后最多重试 3 次，不自动重建会话转发。",
-    "remoteDesktopAutoReconnect": "SSH 隧道恢复",
-    "remoteDesktopAutoReconnectHint": "隧道中断后尝试重建；不适用于直连，也不续接桌面会话。",
+    "remoteDesktopAutoReconnect": "断线自动重连",
+    "remoteDesktopAutoReconnectHint": "网络中断后尝试恢复 RDP 连接或 SSH 隧道。其他登录接管或主机主动断开后，需手动重连。",
     "connectionLimits": "重连不会恢复终端状态、文件操作或已建立的 TCP 连接。",
     "completionTitle": "智能补全",
     "completionEnabled": "启用智能补全",
@@ -6265,8 +6271,12 @@
           "description": "智能补全打开时切换到下一个候选。"
         },
         "terminal_completion_accept": {
-          "name": "接受补全候选",
+          "name": "填入补全候选",
           "description": "确认当前候选；非完整匹配只插入内容，不直接执行命令。"
+        },
+        "terminal_completion_execute": {
+          "name": "填入并执行",
+          "description": "填入当前选中的候选并执行整行命令。"
         },
         "terminal_ai_completion_open": {
           "name": "打开 AI 命令补全",
@@ -6284,9 +6294,17 @@
           "name": "重新连接会话",
           "description": "重新连接当前已断开的 SSH 会话。"
         },
+        "files_copy": {
+          "name": "复制文件",
+          "description": "复制所选文件或文件夹，在应用内粘贴。"
+        },
+        "files_cut": {
+          "name": "剪切文件",
+          "description": "粘贴时将所选文件或文件夹移至目标目录。"
+        },
         "files_paste": {
           "name": "粘贴文件",
-          "description": "将系统复制的文件上传到当前目录，或粘贴应用内复制的文件。"
+          "description": "粘贴应用内复制或剪切的项目，或上传系统剪贴板中的文件。"
         },
         "files_copy_to_system": {
           "name": "复制到系统剪贴板",
@@ -6294,7 +6312,7 @@
         },
         "files_select_all": {
           "name": "全选文件",
-          "description": "选择独立文件列表中的全部条目。"
+          "description": "选择当前文件列表中的全部条目。"
         },
         "files_open_focused": {
           "name": "打开聚焦条目",
@@ -6306,7 +6324,7 @@
         },
         "files_delete_selection": {
           "name": "删除所选条目",
-          "description": "删除独立文件列表中的当前选择。"
+          "description": "确认后删除当前文件列表中选中的文件或文件夹。"
         },
         "files_editor_save": {
           "name": "保存远程文件",
@@ -6388,6 +6406,7 @@
         "file_selection": "Space 用于切换文件条目的选择状态。",
         "terminal_search": "Enter 与 Shift+Enter 由终端查找和输入流程保留。",
         "terminal_interrupt": "终端没有选区时，Ctrl+C 必须继续发送远端中断。",
+        "terminal_execution": "为避免误执行，请使用含 Ctrl、Alt 或 Meta 的组合键，或选用 F1 至 F24。",
         "code_editor": "该组合由远程文本编辑器保留。"
       }
     },
@@ -7887,7 +7906,7 @@
       },
       "hostConnections": {
         "title": "管理连接配置",
-        "description": "按用途添加 SSH 或远程桌面配置。SSH 可选择已有凭据或新建凭据，并自动配套 SFTP。要单独添加文件配置，请先保存主机。"
+        "description": "按需添加 SSH、文件访问或远程桌面配置。添加 SSH 时可选择已有凭据或新建凭据，系统会自动创建配套的 SFTP。"
       },
       "hostEnvironments": {
         "title": "在主机页管理执行环境",
@@ -7896,7 +7915,7 @@
       },
       "fileProfiles": {
         "title": "选择文件访问方式",
-        "description": "在已保存主机的连接配置中添加文件访问方式。SFTP 关联 SSH 配置，S3、WebDAV、FTP 和 SMB 分别填写连接信息。保存后可用于文件管理和挂载。"
+        "description": "新建或编辑主机时，可只添加 S3、WebDAV、FTP 或 SMB。SFTP 需关联同一主机的 SSH 配置。保存后可用于文件管理和挂载。"
       },
       "topbarConnect": {
         "title": "快速建立连接",
@@ -8165,8 +8184,8 @@
       },
       "remotePermissions": {
         "title": "指定远控访问范围",
-        "description": "在被控设备开启远程控制。选择「自定义」可按需授权 SSH、文件、桌面和端口转发等资源。使用完全控制前，请核对允许访问的范围。",
-        "fallbackDescription": "登录并完成本机可信授权后，在「设备」中开启远程控制。可选择完全控制，也可自定义允许访问的资源。"
+        "description": "在要连接的电脑上打开「管理访问范围」，确认权限后开启「允许远程控制」。选「自定义」可按需授权 SSH、文件和桌面等资源。",
+        "fallbackDescription": "在目标电脑上登录同一账号，完成设备授权，再到「账号 → 设备 → 管理访问范围」开启「允许远程控制」。"
       },
       "localConnections": {
         "title": "管理被控设备上的本机连接",

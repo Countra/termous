@@ -10,7 +10,7 @@ import { useCloudChanges } from '../model/useCloudChanges'
 import { useCloudAuthorization } from '../model/useCloudAuthorization'
 import { useCloudMFA } from '../model/useCloudMFA'
 import { AccountAuthorization } from './AccountAuthorization'
-import { AccountDeviceList } from './AccountDeviceList'
+import { AccountDeviceList, DeviceTrustStatus } from './AccountDeviceList'
 import { AccountPersonalAuthorize } from './AccountPersonalAuthorize'
 import { AccountWorkspaceRestart } from './AccountWorkspaceRestart'
 import { AccountStepUpFields } from './AccountStepUpFields'
@@ -21,7 +21,15 @@ import { AccountOperationError } from './AccountOperationError'
 import { AccountLoading, AccountSection } from './AccountSection'
 import styles from './CloudAccount.module.scss'
 
-interface Props { api: CloudGateway; status: CloudStatus; busy: boolean; target?: CloudAuthorizationTarget; focusDevice?: { deviceId: string }; onOpenAuthorization?: (value: CloudAuthorizationTarget) => void; renderDeviceActions?: (device: CloudDevice) => ReactNode; run: <T>(action: () => Promise<T>) => Promise<T | undefined> }
+interface Props {
+  api: CloudGateway; status: CloudStatus; busy: boolean
+  target?: CloudAuthorizationTarget
+  focusDevice?: { deviceId: string }
+  onOpenAuthorization?: (value: CloudAuthorizationTarget) => void
+  renderDeviceActions?: (device: CloudDevice) => ReactNode
+  onRefreshPresence?: () => void
+  run: <T>(action: () => Promise<T>) => Promise<T | undefined>
+}
 
 interface DeviceRemoval {
   device: CloudManagedDevice
@@ -35,7 +43,7 @@ function canManageRemoval(status: CloudStatus | undefined, removal: DeviceRemova
     && status.generation === removal.generation && status.device_id === removal.localDeviceId
 }
 
-export function AccountDevices({ api, status, busy, run, target, focusDevice, onOpenAuthorization, renderDeviceActions }: Props) {
+export function AccountDevices({ api, status, busy, run, target, focusDevice, onOpenAuthorization, renderDeviceActions, onRefreshPresence }: Props) {
   const { t, i18n } = useTranslation()
   const generation = status.generation
   const [devices, setDevices] = useState<CloudDevice[]>([])
@@ -151,7 +159,7 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
     </AccountSection> : null}
     {prioritizeRequests ? requests : null}
     <AccountDeviceList key={`${generation}:${status.device_id ?? ''}:${status.device_status}`} api={api} status={status}
-      registered={{ items: devices, loading, error, load }} refreshRevision={deviceListRevision}
+      registered={{ items: devices, loading, error, load: () => { onRefreshPresence?.(); void load() } }} refreshRevision={deviceListRevision}
       membershipInitialized={authorization.security?.membership_initialized === true} busy={busy || Boolean(removing)}
       focusDevice={focusDevice} renderDeviceActions={renderDeviceActions} run={run}
       onRemove={(device, action, trigger) => {
@@ -202,9 +210,7 @@ export function AccountDevices({ api, status, busy, run, target, focusDevice, on
             <strong>{removing.device.name}</strong>
             <small><code className={styles.mono}>{removing.device.id}</code></small>
           </div>
-          <Tag className={styles['status-tag']} color={removing.device.status === 'active' ? 'success' : removing.device.status === 'pending' ? 'warning' : undefined}>
-            {t(`cloud.deviceStates.${removing.device.status}`)}
-          </Tag>
+          <DeviceTrustStatus status={removing.device.status} />
         </div>,
         label: t(`cloud.deviceActions.${removing.action}.confirm`),
         verifyLabel: t(`cloud.deviceActions.${removing.action}.verify`),

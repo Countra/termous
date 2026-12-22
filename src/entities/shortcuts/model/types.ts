@@ -14,10 +14,13 @@ export const SHORTCUT_ACTION_IDS = [
   'terminal.completion.previous',
   'terminal.completion.next',
   'terminal.completion.accept',
+  'terminal.completion.execute',
   'terminal.ai_completion.open',
   'terminal.search.open',
   'terminal.select_all',
   'terminal.session.reconnect',
+  'files.copy',
+  'files.cut',
   'files.copy_to_system',
   'files.paste',
   'files.select_all',
@@ -108,6 +111,7 @@ export type ShortcutReservationId =
   | 'file_selection'
   | 'terminal_search'
   | 'terminal_interrupt'
+  | 'terminal_execution'
   | 'code_editor'
 
 export interface ShortcutReservation {

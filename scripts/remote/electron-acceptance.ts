@@ -218,15 +218,26 @@ try {
   const staleSend = await remote.webContents.executeJavaScript(`window.termousRemote.send(new Uint8Array(${JSON.stringify(Array.from(input))}), "preview")`)
   assert.equal(staleSend.ok, false)
   // 先在正常的远控渲染窗口验证主题确认框，系统对话框只在渲染未呈现时兜底。
-  localTransferStatus = 'active'
   let nativePrompts = 0
   dialog.showMessageBox = async () => { nativePrompts++; return { response: 1, checkboxChecked: false } }
   const closeWindow = () => remote.webContents.executeJavaScript(process.platform === 'darwin' ? 'window.termousRemote.close()' : 'document.querySelector("header button[aria-label=关闭]").click()')
-  const dialogContains = (message: string) => remote.webContents.executeJavaScript(
+  const dialogContains = (message: string, target = remote) => target.webContents.executeJavaScript(
     `document.querySelector('[role="dialog"]')?.textContent.includes(${JSON.stringify(message)}) === true`)
-  const pressDialogButton = (label: string) => remote.webContents.executeJavaScript(
+  const pressDialogButton = (label: string, target = remote) => target.webContents.executeJavaScript(
     `Array.from(document.querySelectorAll('[role="dialog"] button')).find(button => button.textContent.replace(/\\s/g, '') === ${JSON.stringify(label)})?.click()`)
   const dialogGone = () => remote.webContents.executeJavaScript('!document.querySelector(\'[role="dialog"]\')')
+  localTransferStatus = 'empty'
+  remote.close()
+  remote.close()
+  await until(() => dialogContains('关闭远控窗口？'))
+  assert.equal(await remote.webContents.executeJavaScript(
+    'getComputedStyle(document.querySelector(".ant-modal-container button")).getPropertyValue("-webkit-app-region")'), 'no-drag')
+  assert.equal(await dialogContains('0 项'), false)
+  assert.equal(await remote.webContents.executeJavaScript('document.querySelectorAll(".confirm-modal").length'), 1)
+  await pressDialogButton('取消')
+  await until(dialogGone)
+  assert.equal(closes, 1)
+  localTransferStatus = 'active'
   await closeWindow()
   await until(() => dialogContains('关闭远控窗口？'))
   assert.equal(await dialogContains('1 项使用本机文件的传输将在断开后暂停。'), true)
@@ -252,9 +263,28 @@ try {
 
   localTransferStatus = 'active'
   if (process.platform !== 'darwin') await until(() => remote.webContents.executeJavaScript('Boolean(document.querySelector("header button[aria-label=关闭]:not(:disabled)"))'))
+  // 模拟编辑器的卸载保护，确认前不得绕过，确认后也不应被二次阻止。
+  await remote.webContents.executeJavaScript(`
+    window.addEventListener("beforeunload", event => { event.preventDefault(); event.returnValue = "" })
+    window.termousRemote.disconnectPrompt.setWorkflowDirty(true)
+    window.termousRemote.bootstrap()
+  `)
   await closeWindow()
   await until(() => dialogContains('关闭远控窗口？'))
+  assert.equal(await dialogContains('桌面自动化中未保存的修改将丢失'), true)
+  assert.equal(await dialogContains('1 项使用本机文件的传输'), true)
+  await pressDialogButton('取消')
+  await until(dialogGone)
+  assert.equal(remote.isDestroyed(), false)
+  localTransferStatus = 'empty'
+  // 等待确认时才收到草稿标记，普通的关闭确认不能丢弃新修改。
+  await remote.webContents.executeJavaScript('window.termousRemote.disconnectPrompt.setWorkflowDirty(false); window.termousRemote.bootstrap()')
+  remote.close()
+  await until(() => dialogContains('关闭窗口'))
+  await remote.webContents.executeJavaScript('window.termousRemote.disconnectPrompt.setWorkflowDirty(true); window.termousRemote.bootstrap()')
   await pressDialogButton('关闭窗口')
+  await until(() => dialogContains('放弃修改并关闭'))
+  await pressDialogButton('放弃修改并关闭')
   await until(() => closes === 2 && remote.isDestroyed())
   assert.equal(nativePrompts, 0)
   await until(() => sockets.clients.size === 0)
@@ -294,11 +324,16 @@ try {
       window.termousRemote.bootstrap();
     `)
     assert.equal(await pendingWindow.webContents.executeJavaScript('window.__pendingDeparture'), undefined)
+    await until(() => dialogContains('断开远控连接？', pendingWindow))
+    await pressDialogButton('断开连接', pendingWindow)
     releaseCreate()
     await until(() => pendingWindow.webContents.executeJavaScript('Boolean(window.__pendingDeparture)'))
     assert.deepEqual(await pendingWindow.webContents.executeJavaScript('window.__pendingDeparture'), { ok: true, value: true })
     assert.equal(closes, 5)
-    pendingWindow.destroy()
+    // 显式断开后直接关闭无草稿的窗口，不再询问也不重复发出关闭请求。
+    pendingWindow.close()
+    await until(() => pendingWindow.isDestroyed())
+    assert.equal(closes, 5)
   } finally {
     releaseCreate()
   }
@@ -344,6 +379,30 @@ try {
   assert.equal(reconnected.ok, true)
   assert.notEqual(reconnected.value.id, ended.id)
   assert.equal(closes, beforeReconnect, '已结束的连接不应再次请求关闭')
+  // 系统关窗的确认不应阻止恢复，也不能沿用到下一条连接。
+  localTransferStatus = 'empty'
+  endedWindow.close()
+  await until(() => dialogContains('关闭远控窗口？', endedWindow))
+  const replacement = await endedWindow.webContents.executeJavaScript('window.termousRemote.reconnect()')
+  assert.equal(replacement.ok, true)
+  assert.notEqual(replacement.value.id, reconnected.value.id)
+  await until(() => endedWindow.webContents.executeJavaScript('!document.querySelector(\'[role="dialog"]\')'))
+  assert.equal(endedWindow.isDestroyed(), false)
+  assert.equal(closes, beforeReconnect + 1)
+  // Core 拒绝断开时不能先销毁本机流，否则仍然可用的连接会被误判为掉线。
+  closedWithoutAck = replacement.value.id
+  await endedWindow.webContents.executeJavaScript(`
+    window.__lostStream = false
+    void window.termousRemote.subscribe(() => {}, () => { window.__lostStream = true }, ${JSON.stringify(replacement.value.id)})
+  `)
+  await until(() => sockets.clients.size === 1)
+  await endedWindow.webContents.executeJavaScript('void window.termousRemote.disconnect().then(value => { window.__failedDeparture = value })')
+  await until(() => dialogContains('断开远控连接？', endedWindow))
+  await pressDialogButton('断开连接', endedWindow)
+  await until(() => endedWindow.webContents.executeJavaScript('Boolean(window.__failedDeparture)'))
+  assert.equal(await endedWindow.webContents.executeJavaScript('window.__failedDeparture.code'), 'remote_signaling_unavailable')
+  assert.equal(await endedWindow.webContents.executeJavaScript('window.__lostStream'), false)
+  closedWithoutAck = undefined
   endedWindow.destroy()
 
   await writeFile(path.join(output, 'result.json'), JSON.stringify({ passed: true, customTitlebar: true, windowControls: true, windowControlsOwnedIPC: true, closeTransferConfirmation: true, sandbox: true, windowReuse: true, ownedIPC: true, protobufRPC: true, binaryRoundTrip: true, agentRPC: true, agentAttachmentRoundTrip: true, agentOwnedIPC: true, failedStreamRetry: true, disconnectOnly: true, reconnect: true, staleConnectionRejected: true, boundedTerminalBackpressure: true, authenticatedRequests, terminalFrames }, null, 2))

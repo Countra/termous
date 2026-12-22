@@ -1,5 +1,6 @@
 import type { RemoteCodingScopeSelection, RemoteForwardingSource, RemoteHostConnectionRef, RemoteLauncher, RemotePolicy, RemotePolicyChange, RemotePolicyEditor, RemotePolicyResource } from '#common/contracts'
 import { unwrap } from '#entities/remote-control'
+import { desktopPolicySaved } from './desktopPermissions'
 
 export interface PolicyEditorState {
   open: boolean; loading: boolean; blocked: boolean; picking: boolean
@@ -157,6 +158,9 @@ export class PolicyEditor {
         if (change.kind === 'coding_scope' && !receipt.coding_scope) throw { code: 'remote_policy_changed' }
         this.queue.shift()
         this.confirmed = { ...this.confirmed, policy: receipt.policy, coding_scope: receipt.coding_scope ?? beforeScope }
+        if (change.kind === 'host_desktop' || change.kind === 'enabled' || change.kind === 'mode') {
+          desktopPolicySaved(this.generation, receipt.policy)
+        }
         if (change.kind === 'hosts' || change.kind === 'desktops') {
           const ids = [...(change.add ?? []), ...(change.reauthorize ?? [])]
           const field = change.kind === 'hosts' ? 'hosts' : 'desktops'
@@ -191,6 +195,7 @@ export function projectPolicy(source: RemotePolicy, c: RemotePolicyChange, deskt
   else if (c.kind === 'mode') p.access_mode = c.mode
   else if (c.kind === 'agent') p.agent_enabled = c.enabled
   else if (c.kind === 'snippets') p.snippet_access = c.snippet_access
+  else if (c.kind === 'automation') p.automation_access = c.automation_access
   else if (c.kind === 'host_desktop') p.host_desktop = c.host_desktop
   else if (c.kind === 'directory_remove') p.directories = (p.directories ?? []).filter(d => d.id !== c.directory_id)
   else if (c.kind === 'forwarding') {

@@ -3,11 +3,12 @@ import { Readable } from 'node:stream'
 import { finished } from 'node:stream/promises'
 import path from 'node:path'
 import type { BigIntStats } from 'node:fs'
+import type { RemoteExchange, RemotePart } from './remote.ts'
 import { importAssets } from './resources.ts'
 import { ExchangeCore } from './core.ts'
 import { sameFile, exchangeLimits, ExchangeFailure, openOrdinary, selectedRoot } from './files.ts'
 
-export async function importFile(core: ExchangeCore, selected: string, signal: AbortSignal, progress: (bytes: number, total: number) => void): Promise<string> {
+export async function importFile(core: ExchangeCore | RemoteExchange, selected: string, signal: AbortSignal, progress: (bytes: number, total: number) => void): Promise<string> {
   const { root, file } = await selectedRoot(selected)
   const zip = path.extname(file).toLowerCase() === '.zip'
   if (!zip && path.extname(file).toLowerCase() !== '.json') throw new ExchangeFailure('desktop_workflow_exchange_invalid')
@@ -54,12 +55,30 @@ export async function importFile(core: ExchangeCore, selected: string, signal: A
       for await (const chunk of opened.handle.createReadStream({ start: 0, end: size - 1, autoClose: false, signal })) {
         signal.throwIfAborted()
         received += chunk.length; transferred += chunk.length
-        progress(transferred, total)
+        if (!('upload' in core)) progress(transferred, total)
         yield chunk
       }
       if (received !== size) throw new ExchangeFailure('workflow_exchange_source_changed')
       await opened.verify()
     } finally { if (opened !== source) await opened.handle.close() }
+  }
+  if ('upload' in core) {
+    try {
+      const read = async (filename: string, size: number, limit: number, identity?: BigIntStats) => {
+        const buffer = Buffer.alloc(size)
+        let offset = 0
+        for await (const chunk of fileChunks(filename, size, limit, identity)) offset += chunk.copy(buffer, offset)
+        return buffer.toString('base64')
+      }
+      const parts: RemotePart[] = [zip
+        ? { path: 'workflow.zip', data: await read(file, source.size, exchangeLimits.body) }
+        : { path: 'workflow.json', data: manifest!.toString('base64') }]
+      for (const asset of images) {
+        parts.push({ path: asset.path, data: await read(path.join(root, asset.path), asset.size, exchangeLimits.image, asset.identity) })
+      }
+      await source.verify()
+      return await core.upload(parts, signal, progress)
+    } finally { await source.handle.close() }
   }
   const upload = async function* () {
     if (zip) {

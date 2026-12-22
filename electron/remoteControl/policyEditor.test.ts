@@ -31,6 +31,17 @@ test('命令片段授权使用独立变更并拒绝未知级别', async () => {
   assert.deepEqual(calls.slice(1), [{ generation: 'account', revision: 4, change }])
 })
 
+test('桌面自动化授权独立校验，只允许关闭、运行和管理', async () => {
+  const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })
+  core.request = async <T,>() => ({} as T)
+  const editor = new RemotePolicyEditorSession(core)
+  await editor.open(1, 'account', 'edit')
+  const change = (automation_access: unknown, patch = {}) => editor.change(1, 'account', 'edit', 4, { kind: 'automation', automation_access, ...patch })
+  for (const value of ['off', 'run', 'manage']) await change(value)
+  for (const value of ['read', 'all', true, null]) await assert.rejects(change(value), /remote_invalid_request/)
+  await assert.rejects(change('run', { enabled: true }), /remote_invalid_request/)
+})
+
 test('设备和项目一起保存，拒绝旧授权参数和不完整的清单', async () => {
   const calls: unknown[] = []
   const core = new RemoteCore(async () => { throw new Error('禁止访问真实配置') })

@@ -1,15 +1,18 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { RemoteBootstrap, RemoteDisconnectPromptMessage, RemoteWindowBridge } from '#common/contracts'
 import { appDebugModeArgument, remoteDisconnectChannels } from '#common/contracts'
+import { createWorkflowFileBridge } from './workflow-exchange/preload'
 import { remoteFileTransferBridge } from './remoteControl/directTransferPreload'
 import { subscribeRemoteConnectionStatus } from './remoteControl/connectionStatusPreload'
 
 const bridge: RemoteWindowBridge = {
+  workflowFiles: createWorkflowFileBridge(true),
   remoteFileTransfer: remoteFileTransferBridge,
   connectionStatus: subscribeRemoteConnectionStatus,
   desktopReceiverPolicy: 'prefer_level_51',
   debugMode: process.argv.includes(appDebugModeArgument),
   disconnectPrompt: {
+    setWorkflowDirty: dirty => ipcRenderer.send(remoteDisconnectChannels.workflowDirty, dirty),
     subscribe: callback => {
       const listener = (_event: IpcRendererEvent, value: RemoteDisconnectPromptMessage) => callback(value)
       ipcRenderer.on(remoteDisconnectChannels.prompt, listener)

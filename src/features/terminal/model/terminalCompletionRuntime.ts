@@ -501,10 +501,10 @@ export class TerminalCompletionRuntime {
     return true
   }
 
-  acceptSelection(
+  private resolveSelection(
     sessionId: string,
     expected?: TerminalCompletionExpectedSelection,
-  ): TerminalCompletionAcceptance | null {
+  ) {
     const state = this.sessions.get(sessionId)
     if (!state || state.input.trust !== 'trusted' || state.input.composing) {
       return null
@@ -525,6 +525,26 @@ export class TerminalCompletionRuntime {
     if (!item || appendText === null) {
       return null
     }
+    return { state, item, appendText }
+  }
+
+  executeSelection(sessionId: string): string | null {
+    const selection = this.resolveSelection(sessionId)
+    if (!selection) return null
+    const { state, appendText } = selection
+    if (state.input.cursorUtf16 !== state.input.line.length) return null
+    // 整行提交后等待新的 Shell 提示符，不再触发目录续补。
+    this.applyUserData(sessionId, '\r')
+    return appendText + '\r'
+  }
+
+  acceptSelection(
+    sessionId: string,
+    expected?: TerminalCompletionExpectedSelection,
+  ): TerminalCompletionAcceptance | null {
+    const selection = this.resolveSelection(sessionId, expected)
+    if (!selection) return null
+    const { state, item, appendText } = selection
 
     this.cancelQuery(state)
     if (appendText.length > 0) {

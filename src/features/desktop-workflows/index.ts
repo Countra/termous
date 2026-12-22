@@ -1,4 +1,6 @@
 export { WorkflowClient } from './api/WorkflowClient.ts'
 export { WorkflowExchangeClient } from './api/WorkflowExchangeClient.ts'
+export { RemoteWorkflowLoading } from './ui/RemoteWorkflowLoading.tsx'
+export { RemoteWorkflowWorkspace, type RemoteWorkflowMemory } from './ui/RemoteWorkflowWorkspace.tsx'
 export { WorkflowWorkspace } from './ui/WorkflowWorkspace.tsx'
 export { DetachedWorkflowSurface } from './ui/window/DetachedWorkflowSurface.tsx'

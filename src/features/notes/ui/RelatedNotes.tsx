@@ -58,7 +58,8 @@ function SessionNotes({ api, sshId, hostId, scopeTitle, resources, capture, inse
     kind: sshId ? 'ssh_profile' : 'host', resource_id: sshId || hostId, host_id: hostId, q: query,
   }), [hostId, sshId, query])
   const scope: NoteReference = { kind: sshId ? 'ssh_profile' : 'host', id: sshId || hostId }
-  const scopeName = resources.find(resource => resource.kind === scope.kind && resource.id === scope.id)?.label || scopeTitle || scope.id
+  const scopeResource = resources.find(resource => resource.kind === scope.kind && resource.id === scope.id)
+  const scopeName = scopeResource?.label || scopeTitle || scope.id
   const list = useNoteList(api, filter, epoch + syncEpoch)
   const detail = useNoteDetail(api, id, epoch + syncEpoch)
   const connection = { kind: 'ssh', status: 'connected', host_id: hostId, ssh_profile_id: sshId }
@@ -117,9 +118,12 @@ function SessionNotes({ api, sshId, hostId, scopeTitle, resources, capture, inse
   }
 
   if (editor) {
+    const defaultSshId = scopeResource?.kind === 'ssh_profile' && (!scopeResource.hostId || scopeResource.hostId === hostId)
+      ? scopeResource.id : undefined
     const close = () => setEditor(current => current === editor ? undefined : current)
     return <section className={styles.pane} aria-label={t('notes.title')} data-workbench-note-editor={active || undefined}>
-      <RelatedNoteEditor api={api} initial={editor} resources={resources} scopeName={scopeName} active={active} onClose={close}
+      <RelatedNoteEditor api={api} defaultSshId={defaultSshId} initial={editor} resources={resources}
+        scopeName={scopeName} active={active} onClose={close}
         onOpenFullEditor={openLibrary ? request => openLibrary(scope, request) : undefined}
         onSaved={saved => {
           detail?.acceptSaved(saved)

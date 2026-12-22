@@ -103,6 +103,7 @@ const completionShortcutActionIds = [
   'terminal.completion.previous',
   'terminal.completion.next',
   'terminal.completion.accept',
+  'terminal.completion.execute',
 ] as const
 
 interface TerminalRuntimeProviderProps {
@@ -1163,6 +1164,19 @@ export function TerminalRuntimeProvider({
           shortcutContextId,
           'terminal.completion.next',
           () => completionRuntime.moveSelection(sessionId, 1) ? 'handled' : 'fallthrough',
+        ),
+        shortcutRuntime.registerHandler(
+          shortcutContextId,
+          'terminal.completion.execute',
+          () => {
+            const data = completionRuntime.executeSelection(sessionId)
+            if (data === null) {
+              completionRuntime.closeSuggestions(sessionId)
+            } else {
+              sendTerminalInput(data, 'none')
+            }
+            return 'handled'
+          },
         ),
         shortcutRuntime.registerHandler(
           shortcutContextId,

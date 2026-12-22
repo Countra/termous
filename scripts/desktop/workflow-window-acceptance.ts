@@ -94,6 +94,9 @@ async function main() {
       const currentFrame = await js(detached, `${previewImage}?.naturalWidth ? ${previewImage}.src : ''`)
       return !!currentFrame && currentFrame !== beforeStep
     }, '执行步骤后未自动刷新画面')
+    await until(() => js(detached, `!!document.querySelector('button[aria-label="归还控制"]:enabled')`), '执行步骤后不能提前归还控制')
+    await click(detached, '归还控制')
+    await until(() => js(detached, `!document.querySelector('button[aria-label="归还控制"]')`), '归还控制后未清除试跑状态')
     await js(detached, `[...document.querySelectorAll('strong')].find(node=>node.textContent==='读取状态文字').click()`)
     await until(() => js(detached, `!![...document.querySelectorAll('button')].find(node=>node.textContent==='测试 OCR'&&!node.disabled)`), '独立窗口 OCR 配置不可用')
     await click(detached, '测试 OCR')

@@ -30,6 +30,14 @@
   flex: 1;
 }
 
+[data-remote-editor] .canvas {
+  container: remote-canvas / inline-size;
+}
+
+.group:not([data-panel-motion]) .side-panel[aria-hidden='true'] > .content {
+  display: none;
+}
+
 .side-panel {
   position: relative;
 }

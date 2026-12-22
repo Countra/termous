@@ -122,7 +122,7 @@ export default function UpdateWindowRoot() {
     busyAction,
   )
   const isInstalling = snapshot.phase === 'preparing_install' || snapshot.phase === 'installing'
-  const isMac = navigator.userAgent.includes('Macintosh')
+  const isMac = bridge?.platform ? bridge.platform === 'darwin' : navigator.userAgent.includes('Macintosh')
   const currentConfirmation = isInstallConfirmationCurrent(confirmation, snapshot)
     ? confirmation
     : null

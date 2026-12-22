@@ -1,8 +1,8 @@
 import { useId, useState } from 'react'
 import { Button, Checkbox, Input, Popconfirm, Radio, Switch, Tag } from 'antd'
-import { ArrowLeftRight, Bot, Eye, Folder, FolderPlus, LockKeyhole, Monitor, Search, Server, ShieldCheck, SquarePen, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Bot, Eye, Folder, FolderPlus, LockKeyhole, Monitor, Play, Search, Server, ShieldCheck, SquarePen, Trash2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { RemotePolicy, RemotePolicyChange, RemotePolicyResource, RemoteSnippetAccess } from '#common/contracts'
+import type { RemoteAutomationAccess, RemotePolicy, RemotePolicyChange, RemotePolicyResource, RemoteSnippetAccess } from '#common/contracts'
 import { termousPopconfirmProps, WorkspaceEmptyState } from '#shared/ui'
 import type { RemoteCopy } from '../model/copy'
 import styles from './RemoteAccessPanels.module.scss'
@@ -131,25 +131,45 @@ export function RemoteAgentAccessPanel({ copy, enabled, disabled, working, onCha
   </section>
 }
 
-export function RemoteSnippetAccessPanel({ access, disabled, full, onChange }: {
-  access: RemoteSnippetAccess; disabled: boolean; full: boolean; onChange(value: RemoteSnippetAccess): void
-}) {
+interface AccessProps<T extends string> {
+  access: T; disabled: boolean; full: boolean; onChange(value: T): void
+}
+
+export function RemoteAutomationAccessPanel(props: AccessProps<RemoteAutomationAccess>) {
   const { t } = useTranslation()
-  const optionId = useId()
+  return <AccessPanel {...props} title={t('desktopWorkflow.remote.title')} permission={t('desktopWorkflow.remote.permission')}
+    hint={t('desktopWorkflow.remote.hint')} inherited={t('desktopWorkflow.remote.inherited')} options={[
+      { value: 'off', icon: LockKeyhole, label: t('desktopWorkflow.remote.off'), description: t('desktopWorkflow.remote.offHint') },
+      { value: 'run', icon: Play, label: t('desktopWorkflow.remote.run'), description: t('desktopWorkflow.remote.runHint') },
+      { value: 'manage', icon: SquarePen, label: t('desktopWorkflow.remote.manage'), description: t('desktopWorkflow.remote.manageHint') },
+    ]} />
+}
+
+export function RemoteSnippetAccessPanel(props: AccessProps<RemoteSnippetAccess>) {
+  const { t } = useTranslation()
   const options = [
     { value: 'off', icon: LockKeyhole, label: t('remoteSnippets.accessOff'), description: t('remoteSnippets.accessOffDescription') },
     { value: 'read', icon: Eye, label: t('remoteSnippets.accessRead'), description: t('remoteSnippets.accessReadDescription') },
     { value: 'manage', icon: SquarePen, label: t('remoteSnippets.accessManage'), description: t('remoteSnippets.accessManageDescription') },
   ] as const
-  return <section className={styles.panel} aria-label={t('snippets.title')}>
+  return <AccessPanel {...props} title={t('snippets.title')} permission={t('remoteSnippets.permission')}
+    hint={t('remoteSnippets.permissionHint')} inherited={t('remoteSnippets.accessInherited')} options={options} />
+}
+
+function AccessPanel<T extends string>({ access, disabled, full, onChange, title, permission, hint, inherited, options }: AccessProps<T> & {
+  title: string; permission: string; hint: string; inherited: string
+  options: readonly { value: T; icon: LucideIcon; label: string; description: string }[]
+}) {
+  const optionId = useId()
+  return <section className={styles.panel} aria-label={title}>
     <header className={styles.heading}>
       <div>
-        <h3>{t('remoteSnippets.permission')}</h3>
-        <p>{t('remoteSnippets.permissionHint')}</p>
+        <h3>{permission}</h3>
+        <p>{hint}</p>
       </div>
     </header>
-    <Radio.Group className={styles['snippet-options']} role="radiogroup" aria-label={t('remoteSnippets.permission')}
-      value={access} disabled={disabled} onChange={event => onChange(event.target.value as RemoteSnippetAccess)}>
+    <Radio.Group className={styles['snippet-options']} role="radiogroup" aria-label={permission}
+      value={access} disabled={disabled} onChange={event => onChange(event.target.value)}>
       {options.map(({ value, icon: Icon, label, description }) => <Radio key={value} value={value} className={styles['snippet-option']}
         aria-labelledby={`${optionId}-${value}`} aria-describedby={`${optionId}-${value}-description`}>
         <span className={styles['snippet-option-content']}>
@@ -161,6 +181,6 @@ export function RemoteSnippetAccessPanel({ access, disabled, full, onChange }: {
         </span>
       </Radio>)}
     </Radio.Group>
-    {full && <p className={styles['snippet-inherited']}><ShieldCheck size={14} aria-hidden="true" />{t('remoteSnippets.accessInherited')}</p>}
+    {full && <p className={styles['snippet-inherited']}><ShieldCheck size={14} aria-hidden="true" />{inherited}</p>}
   </section>
 }

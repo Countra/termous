@@ -291,6 +291,14 @@
     box-shadow 130ms ease;
 }
 
+.workbench-file-row[draggable='true'] {
+  user-select: none;
+}
+
+.workbench-file-row[draggable='true']:active {
+  cursor: grabbing;
+}
+
 .workbench-file-list.is-navigating .workbench-file-row {
   opacity: 0.72;
   pointer-events: none;
@@ -407,6 +415,7 @@
   transform: scaleY(1);
 }
 
+.workbench-file-row[data-move-target],
 .workbench-file-row.is-upload-target {
   border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
   background: color-mix(in srgb, var(--accent) 18%, var(--surface-strong));

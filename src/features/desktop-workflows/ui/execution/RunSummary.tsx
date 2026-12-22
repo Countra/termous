@@ -23,6 +23,7 @@ export function RunSummary({ run, controls }: { run: Run; controls?: ReactNode }
   const failedWindow = (run.error_code || run.cleanup_error) && run.window_targets?.find(window => window.scope_id === run.window_scope_id)
   const description = run.error_code ? workflowError({ code: run.error_code }, t)
     : run.state === 'completed' ? t(run.assertions ? 'desktopWorkflow.assertionsPassed' : 'desktopWorkflow.executionCompleted')
+      : run.phase === 'waiting_unlock' || run.phase === 'confirm_unlock' ? t(`desktopWorkflow.phases.${run.phase}`)
       : run.state === 'paused' ? t('desktopWorkflow.pausedHint')
         : run.state === 'cancelled' ? t('desktopWorkflow.cancelledHint')
       : t(`desktopWorkflow.phases.${run.phase}`, { defaultValue: run.phase })

@@ -22,7 +22,7 @@ it('仅提交本机连接偏好，保存失败明确反馈且不自动重发', a
     updateModule: (id, patch, options) => store.update(id, patch, options), subscribeSettings: store.subscribe,
   }
   render(<I18nextProvider i18n={i18n}><SettingsGatewayContext.Provider value={gateway}><RemoteConnectionSettings /></SettingsGatewayContext.Provider></I18nextProvider>)
-  expect(screen.getByText('应用于本机发起的新连接。')).toBeInTheDocument()
+  expect(screen.getByRole('combobox', { name: '连接方式' })).toHaveAccessibleDescription(/仅影响本机发起的新连接。.*账号 → 设备 → 管理访问范围/)
   expect(update).not.toHaveBeenCalled()
   fireEvent.mouseDown(screen.getByRole('combobox', { name: '连接方式' }))
   expect(document.querySelector('.termous-select-popup')).toBeInTheDocument()

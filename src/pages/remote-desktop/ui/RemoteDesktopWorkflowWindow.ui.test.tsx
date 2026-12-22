@@ -22,7 +22,7 @@ vi.mock('#widgets/remote-desktop-workspace', () => ({
 const wrapper = ({ children }: { children: React.ReactNode }) => <ConfigProvider theme={{ token: { motion: false } }}><App>{children}</App></ConfigProvider>
 afterEach(() => { delete (window as Window & { termous?: unknown }).termous; vi.unstubAllGlobals(); vi.clearAllMocks() })
 
-it('独立出去后的占位页可返回远程桌面，保留会话和独立窗口草稿；从小窗返回时仍能收回同一份状态', async () => {
+it('独立窗口就绪后自动切回原桌面，持续提供画面来源，返回时收回同一份草稿', async () => {
   vi.stubGlobal('WebSocket', class { close() {} })
   const listeners = new Set<(packet: DetachedPacket) => void>()
   const connection: DetachedConnection = { module: 'desktop-workflow', instance: 'workspace', generation: 'test' }
@@ -36,7 +36,8 @@ it('独立出去后的占位页可返回远程桌面，保留会话和独立窗�
     send: packet => { if (packet.kind !== 'initialize') client.accept(packet) },
   }
   Object.defineProperty(window, 'termous', { configurable: true, value: { detachedWindows: bridge } })
-  const gateway = { list: vi.fn().mockResolvedValue([]), listRuns: vi.fn().mockResolvedValue([]), eventsURL: () => 'ws://fixture/events',
+  const hostSources = vi.fn<NonNullable<WorkflowGateway['hostSources']>>().mockResolvedValue([])
+  const gateway = { hostSources, list: vi.fn().mockResolvedValue([]), listRuns: vi.fn().mockResolvedValue([]), eventsURL: () => 'ws://fixture/events',
     ocrDefaults: vi.fn().mockResolvedValue({ text_confidence: .5, ocr_max_side: 1600 }),
   } as unknown as WorkflowGateway
   const dirty = vi.fn(); const detached = vi.fn()
@@ -47,16 +48,15 @@ it('独立出去后的占位页可返回远程桌面，保留会话和独立窗�
   fireEvent.click(within(host.container).getByRole('button', { name: 'desktopWorkflow.create' }))
   fireEvent.click(within(host.container).getByRole('button', { name: 'desktopWorkflow.window.open' }))
   await waitFor(() => expect(bridge.open).toHaveBeenCalledOnce())
+  expect(desktop).not.toBeVisible()
+  const sourceSignal = hostSources.mock.calls[0]?.[0]
   const child = render(<DetachedWorkflowSurface client={client} />, { wrapper })
   try {
     await within(child.container).findByRole('button', { name: 'desktopWorkflow.editName' })
-    const placeholder = within(host.container).getByRole('region', { name: 'desktopWorkflow.window.detached' })
-    const back = within(placeholder).getByRole('button', { name: 'desktopWorkflow.backToDesktop' })
-    expect(back.closest('header')).not.toBeNull()
-    fireEvent.click(back)
-    expect(desktop).toBeVisible()
+    await waitFor(() => expect(desktop).toBeVisible())
     expect(within(host.container).getByRole('button', { name: '桌面工具' })).toHaveFocus()
-    expect(placeholder).not.toBeVisible()
+    expect(sourceSignal?.aborted).toBe(false)
+    expect(within(host.container).getByText('desktopWorkflow.window.detached')).not.toBeVisible()
     expect(bridge.close).not.toHaveBeenCalled()
     expect(runtime.selectSession).not.toHaveBeenCalled()
     expect(detached).toHaveBeenLastCalledWith(true)
@@ -65,9 +65,13 @@ it('独立出去后的占位页可返回远程桌面，保留会话和独立窗�
     fireEvent.change(within(child.container).getByRole('textbox', { name: 'desktopWorkflow.scriptName' }), { target: { value: '桌面继续使用时的草稿' } })
     expect(dirty).toHaveBeenLastCalledWith(true)
     fireEvent.click(entry)
+    const placeholder = within(host.container).getByRole('region', { name: 'desktopWorkflow.window.detached' })
     expect(placeholder).toBeVisible()
     expect(bridge.open).toHaveBeenCalledOnce()
-    fireEvent.click(within(placeholder).getByRole('button', { name: 'desktopWorkflow.backToDesktop' }))
+    const back = within(placeholder).getByRole('button', { name: 'desktopWorkflow.backToDesktop' })
+    expect(back.closest('header')).not.toBeNull()
+    fireEvent.click(back)
+    expect(desktop).toBeVisible()
     fireEvent.click(within(child.container).getByRole('button', { name: 'desktopWorkflow.window.return' }))
     await waitFor(() => expect(detached).toHaveBeenLastCalledWith(false))
     expect(bridge.close).toHaveBeenCalledOnce()

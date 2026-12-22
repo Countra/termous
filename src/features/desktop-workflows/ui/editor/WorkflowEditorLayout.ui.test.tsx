@@ -9,6 +9,22 @@ import { WorkflowEditorLayout } from './WorkflowEditorLayout'
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
 describe('编辑器分栏', () => {
+  it('远控优先并排展示步骤和画面，有足够空间才常驻步骤属性', () => {
+    const preferred = { chainWidth: 420, detailsWidth: 480 }
+    for (const width of [468, 546, 670, 860, 920]) {
+      const fit = editorLayout(width, preferred, false, true, 'canvas', true)
+      expect(fit).toMatchObject({ compact: false, floatingProperties: true, chainDocked: true, detailsDocked: false })
+      expect(fit.chainWidth).toBeGreaterThanOrEqual(220)
+      expect(fit.available - fit.chainWidth).toBeGreaterThanOrEqual(Math.min(width - 228, 320))
+      expect(fit.sizes.chain + fit.sizes.canvas).toBeCloseTo(100)
+    }
+    const wide = editorLayout(960, preferred, false, true, 'canvas', true)
+    expect(wide.detailsDocked).toBe(true)
+    expect(wide.available - wide.chainWidth - wide.detailsWidth).toBeGreaterThanOrEqual(419.99)
+    expect(editorLayout(400, preferred, false, true, 'canvas', true).sizes).toEqual({ chain: 100, canvas: 0, details: 0 })
+    expect(editorLayout(400, preferred, true, true, 'canvas', true).sizes).toEqual({ chain: 0, canvas: 100, details: 0 })
+  })
+
   it('适配窄窗口但不覆盖展开宽度，始终为中央画面留出空间', () => {
     const preferred = { chainWidth: 420, detailsWidth: 480 }
     for (const width of [860, 960, 1024, 1200, 1600]) {

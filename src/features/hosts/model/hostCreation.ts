@@ -1,10 +1,13 @@
 import { hostAssetInputsEqual, type HostAssetInput } from '#entities/host-asset'
 import { createSSHAccessProfileDraft } from '#entities/ssh-access-profile'
+import { createFileAccessProfileDraft } from '#features/manage-file-access'
 import { createRemoteDesktopAccessProfileDraft, createVNCTargetAuthDraft } from '#features/manage-remote-desktop'
+import { hostCreationTemporaryHostId, projectHostCreationSSH } from './hostCreationProjection.ts'
 import type {
   HostCreationConnectionKind,
   HostCreationDesktop,
   HostCreationDraft,
+  HostCreationFile,
   HostCreationSSH,
 } from './hostCreationTypes.ts'
 
@@ -21,11 +24,15 @@ export function createHostAssetDraft(): HostAssetInput {
 }
 
 export function createHostCreationDraft(): HostCreationDraft {
-  return { clientRequestId: crypto.randomUUID(), host: createHostAssetDraft(), ssh: [], remoteDesktops: [] }
+  return { clientRequestId: crypto.randomUUID(), host: createHostAssetDraft(), ssh: [], files: [], remoteDesktops: [] }
+}
+
+export function hostCreationFileCount(state: HostCreationDraft) {
+  return state.ssh.length + state.files.length
 }
 
 export function isHostCreationDirty(state: HostCreationDraft) {
-  return state.ssh.length > 0 || state.remoteDesktops.length > 0
+  return hostCreationFileCount(state) > 0 || state.remoteDesktops.length > 0
     || !hostAssetInputsEqual(state.host, createHostAssetDraft())
 }
 
@@ -36,9 +43,19 @@ export function addHostCreationSSH(state: HostCreationDraft) {
     draft: createSSHAccessProfileDraft(),
     fileName: 'SFTP',
     isDefault: state.ssh.length === 0,
-    fileIsDefault: state.ssh.length === 0,
+    fileIsDefault: hostCreationFileCount(state) === 0,
   }
   return { draft: { ...state, ssh: [...state.ssh, item] }, id }
+}
+
+export function addHostCreationFile(state: HostCreationDraft) {
+  const id = `draft:${crypto.randomUUID()}`
+  const item: HostCreationFile = {
+    id,
+    draft: createFileAccessProfileDraft(hostCreationTemporaryHostId, projectHostCreationSSH(state)),
+    isDefault: hostCreationFileCount(state) === 0,
+  }
+  return { draft: { ...state, files: [...state.files, item] }, id }
 }
 
 export function addHostCreationRemoteDesktop(state: HostCreationDraft) {
@@ -60,6 +77,10 @@ export function updateHostCreationSSH(
   return { ...state, ssh: state.ssh.map((item) => item.id === id ? { ...item, ...patch } : item) }
 }
 
+export function updateHostCreationFile(state: HostCreationDraft, id: string, draft: HostCreationFile['draft']): HostCreationDraft {
+  return { ...state, files: state.files.map((item) => item.id === id ? { ...item, draft } : item) }
+}
+
 export function updateHostCreationRemoteDesktop(
   state: HostCreationDraft,
   id: string,
@@ -73,17 +94,24 @@ export function updateHostCreationRemoteDesktop(
 
 export function removeHostCreationConnection(
   state: HostCreationDraft,
-  kind: 'ssh' | 'remote_desktop',
+  kind: HostCreationConnectionKind,
   id: string,
-): { draft: HostCreationDraft; blockedBy?: { kind: 'ssh' | 'remote_desktop'; id: string }[] } {
+): { draft: HostCreationDraft; blockedBy?: { kind: HostCreationConnectionKind; id: string }[] } {
   if (kind === 'remote_desktop') {
     const remaining = state.remoteDesktops.filter((item) => item.id !== id)
-    return { draft: { ...state, remoteDesktops: ensureDefault(remaining, 'isDefault') } }
+    return { draft: { ...state, remoteDesktops: ensureDefault(remaining) } }
   }
-  const blockedBy: { kind: 'ssh' | 'remote_desktop'; id: string }[] = [
+  if (kind === 'file') {
+    if (!state.files.some((item) => item.id === id)) return { draft: state }
+    return { draft: ensureFileDefault({ ...state, files: state.files.filter((item) => item.id !== id) }) }
+  }
+  const blockedBy = [
     ...state.ssh
       .filter((item) => item.id !== id && item.draft.jump_ssh_profile_id.trim() === id)
       .map((item) => ({ kind: 'ssh' as const, id: item.id })),
+    ...state.files
+      .filter((item) => item.draft.engine === 'sftp' && item.draft.ssh_profile_id.trim() === id)
+      .map((item) => ({ kind: 'file' as const, id: item.id })),
     ...state.remoteDesktops
       .filter((item) => item.draft.route === 'ssh_tunnel' && item.draft.ssh_profile_id.trim() === id)
       .map((item) => ({ kind: 'remote_desktop' as const, id: item.id })),
@@ -91,7 +119,13 @@ export function removeHostCreationConnection(
   // 活跃路由存在依赖时保留整份草稿；删除操作不能悄悄修改其他连接的路线。
   if (blockedBy.length > 0) return { draft: state, blockedBy }
   const remaining = state.ssh.filter((item) => item.id !== id)
-  return { draft: { ...state, ssh: ensureDefault(ensureDefault(remaining, 'isDefault'), 'fileIsDefault') } }
+  return { draft: ensureFileDefault({ ...state, ssh: ensureDefault(remaining) }) }
+}
+
+function ensureFileDefault(state: HostCreationDraft) {
+  if (state.ssh.some((item) => item.fileIsDefault) || state.files.some((item) => item.isDefault)) return state
+  const first = state.ssh[0] ?? state.files[0]
+  return first ? setHostCreationDefault(state, 'file', first.id) : state
 }
 
 export function setHostCreationDefault(
@@ -103,12 +137,19 @@ export function setHostCreationDefault(
     if (!state.remoteDesktops.some((item) => item.id === id)) return state
     return { ...state, remoteDesktops: state.remoteDesktops.map((item) => ({ ...item, isDefault: item.id === id })) }
   }
+  if (kind === 'file') {
+    if (!state.ssh.some((item) => item.id === id) && !state.files.some((item) => item.id === id)) return state
+    return {
+      ...state,
+      ssh: state.ssh.map((item) => ({ ...item, fileIsDefault: item.id === id })),
+      files: state.files.map((item) => ({ ...item, isDefault: item.id === id })),
+    }
+  }
   if (!state.ssh.some((item) => item.id === id)) return state
-  const field = kind === 'ssh' ? 'isDefault' : 'fileIsDefault'
-  return { ...state, ssh: state.ssh.map((item) => ({ ...item, [field]: item.id === id })) }
+  return { ...state, ssh: state.ssh.map((item) => ({ ...item, isDefault: item.id === id })) }
 }
 
-function ensureDefault<T extends { id: string }>(items: T[], field: keyof T): T[] {
-  if (items.length === 0 || items.some((item) => item[field])) return items
-  return items.map((item, index) => index === 0 ? { ...item, [field]: true } : item)
+function ensureDefault<T extends { isDefault: boolean }>(items: T[]): T[] {
+  if (items.length === 0 || items.some((item) => item.isDefault)) return items
+  return items.map((item, index) => index === 0 ? { ...item, isDefault: true } : item)
 }

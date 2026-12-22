@@ -69,6 +69,11 @@
   white-space: nowrap;
 }
 
+.pending {
+  color: var(--warning);
+  font-size: 11px;
+}
+
 .version, .target small {
   color: var(--text-muted);
   font-size: 10px;

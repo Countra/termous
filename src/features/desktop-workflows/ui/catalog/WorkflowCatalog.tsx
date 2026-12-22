@@ -5,6 +5,7 @@ import { useId, useLayoutEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Run, Script } from '#entities/desktop-workflow'
 import { isRunActive } from '../../model/messages'
+import type { RunPagination } from '../../model/useRemoteWorkflowData'
 import { WorkflowRunList } from './WorkflowRunList'
 import { WorkflowScriptList } from './WorkflowScriptList'
 import styles from './WorkflowCatalog.module.scss'
@@ -13,6 +14,7 @@ interface Props {
   id?: string
   scripts: Script[]
   runs: Run[]
+  pagination?: RunPagination
   view: 'scripts' | 'runs'
   selectedScript?: string
   loadingScriptID?: string
@@ -20,11 +22,13 @@ interface Props {
   active?: boolean
   busy: boolean
   loading: boolean
-  onCreate: () => void
+  failed?: boolean
+  onCreate?: () => void
   onSelectScript: (id: string) => void
   onSelectRun: (id: string) => void
   onRefresh: () => void
   collapsed: boolean
+  overlay?: boolean
   onToggle: () => void
   queries: { scripts: string; runs: string }
   runFilter: 'all' | 'active'
@@ -44,6 +48,7 @@ export function WorkflowCatalog(props: Props) {
   const awaitingCatalog = props.loading && (history ? props.runs : props.scripts).length === 0
   const scriptsBusy = props.busy && props.loadingScriptID === undefined
   const count = history ? runs.length : scripts.length
+  const emptyLabel = history ? 'desktopWorkflow.noRuns' : props.onCreate ? 'desktopWorkflow.noWorkflows' : 'desktopWorkflow.remote.noRunnable'
   const heading = t(history ? 'desktopWorkflow.runs' : 'desktopWorkflow.library')
   const createLabel = t('desktopWorkflow.createWorkflow')
   const contentId = useId()
@@ -68,14 +73,22 @@ export function WorkflowCatalog(props: Props) {
     props.onToggle()
   }
 
-  return <aside id={props.id} className={styles.catalog} data-tour="automation-library" data-collapsed={props.collapsed || undefined} aria-label={heading}>
+  return <aside id={props.id} className={styles.catalog} data-tour="automation-library" data-collapsed={props.collapsed || undefined} aria-label={heading}
+    onKeyDown={event => {
+      if (!props.overlay || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+        !event.currentTarget.contains(event.target as Node)) return
+      event.preventDefault()
+      event.stopPropagation()
+      restoreToggleFocus.current = true
+      props.onToggle()
+    }}>
     <div className={styles.rail} hidden={!props.collapsed}>
       <Tooltip title={t('desktopWorkflow.expandLibrary')} placement="right">
         <PanelToggleButton ref={expand} side="left" expanded={false} aria-controls={contentId}
           aria-label={t('desktopWorkflow.expandLibrary')} onClick={toggleLibrary} />
       </Tooltip>
       <span className={styles['rail-divider']} />
-      <Tooltip title={createLabel} placement="right"><Button type="text" aria-label={createLabel} disabled={props.busy} icon={<Plus size={18} />} onClick={props.onCreate} /></Tooltip>
+      {props.onCreate && <Tooltip title={createLabel} placement="right"><Button type="text" aria-label={createLabel} disabled={props.busy} icon={<Plus size={18} />} onClick={props.onCreate} /></Tooltip>}
     </div>
     <div id={contentId} className={styles.expanded} hidden={props.collapsed}>
       <header className={styles.header}>
@@ -86,7 +99,7 @@ export function WorkflowCatalog(props: Props) {
           </Tooltip>
           <h2 className={styles.title}>{heading}</h2>
         </div>
-        {!history && <Button type="primary" size="small" icon={<Plus size={15} />} className={styles.create}
+        {!history && props.onCreate && <Button type="primary" size="small" icon={<Plus size={15} />} className={styles.create}
           aria-label={createLabel} disabled={props.busy} onClick={props.onCreate}>{t('desktopWorkflow.create')}</Button>}
       </header>
       <div className={styles.tools}>
@@ -103,7 +116,7 @@ export function WorkflowCatalog(props: Props) {
       </div>
       <div className={styles.body}>
         <div className={styles['list-header']}>
-          <span>{t('desktopWorkflow.libraryCount', { count })}</span>
+          <span>{awaitingCatalog ? t('desktopWorkflow.loading') : props.failed ? '—' : t('desktopWorkflow.libraryCount', { count })}</span>
           <Tooltip title={t('desktopWorkflow.refresh')}>
             <Button type="text" size="small" className={styles.refresh} aria-label={t('desktopWorkflow.refresh')}
               loading={props.loading} icon={<RefreshCw size={14} />} onClick={props.onRefresh} />
@@ -116,9 +129,12 @@ export function WorkflowCatalog(props: Props) {
           {awaitingCatalog && <div className={styles.skeleton} aria-hidden>
             <Skeleton title={false} paragraph={{ rows: 3, width: ['88%', '82%', '92%'] }} />
           </div>}
-          {!awaitingCatalog && count === 0 && <div className={styles.empty} role="status">{query && <Search size={20} aria-hidden />}
-            <span>{t(query ? 'desktopWorkflow.noResults' : history ? 'desktopWorkflow.noRuns' : 'desktopWorkflow.noWorkflows')}</span>
+          {!awaitingCatalog && count === 0 && <div className={styles.empty} role="status">{query && !props.failed && <Search size={20} aria-hidden />}
+            <span>{props.failed ? t(history ? 'desktopWorkflow.remote.runsFailed' : 'desktopWorkflow.remote.scriptsFailed')
+              : t(query ? 'desktopWorkflow.noResults' : emptyLabel)}</span>
           </div>}
+          {history && props.pagination && <Button type="text" block loading={props.pagination.loading}
+            onClick={props.pagination.load}>{t(props.pagination.failed ? 'desktopWorkflow.remote.retryEarlier' : 'desktopWorkflow.remote.earlier')}</Button>}
         </div>
       </div>
     </div>

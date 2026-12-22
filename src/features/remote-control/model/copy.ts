@@ -23,7 +23,7 @@ const en = {
   transportPolicyInvalid: 'The connection mode setting is invalid. Select it again in Settings.',
   accessMode: 'Access mode', fullControl: 'Full control', customControl: 'Custom',
   fullControlSummary: 'All connections, desktops and AI', customControlSummary: 'Choose individual permissions',
-  fullControlHint: 'Allows all current and future connections, this desktop, AI conversations, Coding Agent projects, and command snippets.',
+  fullControlHint: 'Allows all current and future connections, this desktop, desktop automation, AI conversations, Coding Agent projects, and command snippets.',
   fullControlExtras: 'Includes secure desktops, RDP file exchange and read/write access to selected folders.',
   customControlScope: 'Choose connection, desktop, folder and AI permissions individually.',
   customControlHint: 'Switching back restores your saved custom permissions.',
@@ -68,6 +68,7 @@ const en = {
   startAgent: 'Open AI assistant', agentEntryHint: 'Remote conversations and tools',
   controlledComputer: 'Controlled computer', latency: 'Latency', sendRate: 'Upload speed', receiveRate: 'Download speed',
   connectionPath: 'Connection', transport: 'Transport', security: 'Security', addressFamily: 'Address type', relayTransport: 'Relay transport',
+  accessExpired: 'Remote access is no longer valid. Check device trust and permissions before reconnecting.',
   encrypted: 'Encrypted connection', disconnectHint: 'Disconnecting keeps remote sessions open.',
   closeView: 'Close view',
   sessionList: 'Session list',
@@ -130,7 +131,26 @@ const en = {
   permissions: 'Permissions', folder: 'Folder', file: 'File', link: 'Link', parent: 'Parent directory', loadMore: 'Load more',
   deleteTitle: 'Delete selected item?', deleteHint: 'This permanently deletes the item and its contents from this connection.',
   confirm: 'Confirm', cancel: 'Cancel', path: 'Path', tasks: 'Transfers', noTasks: 'No active transfers',
-  hostSettings: 'Allow remote control', settingsHint: 'Manage access to hosts, folders and the AI assistant for trusted devices on your account.',
+  hostSettings: 'Allow remote control', hostOn: 'On', hostOff: 'Off',
+  settingsHint: 'Use Manage access to enable remote control and choose what to share.',
+  hostUnknownHint: 'Use Manage access to check remote control settings for this computer.',
+  hostOnHint: 'Trusted devices on your account can access what you share on this computer.',
+  fullSetup: 'This gives trusted devices on your account full control. Choose Custom first to limit access.',
+  fullActive: 'Full control is on. Switch to Custom to change individual permissions.',
+  customSetup: 'Select what to share below. To share this screen, grant access under Device desktop.',
+  connectionHelp: 'Connection help', targetSetup: 'Set up the other computer',
+  targetPath: 'Go to Account → Devices → Manage access.',
+  targetEnable: 'Choose an access mode and turn on Allow remote control.',
+  targetOffline: 'The other computer is offline',
+  targetStart: 'Open Termous on that computer and sign in to the same account. Keep it online.',
+  phoneTitle: 'Android devices can’t be controlled',
+  phoneHelp: 'You can use Termous on Android to control a computer.',
+  targetTrustTitle: 'The other device needs authorization',
+  targetTrust: 'Request access on that device, then review the request here under Device authorization requests.',
+  localTrustTitle: 'This device needs authorization',
+  localTrust: 'Select Authorize this device on this page and complete verification.',
+  statusRetry: 'Refresh the device list. If the status is still unknown, check the cloud connection.',
+  updateTitle: 'Incompatible remote control versions', updateRequired: 'Update Termous on both computers.',
   configure: 'Manage access', save: 'Save', allowedFolders: 'Local folders',
   trustedScope: 'Same account · Trusted devices', permissionDetails: 'Permission details',
   desktopReconnect: 'Desktop permissions updated. Reconnect the affected desktop.', cleanupPending: 'Permissions updated. Some connection cleanup remains unconfirmed.',
@@ -140,7 +160,7 @@ const en = {
   desktopSummary: 'RDP and VNC connections',
   searchHosts: 'Search hosts', selectedHosts: 'Selected', selectHosts: 'Select all', clearHosts: 'Clear selection', noMatchingHosts: 'No matching hosts',
   selectHostResults: 'Select results', clearHostResults: 'Deselect results',
-  noHostsHint: 'Add a host in Connections first.', hostLimit: 'Up to 256 hosts can be authorized.',
+  noHostsHint: 'Add a host in Connections to share it. To share this screen, use Device desktop. No host is needed.', hostLimit: 'Up to 256 hosts can be authorized.',
   noAllowedFolders: 'No folders authorized', noAllowedFoldersHint: 'Add a folder to allow remote file access.',
   readWrite: 'Read and write', revokeFolder: 'Remove access', revokeFolderTitle: 'Remove folder access?',
   revokeFolderHint: 'Remote devices will lose access. The folder and its files stay on this computer.',
@@ -148,7 +168,7 @@ const en = {
   agentScopeHint: 'All AI conversations on this computer',
   agentToolsHint: 'Uses this computer’s existing tool permissions and approval rules.',
   addRead: 'Add read-only folder', addWrite: 'Add read and write folder',
-  connect: 'Remote connect', connectLocal: 'Connect to this instance', online: 'Online', offline: 'Offline', unknown: 'Status unknown', disabled: 'Remote control off',
+  connect: 'Remote connect', connectLocal: 'Connect to this instance', online: 'Online', offline: 'Offline', unknown: 'Status unknown',
   policyChanged: 'Access settings changed. Refresh before saving again.', windowOnly: 'Open the desktop app to use remote control.',
   notTrusted: 'A trusted device is required.', changedProfile: 'Connection settings changed. Update Termous on the controlled device to keep access after edits.',
   profileUnavailable: 'This connection is unavailable.', sessionUnavailable: 'This session is unavailable.',
@@ -182,7 +202,7 @@ const zh: typeof en = {
   transportPolicyInvalid: '连接方式设置无效，请在设置中重新选择。',
   accessMode: '访问模式', fullControl: '完全控制', customControl: '自定义',
   fullControlSummary: '全部连接、桌面与助手', customControlSummary: '按需选择访问权限',
-  fullControlHint: '开放全部现有及新增连接、设备桌面、AI 对话、编程智能体项目和命令片段。',
+  fullControlHint: '开放全部现有及新增连接、设备桌面、桌面自动化、AI 对话、编程智能体项目和命令片段。',
   fullControlExtras: '包含安全桌面、RDP 文件交换及已选目录的读写。',
   customControlScope: '逐项选择连接、桌面、目录和 AI 权限。',
   customControlHint: '切回时恢复已保存的自定义权限。',
@@ -226,6 +246,7 @@ const zh: typeof en = {
   startAgent: '进入 AI 助手', agentEntryHint: '远端对话与工具',
   controlledComputer: '被控电脑', latency: '延迟', sendRate: '上传速度', receiveRate: '下载速度',
   connectionPath: '连接方式', transport: '传输协议', security: '连接安全', addressFamily: '地址类型', relayTransport: '中继协议',
+  accessExpired: '远程连接授权已失效，请确认设备信任和远控权限后重连。',
   encrypted: '加密连接', disconnectHint: '断开连接，远端会话仍保留。',
   closeView: '关闭视图',
   sessionList: '会话列表',
@@ -289,7 +310,25 @@ const zh: typeof en = {
   permissions: '权限', folder: '目录', file: '文件', link: '链接', parent: '上级目录', loadMore: '加载更多',
   deleteTitle: '删除所选项目？', deleteHint: '此操作会永久删除该项目及其内容。',
   confirm: '确认', cancel: '取消', path: '路径', tasks: '传输', noTasks: '暂无进行中的传输',
-  hostSettings: '允许远程控制', settingsHint: '管理同账号可信设备对主机、目录和 AI 助手的访问权限。',
+  hostSettings: '允许远程控制', hostOn: '已开启', hostOff: '未开启',
+  settingsHint: '在「管理访问范围」中开启远控，选择允许访问的内容。',
+  hostUnknownHint: '在「管理访问范围」中查看本机远控设置。',
+  hostOnHint: '同账号的可信设备可在授权范围内访问本机。',
+  fullSetup: '开启后，同账号的可信设备将获得完全控制权限。如需限制范围，请先选择「自定义」。',
+  fullActive: '已开启完全控制。要逐项调整权限，请切换到「自定义」。',
+  customSetup: '在下方选择要开放的资源。如需共享本机屏幕，请在「设备桌面」中授权。',
+  connectionHelp: '连接帮助', targetSetup: '在目标电脑上开启远控',
+  targetPath: '打开「账号 → 设备 → 管理访问范围」',
+  targetEnable: '选择访问模式，开启「允许远程控制」',
+  targetOffline: '目标电脑已离线',
+  targetStart: '请在目标电脑上打开 Termous，登录同一账号并保持在线。',
+  phoneTitle: '暂不支持远程控制 Android 设备',
+  phoneHelp: '你可以用手机或平板远程控制电脑。',
+  targetTrustTitle: '目标设备尚未授权',
+  targetTrust: '在目标设备上发起授权申请，再到本页的「设备授权申请」中核对并批准。',
+  localTrustTitle: '本机尚未授权', localTrust: '请在本页的「授权当前设备」中完成验证。',
+  statusRetry: '请刷新设备列表。若状态仍未知，请检查云服务连接。',
+  updateTitle: '远控版本不兼容', updateRequired: '请将两台电脑上的 Termous 更新至最新版本。',
   configure: '管理访问范围', save: '保存', allowedFolders: '此电脑的目录',
   trustedScope: '同账号 · 可信设备', permissionDetails: '权限说明',
   desktopReconnect: '桌面权限已更新，请重新连接相关桌面。', cleanupPending: '权限已更新，部分连接清理尚未确认。',
@@ -299,7 +338,7 @@ const zh: typeof en = {
   desktopSummary: 'RDP 与 VNC 连接',
   searchHosts: '搜索主机', selectedHosts: '已选', selectHosts: '全选', clearHosts: '取消选择', noMatchingHosts: '未找到匹配主机',
   selectHostResults: '全选结果', clearHostResults: '取消结果选择',
-  noHostsHint: '请先在连接管理中添加主机。', hostLimit: '最多授权 256 台主机。',
+  noHostsHint: '共享主机连接前，请先添加主机。共享本机屏幕请前往「设备桌面」，无需添加主机。', hostLimit: '最多授权 256 台主机。',
   noAllowedFolders: '暂无授权目录', noAllowedFoldersHint: '添加需要远程访问的目录。',
   readWrite: '读写', revokeFolder: '移除授权', revokeFolderTitle: '移除此目录的授权？',
   revokeFolderHint: '远端将无法访问，电脑中的目录和文件会保留。',
@@ -307,7 +346,7 @@ const zh: typeof en = {
   agentScopeHint: '此电脑的全部 AI 对话',
   agentToolsHint: '沿用此电脑的工具权限与审批规则。',
   addRead: '添加只读目录', addWrite: '添加读写目录',
-  connect: '远程连接', online: '在线', offline: '离线', unknown: '状态未知', disabled: '远控未开启',
+  connect: '远程连接', online: '在线', offline: '离线', unknown: '状态未知',
   policyChanged: '访问设置已变化，已停止后续修改。', windowOnly: '请在桌面应用中使用远程控制。',
   notTrusted: '需要先将此设备设为可信设备。', changedProfile: '连接配置已更新。升级被控设备上的 Termous 后，修改配置时可保留授权。',
   profileUnavailable: '此连接暂不可用。', sessionUnavailable: '此会话已不可用。',
@@ -319,7 +358,7 @@ const zh: typeof en = {
 }
 export const remoteCopy = (language: AppLanguage) => language === 'zh-CN' ? zh : en
 export type RemoteCopy = typeof en
-export function remoteErrorText(copy: RemoteCopy, error: unknown) {
+export function remoteErrorText(copy: RemoteCopy, error: unknown, fallback = copy.error) {
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code).toLowerCase() : ''
   if (error && typeof error === 'object' && 'uncertain' in error && error.uncertain) return copy.uncertain
   if (code === 'desktop_files_unauthorized') return copy.desktopFilesDenied
@@ -348,6 +387,8 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_agent_restarted') return copy.agentRestarted
   if (code === 'remote_profile_changed') return copy.changedProfile
   if (code === 'remote_session_identity_changed') return copy.sessionNeedsReconnect
+  if (code === 'remote_permission_expired' || code === 'remote_lease_expired') return copy.accessExpired
+  if (code === 'remote_permission_denied') return copy.denied
   if (code === 'remote_resource_forbidden') return copy.accessRemoved
   if (['ssh_access_profile_not_found', 'file_access_profile_not_found', 'remote_desktop_profile_not_found'].includes(code)) return copy.profileUnavailable
   if (['session_not_found', 'sftp_file_session_not_found', 'remote_desktop_session_not_found'].includes(code)) return copy.sessionUnavailable
@@ -365,5 +406,5 @@ export function remoteErrorText(copy: RemoteCopy, error: unknown) {
   if (code === 'remote_input_locked') return copy.inputBlocked
   if (code === 'remote_directory_replace_unsupported') return copy.directoryReplace
   if (code.includes('unavailable')) return copy.unavailable
-  return copy.error
+  return fallback
 }

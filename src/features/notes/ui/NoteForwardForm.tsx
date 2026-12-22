@@ -7,22 +7,25 @@ import { ForwardEditorFields, ForwardModeSelector } from '#features/forwards'
 import { SelectControl } from '#shared/ui'
 import styles from './NoteForwardForm.module.scss'
 
-export function NoteForwardForm({value, resources, close, save}: {
+export function NoteForwardForm({value, resources, defaultSshId, close, save}: {
+  defaultSshId?: string
   value?: NoteForwardSpec; resources: NoteResource[]; close: () => void; save: (spec: NoteForwardSpec) => void
 }) {
   const {t} = useTranslation()
   const id = useId()
   const [draft, setDraft] = useState(() => ({
     mode: value?.mode ?? 'local', name: value?.name ?? '',
-    ssh_profile_id: value?.ssh_profile_id ?? '', bind_host: value?.bind_host ?? '127.0.0.1',
+    ssh_profile_id: value?.ssh_profile_id, bind_host: value?.bind_host ?? '127.0.0.1',
     bind_port: value?.bind_port ?? null, target_host: value?.target_host ?? '127.0.0.1',
     target_port: value?.target_port ?? null,
   }))
   const patch = (fields: Partial<typeof draft>) => setDraft(current => ({...current, ...fields}))
   const profiles = resources.filter(resource => resource.kind === 'ssh_profile')
   const templates = resources.flatMap(resource => resource.forwardRoute ? [{id: resource.id, label: resource.label, config: resource.forwardRoute}] : [])
-  const profileAvailable = profiles.some(profile => profile.id === draft.ssh_profile_id)
-  const missingProfile = Boolean(draft.ssh_profile_id) && !profileAvailable
+  // 仅新建时跟随会话默认值，资源异步更新不能覆盖编辑、模板或手动选择。
+  const profileId = draft.ssh_profile_id ?? defaultSshId ?? ''
+  const profileAvailable = profiles.some(profile => profile.id === profileId)
+  const missingProfile = Boolean(profileId) && !profileAvailable
   const profileOptions = profiles.map(profile => ({value: profile.id, label: profile.label}))
   const bindHost = normalizeHost(draft.bind_host)
   const targetHost = draft.mode === 'dynamic' ? '' : normalizeHost(draft.target_host)
@@ -32,7 +35,7 @@ export function NoteForwardForm({value, resources, close, save}: {
   function submit() {
     if (!valid) return
     save({
-      version: 1, mode: draft.mode, name: draft.name.trim(), ssh_profile_id: draft.ssh_profile_id,
+      version: 1, mode: draft.mode, name: draft.name.trim(), ssh_profile_id: profileId,
       bind_host: bindHost || '127.0.0.1', bind_port: draft.bind_port!,
       ...(draft.mode !== 'dynamic' ? {target_host: targetHost, target_port: draft.target_port!} : {}),
     })
@@ -61,7 +64,7 @@ export function NoteForwardForm({value, resources, close, save}: {
         <div className={styles.field}>
           <label htmlFor={`${id}-profile`}>{t('notes.ssh_profile')}</label>
           <SelectControl id={`${id}-profile`} aria-required="true" aria-describedby={missingProfile && profiles.length ? `${id}-profile-hint` : undefined}
-            showSearch={{optionFilterProp: 'label'}} value={draft.ssh_profile_id || undefined}
+            showSearch={{optionFilterProp: 'label'}} value={profileAvailable ? profileId : undefined}
             placeholder={t('notes.forward.selectProfile')} disabled={!profiles.length} status={missingProfile ? 'warning' : undefined}
             options={profileOptions} onChange={ssh_profile_id => patch({ssh_profile_id})} />
           {missingProfile && profiles.length > 0 && <p id={`${id}-profile-hint`} className={styles.warning}>{t('notes.forward.profileUnavailable')}</p>}

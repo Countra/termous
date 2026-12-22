@@ -1,4 +1,5 @@
 import { registerWorkflowExchange } from './workflow-exchange/ipc'
+import { registerDesktopPermissions } from './desktop-permissions/ipc'
 import { registerCodingAgentFileReferenceIPC } from './coding-agent/fileReferenceIPC'
 import { SkillInstallHistory } from './skills/installHistory'
 import { createSessionSkillTarget } from './skills/sessionTarget'
@@ -81,6 +82,7 @@ import { createReleaseEngine } from './releases/engine'
 import { cloudOrigin } from './releases/client'
 import { openExternalUrl, type ExternalUrlOpenResult } from './externalUrl'
 import { TermousTrayController } from './tray'
+import { windowChrome } from './platform/windowChrome'
 import { ApplicationUpdateRuntime } from './updateRuntime'
 import {
   UpdateOperationError,
@@ -227,6 +229,7 @@ const terminalCompletionRuntime = new TerminalCompletionRuntime({
 })
 const trayController = new TermousTrayController({
   appName: APP_NAME,
+  macTemplatePath: path.join(process.env.VITE_PUBLIC, 'termousTemplate.png'),
   iconCandidates: [TRAY_ICON, APP_ICON],
   getWindow: () => win,
   showMainWindow,
@@ -1190,7 +1193,6 @@ function createWindow() {
   if (exitCoordinator.isApplicationExiting()) {
     return
   }
-  const isMac = process.platform === 'darwin'
   mainWindowReady = false
   win = new BrowserWindow({
     width: 1440,
@@ -1198,8 +1200,7 @@ function createWindow() {
     minWidth: 1180,
     minHeight: 760,
     useContentSize: true,
-    frame: isMac,
-    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    ...windowChrome(process.platform),
     autoHideMenuBar: true,
     backgroundColor: appTheme === 'dark' ? '#0f1116' : '#f4f5f7',
     title: APP_NAME,
@@ -2056,6 +2057,18 @@ async function initializeApplication() {
     if (win && !win.isDestroyed()) win.webContents.send(settingsIPCChannels.changed, event)
   })
   registerSettingsIPC({ ipcMain, runtime: desktopSettings, trusted: isTrustedMainIPCEvent })
+  if (process.platform === 'darwin') {
+    registerDesktopPermissions({
+      ipc: ipcMain, shell,
+      trusted: event => {
+        // 同一窗口挂载的其他内容和开发服务器同源的其他入口均不得调用权限管道。
+        if (!win || win.isDestroyed() || event.sender !== win.webContents || !isTrustedMainIPCEvent(event)) return false
+        return !VITE_DEV_SERVER_URL || new URL(event.sender.mainFrame.url).pathname === new URL(VITE_DEV_SERVER_URL).pathname
+      },
+      focused: () => Boolean(win && !win.isDestroyed() && win.isVisible() && win.isFocused()),
+      inspect: (action, input) => coreProcess.desktopPermissions(action, input),
+    })
+  }
   createWindow()
   trayController.initialize()
   void coreProcess.initialize().then(() => {

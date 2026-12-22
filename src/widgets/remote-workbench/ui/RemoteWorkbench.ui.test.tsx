@@ -11,6 +11,13 @@ import { RemoteWorkbench } from './RemoteWorkbench'
 
 const mediaFixture = vi.hoisted(() => ({ changed: undefined as RemoteDesktopMediaChanged | undefined, client: undefined as RemoteClient | undefined }))
 vi.mock('#features/coding-agent', () => ({ RemoteCodingWorkspace: () => <textarea aria-label="工作区草稿" /> }))
+vi.mock('#features/desktop-workflows', () => ({
+  RemoteWorkflowLoading: () => <div role="status">正在加载桌面自动化</div>,
+  RemoteWorkflowWorkspace: ({ onDirtyChange }: { onDirtyChange(dirty: boolean): void }) => <>
+    <button onClick={() => onDirtyChange(true)}>修改流程</button>
+    <button onClick={() => onDirtyChange(false)}>保存流程</button>
+  </>,
+}))
 vi.mock('./RemoteSessionPanels', () => ({ RemoteSessionPanels: ({ client, selected, close, onMediaDetails }: { client: { connection: RemoteConnection }; selected: string; close(id: string): void; onMediaDetails?: RemoteDesktopMediaChanged }) => {
   mediaFixture.changed = onMediaDetails
   mediaFixture.client = client as RemoteClient
@@ -29,6 +36,33 @@ async function openTool(name: string) {
 function showSessions() {
   fireEvent.click(screen.getByRole('tab', { name: '会话' }))
 }
+
+test('新建桌面回执丢失按原操作号对账，不重复创建或从同配置的现有会话猜测', async () => {
+  const inventory = { hosts: [{ id: 'host', name: '主机', connections: [{ id: 'profile', name: '配置', kind: 'desktop', engine: 'rdp', available: true }] }] }
+  const connection = { id: 'parent', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop-startup-recovery-v1'] }
+  const create = vi.fn(), status = vi.fn()
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    request: async (value: { createSession?: unknown; desktop?: unknown }) => {
+      if (value.createSession) {
+        create(value.createSession)
+        return { ok: false, code: 'remote_request_timeout', uncertain: true }
+      }
+      if (value.desktop) {
+        status(value.desktop)
+        return { ok: true, value: { session: { id: 'created', profileId: 'profile', kind: 'desktop', engine: 'rdp' } } }
+      }
+      return { ok: true, value: { inventory } }
+    },
+    subscribe: () => () => {},
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  fireEvent.click(await within(screen.getByRole('complementary')).findByRole('button', { name: '打开桌面 · 主机 · 配置' }))
+  expect(await screen.findByTestId('session')).toHaveTextContent('parent:created')
+  expect(create).toHaveBeenCalledOnce()
+  expect(status).toHaveBeenCalledExactlyOnceWith({ action: 'created_status', previousOperationId: create.mock.calls[0]![0].operationId, profileId: 'profile' })
+})
 
 test('主机排序保留搜索和最近选择，旧清单及无记录主机维持相对顺序', async () => {
   const key = 'termous.remote-workbench.host-sort.v1'
@@ -111,10 +145,14 @@ test('旧会话按配置定位被控端连接，明确指定其他主机时不�
   expect(local).toBeVisible()
 })
 
-test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗口状态', async () => {
+test.each(['darwin', 'win32', 'linux', undefined])('独立远控窗口按平台展示窗口按钮并按顶栏高度避让通知（%s）', async platform => {
   await changeLanguage('zh-CN')
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
   const bridge = {
+    windowControls: platform && {
+      isMaximized: async () => ({ ok: true, value: false }),
+      onMaximizeState: () => () => {},
+    },
     connection: async () => ({ ok: true, value: connection }),
     request: async () => ({ ok: true, value: { inventory: {} } }),
     subscribe: () => () => {},
@@ -135,9 +173,12 @@ test('独立远控窗口按顶栏实际尺寸避让通知，卸载时恢复窗�
   })
 
   try {
-    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+    const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ platform, generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
     await screen.findByRole('heading', { name: '远程工作台' })
     const header = screen.getByRole('button', { name: '连接详情' }).closest('header')!
+    const custom = platform === 'win32' || platform === 'linux'
+    expect(header.dataset.windowChrome).toBe(custom ? 'custom' : platform === 'darwin' ? 'macos' : undefined)
+    expect(Boolean(within(header).queryByRole('group', { name: '窗口控制' }))).toBe(custom)
     const heightProperty = '--notification-header-height'
     expect(document.body.dataset.termousRemoteSurface).toBe('true')
     expect(document.body.style.getPropertyValue(heightProperty)).toBe('56px')
@@ -366,12 +407,55 @@ test('连接详情和桌面活动只跟随当前会话，忽略旧连接和隐�
   expect(reportDesktopActivity).toHaveBeenLastCalledWith('connection', '1', { viewing: false, controlling: false })
 })
 
-test('观看时仅重挂同一代次桌面，重复结束事件不再发起准入', async () => {
+test.each(['reconnect', 'permission'])('设备桌面失去原目标后不因 %s 自动改看首屏', async mode => {
+  const initial = { id: 'first', state: 'connected', scope: { generation: '1' }, capabilities: ['host-desktop-v1'] } as RemoteConnection
+  let connection = initial
+  const ended = vi.fn()
+  const sources = vi.fn(() => ({ ok: true, value: { desktop: { sources: [] } } }))
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }),
+    reconnect: async () => ({ ok: true, value: connection }),
+    onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
+    request: async (request: { desktop?: unknown }) => request.desktop ? sources() : { ok: true, value: { inventory: {} } },
+    subscribe: () => () => {}, localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const enter = async () => {
+    fireEvent.click(screen.getByRole('button', toolsButton))
+    fireEvent.click(screen.getByRole('menuitem', { name: '设备桌面' }))
+    await act(async () => {})
+  }
+  try {
+    await act(async () => {})
+    expect(sources).not.toHaveBeenCalled()
+    await enter()
+    expect(sources).toHaveBeenCalledOnce()
+    if (mode === 'reconnect') {
+      act(() => ended('first'))
+      connection = { ...initial, id: 'next' }
+      fireEvent.click(screen.getAllByRole('button', { name: '重新连接' })[0]!)
+      await act(async () => {})
+    } else {
+      connection = { ...initial, capabilities: [] }
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      connection = initial
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+    }
+    expect(sources).toHaveBeenCalledOnce()
+    await enter()
+    expect(sources).toHaveBeenCalledTimes(2)
+  } finally { view.unmount(); vi.useRealTimers() }
+})
+
+test.each(['自然断线', '取消断开', '确认断开'])('观看时仅重挂同一代次桌面，重复结束事件不再发起准入（%s）', async mode => {
   const connection = (id: string) => ({ id, state: 'connected', capabilities: ['desktop-resume-v1'], scope: { generation: '1' } }) as RemoteConnection
   const ended = vi.fn()
   const reconnect = vi.fn(async () => ({ ok: true, value: connection('next') }))
   const preserveForResume = vi.fn()
+  let finish!: (result: Awaited<ReturnType<RemoteWindowBridge['disconnect']>>) => void
   const bridge = {
+    disconnect: () => new Promise(resolve => { finish = resolve }),
     onConnectionEnded: (listener: (id: string) => void) => { ended.mockImplementation(listener); return () => {} },
     connection: async () => ({ ok: true, value: connection('first') }),
     request: async () => ({ ok: true, value: { inventory: { sessions: [
@@ -385,7 +469,19 @@ test('观看时仅重挂同一代次桌面，重复结束事件不再发起准�
   await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('first:desktop'))
   const resumeIntent = { attachmentId: 'a', sessionId: 'desktop', generation: 3n, protocol: 'rdp', deadline: performance.now() + 40_000 }
   Object.assign(mediaFixture.client!, { activeDesktop: { preserveForResume, resumeIntent } })
+  if (mode !== '自然断线') fireEvent.click(screen.getByRole('button', { name: '断开连接' }))
   act(() => { ended('first'); ended('first') })
+  if (mode !== '自然断线') {
+    expect(reconnect).not.toHaveBeenCalled()
+    await act(async () => finish({ ok: true, value: mode === '确认断开' }))
+    if (mode === '确认断开') {
+      act(() => ended('first'))
+      expect(reconnect).not.toHaveBeenCalled()
+      expect(preserveForResume).not.toHaveBeenCalled()
+      expect(screen.queryByTestId('session')).toBeNull()
+      return
+    }
+  }
   await waitFor(() => expect(screen.getByTestId('session')).toHaveTextContent('next:desktop'))
   expect(reconnect).toHaveBeenCalledTimes(1)
   expect(reconnect).toHaveBeenCalledWith({ connectionId: 'first', attachmentId: 'a', remainingMs: expect.any(Number) })
@@ -452,6 +548,63 @@ test('断开后在同一窗口重连，保留选中会话且旧回调不能关�
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   expect(request.mock.calls.every(args => JSON.stringify(args).includes('inventory'))).toBe(true)
   view.unmount()
+})
+
+test('自动化草稿离开编辑器后仍保护关窗和刷新，保存后解除', async () => {
+  await changeLanguage('zh-CN')
+  const setWorkflowDirty = vi.fn()
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop_automation_v1'] }
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), subscribe: () => () => {},
+    request: async () => ({ ok: true, value: { inventory: { revision: '1', automation: 'manage' } } }),
+    localTransfers: async () => ({ ok: true, value: [] }),
+    disconnectPrompt: { setWorkflowDirty },
+  } as unknown as RemoteWindowBridge
+  const canReload = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+  render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  await openTool('桌面自动化')
+  expect(canReload()).toBe(true)
+  fireEvent.click(screen.getByText('修改流程'))
+  fireEvent.click(screen.getByRole('button', { name: '概览' }))
+  expect(screen.queryByText('修改流程')).toBeNull()
+  expect(setWorkflowDirty).toHaveBeenLastCalledWith(true)
+  expect(canReload()).toBe(false)
+  await openTool('桌面自动化')
+  fireEvent.click(screen.getByText('保存流程'))
+  expect(setWorkflowDirty).toHaveBeenLastCalledWith(false)
+  expect(canReload()).toBe(true)
+})
+
+test('自动化连接恢复期间只显示加载状态，恢复时重新检查能力', async () => {
+  await changeLanguage('zh-CN')
+  const initial = { id: 'connection', state: 'connected', scope: { generation: '1' }, capabilities: ['desktop_automation_v1'] } as RemoteConnection
+  let connection = initial
+  const bridge = {
+    connection: async () => ({ ok: true, value: connection }), subscribe: () => () => {},
+    request: async () => ({ ok: true, value: { inventory: { revision: '1', automation: 'manage' } } }),
+    localTransfers: async () => ({ ok: true, value: [] }),
+  } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const view = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  const poll = () => act(() => vi.advanceTimersByTimeAsync(2000))
+  try {
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', toolsButton))
+    fireEvent.click(screen.getByRole('menuitem', { name: '桌面自动化' }))
+    expect(screen.getByText('修改流程')).toBeVisible()
+    connection = { ...initial, state: 'recovering', capabilities: undefined }
+    await poll()
+    expect(screen.getByText('正在加载桌面自动化')).toBeVisible()
+    expect(screen.queryByText('修改流程')).toBeNull()
+    connection = initial
+    await poll()
+    expect(screen.getByText('修改流程')).toBeVisible()
+    expect(screen.queryByText('正在加载桌面自动化')).toBeNull()
+    connection = { ...initial, capabilities: [] }
+    await poll()
+    expect(screen.queryByText('修改流程')).toBeNull()
+    expect(screen.queryByText('正在加载桌面自动化')).toBeNull()
+  } finally { view.unmount(); vi.useRealTimers() }
 })
 
 test.each(['disconnected', 'new-generation', 'capability-removed'])('同一连接恢复保留编程草稿，%s 后卸载', async ending => {
@@ -564,6 +717,29 @@ test.each([true, false])('重连后旧创建及断开回执不能覆盖新连接
   expect(create).toBeEnabled()
 })
 
+test.each(['initial', 'poll', 'error'])('授权过期后停止读取资源，保留断开原因（%s）', async mode => {
+  const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
+  const read = vi.fn<RemoteWindowBridge['connection']>()
+  if (mode !== 'initial') read.mockResolvedValueOnce({ ok: true, value: connection })
+  read.mockResolvedValue(mode === 'error' ? { ok: false, code: 'remote_lease_expired' } :
+    { ok: true, value: { ...connection, state: 'permission_expired' } })
+  const request = vi.fn<RemoteWindowBridge['request']>().mockResolvedValue({ ok: true, value: { inventory: {} } })
+  const stop = vi.fn()
+  const bridge = { connection: read, request, subscribe: () => stop, localTransfers: async () => ({ ok: true, value: [] }) } as unknown as RemoteWindowBridge
+  vi.useFakeTimers()
+  const page = render(<RemoteWorkbench bridge={bridge} bootstrap={{ generation: '1', deviceId: 'host', deviceName: 'Desktop', language: 'zh-CN', theme: 'dark' }} />)
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(8000))
+    const main = within(screen.getByRole('main'))
+    expect(main.getByRole('heading', { name: '已断开' })).toBeVisible()
+    expect(main.getByRole('alert')).toHaveTextContent('远程连接授权已失效')
+    expect(main.getByRole('button', { name: '重新连接' })).toBeEnabled()
+    expect(read).toHaveBeenCalledTimes(mode === 'initial' ? 1 : 2)
+    expect(request).toHaveBeenCalledTimes(mode === 'initial' ? 0 : 1)
+    expect(stop).toHaveBeenCalledTimes(mode === 'initial' ? 0 : 1)
+  } finally { page.unmount(); vi.useRealTimers() }
+})
+
 test('连接失败在中央呈现原因，重连成功后清除失败状态', async () => {
   const connection = { id: 'connection', state: 'connected', scope: { generation: '1' } } as RemoteConnection
   const reconnect = vi.fn<RemoteWindowBridge['reconnect']>().mockResolvedValue({ ok: true, value: connection })
@@ -573,6 +749,8 @@ test('连接失败在中央呈现原因，重连成功后清除失败状态', as
   const main = screen.getByRole('main')
   expect(await within(main).findByRole('heading', { name: '连接未成功' })).toBeVisible()
   expect(within(main).getByRole('alert')).toHaveTextContent('远控服务不可达')
+  fireEvent.click(within(main).getByText('连接详情'))
+  expect(within(main).getByText('remote_signaling_unavailable')).toBeVisible()
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(request).not.toHaveBeenCalled()
   fireEvent.click(within(main).getByRole('button', { name: '重新连接' }))

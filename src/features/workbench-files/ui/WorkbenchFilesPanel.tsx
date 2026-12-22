@@ -62,6 +62,7 @@ import {
 import {
   advancedRenameSourceLimit,
   buildRemoteFileActionMenu,
+  FileMoveOperationModal,
   useDirectoryMount,
   formatRemoteFilePathsForClipboard,
   isAdvancedRenameSourceSessionCurrent,
@@ -82,11 +83,13 @@ import {
 import type { AppTheme as ThemeMode, TerminalSettings } from '#common/contracts'
 import type { Host } from '#entities/host'
 import type { FileAccessProfile } from '#entities/file-access-profile'
+import { fileOperationCapabilities } from '#entities/file'
 import { supportsSessionTool, type Session } from '#entities/session'
 import type {
   FileBookmark,
   FileBookmarkGroup,
   FileBookmarkInput,
+  FileOperationTask,
   FileSession,
   FileSessionConnectInput,
   LocalGrantSource,
@@ -111,6 +114,8 @@ import {
   shouldShowSessionFilesInitialLoading,
 } from '../model/sessionFilesState'
 import { useWorkbenchSessionFiles } from '../model/useWorkbenchSessionFiles'
+import { useWorkbenchFileMove } from '../model/useWorkbenchFileMove'
+import { workbenchFileSessionKey } from '../model/workbenchFileSessionIdentity'
 import {
   fileSessionRecoveryPresentationKind,
   shouldNotifyFileSessionRecoveryFailure,
@@ -174,7 +179,7 @@ interface WorkbenchFilesData {
 interface RemoteClipboard {
   systemStamp: FileClipboardStamp
   mode: 'copy' | 'cut'
-  hostId: string
+  sessionKey: string
   paths: string[]
 }
 
@@ -299,6 +304,8 @@ function WorkbenchFilesPanelContent({
   const systemClipboard = useFileSystemClipboard(() => setRemoteClipboard(null))
   const pastePendingRef = useRef(false)
   const [pastePending, setPastePending] = useState(false)
+  const [moveOperation, setMoveOperation] = useState<{ task: FileOperationTask; sessionKey: string } | null>(null)
+  const [startingMove, setStartingMove] = useState(false)
   const [remoteCopySource, setRemoteCopySource] = useState<RemoteCopySourceSnapshot | null>(null)
   const [advancedRenameSource, setAdvancedRenameSource] = useState<AdvancedRenameSourceSnapshot | null>(null)
   const [globalFileSearchRevealPath, setGlobalFileSearchRevealPath] = useState<string | null>(null)
@@ -436,6 +443,10 @@ function WorkbenchFilesPanelContent({
   const fileSessionId = files.fileSession?.id
   const fileSessionStatus = files.fileSession?.status
   const fileSessionConnectionGeneration = files.fileSession?.connection_generation ?? 0
+  const sessionKey = files.fileSession && workbenchFileSessionKey(files.fileSession)
+  const moveTask = moveOperation?.sessionKey === sessionKey ? moveOperation?.task : undefined
+  const pasteDirectory = useRef<string | null>(null)
+  pasteDirectory.current = enabled && !directoryNavigationLocked ? currentPath : null
   const pathInputId = `workbench-remote-path-${files.sourceSessionId || 'inactive'}`
   const pathErrorId = `${pathInputId}-error`
   const loadDirectory = files.loadDirectory
@@ -941,6 +952,17 @@ function WorkbenchFilesPanelContent({
     }
   }
 
+  const fileMove = useWorkbenchFileMove(files.fileSession, currentPath, files.entries,
+    !enabled || directoryNavigationLocked || directoryLoading || pastePending || startingMove || !!moveTask,
+    (source, paths, target) => {
+      if (pastePendingRef.current) return
+      setStartingMove(true)
+      void runAction(async () => {
+        const task = await api.createFileSessionMoveOperation(source.id, source.connection_generation ?? 0, paths, target, 'rename')
+        setMoveOperation({ task, sessionKey: workbenchFileSessionKey(source) })
+      }).finally(() => setStartingMove(false))
+    })
+
   const uploadPaths = async (source: LocalGrantSource, paths: string[], targetPath?: string) => {
     const requestSession = fileSessionRef.current
     if (!requestSession?.id || requestSession.status !== 'connected' || source !== 'clipboard' && paths.length === 0) {
@@ -1076,15 +1098,29 @@ function WorkbenchFilesPanelContent({
     setRenameTarget({ entry, fileSessionId: files.fileSession.id, connectionGeneration: files.fileSession.connection_generation ?? 0 })
   }
 
-  const deleteEntry = (entry: RemoteFileEntry) => {
-    if (!files.connected || closing || !files.fileSession || deleteTarget) return
-    setDeleteTarget({ fileSessionId: files.fileSession.id, connectionGeneration: files.fileSession.connection_generation ?? 0, path: entry.path })
+  const confirmDelete = (paths: string[]) => {
+    const source = files.fileSession
+    if (!enabled || directoryNavigationLocked || directoryLoading || deleteTarget || !source || !paths.length
+      || startingMove || moveTask || pastePending || !fileOperationCapabilities(source).remove) return false
+    setDeleteTarget({ fileSessionId: source.id, connectionGeneration: source.connection_generation ?? 0, paths: [...paths] })
+    return true
+  }
+
+  const copySelection = (mode: RemoteClipboard['mode'], paths: string[]) => {
+    const source = files.fileSession
+    const capabilities = fileOperationCapabilities(source)
+    if (!source || !enabled || directoryNavigationLocked || !paths.length ||
+      !(mode === 'cut' ? capabilities.rename : capabilities.transfer)) return false
+    setRemoteClipboard({ mode, sessionKey: workbenchFileSessionKey(source), paths, systemStamp: captureFileClipboard() })
+    notification.success({ title: t(mode === 'cut' ? 'files.cutReady' : 'files.copyReady'), duration: 2, className: termousNotificationClassName })
+    return true
   }
 
   const menuFor = (entry: RemoteFileEntry): MenuProps => ({
     items: buildRemoteFileActionMenu(entry, t, {
       mountDirectory: directoryMount.available(entry, files.viewState?.selectedPaths ?? []),
       includeAdvancedRename: false,
+      capabilities: files.fileSession?.capabilities,
       systemCopy: systemClipboard.visible,
       systemCopyUnavailable: systemClipboard.available ? undefined : t(systemClipboardReasonKey(systemClipboard.reason)),
     }),
@@ -1170,16 +1206,8 @@ function WorkbenchFilesPanelContent({
         openFile: (target) => void openEntry(target),
         download: (target) => void downloadPaths([target.path]),
         sendToHost: openRemoteCopy,
-        copy: (target) => {
-          if (files.fileSession) {
-            setRemoteClipboard({ mode: 'copy', hostId: files.fileSession.host_id, paths: [target.path], systemStamp: captureFileClipboard() })
-          }
-        },
-        cut: (target) => {
-          if (files.fileSession) {
-            setRemoteClipboard({ mode: 'cut', hostId: files.fileSession.host_id, paths: [target.path], systemStamp: captureFileClipboard() })
-          }
-        },
+        copy: () => copySelection('copy', actionPaths),
+        cut: () => copySelection('cut', actionPaths),
         copyAbsolutePath: () => void runAction(
           () => writeClipboardText(formatRemoteFilePathsForClipboard(actionPaths)),
           t('files.absolutePathCopied', { count: actionPaths.length }),
@@ -1187,30 +1215,40 @@ function WorkbenchFilesPanelContent({
         permissions: setPermissionEntry,
         rename: renameEntry,
         advancedRename: openAdvancedRename,
-        delete: deleteEntry,
+        delete: target => confirmDelete([target.path]),
       }
       runRemoteFileAction(entry, String(key), handlers)
     },
   })
 
   const paste = async () => {
-    if (pastePendingRef.current || directoryNavigationLocked || !files.fileSession?.id) return
+    if (pastePendingRef.current || startingMove || moveTask || directoryNavigationLocked || !files.fileSession?.id) return
     pastePendingRef.current = true
     setPastePending(true)
     try {
       const targetPath = currentPath
       const targetSession = files.fileSession
+      const isCurrent = () => pasteDirectory.current === targetPath && fileSessionRef.current?.status === 'connected' &&
+        workbenchFileSessionKey(fileSessionRef.current) === sessionKey
       const useInternal = remoteClipboard && await isFileClipboardCurrent(remoteClipboard.systemStamp)
-      if (fileSessionRef.current?.id !== targetSession.id || fileSessionRef.current.status !== 'connected' || fileSessionRef.current.connection_generation !== targetSession.connection_generation) return
-      if (useInternal && remoteClipboard?.hostId === targetSession.host_id) {
+      if (!isCurrent()) return
+      if (useInternal && remoteClipboard) {
+        if (remoteClipboard.sessionKey !== sessionKey) {
+          notification.warning({ title: t('files.remoteCopy.sessionChanged'), className: termousNotificationClassName })
+          return
+        }
         await runAction(async () => {
-          if (remoteClipboard.mode === 'cut') {
-            await api.moveFileSessionFiles(targetSession.id, remoteClipboard.paths, targetPath, 'rename')
-            setRemoteClipboard(null)
-          } else {
-            await api.copyFileSessionFiles(targetSession.id, remoteClipboard.paths, targetPath, 'rename')
+          try {
+            if (remoteClipboard.mode === 'cut') {
+              await api.moveFileSessionFiles(targetSession.id, remoteClipboard.paths, targetPath, 'rename')
+              setRemoteClipboard(current => current === remoteClipboard ? null : current)
+            } else {
+              await api.copyFileSessionFiles(targetSession.id, remoteClipboard.paths, targetPath, 'rename')
+            }
+          } finally {
+            // 多选操作可能只完成了一部分，切换目录后不能把视图拉回旧路径。
+            if (isCurrent()) await files.loadDirectory(targetPath)
           }
-          await files.loadDirectory(targetPath)
         }, t('files.operationDone'))
         return
       }
@@ -1349,7 +1387,7 @@ function WorkbenchFilesPanelContent({
     api={api}
     target={deleteTarget}
     currentSession={files.fileSession}
-    disabled={closing || session?.kind !== 'ssh' || session.status !== 'connected'}
+    disabled={!enabled || closing || session?.kind !== 'ssh' || session.status !== 'connected'}
     onClose={() => setDeleteTarget(null)}
     onRefresh={() => { void files.loadDirectory(currentPath) }}
   /> : null
@@ -1552,6 +1590,7 @@ function WorkbenchFilesPanelContent({
                         files.navigateDirectory,
                         t('workbench.files.rootDirectory'),
                         directoryNavigationLocked,
+                        fileMove.targetProps,
                       )}
                     />
                   </div>
@@ -1644,7 +1683,7 @@ function WorkbenchFilesPanelContent({
               className={controlsClassName('workbench-files-action-button')}
               aria-label={t('files.paste')}
               icon={<Clipboard size={15} />}
-              disabled={directoryNavigationLocked}
+              disabled={directoryNavigationLocked || startingMove || !!moveTask}
               onClick={() => void paste()}
               loading={pastePending}
             />
@@ -1819,6 +1858,9 @@ function WorkbenchFilesPanelContent({
         )}
       </div>
       <WorkbenchFileList
+        fileMove={fileMove}
+        onCopySelection={copySelection}
+        onDeleteSelection={confirmDelete}
         onCopyToSystem={systemClipboard.visible
           ? paths => { if (files.fileSession) void systemClipboard.copy(files.fileSession, paths) }
           : undefined}
@@ -1829,7 +1871,7 @@ function WorkbenchFilesPanelContent({
         initialPlaceholder={initialDirectoryPlaceholder}
         initialPending={initialDirectoryPending}
         navigationPending={directoryChanging}
-        interactionDisabled={!files.connected}
+        interactionDisabled={!enabled || closing || !files.connected}
         pendingPath={pendingDirectoryPath}
         listRef={files.listRef}
         onPaste={() => void paste()}
@@ -1900,6 +1942,13 @@ function WorkbenchFilesPanelContent({
           />
         </Suspense>
       ) : null}
+      {moveTask && <FileMoveOperationModal key={moveTask.id} api={api} initialTask={moveTask}
+        onClose={() => setMoveOperation(null)}
+        onFinished={task => {
+          if (files.connected && files.fileSession?.id === task.file_session_id && !directoryNavigationLocked) {
+            void files.loadDirectory(currentPath)
+          }
+        }} />}
       {renameTarget ? (
         <RemoteRenameModal
           initialName={renameTarget.entry.name}
@@ -1972,6 +2021,7 @@ function buildBreadcrumbItems(
   navigateDirectory: (targetPath: string) => Promise<boolean>,
   rootLabel: string,
   navigationLocked: boolean,
+  moveTarget: ReturnType<typeof useWorkbenchFileMove>['targetProps'],
 ) {
   const segments = normalizeRemotePath(path).split('/').filter(Boolean)
   const paths = ['/']
@@ -1992,6 +2042,7 @@ function buildBreadcrumbItems(
         aria-label={index === 0 ? rootLabel : undefined}
         title={index === 0 ? rootLabel : segments[index - 1]}
         disabled={navigationLocked || index === paths.length - 1}
+        {...(index < paths.length - 1 && !navigationLocked ? moveTarget(targetPath) : undefined)}
         onClick={() => void navigateDirectory(targetPath)}
       >
         {index === 0 ? <FolderRoot size={13} strokeWidth={1.9} aria-hidden="true" /> : segments[index - 1]}

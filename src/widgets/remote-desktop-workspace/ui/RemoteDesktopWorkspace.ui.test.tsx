@@ -110,6 +110,27 @@ afterEach(() => {
   runtimeMock.value.rejectServer.mockResolvedValue(undefined)
 })
 
+test.each([
+  ['REMOTE_DESKTOP_SESSION_REPLACED', 'remoteDesktop.sessionReplaced'],
+  ['REMOTE_DESKTOP_SESSION_ENDED', 'remoteDesktop.sessionEnded'],
+])('RDP 主机结束会话后显示明确原因，保留手动重连（%s）', (error_code, hint) => {
+  const session: RemoteDesktopSession = { ...remoteDesktopSession('rdp-end'), protocol: 'rdp', status: 'failed', error_code }
+  runtimeMock.value.activeSessionId = session.id
+  runtimeMock.value.sessions = [session]
+  runtimeMock.value.viewerStates = { [session.id]: { connection: 'connected', credentialFields: [] } }
+  const view = render(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  expect(screen.getByText(hint)).toBeVisible()
+  expect(screen.getByRole('tab')).toHaveAccessibleName(/remoteDesktop.disconnected/)
+  expect(screen.queryByText(error_code)).not.toBeInTheDocument()
+  expect(runtimeMock.value.reconnectSession).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'remoteDesktop.reconnect' }))
+  expect(runtimeMock.value.reconnectSession).toHaveBeenCalledExactlyOnceWith(session.id)
+  runtimeMock.value.sessions = [{ ...session, status: 'reconnecting' }]
+  view.rerender(<AntdApp><RemoteDesktopWorkspace /></AntdApp>)
+  expect(screen.queryByText(hint)).not.toBeInTheDocument()
+  expect(screen.getByRole('tab')).toHaveAccessibleName(/remoteDesktop.status.reconnecting/)
+})
+
 test('VNC 交接只显示当前场景，取消或收回时保留恢复反馈', async () => {
   const session = { ...remoteDesktopSession('handoff'), status_message: '' }
   const reservation = { attachment_id: 'remote-view', device_id: 'controller', generation: 2, phase: 'preparing' }

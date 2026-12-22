@@ -3,8 +3,7 @@ import { AppWindow, Workflow } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Definition, Step, StepKind, Version } from '#entities/desktop-workflow'
-import { hostDesktopTargetKey, workflowCatalogWidthLimits, type ElementSelector, type WindowRule } from '#common/contracts'
-import { useElementWidth, useResizablePanelWidth } from '#shared/hooks'
+import { hostDesktopTargetKey, type ElementSelector, type WindowRule } from '#common/contracts'
 import { SidebarResizeHandle } from '#shared/ui'
 import type { WorkflowMediaGateway, WorkflowSurfaceModel } from '../model/workspace/types'
 import { copyStep, editStep, findStep, insertStep, maxWorkflowStepDepth, moveStep, newStep, stepTreeDepth } from '../model/steps'
@@ -32,20 +31,24 @@ import { WindowGroupActions } from './editor/windows/WindowGroupActions'
 import { ScopedElementPreview } from './editor/windows/ScopedElementPreview'
 import windowStyles from './editor/windows/ScopedElementPreview.module.scss'
 import type { ImageSlot } from '../model/images'
+import type { RemoteWorkflow } from '../api/remoteWorkflow'
 import { useOCRDefaults } from './editor/useOCRDefaults'
 import { newOCRQuery } from '../model/ocr'
 import { WorkflowExchangeDialog } from './exchange/WorkflowExchangeDialog'
 import { WorkflowExportDialog } from './exchange/WorkflowExportDialog'
+import type { RunPagination } from '../model/useRemoteWorkflowData'
+import { useWorkflowWorkspaceLayout } from './useWorkflowWorkspaceLayout'
 
-export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAction, onMediaTask, active = true, guided = false }: {
+export function WorkflowWorkspaceView({ model, gateway, remote, pagination, headerActions, windowAction, onMediaTask, active = true, guided = false }: {
   model: WorkflowSurfaceModel; gateway: WorkflowMediaGateway; headerActions?: ReactNode; windowAction?: ReactNode; onMediaTask: (task: Promise<unknown>) => void
-  active?: boolean; guided?: boolean
+  active?: boolean; guided?: boolean; remote?: RemoteWorkflow; pagination?: RunPagination
 }) {
   const { t } = useTranslation(); const { modal, message } = App.useApp()
   const viewGroupID = useId()
   const catalogID = useId()
   useWorkflowFeedback(model)
-  const ocrDefaults = useOCRDefaults(gateway)
+  const runOnly = remote?.gateway.remote?.manage === false
+  const ocrDefaults = useOCRDefaults(gateway, !runOnly && remote?.access.analysis !== false)
   const confirmations = useRef(new Set<ReturnType<typeof modal.confirm>>())
   useEffect(() => {
     const instances = confirmations.current
@@ -61,13 +64,15 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const { draft, dirty, view, selected, selectedRun, busy, loadingScriptID, presentation } = state
   const editorBusy = busy && loadingScriptID === undefined
   const { sessions } = model.environment
-  const root = useRef<HTMLDivElement>(null)
+  const remoteEditor = !!remote && !runOnly && view === 'scripts'
+  const catalogStatus = model.catalogStatus?.[view]
+  const pickHint = catalogStatus === 'loading' ? 'desktopWorkflow.loading'
+    : catalogStatus === 'failed' ? 'desktopWorkflow.remote.scriptsFailed'
+      : model.scripts.length ? 'desktopWorkflow.remote.pick' : 'desktopWorkflow.remote.noRunnable'
+  const { root, body, main, compact, layout, changeLayout, revealSteps, editorWidth, catalogCollapsed, setCatalogPreference,
+    catalogOverlay, libraryOnly, resizeCatalog, catalogResize } = useWorkflowWorkspaceLayout(model, { remoteEditor, runOnly, resizable: active && !guided })
   const historyTrigger = useRef<'menu' | 'settings'>('menu')
   const openedHistoryScript = useRef<string | undefined>(undefined)
-  const body = useRef<HTMLDivElement>(null)
-  const main = useRef<HTMLElement>(null)
-  const mainWidth = useElementWidth(main)
-  const [width, setWidth] = useState(1400)
   const [parametersOpen, setParametersOpen] = useState(false)
   const [exportVersion, setExportVersion] = useState<{ number: number; editingID: string; name: string; definition: Definition }>()
   const [analysisSlot, setAnalysisSlot] = useState<ImageSlot>('target')
@@ -79,22 +84,7 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
     if (active && !state.history && previous && draft?.script?.id === previous && view === 'scripts') {
       root.current?.querySelector<HTMLElement>(`[data-history-trigger="${historyTrigger.current}"]`)?.focus()
     }
-  }, [active, draft?.script?.id, state.history, view])
-  const catalogCollapsed = presentation.catalogCollapsed ?? width < 1100
-  const setCatalogPreference = (catalogCollapsed: boolean) => actions.presentation({ catalogCollapsed })
-  const compact = width < 700
-  const catalogOverlay = compact && !catalogCollapsed
-  const { min: minCatalogWidth, max: maxCatalogWidth, default: defaultCatalogWidth } = workflowCatalogWidthLimits
-  const catalogSpace = width - (compact ? 48 : 480)
-  const catalogLimit = Math.min(maxCatalogWidth, Math.max(minCatalogWidth, Math.floor(catalogSpace)))
-  const resizeCatalog = active && !guided && !catalogCollapsed && catalogLimit > minCatalogWidth
-  const catalogResize = useResizablePanelWidth({
-    defaultWidth: defaultCatalogWidth, minWidth: minCatalogWidth, maxWidth: catalogLimit,
-    enabled: resizeCatalog, side: 'left', targetRef: body, cssVariableName: '--workspace-sidebar-width',
-    preferredWidth: presentation.catalogWidth,
-    onWidthChange: value => actions.presentation({ catalogWidth: Math.round(value ?? defaultCatalogWidth) }),
-  })
-  const editorWidth = (mainWidth || width - (catalogCollapsed || catalogOverlay ? 48 : catalogResize.width)) - 24
+  }, [active, draft?.script?.id, root, state.history, view])
   const narrow = editorWidth < editorCompactWidth
   const step = findStep(draft?.definition.steps ?? [], selected)
   const mixed = (draft?.definition.schema_version ?? 0) >= 6
@@ -106,16 +96,11 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const scopeID = windowGroup?.id ?? (legacy ? legacyWindowScope : undefined)
   const windowSelections = rememberedWindows(state)
   const { target: previewWindow, resolution } = useScopedWindow(gateway.elements, draft?.editingID, scopeID, windowGroup?.window_rule,
-    scopeID ? windowSelectionFor(windowSelections, scopeID) : undefined, active && !guided && view === 'scripts')
+    scopeID ? windowSelectionFor(windowSelections, scopeID) : undefined, !runOnly && active && !guided && view === 'scripts')
   const previewKey = previewWindow ? hostDesktopTargetKey(previewWindow) : undefined
   const previewContext = useRef({ scopeID, previewKey })
   previewContext.current = { scopeID, previewKey }
   const elementStep = !!step && isElementStep(step.kind)
-  useEffect(() => {
-    if (!root.current) return
-    const observer = new ResizeObserver(([entry]) => { if (entry?.contentRect.width > 0) setWidth(entry.contentRect.width) })
-    observer.observe(root.current); return () => observer.disconnect()
-  }, [])
   const guard = (next: () => void) => {
     if (!dirty) { next(); return }
     confirm({ title: t('desktopWorkflow.unsavedTitle'), content: t('desktopWorkflow.unsavedDescription'), okText: t('desktopWorkflow.discard'), onOk: next })
@@ -214,13 +199,14 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const latest = model.scripts.find((item) => item.id === draft?.script?.id)
   const externallyUpdated = !!draft?.script && !!latest && latest.revision > draft.script.revision
   const selectScript = (id: string) => {
-    if (id === draft?.script?.id && !dirty && !externallyUpdated && !loadingScriptID) {
-      if (compact) setCatalogPreference(true)
+    if (id === draft?.script?.id && !loadingScriptID && (dirty ? remoteEditor : !externallyUpdated)) {
+      if (remoteEditor) revealSteps()
+      else if (compact) setCatalogPreference(true)
       return
     }
     guard(() => {
       void load(id).then(opened => {
-        if (opened && compact) setCatalogPreference(true)
+        if (opened && compact && !remoteEditor) setCatalogPreference(true)
       }, () => {
         // 独立窗口的命令适配器负责显示传输错误。
       })
@@ -230,10 +216,11 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
   const canvasKey = `${draft?.editingID}:${scopeID ?? ''}:${previewKey ?? ''}`
   const shortcutScope = active && !guided && !busy && !catalogOverlay ? root : undefined
   const stepExecution = draft && shortcutScope ? { schemaVersion: draft.definition.schema_version, parameters: draft.definition.parameters } : undefined
-  const renderScreenshot = (canvas: WorkflowCanvasControls, screenActions?: ReactNode) => <ScreenshotEditor key={canvasKey} slot={analysisSlot} onSlotChange={setAnalysisSlot}
+  const renderScreenshot = (canvas: WorkflowCanvasControls, screenActions?: ReactNode) => <ScreenshotEditor remote={!!remote} key={canvasKey} editingID={draft?.editingID} slot={analysisSlot} onSlotChange={setAnalysisSlot}
     analysisTransfer={!scopeID && analysisTransfer?.editingID === draft?.editingID ? analysisTransfer : undefined}
     onTransferApplied={() => setAnalysisTransfer(undefined)} enabled={!guided && (!scopeID || active)} fixedWindow={!!scopeID} sceneWindow={mixed && !!scopeID} gateway={gateway}
     hostSources={scopeID ? [] : model.environment.hostSources} sessions={scopeID ? [] : sessions}
+    hostSourceStatus={model.environment.hostSourceStatus} sessionStatus={model.environment.sessionStatus}
     target={scopeID ? { mode: 'host', host: previewWindow, id: previewKey } : target} onTargetChange={actions.target}
     step={step} onMediaTask={onMediaTask} headerActions={screenActions} headerStart={canvas.start} headerEnd={canvas.end}
     stepExecution={canvas.visible ? stepExecution : undefined}
@@ -266,7 +253,8 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
     select={{ classNames: { popup: { root: overlays.select } } }}
     drawer={{ classNames: { section: overlays.drawer, header: overlays['overlay-header'], body: overlays['drawer-body'] } }}
     modal={{ classNames: { container: overlays.dialog, header: overlays['dialog-header'] } }}
-  ><div ref={root} className={styles.workspace} data-narrow={narrow || undefined} data-tour="automation-view" data-active-view={view} data-tour-busy={busy || undefined}>
+  ><div ref={root} className={styles.workspace} data-remote={!!remote || undefined} data-narrow={narrow || undefined}
+    data-tour="automation-view" data-active-view={view} data-tour-busy={busy || undefined}>
     <header className={styles['workspace-header']}>
       <div className={styles['header-navigation']}>
         <div className={styles['workspace-title']}><Workflow size={18} aria-hidden="true" /><strong>{t('desktopWorkflow.workflow')}</strong></div>
@@ -278,31 +266,39 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
           ]} />
       </div>
       <div className={styles['workspace-actions']} data-tour="automation-actions">
-        <WorkflowAnalysis model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} scopedWindow={!!scopeID} />
+        {!runOnly && <WorkflowAnalysis remote={!!remote} elementsOnly={remote?.access.analysis === false} model={model} gateway={gateway} active={active} guided={guided} slot={step?.kind.startsWith('image.') || step?.kind.startsWith('ocr.') || step?.kind === 'if' ? 'image' : step?.kind === 'pointer.drag' ? analysisSlot : 'target'} onMediaTask={onMediaTask} onApplied={setAnalysisTransfer} scopedWindow={!!scopeID} />}
         {activeCount > 0 && <button type="button" className={styles['active-runs']} onClick={() => { const first = model.runs.find((run) => isRunActive(run.state)); if (first) showRun(first.id) }}>{t('desktopWorkflow.activeRuns', { count: activeCount })}</button>}
         {windowAction}{headerActions && <div className={styles['header-extension']}>{headerActions}</div>}
       </div>
     </header>
-    <div ref={body} className={styles.body} data-collapsed={catalogCollapsed || undefined} data-overlay={catalogOverlay || undefined}>
+    <div ref={body} className={styles.body} data-collapsed={catalogCollapsed || undefined} data-overlay={catalogOverlay || undefined} data-library-only={libraryOnly || undefined}>
       <WorkflowCatalog id={catalogID} scripts={model.scripts} runs={model.runs} view={view} selectedScript={draft?.script?.id} selectedRun={selectedRun} loadingScriptID={loadingScriptID}
-        active={active && !guided && !catalogResize.resizing} busy={busy} loading={model.loading} collapsed={catalogCollapsed}
-        onToggle={() => setCatalogPreference(!catalogCollapsed)} onCreate={() => { create(); if (compact) setCatalogPreference(true) }}
-        onSelectScript={selectScript}
+        active={active && !guided && !catalogResize.resizing} busy={busy} collapsed={catalogCollapsed}
+        loading={catalogStatus ? catalogStatus === 'loading' : model.loading} failed={catalogStatus === 'failed'}
+        overlay={remoteEditor && catalogOverlay && !libraryOnly}
+        onToggle={() => setCatalogPreference(!catalogCollapsed)} onCreate={runOnly ? undefined : () => { create(); if (compact && !remoteEditor) setCatalogPreference(true) }}
+        onSelectScript={selectScript} pagination={pagination}
         onSelectRun={(id) => { showRun(id); if (compact) setCatalogPreference(true) }} queries={presentation.queries} runFilter={presentation.runFilter}
         onQueriesChange={queries => actions.presentation({ queries })} onRunFilterChange={runFilter => actions.presentation({ runFilter })} onRefresh={actions.refresh} />
       {resizeCatalog && <SidebarResizeHandle controls={catalogID} resize={catalogResize} className={styles['catalog-resize']} />}
-      {catalogOverlay && <button type="button" className={styles['catalog-mask']} aria-label={t('desktopWorkflow.collapseLibrary')} onClick={() => setCatalogPreference(true)} />}
-      <main ref={main} className={styles.main} inert={catalogOverlay || view === 'scripts' && !!loadingScriptID}>
-        {view === 'scripts' ? draft ? <>
+      {catalogOverlay && !libraryOnly && <button type="button" className={styles['catalog-mask']} aria-label={t('desktopWorkflow.collapseLibrary')} onClick={() => setCatalogPreference(true)} />}
+      <main ref={main} className={styles.main} data-remote-editor={remoteEditor || undefined} inert={catalogOverlay || view === 'scripts' && !!loadingScriptID}>
+        {view === 'scripts' ? runOnly ? <div className={windowStyles.empty}>
+          <Workflow size={32} strokeWidth={1.5} aria-hidden />
+          <strong>{draft?.name || t(pickHint)}</strong>
+          {draft?.description && <span>{draft.description}</span>}
+          {draft?.script && <Button type="primary" disabled={busy || externallyUpdated} onClick={() => openRun(false)}>{t('desktopWorkflow.startRun')} · v{draft.script.revision}</Button>}
+          {externallyUpdated && <Button onClick={() => void load(draft!.script!.id)}>{t('desktopWorkflow.loadLatest')}</Button>}
+        </div> : draft ? <>
           {ocrDefaults.error != null && <Alert type="warning" title={t('desktopWorkflow.ocr.settingsFailed')} action={<Button onClick={ocrDefaults.refresh}>{t('app.retry')}</Button>} />}
           {externallyUpdated && <Alert type="info" title={t('desktopWorkflow.externalUpdate')} description={t('desktopWorkflow.externalUpdateHint')} action={<Button size="small" disabled={busy} onClick={() => guard(() => void load(draft!.script!.id))}>{t('desktopWorkflow.loadLatest')}</Button>} />}
           {!mixed && scoped && <Alert type="info" title={t('desktopWorkflow.windows.upgradeHint')} action={<Button size="small" disabled={busy}
             onClick={() => change({ definition: { ...draft.definition, schema_version: 6 } })}>{t('desktopWorkflow.windows.upgrade')}</Button>} />}
           <WorkflowEditorToolbar key={draft.editingID} name={draft.name} description={draft.description} tags={draft.tags} revision={draft.script?.revision} parameterCount={draft.definition.parameters.length} dirty={dirty} busy={editorBusy} onChange={change} onSave={() => void save()} onValidate={() => void validate()} onRun={openRun} onParameters={() => setParametersOpen(true)} onHistory={source => { historyTrigger.current = source; void history() }} onImport={openImport} onExport={state.exchange?.available ? () => openExport() : undefined} exchangeBusy={state.exchange?.busy} onCopy={() => guard(() => actions.copy(t('desktopWorkflow.copyName', { name: draft.name })))} onRemove={remove} />
-          <WorkflowEditorLayout width={editorWidth} busy={busy} presentation={presentation} onPresentation={actions.presentation} properties={properties}
+          <WorkflowEditorLayout key={remoteEditor ? `editor-${draft.editingID}` : undefined} remote={remoteEditor} width={editorWidth} busy={busy} presentation={layout} onPresentation={changeLayout} properties={properties}
             chain={(collapseControl, onSelected) => <StepTree steps={draft.definition.steps} selected={selected} headerAction={collapseControl} onSelect={id => { actions.selectStep(id); onSelected() }}
               foldedSteps={presentation.foldedSteps ?? []} onFoldChange={foldedSteps => actions.presentation({ foldedSteps })}
-              allows={allowsStep} mixedWindows={mixed}
+              allows={allowsStep} mixedWindows={mixed} followSelection={remoteEditor}
               windowHeader={group => windowHeader(group.id, onSelected, group.window_rule, group.name)} legacyHeader={legacy && windowHeader(legacyWindowScope, onSelected)}
               onMoveToWindow={scoped ? (id, group) => {
                 const next = moveToWindow(draft.definition.steps, id, group, mixed)
@@ -323,18 +319,22 @@ export function WorkflowWorkspaceView({ model, gateway, headerActions, windowAct
             {renderCanvas}
           </WorkflowEditorLayout>
           {parametersOpen && <ParameterDialog value={draft.definition.parameters} onSave={(parameters) => change({ definition: { ...draft.definition, parameters } })} onClose={() => setParametersOpen(false)} />}
-          {model.execution.launch && <RunDialogView launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements}
+        </> : <div className={styles['overview-scroll']}>
+          <WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} status={model.catalogStatus}
+            busy={editorBusy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} />
+        </div> : null}
+        {view === 'scripts' && model.execution.launch && <RunDialogView remote={remote} launch={model.execution.launch} environment={model.environment} elementGateway={gateway.elements}
             preferredWindows={windowSelections} onTargetChange={actions.target} onChange={actions.changeRun} onSubmit={actions.start} onClose={actions.closeRun} />}
-        </> : <div className={styles['overview-scroll']}><WorkflowOverview scriptCount={model.scripts.length} runs={model.runs} busy={editorBusy || state.exchange?.busy} onCreate={create} onImport={openImport} onRun={showRun} /></div> : null}
+
         {/* 保留未确认控制请求的标识；隐藏报告只暂停读取，不取消远端执行。 */}
-        <RunReportView gateway={gateway} id={selectedRun} report={model.execution.report} active={view === 'runs'} onControl={actions.control} onRefresh={actions.refreshReport} onView={actions.viewDesktop}
+        <RunReportView remote={remote} gateway={gateway} id={selectedRun} report={model.execution.report} active={view === 'runs'} onControl={actions.control} onRefresh={actions.refreshReport} onView={actions.viewDesktop}
           expansion={state.presentation.reportExpansion} onExpansionChange={reportExpansion => actions.presentation({ reportExpansion })} />
       </main>
     </div>
     <WorkflowExchangeDialog model={model} gateway={gateway} guard={guard} />
     {active && state.history && <WorkflowHistoryDialog key={state.history.id} state={state.history} dirty={dirty} busy={busy}
       onCommand={actions.historyCommand} onExport={state.exchange?.available ? openExport : undefined} exportBusy={state.exchange?.busy} />}
-    {exportVersion && exportVersion.editingID === draft?.editingID && <WorkflowExportDialog name={exportVersion.name} revision={exportVersion.number} definition={exportVersion.definition}
+    {exportVersion && exportVersion.editingID === draft?.editingID && <WorkflowExportDialog remote={!!remote} name={exportVersion.name} revision={exportVersion.number} definition={exportVersion.definition}
       onClose={() => setExportVersion(undefined)} onExport={layout => { void actions.exchange?.({ kind: 'export', version: exportVersion.number, layout }); setExportVersion(undefined) }} />}
   </div></ConfigProvider>
 }

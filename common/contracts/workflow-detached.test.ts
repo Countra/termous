@@ -2,6 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { isWorkflowDetachedCommand, isWorkflowDetachedMedia, isWorkflowDetachedNoArgumentAction, workflowDetachedActions } from './workflow-detached.ts'
 
+test('控制命令必须携带来源运行，拒绝缺少归属或隐式转字符串的动作', () => {
+  for (const action of ['handoff', 'step', 'resume', 'pause', 'cancel']) {
+    const command = { name: 'control', args: [action] }
+    assert(isWorkflowDetachedCommand({ ...command, owner: 'run-1' }))
+    assert(!isWorkflowDetachedCommand(command))
+    assert(!isWorkflowDetachedCommand({ ...command, owner: 'run-1', args: [[action]] }))
+  }
+})
+
 test('分栏偏好仅接受有界尺寸与明确折叠状态，旧展示状态仍兼容', () => {
   const valid = (value: unknown) => isWorkflowDetachedCommand({ name: 'presentation', inputSequence: 1, args: [value] })
   assert(valid({ propertiesVisible: true }))
@@ -56,6 +65,9 @@ test('自动化媒体只接受有界图片与指定的预览操作', () => {
   assert(!isWorkflowDetachedMedia({ kind: 'upload', bytes: new ArrayBuffer(8 * 1024 * 1024 + 1), type: 'image/png' }))
   assert(!isWorkflowDetachedMedia({ kind: 'upload', bytes: new ArrayBuffer(1), type: 'text/plain' }))
   assert(!isWorkflowDetachedMedia({ kind: 'open', session: 'desktop', generation: 0 }))
+  assert(isWorkflowDetachedMedia({ kind: 'open', session: 'desktop', generation: 1, editor: 'draft' }))
+  assert(!isWorkflowDetachedMedia({ kind: 'open', session: 'desktop', generation: 1, editor: '' }))
+  assert(!isWorkflowDetachedMedia({ kind: 'open', session: 'desktop', generation: 1, hold: { request: 'other' } }))
   assert(!isWorkflowDetachedMedia({ kind: 'file', path: 'C:/private' }))
 })
 

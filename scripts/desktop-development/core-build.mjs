@@ -2,6 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { captureBuildEnvironment } from './native-build.mjs'
+import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
+import { helperSignArguments } from '../build/macos-signing.mjs'
 
 // 稳定的开发产物位置使 macOS 权限归属不随 go run 临时目录变化。
 export async function buildDevelopmentCore({ workspace, env, run, platform = process.platform, arch = process.arch, includeDaemon = false }) {
@@ -12,7 +14,12 @@ export async function buildDevelopmentCore({ workspace, env, run, platform = pro
   const buildEnv = await captureBuildEnvironment({ workspace, env, run, platform, arch })
   for (const name of ['termous-desktop', 'termous-core']) {
     const buildTags = name === 'termous-core' ? `${tags},sqlite_fts5` : tags
-    await run('go', ['build', `-tags=${buildTags}`, '-o', path.join(directory, name + suffix), `./cmd/${name}`], { env: buildEnv })
+    const output = path.join(directory, name + suffix)
+    await run('go', ['build', `-tags=${buildTags}`, '-o', output, `./cmd/${name}`], { env: buildEnv })
+    if (platform === 'darwin') {
+      await run('/usr/bin/codesign', helperSignArguments(identities.development, output))
+      await run('/usr/bin/codesign', ['--verify', '--strict', output])
+    }
   }
   if (includeDaemon && platform === 'win32') {
     await buildDevelopmentDaemon({ workspace, env, run, platform, arch })

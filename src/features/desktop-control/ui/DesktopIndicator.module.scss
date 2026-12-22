@@ -1,9 +1,11 @@
 .badge {
-  display: inline-flex;
-  max-width: calc(100% - 8px);
+  display: flex;
+  width: fit-content;
+  max-width: min(208px, 100% - 8px);
   height: 30px;
   align-items: center;
   gap: 6px;
+  overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--accent) 75%, var(--border-strong));
   border-radius: 8px;
   background: rgb(from var(--surface) r g b / 100%);
@@ -13,20 +15,19 @@
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 650;
-  line-height: 1;
+  line-height: 16px;
   white-space: nowrap;
   pointer-events: none;
 
+  &[data-on-left='true'] {
+    margin-left: auto;
+  }
+
   span {
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-}
-
-.badge-id {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
 }
 
 .bar {

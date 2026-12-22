@@ -39,6 +39,7 @@ import {
   useRemoteDesktopRuntime,
 } from '#features/remote-desktop'
 import { useRemoteDesktopFullscreen } from '../model/useRemoteDesktopFullscreen.ts'
+import { rdpSessionEnd } from '../model/sessionEnd'
 import { RemoteDesktopStatusBar } from './RemoteDesktopStatusBar.tsx'
 import { RemoteDesktopSessionTabs, type RemoteDesktopSessionTabsProps } from './RemoteDesktopSessionTabs.tsx'
 import styles from './RemoteDesktopWorkspace.module.scss'
@@ -351,7 +352,11 @@ function RemoteDesktopToolbar({
   return (
     <div className={styles.toolbar}>
       <RemoteDesktopDisplayControls state={viewerState} disabled={suspended} onScale={onDisplayMode} onFollow={onFollowWindow} />
-      <DesktopPresentationControls sessionKey={`${session.id}:${session.connection_generation}`} state={viewerState?.presentation} disabled={!connected} onChange={onPresentation} scale={viewerState?.displayMode} onScale={onDisplayMode} onResize={onResize} resizeSupported={viewerState?.resolution?.supported === true} resizeAvailable={connected && viewerState?.resolution?.supported === true && viewerState?.controlOwned === true && !viewOnly} resolutionStatus={viewerState?.resolution?.status} />
+      <DesktopPresentationControls sessionKey={`${session.id}:${session.connection_generation}`}
+        state={viewerState?.presentation} disabled={!connected} onChange={onPresentation}
+        scale={viewerState?.displayMode} onScale={onDisplayMode}
+        resolution={viewerState?.resolution} onResize={onResize} resizeSupported={viewerState?.resolution?.supported === true}
+        resizeAvailable={connected && viewerState?.resolution?.supported === true && viewerState?.controlOwned === true && !viewOnly} />
       <span className={styles.divider} />
       <label className={styles['view-only']}>
         <Switch size="small" aria-label={t('remoteDesktop.disableInput')} checked={viewOnly} disabled={suspended} onChange={onViewOnly} />
@@ -444,6 +449,14 @@ function ToolbarButton({
 
 function ViewerOverlay({ session, viewerState }: { session: RemoteDesktopSession; viewerState: RemoteDesktopViewerState | undefined }) {
   const { t } = useTranslation()
+  const endReason = rdpSessionEnd(session)
+  if (endReason) return (
+    <div className={styles.overlay} role="status">
+      <span className={styles['overlay-icon']}><Unplug size={24} /></span>
+      <strong>{t('remoteDesktop.disconnected')}</strong>
+      <p>{t(endReason)}</p>
+    </div>
+  )
   if (viewerState?.connection === 'connected') return null
   const busy = viewerState
     ? viewerState.connection === 'loading' || viewerState.connection === 'connecting'

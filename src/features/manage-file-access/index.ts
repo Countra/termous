@@ -1,6 +1,7 @@
 export { SFTPProfileEditor } from './engines/sftp/SFTPProfileEditor.tsx'
 export { FileAccessProfileEditor } from './ui/FileAccessProfileEditor.tsx'
 export {
+  createFileAccessProfileDraft,
   fileAccessProfileEditorDraftsEqual,
   getFileAccessProfileEditor,
   listFileAccessProfileEditors,

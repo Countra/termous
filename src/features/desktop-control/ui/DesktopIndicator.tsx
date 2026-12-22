@@ -11,19 +11,22 @@ export function DesktopIndicator({ state, bridge }: { state: DesktopIndicatorSta
   const control = state.control
   if (state.role === 'cursor') return state.windowPointer ? <WindowControlPointer point={state.windowPointer} /> : null
   if (!control) return null
-  const label = t(desktopControlLabel(control.source, control.active))
   const device = control.source === 'remote' ? control.remote_device : undefined
-  const deviceLabel = device ? [device.name, device.id].filter(Boolean).join(' · ') : ''
-  const badge = <div className={`${desktopControlStyles.accent} ${styles.badge}`}>
-    <DesktopControlMark source={control.source} size={15} />
-    <span>{device?.name || t(desktopControlBadgeLabel(control.source))}</span>
-    {device && <span className={styles['badge-id']}>{device.id.slice(-6)}</span>}
-  </div>
-  if (state.role === 'badge') return badge
-  if (state.role === 'window') return <div className={styles['window-overlay']} aria-hidden="true">
-    <div className={`${desktopControlStyles.accent} ${styles['window-outline']}`}>{badge}</div>
-    {state.windowPointer && <WindowControlPointer point={state.windowPointer} />}
-  </div>
+  const name = device?.name?.trim()
+  const deviceName = name === device?.id ? undefined : name
+  if (state.role === 'badge' || state.role === 'window') {
+    const badge = <div className={`${desktopControlStyles.accent} ${styles.badge}`} data-on-left={state.badgeOnLeft}>
+      <DesktopControlMark source={control.source} size={15} />
+      <span>{deviceName || t(desktopControlBadgeLabel(control.source))}</span>
+    </div>
+    if (state.role === 'badge') return badge
+    return <div className={styles['window-overlay']} aria-hidden="true">
+      <div className={`${desktopControlStyles.accent} ${styles['window-outline']}`}>{badge}</div>
+      {state.windowPointer && <WindowControlPointer point={state.windowPointer} />}
+    </div>
+  }
+  const label = t(desktopControlLabel(control.source, control.active))
+  const deviceLabel = device ? [deviceName, device.id].filter(Boolean).join(' · ') : ''
   const target = control.target.kind === 'host_desktop'
     ? control.target.host.title || t('hostDesktop.localDesktop') : ''
   const detail = [deviceLabel || (control.source === 'agent' && control.target.kind === 'host_desktop' ? t('hostDesktop.localDesktop') : control.name), target]

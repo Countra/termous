@@ -24,6 +24,28 @@ function setup(capability = unavailable) {
   return { api, tree }
 }
 
+test('日志请求未完成时可关闭弹窗，返回的日志不会重新打开弹窗', async () => {
+  const { api, tree } = setup({ available: true, status: 'available', collected_at: '' })
+  const summary = { id: 'c'.repeat(64), short_id: 'c'.repeat(12), name: 'demo-web', image: 'demo', state: 'running' }
+  vi.mocked(api.sessionDockerContainers).mockResolvedValue({ items: [summary], total: 1, filtered: 1, collected_at: '' })
+  vi.mocked(api.sessionDockerContainerDetail).mockResolvedValue({ summary, collected_at: '' })
+  let finish!: () => void
+  vi.mocked(api.sessionDockerContainerLogs).mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ lines: ['请求完成'], tail: 100, timestamps: true, collected_at: '' })
+  }))
+  render(tree())
+  fireEvent.click(await screen.findByRole('button', { name: /demo-web/ }))
+  fireEvent.click(await screen.findByRole('button', { name: 'workbench.docker.logsOpen' }))
+  const dialog = await screen.findByRole('dialog')
+  const close = within(dialog).getByRole('button', { name: 'app.close' })
+  await waitFor(() => expect(close.closest('.ant-modal-container')).toBeVisible())
+  fireEvent.click(close)
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  await act(async () => finish())
+  expect(screen.getByText('请求完成')).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 test.each(['containers', 'images', 'volumes', 'networks'])('%s 未就绪时只展示一份状态和重试入口，不展示搜索及创建操作', async (mode) => {
   const { api, tree } = setup()
   render(tree())

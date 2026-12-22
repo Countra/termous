@@ -80,5 +80,10 @@ export function selectCompanionSFTPFileAccessProfile(
     profile.host_id === hostId
     && getSFTPAccessConfig(profile)?.ssh_profile_id === sshProfileId
   ))
-  return matches.length === 1 ? matches[0] : undefined
+  // 独立 SFTP 也能引用同一 SSH。优先使用明确的伴生关系，旧数据仅在唯一匹配时回退。
+  const companions = matches.filter(({ lifecycle_owner: owner }) => (
+    owner?.kind === 'ssh_profile' && owner.id === sshProfileId
+  ))
+  if (companions.length > 0) return companions.length === 1 ? companions[0] : undefined
+  return matches.length === 1 && !matches[0]?.lifecycle_owner ? matches[0] : undefined
 }

@@ -9,7 +9,11 @@ it('从末尾表格外续写，可点击空段落且不会重复建立', () => {
   const change = vi.fn()
   const {container} = render(<NoteRichEditor body={body} active disabled={false} label="正文" editor={editor}
     onChange={change} onActivity={vi.fn()} openForward={vi.fn()} openSource={vi.fn()} onError={vi.fn()}
-    editLabels={{forward: '编辑转发', source: '编辑原文', forwardModes: {local: '本地转发', remote: '反向转发', dynamic: '动态转发'}}} />)
+    editLabels={{forward: '编辑转发', source: '编辑原文', forwardModes: {
+      local: {title: '本地转发', listen: '本地监听', target: '远端目标'},
+      remote: {title: '反向转发', listen: '远端监听', target: '本地目标'},
+      dynamic: {title: '动态转发', listen: 'SOCKS 监听'},
+    }}} />)
   const trailingSpace = container.querySelector(`.${styles['trailing-space']}`)!
   const view = editor.current!.view
   fireEvent.click(trailingSpace, {shiftKey: true})

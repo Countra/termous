@@ -43,7 +43,7 @@ export type WorkflowDetachedMedia =
   | { kind: 'analysis'; request: AnalysisMediaRequest; read_id?: string }
   | { kind: 'analysis-read-cancel'; id: string }
   | { kind: 'open-host'; target: HostDesktopTarget }
-  | { kind: 'open'; session: string; generation: number }
+  | { kind: 'open'; session: string; generation: number; editor?: string }
   | { kind: 'close' | 'asset'; id: string }
   | { kind: 'capture'; id: string; scene?: boolean }
   | { kind: 'window-point'; id: string; screenshot: string; x: number; y: number; window_anchor?: WindowAnchor }
@@ -100,7 +100,7 @@ export function isWorkflowDetachedCommand(value: unknown): value is WorkflowDeta
     case 'load': case 'showRun': case 'viewDesktop': case 'dismissNotice': return value.args.length === 1 && id(arg)
     case 'selectStep': return value.args.length === 1 && (arg === undefined || id(arg))
     case 'view': return value.args.length === 1 && ['scripts', 'runs'].includes(String(arg))
-    case 'control': return value.args.length === 1 && ['pause', 'resume', 'step', 'cancel'].includes(String(arg))
+    case 'control': return id(value.owner) && value.args.length === 1 && typeof arg === 'string' && ['pause', 'resume', 'step', 'cancel', 'handoff'].includes(arg)
     case 'openRun': return value.args.length === 1 && typeof arg === 'boolean'
     case 'historyCommand': return value.args.length === 1 && isWorkflowHistoryCommand(arg)
     case 'change': return record(arg) && fields(arg, ['name', 'description', 'tags', 'definition'])
@@ -161,15 +161,20 @@ export function isWorkflowDetachedMedia(value: unknown): value is WorkflowDetach
   if (value.kind === 'restore-window') return fields(value, ['kind', 'id']) && id(value.id)
   if (value.kind === 'execute-step') {
     const input = value.input
+    if (record(input) && input.release !== undefined) {
+      return fields(value, ['kind', 'id', 'input']) && id(value.id) && fields(input, ['client_request_id', 'release']) && id(input.client_request_id) && id(input.release)
+    }
     return fields(value, ['kind', 'id', 'input']) && id(value.id) && record(input) && safeJSON(input, { size: 0 })
-      && fields(input, ['client_request_id', 'schema_version', 'step', 'parameters', 'values'])
+      && fields(input, ['client_request_id', 'schema_version', 'step', 'parameters', 'values', 'confirmation'])
+      && (input.confirmation === undefined || id(input.confirmation))
       && id(input.client_request_id) && Number.isInteger(input.schema_version) && record(input.step)
       && (input.step.steps === undefined || Array.isArray(input.step.steps) && !input.step.steps.length)
       && (input.step.else === undefined || Array.isArray(input.step.else) && !input.step.else.length) && step(input.step)
       && (input.parameters === undefined || Array.isArray(input.parameters) && input.parameters.length <= 64)
       && (input.values === undefined || record(input.values) && Object.values(input.values).every(item => ['string', 'number', 'boolean'].includes(typeof item)))
   }
-  if (value.kind === 'open') return id(value.session) && Number.isSafeInteger(value.generation) && Number(value.generation) > 0
+  if (value.kind === 'open') return fields(value, ['kind', 'session', 'generation', 'editor']) && id(value.session)
+    && Number.isSafeInteger(value.generation) && Number(value.generation) > 0 && (value.editor === undefined || id(value.editor))
   if (value.kind === 'capture') return fields(value, ['kind', 'id', 'scene']) && id(value.id) && (value.scene === undefined || typeof value.scene === 'boolean')
   if (value.kind === 'window-point') {
     return fields(value, ['kind', 'id', 'screenshot', 'x', 'y', 'window_anchor']) && id(value.id) && id(value.screenshot)

@@ -61,15 +61,20 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('terminal.completion.accept', 'completion', 'terminal.completion.visible', [
     chord('Tab', 'Tab'),
   ]),
+  action('terminal.completion.execute', 'completion', 'terminal.completion.visible', [
+    chord('Enter', 'Enter', ['control']),
+  ]),
   action('terminal.ai_completion.open', 'completion', 'terminal.active', [
     chord('KeyA', 'A', ['primary', 'shift']),
   ]),
   action('terminal.search.open', 'terminal', 'terminal.active', []),
   action('terminal.select_all', 'terminal', 'terminal.active', []),
   action('terminal.session.reconnect', 'terminal', 'terminal.disconnected', []),
-  action('files.copy_to_system', 'files', 'files.list', [chord('KeyC', 'c', ['primary'])]),
+  action('files.copy', 'files', 'files.list', [chord('KeyC', 'c', ['primary'])]),
+  action('files.cut', 'files', 'files.list', [chord('KeyX', 'x', ['primary'])]),
+  action('files.copy_to_system', 'files', 'files.list', [chord('KeyC', 'C', ['primary', 'shift'])]),
   action('files.paste', 'files', 'files.list', [chord('KeyV', 'v', ['primary'])]),
-  action('files.select_all', 'files', 'files.standalone', [
+  action('files.select_all', 'files', 'files.list', [
     chord('KeyA', 'a', ['primary']),
   ]),
   action('files.open_focused', 'files', 'files.list', [
@@ -78,7 +83,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutActionDefinition[] = Object.free
   action('files.rename_focused', 'files', 'files.standalone', [
     chord('F2', 'F2'),
   ]),
-  action('files.delete_selection', 'files', 'files.standalone', [
+  action('files.delete_selection', 'files', 'files.list', [
     chord('Delete', 'Delete'),
   ]),
   action('files.editor.save', 'editor', 'files.editor', [

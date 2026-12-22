@@ -5,6 +5,10 @@ export const workflowExchangeChannels = {
   run: 'workflow-exchange:run', cancel: 'workflow-exchange:cancel', progress: 'workflow-exchange:progress',
   openDirectory: 'workflow-exchange:open-directory',
 } as const
+export const remoteWorkflowExchangeChannels = {
+  run: 'remote:workflow-run', cancel: 'remote:workflow-cancel', progress: 'remote:workflow-progress',
+  openDirectory: 'remote:workflow-open-directory',
+} as const
 export type WorkflowExportLayout = 'zip' | 'directory' | 'json'
 export interface WorkflowFileRequest {
   operation_id: string
@@ -30,7 +34,7 @@ export interface WorkflowFileResponse {
 export interface WorkflowFileErrorDetails { field?: string; diagnostics?: { step_id?: string; field: string; code: string }[] }
 export interface WorkflowExportLocationRequest { location_id: string; origin?: DetachedConnection }
 export interface WorkflowFileBridge {
-  run(request: WorkflowFileRequest): Promise<WorkflowFileResponse>
+  run(request: WorkflowFileRequest, connectionId?: string): Promise<WorkflowFileResponse>
   openDirectory(request: WorkflowExportLocationRequest): Promise<WorkflowFileResponse>
   cancel(operationID: string): Promise<void>
   onProgress(listener: (progress: WorkflowFileProgress) => void): () => void

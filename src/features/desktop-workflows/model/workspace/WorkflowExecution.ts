@@ -15,11 +15,12 @@ export class WorkflowExecution {
   private definitionRequest?: { id: string; script: string; version: number; controller: AbortController }
   private reportID?: string
   private reportActive = false
+  private reportInvalidated = false
   private controlling = false
   private launchSerial = 0
   private recentWindows?: { script: string; version: number; targets: Record<string, HostDesktopTarget> }
   environment: WorkflowEnvironment = { sessions: [], profiles: [] }
-  constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void) {}
+  constructor(private readonly gateway: WorkflowGateway, private readonly started: (run: Run) => void, private readonly beforeStart?: () => Promise<void>) {}
   readonly subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener) } }
   readonly getSnapshot = () => this.state
   private update(patch: Partial<WorkflowExecutionState>) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener() }
@@ -38,7 +39,7 @@ export class WorkflowExecution {
   change = (patch: Partial<Pick<WorkflowLaunch, 'takeover' | 'keep' | 'parameters' | 'target' | 'windowTargets'>>) => {
     const launch = this.state.launch
     if (!launch || launch.busy || launch.request) return
-    this.update({ launch: { ...launch, ...patch } })
+    this.update({ launch: { ...launch, ...patch, ...(patch.target ? { takeover: false } : {}) } })
   }
   start = async () => {
     let launch = this.state.launch
@@ -57,17 +58,24 @@ export class WorkflowExecution {
       } else if (!isTargetAvailable(launch.target, this.environment.sessions, this.environment.profiles, this.environment.hostSources)) return
     }
     const serial = this.launchSerial
+    const receipt = this.gateway.remote && launch.request
     const { target, script } = launch
     launch = { ...launch, busy: true, error: undefined, request: launch.request ?? {
-      script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: launch.takeover,
+      script_id: script.id, version: script.revision, parameters: launch.parameters, takeover: target.mode === 'host' && launch.takeover,
+      ...(!this.gateway.remote && target.mode !== 'host' && launch.definition.schema_version < 5 ? { interactive: true } : {}),
       keep_connection: launch.keep, debug: launch.debug, request_id: crypto.randomUUID(),
       ...(launch.definition.schema_version === 5 ? { window_targets: launch.windowTargets }
         : target.mode === 'host' ? { target: target.host } : target.mode === 'session' ? { session_id: target.id, connection_generation: target.connectionGeneration } : { profile_id: target.id }),
     } }
     this.update({ launch })
+    let submitted = !!receipt
     try {
-      if (hasWindowActivation(launch.definition.steps)) await prepareWorkflowForeground()
-      const run = await this.gateway.start(launch.request!)
+      if (!receipt) await this.beforeStart?.()
+      if (serial !== this.launchSerial) return
+      if (!this.gateway.remote && hasWindowActivation(launch.definition.steps)) await prepareWorkflowForeground()
+      // 已送达的远控启动不能重放，重新确认只查询原请求的回执。
+      submitted = true
+      const run = receipt ? await this.gateway.remote!.receipt(receipt.request_id) : await this.gateway.start(launch.request!)
       if (this.launchSerial !== serial) return
       if (launch.windowTargets) this.recentWindows = {
         script: script.id, version: script.revision,
@@ -75,11 +83,17 @@ export class WorkflowExecution {
       }
       this.update({ launch: undefined }); this.launchSerial++; this.started(run)
     } catch (reason) {
-      if (this.launchSerial === serial) this.update({ launch: { ...launch, busy: false, error: workflowFailure(reason), request: wasRequestRejected(reason) ? undefined : launch.request } })
+      const rejected = !submitted || !receipt && wasRequestRejected(reason)
+      if (this.launchSerial === serial) this.update({ launch: { ...launch, busy: false, error: workflowFailure(reason), request: rejected ? undefined : launch.request } })
     }
   }
   selectReport(id: string | undefined, active: boolean) {
     const changed = id !== this.reportID
+    if (!changed && active && this.gateway.remote && this.state.report.loading && this.request && !this.request.signal.aborted) {
+      this.reportInvalidated = true
+      return
+    }
+    this.reportInvalidated = false
     if (changed || (!active && this.state.report.definition?.status === 'loading')) {
       this.definitionRequest?.controller.abort()
       this.definitionRequest = undefined
@@ -105,9 +119,22 @@ export class WorkflowExecution {
         this.update({ report: { ...this.state.report, value, error: undefined, loading: false } })
         void this.loadDefinition(value.run, retryDefinition)
       }
-    } catch (reason) { if (!controller.signal.aborted) this.update({ report: { ...this.state.report, error: workflowFailure(reason), loading: false } }) }
+    } catch (reason) {
+      if (controller.signal.aborted) return
+      const error = workflowFailure(reason)
+      if (this.gateway.remote && ['remote_resource_forbidden', 'remote_resource_changed', 'remote_stale', 'desktop_workflow_not_found'].includes(error.code ?? '')) {
+        this.definitionRequest?.controller.abort()
+        this.definitionRequest = undefined
+        this.update({ report: { busy: this.controlling, loading: false, error } })
+      } else this.update({ report: { ...this.state.report, error, loading: false } })
+    }
+    if (!controller.signal.aborted && this.reportInvalidated) {
+      this.reportInvalidated = false
+      void this.refreshReport()
+    }
   }
   private async loadDefinition(run: Run, retry: boolean) {
+    if (this.gateway.remote && !this.gateway.remote.manage) return
     const previous = this.definitionRequest
     const status = this.state.report.definition?.status
     if (previous?.id === run.id && previous.script === run.script_id && previous.version === run.version
@@ -126,7 +153,7 @@ export class WorkflowExecution {
       if (this.definitionRequest === request && this.reportID === run.id) this.update({ report: { ...this.state.report, definition: { runID: run.id, status } } })
     }
   }
-  control = async (action: 'pause' | 'resume' | 'step' | 'cancel') => {
+  control = async (action: 'pause' | 'resume' | 'step' | 'cancel' | 'handoff') => {
     const id = this.reportID
     if (!id || this.controlling) return
     const key = `${id}:${action}`
@@ -135,7 +162,7 @@ export class WorkflowExecution {
     this.update({ report: { ...this.state.report, busy: true, error: undefined } })
     try {
       const definition = this.state.report.definition?.value
-      if ((action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareWorkflowForeground()
+      if (!this.gateway.remote && (action === 'resume' || action === 'step') && definition && hasWindowActivation(definition.steps)) await prepareWorkflowForeground()
       await this.gateway.control(id, requestID, action); this.pending.delete(key)
       if (this.reportID === id && this.reportActive) await this.refreshReport()
     } catch (reason) {
@@ -144,7 +171,13 @@ export class WorkflowExecution {
     } finally { this.controlling = false; this.update({ report: { ...this.state.report, busy: false } }) }
   }
   reportError(reason: unknown) { this.update({ report: { ...this.state.report, error: workflowFailure(reason) } }) }
-  dispose() { this.request?.abort(); this.definitionRequest?.controller.abort(); this.definitionRequest = undefined }
+  dispose() {
+    this.reportActive = false
+    this.launchSerial++
+    this.request?.abort()
+    this.definitionRequest?.controller.abort()
+    this.definitionRequest = undefined
+  }
 }
 
 export async function prepareWorkflowForeground() {

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Bot, Check, ChevronDown, FileCode2, LayoutDashboard, LayoutGrid, Monitor, Route, Terminal, type LucideIcon } from 'lucide-react'
+import { BookOpen, Bot, Check, ChevronDown, FileCode2, LayoutDashboard, LayoutGrid, Monitor, Route, Terminal, Workflow, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { RemoteCopy } from '#features/remote-control'
 import { ActionDropdown } from '#shared/ui'
 import styles from './RemoteResources.module.scss'
 
-export type RemoteWorkbenchTool = 'desktop' | 'coding' | 'agent' | 'notes' | 'snippets' | 'forwarding'
+export type RemoteWorkbenchTool = 'desktop' | 'coding' | 'agent' | 'notes' | 'snippets' | 'forwarding' | 'automation'
 export type RemoteWorkbenchView = 'overview' | 'session' | RemoteWorkbenchTool
 
 interface Tool {
@@ -29,6 +29,7 @@ export function RemoteSidebarNavigation({ active, available, ready, hidden, copy
   const [menuOpen, setMenuOpen] = useState(false)
   const entries: Tool[] = [
     { id: 'desktop', label: copy.deviceDesktop, icon: Monitor },
+    { id: 'automation', label: t('desktopWorkflow.remote.title'), icon: Workflow },
     { id: 'coding', label: copy.coding, icon: Terminal },
     { id: 'agent', label: copy.agent, icon: Bot },
     { id: 'notes', label: copy.notes, icon: BookOpen },

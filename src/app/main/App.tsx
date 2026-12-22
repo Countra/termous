@@ -3,7 +3,7 @@ import { useSettingsModule } from '#entities/settings'
 import { NotificationControl } from '#app/notification-runtime'
 import type { NotificationTarget } from '#entities/notification'
 import type { CloudTab, CloudAuthorizationTarget, RemoteAccessLocation } from '#common/contracts'
-import { RemoteConnectionDropdown } from '#features/remote-control'
+import { DesktopPermissionReminder, RemoteConnectionDropdown } from '#features/remote-control'
 import { DeviceSharingControl } from '#features/device-sharing'
 import { useCloudSubscription } from './model/useCloudSubscription'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react'
@@ -1546,6 +1546,9 @@ function AppContent({ theme, setTheme }: { theme: ThemeMode; setTheme: Dispatch<
   return (
     <ShortcutRuntimeProvider settings={data.settings.shortcuts}>
       <AppExitDialog closeBehavior={apiReady ? data.settings.window.close_behavior : undefined} />
+      {inboxGeneration && getTermousBridge()?.desktopPermissions && <DesktopPermissionReminder key={inboxGeneration}
+        generation={inboxGeneration} blocked={productTourBlocked || productTourGuided || settingsOpen || accountWelcomePending}
+        onOpen={() => void navigateToPage('settings', { settingsTab: 'remote-desktop' })} />}
       {apiReady && !coreFatal && <FileSystemClipboardNotification />}
       <ShortcutWindowAdapter handlers={{
         'app.search.open': () => {

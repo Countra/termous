@@ -1,5 +1,6 @@
 import { pathToFileURL } from 'node:url'
 import type { BrowserWindowConstructorOptions } from 'electron'
+import { windowChrome } from './platform/windowChrome.ts'
 import type {
   UpdateWindowBootstrap,
   UpdateWindowLanguage,
@@ -160,15 +161,13 @@ export class UpdateWindowController<TSnapshot = unknown> {
   }
 
   private createWindow() {
-    const isMac = this.options.platform === 'darwin'
     return this.options.createWindow({
       width: 720,
       height: 700,
       minWidth: 640,
       minHeight: 600,
       useContentSize: true,
-      frame: isMac,
-      titleBarStyle: isMac ? 'hiddenInset' : 'default',
+      ...windowChrome(this.options.platform),
       autoHideMenuBar: true,
       backgroundColor: windowBackground(this.theme),
       title: this.options.title ?? 'About Termous',

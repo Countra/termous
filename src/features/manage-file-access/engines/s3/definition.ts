@@ -55,7 +55,7 @@ export const s3Editor: FileAccessProfileEditorDefinition = {
     if (!draft.secret_key && !draft.configured_slots.includes('secret_key')) errors.secret_key = 'required'
     return errors
   },
-  summary: (input) => { const draft = requireS3(input); return `${draft.endpoint} / ${draft.bucket}${draft.prefix ? ` / ${draft.prefix}` : ''}` },
+  summary: (input) => { const draft = requireS3(input); return `S3 · ${draft.endpoint} / ${draft.bucket}${draft.prefix ? ` / ${draft.prefix}` : ''}` },
   toCreateInput: toInput,
   toPatchInput: (input) => { const { name, engine_config_version, config, secret_values, clear_secret_slots } = toInput(input); return { name, engine_config_version, config, secret_values, clear_secret_slots } },
 }

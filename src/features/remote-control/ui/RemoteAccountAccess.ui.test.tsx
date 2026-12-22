@@ -10,12 +10,58 @@ import { RemoteAccountAccess } from './RemoteAccountAccess'
 const bridge = vi.hoisted(() => ({ current: undefined as RemoteLauncher | undefined }))
 vi.mock('#shared/bridge', () => ({ getTermousBridge: () => ({ remoteControl: bridge.current }) }))
 beforeAll(async () => { await changeLanguage('zh-CN') })
-const view = (generation = 'account', renderCurrent = false, accessCatalogVersion?: string) => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted accessCatalogVersion={accessCatalogVersion}>{renderDevice => renderCurrent ? renderDevice({ id: 'current', name: '本机示例' }) : null}</RemoteAccountAccess></ConfigProvider>
+const view = (generation = 'account', renderCurrent = false, accessCatalogVersion?: string) => <ConfigProvider theme={{ token: { motion: false } }} button={{ autoInsertSpace: false }}><RemoteAccountAccess generation={generation} currentDevice="current" trusted accessCatalogVersion={accessCatalogVersion}>{renderDevice => renderCurrent ? renderDevice({ id: 'current', name: '本机示例', status: 'active', platform: 'windows' }) : null}</RemoteAccountAccess></ConfigProvider>
 async function open() {
   fireEvent.click(screen.getByRole('button', { name: '管理访问范围' }))
   await screen.findByRole('switch', { name: '允许远程控制' })
 }
 function tab(name: RegExp) { fireEvent.click(screen.getByRole('tab', { name })) }
+
+test('本机标签只显示已确认的开关状态，预选完全控制仍需确认', async () => {
+  const { api } = policyGateway({ enabled: false, access_mode: 'full', revision: 0 })
+  bridge.current = api
+  render(view())
+  expect(screen.getByRole('heading', { name: '允许远程控制' })).toBeVisible()
+  expect(await screen.findByText('未开启')).toBeVisible()
+  expect(api.policy).toHaveBeenCalledExactlyOnceWith('account')
+  expect(api.editPolicy).not.toHaveBeenCalled()
+  await open()
+  const toggle = screen.getByRole('switch', { name: '允许远程控制' })
+  expect(toggle).toHaveAccessibleDescription(/先选择「自定义」/)
+  fireEvent.click(toggle)
+  await screen.findByText('允许完全控制？')
+  expect(screen.getByText('未开启')).toBeInTheDocument()
+  expect(api.changePolicy).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '允许' }))
+  await waitFor(() => expect(toggle).toBeEnabled())
+  expect(toggle).toBeChecked()
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /close|关闭/i }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(screen.getByText('已开启')).toBeVisible()
+  expect(screen.queryByText(/中开启远控/)).toBeNull()
+  expect(api.policy).toHaveBeenCalledTimes(1)
+  expect(api.changePolicy).toHaveBeenCalledExactlyOnceWith('account', expect.any(String), 0, { kind: 'enabled', enabled: true })
+})
+
+test('本机策略暂不可读时不误报关闭，刷新可恢复，旧账号迟到的响应不覆盖本机状态', async () => {
+  const gateway = policyGateway()
+  const pending = deferred<Awaited<ReturnType<RemoteLauncher['policy']>>>()
+  vi.mocked(gateway.api.policy).mockReturnValueOnce(pending.promise).mockRejectedValueOnce(new Error('unavailable'))
+  bridge.current = gateway.api
+  const page = (generation: string) => <RemoteAccountAccess generation={generation} currentDevice="current" trusted>
+    {(_, refresh) => <button onClick={refresh}>刷新设备</button>}
+  </RemoteAccountAccess>
+  const rendered = render(page('first'))
+  rendered.rerender(page('next'))
+  expect(await screen.findByText('状态未知')).toBeVisible()
+  expect(screen.queryByText('未开启')).toBeNull()
+  expect(screen.queryByText(/中开启远控/)).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '刷新设备' }))
+  expect(await screen.findByText('已开启')).toBeVisible()
+  await act(async () => pending.resolve(ok({ ...gateway.policy(), enabled: false })))
+  expect(screen.getByText('已开启')).toBeVisible()
+  expect(gateway.api.editPolicy).not.toHaveBeenCalled()
+})
 
 test('本机设备仅在 Core 提供开发能力时走现有远控入口', async () => {
   const device = { id: 'current', name: '本机示例', online: 'online', trust: 'active',

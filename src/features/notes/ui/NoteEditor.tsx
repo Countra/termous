@@ -5,10 +5,11 @@ import type { NoteSaveInput } from '../model/useNoteSave'
 import styles from './Notes.module.scss'
 import { NoteDocumentEditor } from './NoteDocumentEditor'
 
-export function NoteEditor({ draft, resources, busy, change, variant, saveInput }: {
+export function NoteEditor({ draft, resources, defaultSshId, busy, change, variant, saveInput }: {
   draft: Pick<NoteDraft, 'title' | 'body'>; resources: NoteResource[]; busy: boolean
   change: (patch: Partial<Pick<NoteDraft, 'title' | 'body'>>) => void
   variant?: 'workbench'
+  defaultSshId?: string
   saveInput: NoteSaveInput
 }) {
   const { t } = useTranslation()
@@ -23,7 +24,7 @@ export function NoteEditor({ draft, resources, busy, change, variant, saveInput 
           value={draft.title} onChange={event => change({ title: event.target.value })} />
         {saveInput.titleRequired && <p id={titleErrorId} className={styles['title-error']} role="status">{t('notes.titleRequired')}</p>}
       </div>
-      <NoteDocumentEditor value={draft.body} resources={resources} disabled={busy} variant={variant}
+      <NoteDocumentEditor value={draft.body} defaultSshId={defaultSshId} resources={resources} disabled={busy} variant={variant}
         checkSave={saveInput.checkBody} onChange={body => change({ body })} />
     </div>
   )

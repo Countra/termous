@@ -331,6 +331,7 @@ export function RemoteConnectionDropdown({ generation, account, onOpenAccount, o
     </Dropdown>
   </Tooltip>
     {transferBridge && transfer?.parent.generation === generation && transfer && <RemoteFileTransferPanel
+      key={JSON.stringify(transfer.parent)}
       bridge={transferBridge} parent={transfer.parent} peer={transfer.name} onClose={() => { setTransfer(undefined); trigger.current?.focus({ preventScroll: true }) }} />}
   </>
 }

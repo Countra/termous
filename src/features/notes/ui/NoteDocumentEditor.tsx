@@ -22,9 +22,10 @@ type Mode = 'rich' | 'source'
 const preference = 'termous.notes.editor'
 type Form = {value?: NoteForwardSpec; apply: (value: NoteForwardSpec) => void}
 
-export function NoteDocumentEditor({value, resources, disabled, onChange, variant, checkSave}: {
+export function NoteDocumentEditor({value, resources, defaultSshId, disabled, onChange, variant, checkSave}: {
   value: string; resources: NoteResource[]; disabled: boolean; onChange: (body: string) => void
   variant?: 'workbench'
+  defaultSshId?: string
   checkSave?: NoteSaveInput['checkBody']
 }) {
   const {t} = useTranslation()
@@ -246,7 +247,9 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
             refreshToolbar(value => value + 1)
           }} onError={reportFormatError} openSource={() => switchMode('source')} openForward={editForward}
           editLabels={{forward: t('notes.edit'), source: t('notes.editor.editSource'), forwardModes: {
-            local: t('notes.forward.local'), remote: t('notes.forward.remote'), dynamic: t('notes.forward.dynamic'),
+            local: {title: t('notes.forward.local'), listen: t('notes.forward.deviceListener'), target: t('notes.forward.sshTarget')},
+            remote: {title: t('notes.forward.remote'), listen: t('notes.forward.sshListener'), target: t('notes.forward.deviceTarget')},
+            dynamic: {title: t('notes.forward.dynamic'), listen: t('notes.forward.socksListener')},
           }}} />
         {matches.length > 0 && <NoteShortcutMenu items={matches} selected={matches[slashIndex] ? slashIndex : 0}
           choose={kind => insert(kind, true)} />}
@@ -256,7 +259,7 @@ export function NoteDocumentEditor({value, resources, disabled, onChange, varian
         onForward={apply => setForm({apply: spec => apply(serializeForwardBlock(spec))})} /></div>
     </div>
     {mode === 'rich' && error && <Alert type="warning" title={t('notes.editor.formatError')} />}
-    {form && <NoteForwardForm resources={resources} value={form.value} close={() => setForm(undefined)} save={spec => {
+    {form && <NoteForwardForm resources={resources} defaultSshId={defaultSshId} value={form.value} close={() => setForm(undefined)} save={spec => {
       form.apply(spec); setForm(undefined)
     }} />}
     {link !== undefined && <Modal open title={t('notes.editor.link')} onCancel={() => setLink(undefined)} okText={t('notes.save')}

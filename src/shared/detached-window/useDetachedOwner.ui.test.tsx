@@ -63,6 +63,7 @@ it('导航确认期间旧窗口关闭后，取消回执不会覆盖新窗口的�
 })
 
 it('先等待输入法完成，再冻结视图；初始化前安装通道并忽略旧代事件', async () => {
+  adapter.opened = vi.fn()
   let composed!: () => void
   adapter.prepare = () => new Promise<void>(resolve => { composed = resolve })
   const { result } = renderHook(() => useDetachedOwner(identity, adapter, appearance, true))
@@ -77,11 +78,15 @@ it('先等待输入法完成，再冻结视图；初始化前安装通道并忽�
   expect(bridge.send.mock.calls[0][0].connection).not.toHaveProperty('capture')
   act(() => receive({ connection: { ...connection, generation: 'old' }, kind: 'ready' }))
   expect(result.current.phase).toBe('opening')
+  expect(adapter.opened).not.toHaveBeenCalled()
   act(() => receive({ connection, kind: 'ready' }))
   expect(result.current.phase).toBe('detached')
+  act(() => receive({ connection, kind: 'ready' }))
+  expect(adapter.opened).toHaveBeenCalledOnce()
 })
 
 it('初始化超时或窗口启动失败恢复嵌入视图并允许重试', async () => {
+  adapter.opened = vi.fn()
   const { result } = renderHook(() => useDetachedOwner(identity, adapter, appearance, true))
   bridge.open.mockRejectedValueOnce(new Error('launch_failed'))
   await act(async () => { await result.current.open(null) })
@@ -92,6 +97,7 @@ it('初始化超时或窗口启动失败恢复嵌入视图并允许重试', asyn
   expect(result.current.phase).toBe('embedded')
   expect(result.current.frozen).toBe(false)
   expect(result.current.error).toBe(true)
+  expect(adapter.opened).not.toHaveBeenCalled()
 })
 
 it('重复打开聚焦已有窗口，聚焦失败保留交接状态并显示错误，不能重复创建窗口', async () => {
