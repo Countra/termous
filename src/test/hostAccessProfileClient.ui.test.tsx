@@ -61,7 +61,15 @@ describe('主机访问 Profile HTTP 合同', () => {
 
   it('聚合创建使用一个请求提交主机、连接引用和认证草稿', async () => {
     const input = provisionInput()
+    input.files = [{
+      draft_id: 'draft:files', name: '独立文件', engine: 'sftp', engine_config_version: 1,
+      config: { ssh_profile_id: 'draft:ssh' }, is_default: false,
+    }]
     const catalog = provisionCatalog(input)
+    catalog.files.push({
+      ...fileProfile('file_independent', 1), host_id: catalog.host.id, name: '独立文件',
+      config: { ssh_profile_id: 'ssh_created' }, sftp: { ssh_profile_id: 'ssh_created' },
+    })
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(catalog), { status: 201 }))
     vi.stubGlobal('fetch', fetchMock)
 
@@ -70,6 +78,17 @@ describe('主机访问 Profile HTTP 合同', () => {
     expect(requestAt(fetchMock, 0)).toEqual({
       pathname: '/api/v1/host-assets/provision', search: '', method: 'POST', body: input,
     })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('创建回执的 SFTP 配置不一致时不接受错误关联，也不重发已成功的请求', async () => {
+    const input = provisionInput()
+    const catalog = provisionCatalog(input)
+    catalog.files[0].config = { ssh_profile_id: 'ssh_other' }
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(catalog), { status: 201 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(createGateways().hosts.provisionHost(input)).rejects.toThrow('SFTP Profile 兼容配置不一致')
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
@@ -439,7 +458,11 @@ function provisionCatalog(input: HostProvisionInput): HostAccessCatalog {
   return {
     host: { ...hostAsset(id, input.host.name), ...input.host },
     ssh: [{ ...sshProfile('ssh_created', 0), host_id: id }],
-    files: [{ ...fileProfile('file_created', 0), host_id: id, sftp: { ssh_profile_id: 'ssh_created' } }],
+    files: [{
+      ...fileProfile('file_created', 0), host_id: id,
+      config: { ssh_profile_id: 'ssh_created' }, sftp: { ssh_profile_id: 'ssh_created' },
+      lifecycle_owner: { kind: 'ssh_profile', id: 'ssh_created' },
+    }],
     remote_desktops: [{ ...remoteProfile('vnc_created', 0), host_id: id, route: 'ssh_tunnel', ssh_profile_id: 'ssh_created' }],
   }
 }

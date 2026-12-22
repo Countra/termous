@@ -4181,10 +4181,11 @@
       "incomplete": "Incomplete",
       "unnamed": "Untitled connection",
       "backToConnections": "Back to connections",
-      "fileEmpty": "An SFTP profile is added automatically with each SSH profile",
+      "fileEmpty": "Add a file profile directly. Each SSH profile also creates an SFTP profile.",
+      "companion": "Created with SSH",
       "fixIncomplete": "Complete the highlighted host or connection settings before saving.",
       "invalid": "Check this setting",
-      "deleteBlocked": "Other connections still reference this SSH profile. Update their routes before deleting it.",
+      "deleteBlocked": "Other profiles use this SSH profile. Change or remove their references first.",
       "discardDescription": "Discard the host information and all connection drafts? None of these changes will be saved.",
       "defaultAction": "Set {{name}} as default",
       "editAction": "Edit {{name}}",
@@ -7938,7 +7939,7 @@
       },
       "hostConnections": {
         "title": "Set up connection profiles",
-        "description": "Add an SSH or remote desktop profile. For SSH, choose or create a credential. Termous sets up SFTP automatically. Save the host before adding a separate file profile."
+        "description": "Add SSH, file access or remote desktop profiles. For SSH, choose or create a credential. Termous sets up SFTP automatically."
       },
       "hostEnvironments": {
         "title": "Manage execution environments",
@@ -7947,7 +7948,7 @@
       },
       "fileProfiles": {
         "title": "Choose a file protocol",
-        "description": "Add a file profile to a saved host. Link SFTP to an SSH profile or enter connection details for S3, WebDAV, FTP or SMB. Use the profile to browse or mount files."
+        "description": "Create or edit a host with just S3, WebDAV, FTP or SMB. SFTP requires an SSH profile on the same host. Use saved profiles to browse or mount files."
       },
       "topbarConnect": {
         "title": "Connect from your workspace",

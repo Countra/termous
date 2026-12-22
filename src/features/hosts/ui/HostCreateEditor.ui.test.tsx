@@ -69,6 +69,48 @@ describe('HostCreateEditor 异步草稿保护', () => {
   })
 })
 
+describe('新建主机的独立文件配置', () => {
+  it('切换协议后仅提交生效字段，独立文件保存失败可以用原草稿重试', async () => {
+    const props = renderEditor()
+    vi.mocked(props.onCreate).mockRejectedValueOnce(new Error('save failed'))
+    fireEvent.click(screen.getByRole('tab', { name: 'hosts.access.connectionConfig' }))
+    fireEvent.click(screen.getByRole('button', { name: 'hosts.access.file.add' }))
+    fireEvent.change(screen.getByLabelText('files.s3.secret_key'), { target: { value: 'unused' } })
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'hosts.access.file.type' }))
+    fireEvent.click(await screen.findByText('WebDAV'))
+    fireEvent.click(screen.getByRole('button', { name: 'hosts.creation.backToConnections' }))
+    fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+    expect(props.onCreate).not.toHaveBeenCalled()
+    expect(document.activeElement).toBe(screen.getByLabelText('files.webdav.endpoint'))
+    for (const [field, value] of Object.entries({ endpoint: 'https://dav.example.org', username: 'demo', password: ' test ' })) {
+      fireEvent.change(screen.getByLabelText(`files.webdav.${field}`), { target: { value } })
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+    expect(await screen.findByText('save failed')).toBeVisible()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('files.webdav.password')).toHaveValue(' test ')
+    const request = vi.mocked(props.onCreate).mock.calls[0][0]
+    expect(request).toMatchObject({ ssh: [], remote_desktops: [] })
+    expect(request.files).toEqual([{
+      draft_id: expect.stringMatching(/^draft:/), name: 'WebDAV', is_default: true, engine: 'webdav', engine_config_version: 1,
+      config: { endpoint: 'https://dav.example.org', username: 'demo' }, secret_values: { password: ' test ' },
+    }])
+    fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+    await waitFor(() => expect(props.onCreate).toHaveBeenNthCalledWith(2, request, 'connections'))
+  })
+
+  it('移除唯一的独立文件草稿后恢复仅保存主机的确认', async () => {
+    const props = renderEditor()
+    fireEvent.click(screen.getByRole('tab', { name: 'hosts.access.connectionConfig' }))
+    fireEvent.click(screen.getByRole('button', { name: 'hosts.access.file.add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'hosts.creation.backToConnections' }))
+    fireEvent.click(screen.getByRole('button', { name: 'hosts.creation.deleteAction' }))
+    fireEvent.click(screen.getByRole('button', { name: 'app.save' }))
+    expect(await screen.findByText('hosts.creation.noConnectionsTitle')).toBeInTheDocument()
+    expect(props.onCreate).not.toHaveBeenCalled()
+  })
+})
+
 describe('新建空连接保存前决策', () => {
   it('保存前不提交，去添加只切换目录；之后同一草稿不重复询问', async () => {
     const props = renderEditor()

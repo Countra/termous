@@ -3,10 +3,10 @@ import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { validateSSHAccessProfileDraft } from '#entities/ssh-access-profile'
 import { SSHProfileEditor } from '#features/manage-ssh-access'
-import { SFTPProfileEditor } from '#features/manage-file-access'
+import { FileAccessProfileEditor, getFileAccessProfileEditor, SFTPProfileEditor } from '#features/manage-file-access'
 import { RemoteDesktopProfileEditor, validateRemoteDesktopAccessProfileDraft, validateVNCTargetAuthDraft } from '#features/manage-remote-desktop'
 import {
-  hostCreationTemporaryHostId, projectHostCreationSSH, updateHostCreationSSH, updateHostCreationRemoteDesktop,
+  hostCreationTemporaryHostId, projectHostCreationSSH, updateHostCreationFile, updateHostCreationSSH, updateHostCreationRemoteDesktop,
   type HostCreationDraft, type HostCreationValidation,
 } from '../model/hostCreation.ts'
 import type { HostManagementData } from '../model/types.ts'
@@ -33,6 +33,7 @@ export function HostDraftConnectionEditor({ draft, selection, data, validation, 
   const { t } = useTranslation()
   const localSSH = projectHostCreationSSH(draft)
   const ssh = draft.ssh.find((item) => item.id === selection.id)
+  const file = draft.files.find((item) => item.id === selection.id)
   const desktop = draft.remoteDesktops.find((item) => item.id === selection.id)
   const issueFor = (field: string) => submitted
     ? validation.issues.find((item) => item.kind === selection.kind && item.id === selection.id && item.field === field)
@@ -45,7 +46,7 @@ export function HostDraftConnectionEditor({ draft, selection, data, validation, 
     return t(`hosts.creation.errors.${issue.code}`, { defaultValue: t('hosts.creation.invalid') })
   }
   const nameError = issueFor('name')?.code
-  const title = selection.kind === 'file' ? ssh?.fileName : selection.kind === 'ssh' ? ssh?.draft.name : desktop?.draft.name
+  const title = selection.kind === 'file' ? file?.draft.name ?? ssh?.fileName : selection.kind === 'ssh' ? ssh?.draft.name : desktop?.draft.name
   return (
     <>
       <div className={styles['editor-nav']}>
@@ -72,6 +73,14 @@ export function HostDraftConnectionEditor({ draft, selection, data, validation, 
         bindingLocked
         disabled={busy}
         onChange={(next) => onChange(updateHostCreationSSH(draft, ssh.id, { fileName: next.name }))}
+      /> : null}
+      {selection.kind === 'file' && file ? <FileAccessProfileEditor
+        mode="create"
+        draft={file.draft}
+        sshProfiles={localSSH}
+        errors={submitted ? getFileAccessProfileEditor(file.draft.engine)?.validate(file.draft, localSSH) : undefined}
+        disabled={busy}
+        onChange={(next) => onChange(updateHostCreationFile(draft, file.id, next))}
       /> : null}
       {selection.kind === 'remote_desktop' && desktop ? <RemoteDesktopProfileEditor
         draft={desktop.draft} errors={validateRemoteDesktopAccessProfileDraft(desktop.draft, new Set(localSSH.map((item) => item.id)))}

@@ -221,7 +221,7 @@ export class HostClient extends TermousApiTransport {
       // 同一 ID 不能证明内容相同，冲突必须保留给界面核对，不能把旧目录当作本次保存结果。
       catalog = await submit()
     }
-    return normalizeHostAccessCatalog(catalog)
+    return decodeHostAccessCatalog(catalog)
   }
 
   updateHostAsset(id: string, expectedUpdatedAt: string, input: HostAssetInput) {
@@ -234,10 +234,7 @@ export class HostClient extends TermousApiTransport {
   hostAccessCatalog(hostId: string) {
     return this.request<HostAccessCatalog>(
       `/api/v1/hosts/${encodeURIComponent(hostId)}/access-profiles`,
-    ).then((catalog) => normalizeHostAccessCatalog({
-      ...catalog,
-      files: decodeFileAccessProfiles(catalog.files),
-    }))
+    ).then(decodeHostAccessCatalog)
   }
 
   sshAccessProfiles(hostId?: string) {
@@ -409,6 +406,10 @@ export class HostClient extends TermousApiTransport {
       },
     )
   }
+}
+
+function decodeHostAccessCatalog(catalog: HostAccessCatalog) {
+  return normalizeHostAccessCatalog({ ...catalog, files: decodeFileAccessProfiles(catalog.files) })
 }
 
 function hostFilterQuery(hostId?: string) {

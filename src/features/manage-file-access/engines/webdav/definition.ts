@@ -56,7 +56,7 @@ export const webdavEditor: FileAccessProfileEditorDefinition = {
     if (!draft.password && !draft.password_configured) errors.password = 'required'
     return errors
   },
-  summary: (input) => { const draft = requireWebDAV(input); return `${draft.endpoint} · ${draft.username}` },
+  summary: (input) => { const draft = requireWebDAV(input); return `WebDAV · ${draft.endpoint} · ${draft.username}` },
   toCreateInput: toInput,
   toPatchInput: (input) => { const { name, engine_config_version, config, secret_values } = toInput(input); return { name, engine_config_version, config, secret_values } },
 }

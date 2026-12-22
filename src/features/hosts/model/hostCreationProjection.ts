@@ -1,11 +1,13 @@
 import {
   normalizeHostAssetInput,
   type HostProvisionInput,
+  type HostProvisionFileInput,
   type HostProvisionDesktopInput,
 } from '#entities/host-asset'
 import { normalizeSSHAccessProfileDraft, type SSHAccessProfile } from '#entities/ssh-access-profile'
+import { getFileAccessProfileEditor } from '#features/manage-file-access'
 import { normalizeRemoteDesktopAccessProfileDraft } from '#features/manage-remote-desktop'
-import type { HostCreationDraft } from './hostCreationTypes.ts'
+import type { HostCreationDraft, HostCreationFile } from './hostCreationTypes.ts'
 
 export const hostCreationTemporaryHostId = 'draft:host'
 
@@ -25,6 +27,21 @@ export function projectHostCreationSSH(state: HostCreationDraft): SSHAccessProfi
     created_at: '',
     updated_at: '',
   }))
+}
+
+function normalizeFileInput(item: HostCreationFile, localSSHIds: ReadonlySet<string>): HostProvisionFileInput {
+  const editor = getFileAccessProfileEditor(item.draft.engine)
+  if (!editor) throw new Error('文件访问配置类型不受支持')
+  const draft = editor.normalize(item.draft)
+  if (draft.engine === 'sftp' && !localSSHIds.has(draft.ssh_profile_id)) {
+    throw new Error('文件配置引用的本地 SSH 草稿不存在')
+  }
+  // 主机归属由服务端确定，只提交当前引擎的配置和本次填写的秘密。
+  const { name, engine, engine_config_version, config, secret_values } = editor.toCreateInput(draft)
+  return {
+    draft_id: item.id, is_default: item.isDefault, name, engine, engine_config_version, config,
+    ...(secret_values ? { secret_values } : {}),
+  }
 }
 
 export function normalizeHostProvisionInput(state: HostCreationDraft): HostProvisionInput {
@@ -48,6 +65,7 @@ export function normalizeHostProvisionInput(state: HostCreationDraft): HostProvi
         file_is_default: item.fileIsDefault,
       }
     }),
+    ...(state.files.length ? { files: state.files.map((item) => normalizeFileInput(item, localSSHIds)) } : {}),
     remote_desktops: state.remoteDesktops.map((item): HostProvisionDesktopInput => {
       const input = normalizeRemoteDesktopAccessProfileDraft(hostCreationTemporaryHostId, item.draft)
       if (input.route === 'ssh_tunnel' && !localSSHIds.has(input.ssh_profile_id)) {

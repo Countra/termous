@@ -4166,10 +4166,11 @@
       "incomplete": "未完成",
       "unnamed": "未命名连接",
       "backToConnections": "返回连接列表",
-      "fileEmpty": "添加 SSH 后自动生成 SFTP 配置",
+      "fileEmpty": "可单独添加文件配置。添加 SSH 时会自动创建 SFTP。",
+      "companion": "随 SSH 创建",
       "fixIncomplete": "请补全标记的主机或连接配置后，再统一保存。",
       "invalid": "请检查此项配置",
-      "deleteBlocked": "其他连接仍引用此 SSH，请先修改相关连接的路由后再删除。",
+      "deleteBlocked": "其他配置仍在使用此 SSH，请先更改或移除关联。",
       "discardDescription": "将放弃主机信息及全部连接草稿，已填写的内容不会保存。",
       "defaultAction": "将 {{name}} 设为默认",
       "editAction": "编辑 {{name}}",
@@ -7899,7 +7900,7 @@
       },
       "hostConnections": {
         "title": "管理连接配置",
-        "description": "按用途添加 SSH 或远程桌面配置。SSH 可选择已有凭据或新建凭据，并自动配套 SFTP。要单独添加文件配置，请先保存主机。"
+        "description": "按需添加 SSH、文件访问或远程桌面配置。添加 SSH 时可选择已有凭据或新建凭据，系统会自动创建配套的 SFTP。"
       },
       "hostEnvironments": {
         "title": "在主机页管理执行环境",
@@ -7908,7 +7909,7 @@
       },
       "fileProfiles": {
         "title": "选择文件访问方式",
-        "description": "在已保存主机的连接配置中添加文件访问方式。SFTP 关联 SSH 配置，S3、WebDAV、FTP 和 SMB 分别填写连接信息。保存后可用于文件管理和挂载。"
+        "description": "新建或编辑主机时，可只添加 S3、WebDAV、FTP 或 SMB。SFTP 需关联同一主机的 SSH 配置。保存后可用于文件管理和挂载。"
       },
       "topbarConnect": {
         "title": "快速建立连接",

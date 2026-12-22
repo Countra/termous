@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FileAccessProfileReferences } from '#entities/file-access-profile'
 import type { RemoteDesktopAccessProfile, RemoteDesktopProtocol } from '#entities/remote-desktop'
 import {
+  createFileAccessProfileDraft,
   fileAccessProfileEditorDraftsEqual,
   getFileAccessProfileEditor,
-  listFileAccessProfileEditors,
   type FileAccessProfileEditorDraft,
   type FileAccessProfileEditorErrors,
 } from '#features/manage-file-access'
@@ -104,7 +104,7 @@ export function useHostAccessWorkspaceController({
   const [editor, setEditor] = useState<HostAccessProfileEditorIntent | null>(null)
   const [sshDraft, setSSHDraft] = useState<SSHAccessProfileDraft>(createSSHAccessProfileDraft)
   const [sshBaseline, setSSHBaseline] = useState<SSHAccessProfileDraft>(createSSHAccessProfileDraft)
-  const initialFileDraft = useMemo(() => createFileDraft(hostId, []), [hostId])
+  const initialFileDraft = useMemo(() => createFileAccessProfileDraft(hostId, []), [hostId])
   const [fileDraft, setFileDraft] = useState<FileAccessProfileEditorDraft>(initialFileDraft)
   const [fileBaseline, setFileBaseline] = useState<FileAccessProfileEditorDraft>(initialFileDraft)
   const [vncDraft, setVNCDraft] = useState<RemoteDesktopAccessProfileDraft>(() => createRemoteDesktopAccessProfileDraft())
@@ -243,12 +243,9 @@ export function useHostAccessWorkspaceController({
         setMutationError(t('hosts.access.errors.profileMissing'))
         return
       }
-      const definition = profile
-        ? getFileAccessProfileEditor(profile.engine, profile.engine_config_version)
-        : listFileAccessProfileEditors()[0]
       const next = profile
-        ? definition?.editDraft(profile)
-        : definition?.createDraft(hostId, catalog.ssh, profilesOnly ? localConnectionAddress : undefined)
+        ? getFileAccessProfileEditor(profile.engine, profile.engine_config_version)?.editDraft(profile)
+        : createFileAccessProfileDraft(hostId, catalog.ssh, profilesOnly ? localConnectionAddress : undefined)
       if (!next) {
         setMutationError(t('hosts.access.file.unsupportedEditor'))
         return
@@ -625,12 +622,6 @@ function createLocalDesktopProtocolDraft(protocol: RemoteDesktopProtocol, endpoi
     draft.vnc.port = endpoint?.port ?? draft.vnc.port
   }
   return draft
-}
-
-function createFileDraft(hostId: string, sshProfiles: Parameters<NonNullable<ReturnType<typeof getFileAccessProfileEditor>>['createDraft']>[1]) {
-  const definition = listFileAccessProfileEditors()[0]
-  if (!definition) throw new Error('文件访问 Profile 编辑器未注册')
-  return definition.createDraft(hostId, sshProfiles)
 }
 
 function isStaleOrAppliedAssetRevision(candidate: string, applied: string) {

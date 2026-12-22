@@ -4,9 +4,9 @@ import { useTranslation } from 'react-i18next'
 import type { HostProvisionInput } from '#entities/host-asset'
 import { ConfirmDialog } from '#shared/ui'
 import {
-  addHostCreationSSH, addHostCreationRemoteDesktop, createHostCreationDraft, isHostCreationDirty,
+  addHostCreationFile, addHostCreationSSH, addHostCreationRemoteDesktop, createHostCreationDraft, hostCreationFileCount, isHostCreationDirty,
   normalizeHostProvisionInput, removeHostCreationConnection, setHostCreationDefault, updateHostCreationSSH, validateHostCreationDraft,
-  type HostCreationDraft,
+  type HostCreationConnectionKind, type HostCreationDraft,
 } from '../model/hostCreation.ts'
 import type { HostManagementData } from '../model/types.ts'
 import type { RequestSSHCredentialCreation, RestoreSSHCredentialFocus } from '../model/useHostCredentialCreation.ts'
@@ -114,12 +114,13 @@ export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate,
     setSubmitted(false)
     setDiscardOpen(false)
   }
-  const addConnection = (kind: 'ssh' | 'remote_desktop') => {
-    const added = kind === 'ssh' ? addHostCreationSSH(draft) : addHostCreationRemoteDesktop(draft)
+  const addConnection = (kind: HostCreationConnectionKind) => {
+    const added = kind === 'ssh' ? addHostCreationSSH(draft)
+      : kind === 'file' ? addHostCreationFile(draft) : addHostCreationRemoteDesktop(draft)
     changeDraft(added.draft)
     setSelection({ kind, id: added.id })
   }
-  const removeConnection = (kind: 'ssh' | 'remote_desktop', id: string) => {
+  const removeConnection = (kind: HostCreationConnectionKind, id: string) => {
     const result = removeHostCreationConnection(draft, kind, id)
     if (result.blockedBy?.length) {
       setError(t('hosts.creation.deleteBlocked'))
@@ -138,7 +139,7 @@ export function HostCreateEditor({ data, busy, getHostIconUrl, onBack, onCreate,
       setFocusRequest((current) => current + 1)
       return
     }
-    if (draft.ssh.length + draft.remoteDesktops.length === 0 && !connectionSetupChoiceMadeRef.current) {
+    if (hostCreationFileCount(draft) + draft.remoteDesktops.length === 0 && !connectionSetupChoiceMadeRef.current) {
       setError('')
       setConnectionSetupOpen(true)
       return
