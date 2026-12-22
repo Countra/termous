@@ -233,13 +233,14 @@ export async function validatePackageArtifacts({
   await validateAgentSkillsBundleDirectory(skillsDirectory)
   const skillsManifestPaths = [skillsManifestPath]
   const thirdPartyNoticePaths = []
+  const noticeRoot = normalizedPlatform === 'darwin' ? packagedResources : packagedApplication
   for (const relativePath of packagedThirdPartyFiles) {
-    const noticePath = path.join(packagedApplication, ...relativePath.split('/'))
+    const noticePath = path.join(noticeRoot, ...relativePath.split('/'))
     await assertFile(noticePath, `包内第三方声明 ${relativePath}`)
     thirdPartyNoticePaths.push(noticePath)
   }
   for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'Opus', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
-    await assertFile(path.join(packagedApplication, 'licenses', 'rdp', `${library}-LICENSE.txt`), `RDP 许可证: ${library}`)
+    await assertFile(path.join(noticeRoot, 'licenses', 'rdp', `${library}-LICENSE.txt`), `RDP 许可证: ${library}`)
   }
 
   return {

@@ -634,13 +634,14 @@ async function writeCompleteFixture({
   } else {
     await writeFile(path.join(applicationDirectory, 'termous-desktop'), 'fixture-desktop', { mode: 0o755 })
   }
-  const rdpLicenses = path.join(applicationDirectory, 'licenses', 'rdp')
+  const noticeRoot = platform === 'darwin' ? resourcesDirectory : applicationDirectory
+  const rdpLicenses = path.join(noticeRoot, 'licenses', 'rdp')
   await mkdir(rdpLicenses, { recursive: true })
   for (const library of ['FreeRDP', 'OpenSSL', 'OpenH264', 'Opus', 'zlib', 'libyuv', 'GCC-GPLv3', 'GCC-Runtime-Exception', 'MinGW-winpthreads']) {
     await writeFile(path.join(rdpLicenses, `${library}-LICENSE.txt`), 'fixture-license')
   }
   for (const relativePath of packagedThirdPartyFiles) {
-    const targetPath = path.join(applicationDirectory, ...relativePath.split('/'))
+    const targetPath = path.join(noticeRoot, ...relativePath.split('/'))
     await mkdir(path.dirname(targetPath), { recursive: true })
     await writeFile(targetPath, `fixture:${relativePath}`)
   }

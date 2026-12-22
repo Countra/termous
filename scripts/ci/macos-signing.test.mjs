@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { link, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import test from 'node:test'
@@ -70,6 +70,49 @@ test('macOS 开发壳和正式包分开签署，辅助程序不继承 Electron �
   }
 })
 
+test('macOS 正式包在首次签名前归置说明和许可证，保留运行时原路径', async t => {
+  const { application, contents, tool } = await fixture(t)
+  const documents = ['README.md', 'THIRD_PARTY_NOTICES.txt', 'licenses/rdp/FreeRDP-LICENSE.txt']
+  await mkdir(path.join(contents, 'licenses/rdp'), { recursive: true })
+  for (const file of documents) await writeFile(path.join(contents, file), file)
+  const bundle = await inspectMacBundle(application, 'production')
+  let checked = false
+  await signMacBundle(bundle, async (name, args, input) => {
+    if (!checked && name === 'codesign') {
+      for (const file of documents) {
+        await assert.rejects(readFile(path.join(contents, file)), { code: 'ENOENT' })
+        assert.equal(await readFile(path.join(contents, 'Resources', file), 'utf8'), file)
+      }
+      assert.equal(await readFile(path.join(contents, 'runtime/python/test.so'), 'utf8'), 'fixture')
+      checked = true
+    }
+    return tool(name, args, input)
+  })
+  assert.ok(checked)
+})
+
+test('macOS 分发文档重名时停止打包，不覆盖已有资源', async t => {
+  const { application, contents, calls, tool } = await fixture(t)
+  await writeFile(path.join(contents, 'README.md'), 'new')
+  await writeFile(path.join(contents, 'THIRD_PARTY_NOTICES.txt'), 'notice')
+  const target = path.join(contents, 'Resources/THIRD_PARTY_NOTICES.txt')
+  await writeFile(target, 'existing')
+  const bundle = await inspectMacBundle(application, 'production')
+  await assert.rejects(signMacBundle(bundle, tool), /分发文档目标已存在/)
+  assert.equal(await readFile(target, 'utf8'), 'existing')
+  assert.equal(await readFile(path.join(contents, 'README.md'), 'utf8'), 'new')
+  assert.ok(!calls.some(args => args[0] === 'codesign'))
+})
+
+test('macOS 签名前拒绝迁移后可能改变指向的许可证链接', async t => {
+  const { application, contents } = await fixture(t)
+  await mkdir(path.join(contents, 'licenses'))
+  const windows = process.platform === 'win32'
+  await symlink(windows ? path.join(contents, 'runtime') : '../runtime',
+    path.join(contents, 'licenses/alias'), windows ? 'junction' : 'dir')
+  await assert.rejects(inspectMacBundle(application, 'production'), /许可证目录不能包含链接/)
+})
+
 test('macOS 校验拒绝跳过签名、辅助程序多余权限或架构错误', async t => {
   const { application, tool } = await fixture(t)
   const bundle = await inspectMacBundle(application, 'production')
@@ -133,6 +176,7 @@ test('构建钩子仅在 macOS 生效，禁止后续二进制改写', async () =
     assert.equal(config.mac.identity, null)
     assert.equal(config.mac.extendInfo[usageKey], usage.en)
     await config.afterPack({ electronPlatformName: 'linux' })
+    await config.afterPack({ electronPlatformName: 'win32' })
     await assert.rejects(config.afterPack({ electronPlatformName: 'darwin',
       packager: { platformSpecificBuildOptions: config.mac, config: { electronFuses: {} } } }), /再次自动签名/)
   }

@@ -1,4 +1,4 @@
-import { lstat, mkdir, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readdir, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import identities from '../../common/desktop-identity/identities.json' with { type: 'json' }
@@ -32,8 +32,32 @@ async function writeUsage(contents, tool) {
   }
 }
 
+// 通用分发清单将说明和许可证放在程序旁。macOS 会把 Contents 顶层文件当作嵌套代码。
+async function placeMacDocuments(contents) {
+  const resources = path.join(contents, 'Resources')
+  const moves = []
+  for (const entry of await readdir(contents, { withFileTypes: true })) {
+    if (!['README.md', 'THIRD_PARTY_NOTICES.txt', 'licenses'].includes(entry.name)) continue
+    if (entry.name === 'licenses' ? !entry.isDirectory() : !entry.isFile()) {
+      throw new Error(`macOS 分发文档类型异常：${entry.name}`)
+    }
+    const target = path.join(resources, entry.name)
+    try {
+      await lstat(target)
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error
+      moves.push({ source: path.join(contents, entry.name), target })
+      continue
+    }
+    throw new Error(`macOS 分发文档目标已存在：${entry.name}`)
+  }
+  // 先检查全部目标，避免发现重名时已有部分文档被移走。
+  for (const { source, target } of moves) await rename(source, target)
+}
+
 export async function signMacBundle(bundle, tool = macTool) {
   await checkMacIdentity(bundle, tool)
+  if (bundle.identity === identities.production) await placeMacDocuments(bundle.contents)
   await writeUsage(bundle.contents, tool)
   // 只对本次应用副本签名，不查询本机身份，不签原始 SDK、Python 或模型目录。
   for (const file of bundle.programs) await tool('codesign', helperSignArguments(bundle.identity, file))

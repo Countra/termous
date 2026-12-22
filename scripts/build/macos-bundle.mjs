@@ -44,6 +44,10 @@ export async function inspectMacBundle(application, channel) {
         throw new Error(`macOS 包内出现重复或错位的辅助程序：${relative}`)
       }
       if (entry.isSymbolicLink()) {
+        // 签名前许可证目录会迁入 Resources，目录内的相对链接可能因此改变指向。
+        if (channel === 'production' && relative.startsWith('licenses/')) {
+          throw new Error(`macOS 分发许可证目录不能包含链接：${relative}`)
+        }
         const target = path.relative(root, await realpath(file))
         if (path.isAbsolute(await readlink(file)) || !target || target.startsWith('..') || path.isAbsolute(target)) {
           throw new Error(`macOS 包内链接目标异常：${relative}`)
