@@ -111,6 +111,23 @@ test('macOS 签名前拒绝重复、缺失或硬链接的辅助程序，技能�
   await assert.rejects(inspectMacBundle(application, 'production'), { code: 'ENOENT' })
 })
 
+test('macOS 本地化文件存在硬链接时保留原始错误并在写入和签名前停止', async t => {
+  const { application, contents, calls, tool } = await fixture(t)
+  const directory = path.join(contents, 'Resources', 'en.lproj')
+  await mkdir(directory)
+  const file = path.join(directory, 'InfoPlist.strings')
+  await writeFile(file, 'original')
+  await link(file, path.join(directory, 'alias'))
+  const bundle = await inspectMacBundle(application, 'production')
+  await assert.rejects(signMacBundle(bundle, tool), error => {
+    assert.match(error.message, /本地化文件必须是独立的普通文件/)
+    assert.equal(error.cause?.code, 'EEXIST')
+    return true
+  })
+  assert.equal(await readFile(file, 'utf8'), 'original')
+  assert.ok(!calls.some(args => args[0] === 'codesign' || args.includes(file)))
+})
+
 test('构建钩子仅在 macOS 生效，禁止后续二进制改写', async () => {
   for (const config of [production, macSigning('development')]) {
     assert.equal(config.mac.identity, null)

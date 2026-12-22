@@ -22,7 +22,9 @@ async function writeUsage(contents, tool) {
     } catch (error) {
       if (error.code !== 'EEXIST') throw error
       const stat = await lstat(file)
-      if (!stat.isFile() || stat.nlink !== 1) throw new Error('macOS 本地化文件必须是独立的普通文件')
+      if (!stat.isFile() || stat.nlink !== 1) {
+        throw new Error('macOS 本地化文件必须是独立的普通文件', { cause: error })
+      }
       const { stdout } = await tool('plutil', ['-convert', 'json', '-o', '-', file])
       const action = Object.hasOwn(JSON.parse(stdout), usageKey) ? '-replace' : '-insert'
       await tool('plutil', [action, usageKey, '-string', message, file])
